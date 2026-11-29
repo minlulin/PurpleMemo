@@ -12,6 +12,7 @@ import {
   progressFraction,
   round100,
   type WaterSettings,
+  waterReminderSlot,
 } from "./water.ts";
 
 function settings(patch: Partial<WaterSettings> = {}): WaterSettings {
@@ -182,6 +183,60 @@ test("outside the wake window there is no reminder", () => {
   assert.equal(schedule({}, "2026-11-29T22:01", []), null);
   // The interval crossing the end of the window is outside it too.
   assert.equal(schedule({}, "2026-11-29T21:00", ["2026-11-29T20:30"]), null);
+});
+
+test("an overdue reminder keeps ONE slot across repeated polls", () => {
+  // The bug this pins: the arm time is clamped to "now", so a 30-second poll
+  // used to see a new due minute every tick and notify again. Identity is the
+  // slot, which stays put until the next interval.
+  const base = {
+    settings: settings(),
+    totalMl: 250,
+    goalMl: 2450,
+    // Last drink 09:00, two-hour interval: the 11:00 slot is due.
+    logsToday: ["2026-11-29T09:00"],
+  };
+  const polls = [
+    "2026-11-29T11:00",
+    "2026-11-29T11:01",
+    "2026-11-29T11:30",
+    "2026-11-29T12:59",
+  ].map((now) => waterReminderSlot({ ...base, now }));
+  assert.deepEqual(
+    polls,
+    [
+      "2026-11-29T11:00",
+      "2026-11-29T11:00",
+      "2026-11-29T11:00",
+      "2026-11-29T11:00",
+    ],
+    "every poll inside the interval names the same slot",
+  );
+  assert.equal(
+    nextWaterReminderAt({ ...base, now: "2026-11-29T11:30" }),
+    "2026-11-29T11:30",
+    "the arm time still follows the clock",
+  );
+  assert.equal(
+    waterReminderSlot({ ...base, now: "2026-11-29T13:00" }),
+    "2026-11-29T13:00",
+    "the next interval is a new slot, so it may notify again",
+  );
+});
+
+test("a minute-by-minute poll inside one interval yields one slot", () => {
+  const base = {
+    settings: settings(),
+    totalMl: 250,
+    goalMl: 2450,
+    logsToday: ["2026-11-29T08:00"],
+  };
+  const slots = new Set<string | null>();
+  for (let minute = 0; minute < 60; minute += 1) {
+    const now = `2026-11-29T10:${String(minute).padStart(2, "0")}`;
+    slots.add(waterReminderSlot({ ...base, now }));
+  }
+  assert.deepEqual([...slots], ["2026-11-29T10:00"]);
 });
 
 test("a drink logged yesterday does not pace today", () => {

@@ -182,17 +182,21 @@ export interface WaterReminderInput {
 }
 
 /**
- * The next reminder time, or null.
+ * The pace grid's current slot, or null.
  *
- * The pace rule: next = the last drink + the interval. A person who drank
- * recently is not nagged; one whose interval has already elapsed is due now;
- * and a person who has not drunk anything today starts the day on the wake
- * window's schedule rather than an arbitrary clock time. Nothing is returned
- * when the goal is met, reminders are off, or the answer would fall outside
- * today's wake window — the caller re-asks; the window is not something a
- * notification should sit on the far side of.
+ * A slot is a fixed instant: the baseline (today's last drink, or the wake
+ * window's start when there is none) plus whole intervals. It does NOT move
+ * with the clock, and that is what makes a repeated poll safe. An overdue
+ * reminder stays on the slot it was due at until the next interval arrives,
+ * so a caller polling every 30 seconds can tell "this slot was already
+ * notified" from "a new interval has come due" instead of seeing a fresh
+ * "now" on every tick.
+ *
+ * Nothing is returned when the goal is met, reminders are off, or the slot
+ * would fall outside today's wake window — the caller re-asks; the window is
+ * not something a notification should sit on the far side of.
  */
-export function nextWaterReminderAt(input: WaterReminderInput): string | null {
+export function waterReminderSlot(input: WaterReminderInput): string | null {
   const { settings, now } = input;
   if (settings.remindersEnabled === false) return null;
   if (goalMet(input.totalMl, input.goalMl)) return null;
@@ -210,12 +214,28 @@ export function nextWaterReminderAt(input: WaterReminderInput): string | null {
     .map(minutesOfIso);
   const last = logs.length === 0 ? null : Math.max(...logs);
   const baseline = last === null ? start : last;
-  // A slot the day has already passed is due now — the notification is late
-  // by definition, and pretending it belongs to an earlier minute would make
-  // the next ask compute the same past instant forever.
-  const candidate = Math.max(baseline + interval, nowMinutes);
-  if (candidate > end) return null;
-  return `${today}T${clockOfMinutes(candidate)}`;
+
+  // The most recent slot the clock has reached; before the first one, the
+  // next slot, which is not due yet.
+  const elapsed = Math.floor((nowMinutes - baseline) / interval);
+  const slot =
+    elapsed >= 1 ? baseline + elapsed * interval : baseline + interval;
+  if (slot > end) return null;
+  return `${today}T${clockOfMinutes(slot)}`;
+}
+
+/**
+ * When a reminder should be armed: the current slot, clamped forward to the
+ * asking minute when that slot is already overdue.
+ *
+ * The clamp is an ARM time, not an identity — the identity is
+ * {@link waterReminderSlot}. A caller that notifies must dedupe on the slot,
+ * never on this value: the clamp moves every minute by design.
+ */
+export function nextWaterReminderAt(input: WaterReminderInput): string | null {
+  const slot = waterReminderSlot(input);
+  if (slot === null) return null;
+  return slot > input.now ? slot : input.now;
 }
 
 /** A drink's timestamp for "now", the local shape every date column stores. */

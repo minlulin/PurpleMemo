@@ -392,8 +392,9 @@ function useReminderPoll(
     const timer = setInterval(() => void tick(), 30_000);
     // Desktop water reminder: same schedule, notified through the same plugin
     // as task reminders, and polled on the same 30-second beat. `lastSlot`
-    // dedupes the minute the schedule says is due, so one due time is one
-    // notification rather than one every tick.
+    // holds the pace SLOT, not the arm time: an overdue reminder's arm time is
+    // clamped to the asking minute and would otherwise look new on every
+    // poll, so one notification per interval is what the slot gives us.
     let lastSlot: string | null = null;
     let waterInFlight = false;
     const waterTick = async () => {
@@ -403,11 +404,11 @@ function useReminderPoll(
         const now = localISODateTime(new Date());
         const plan = await readWaterPlan(now);
         if (cancelled || plan === null) return;
-        if (plan.due > now || plan.due === lastSlot) return;
+        if (plan.due > now || plan.slot === lastSlot) return;
         if (!(await ensureNotifyPermission())) return;
         if (cancelled) return;
         await sendNotification({ title: plan.title, body: plan.body });
-        lastSlot = plan.due;
+        lastSlot = plan.slot;
       } catch {
         // Best-effort, like the reminder poll: the ledger is the truth.
       } finally {

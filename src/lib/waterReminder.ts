@@ -7,11 +7,7 @@
 
 import { getLocale, translate } from "./i18n.ts";
 import type { WaterLogRow } from "./types.ts";
-import {
-  dailyGoalMl,
-  nextWaterReminderAt,
-  type WaterSettings,
-} from "./water.ts";
+import { dailyGoalMl, type WaterSettings, waterReminderSlot } from "./water.ts";
 
 /**
  * The id the phone's alarm bridge knows the water reminder by.
@@ -25,8 +21,14 @@ import {
 export const WATER_REMINDER_ID = 2_000_000_001;
 
 export interface WaterReminderPlan {
-  /** Local `yyyy-MM-ddTHH:mm`. */
+  /** Local `yyyy-MM-ddTHH:mm`: when to arm the notification/alarm. */
   due: string;
+  /**
+   * The pace slot this plan belongs to (local ISO). Stable for as long as the
+   * reminder is overdue — dedupe on THIS, not on `due`, which is clamped to
+   * the asking minute and therefore moves on every poll.
+   */
+  slot: string;
   title: string;
   body: string;
 }
@@ -51,17 +53,18 @@ export function planWaterReminder(input: {
   settings: WaterSettings;
   now: string;
 }): WaterReminderPlan | null {
-  const due = nextWaterReminderAt({
+  const slot = waterReminderSlot({
     logsToday: input.logsToday,
     totalMl: input.totalMl,
     goalMl: dailyGoalMl(input.settings),
     settings: input.settings,
     now: input.now,
   });
-  if (due === null) return null;
+  if (slot === null) return null;
   const locale = getLocale();
   return {
-    due,
+    due: slot > input.now ? slot : input.now,
+    slot,
     title: translate(locale, "water.reminderTitle"),
     body: translate(locale, "water.reminderBody"),
   };

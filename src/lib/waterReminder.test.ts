@@ -66,6 +66,30 @@ test("no goal, a met goal, a disabled toggle and an outside window plan nothing"
   );
 });
 
+test("repeated polls of one overdue reminder keep one plan slot", () => {
+  const input = {
+    settings: settings({ goalOverrideMl: 2000 }),
+    logsToday: ["2026-11-29T09:00"],
+    totalMl: 250,
+  };
+  const first = planWaterReminder({ ...input, now: "2026-11-29T11:00" });
+  const later = planWaterReminder({ ...input, now: "2026-11-29T11:30" });
+  assert.ok(first && later);
+  assert.equal(first.slot, "2026-11-29T11:00");
+  assert.equal(later.slot, first.slot, "the slot does not drift with the poll");
+  assert.equal(later.due, "2026-11-29T11:30", "only the arm time moves");
+
+  // A drink starts a new pace: the old slot is gone and the next one is an
+  // interval after the drink.
+  const afterDrink = planWaterReminder({
+    ...input,
+    totalMl: 500,
+    logsToday: [...input.logsToday, "2026-11-29T11:20"],
+    now: "2026-11-29T11:30",
+  });
+  assert.equal(afterDrink?.slot, "2026-11-29T13:20");
+});
+
 test("the row helpers read the ledger as the schedule does", () => {
   const logs = [
     {
