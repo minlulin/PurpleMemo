@@ -69,6 +69,20 @@ export const SETTING_KEYS = {
    */
   biometricUnlock: "biometric_unlock",
   /**
+   * Water reminder settings (schema v15). Ordinary preferences of this
+   * installation, like the theme: the `settings` table never syncs, so a phone
+   * and a desktop may pace themselves differently. `water.ts` owns their
+   * meaning and their validation.
+   */
+  waterWeightKg: "water_weight_kg",
+  waterHotClimate: "water_hot_climate",
+  waterGoalOverrideMl: "water_goal_override_ml",
+  waterCupSizeMl: "water_cup_size_ml",
+  waterWakeStart: "water_wake_start",
+  waterWakeEnd: "water_wake_end",
+  waterIntervalHours: "water_interval_hours",
+  waterRemindersEnabled: "water_reminders_enabled",
+  /**
    * The address each pinned desktop was last reached at (F7), as one JSON map
    * `{ [desktopDeviceId]: endpoint }`. DEVICE-LOCAL in `backup.ts`: it names a
    * place on THIS phone's network, so neither a backup nor a restore may carry

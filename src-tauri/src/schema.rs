@@ -1,11 +1,11 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 41 tables at `PRAGMA user_version = 14`: 40 regular tables + the
+//! 42 tables at `PRAGMA user_version = 15`: 41 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
-//! shadow tables are FTS internals, not part of the 40).
+//! shadow tables are FTS internals, not part of the 41).
 //!
-//! Nine of the 40 are device-local sync storage (`sync_*`): the six from
+//! Nine of the 41 are device-local sync storage (`sync_*`): the six from
 //! [`MIGRATION_7_8`] that hold the durable outbox, tombstones, peer cursors and
 //! the device identity of docs/ANDROID_SYNC_PROTOCOL.md §1.2/§5/§6/§10;
 //! [`migration_8_9`]'s `sync_row_stamps` — the §4.2 stamp of the value each row
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 14;
+pub const SCHEMA_VERSION: i64 = 15;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -276,6 +276,37 @@ pub const UID_TABLES: [&str; 17] = [
     "shopping_lists",
     "shopping_items",
     "vault_items",
+];
+
+/// Every table a snapshot carries, in the order it must be written: the
+/// seventeen [`UID_TABLES`] parents-first order, then the tables that joined
+/// the sync core after v7. `water_logs` (v15) is the first of those — it has no
+/// parent, so its position is free, and it sits last so the v7 list keeps its
+/// own meaning.
+///
+/// Deliberately separate from [`UID_TABLES`]: that list is also the DDL of
+/// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
+/// not exist yet. Reading a snapshot is a different question from adding a uid
+/// column, so the two answers are two lists.
+pub const SYNCED_TABLES: [&str; 18] = [
+    "collections",
+    "notes",
+    "tasks",
+    "reminders",
+    "wallets",
+    "income_categories",
+    "expense_categories",
+    "income_entries",
+    "expense_entries",
+    "shops",
+    "jobs",
+    "loans",
+    "habits",
+    "habit_logs",
+    "shopping_lists",
+    "shopping_items",
+    "vault_items",
+    "water_logs",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -595,6 +626,34 @@ pub const MIGRATION_13_14: &str = r#"
 CREATE INDEX idx_memories_month_day ON memories(substr(memory_date, 6, 5));
 "#;
 
+/// Schema v14 → v15: `water_logs`, the water reminder's append-only ledger.
+///
+/// One row is one drink, the same shape a habit check-in has (§2.3): the record
+/// is created or deleted, never edited, so the phone may write it two-way and a
+/// losing side needs no archived copy — a drink is not content (§9.5).
+///
+/// `uid` is the primary key rather than a surrogate local `id`: nothing outside
+/// the sync layer refers to a drink by this device's row number (the dashboard
+/// asks for a day's rows by their logged time and a card deletes the row it
+/// listed), so the cross-device identity is the only identity the record needs.
+/// The repositories always supply it, exactly like the uid column of every other
+/// synced table.
+///
+/// `logged_at` is a local ISO timestamp (`yyyy-MM-ddTHH:mm`), the shape
+/// `reminders.remind_at` stores, so "today's total" and "the last drink" are
+/// range reads on one column — which is what the index is for.
+/// `created_at` is the audit stamp every synced record carries.
+pub const MIGRATION_14_15: &str = r#"
+CREATE TABLE water_logs (
+  uid        TEXT PRIMARY KEY,
+  amount_ml  INTEGER NOT NULL CHECK (amount_ml > 0),
+  logged_at  TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_water_logs_logged_at ON water_logs(logged_at);
+"#;
+
 pub const BASELINE_SQL: &str = r#"
 -- ============================================================
 -- Notes & collections
@@ -867,6 +926,16 @@ CREATE TABLE habit_logs (
   done     INTEGER NOT NULL DEFAULT 1 CHECK (done IN (0, 1)),
   UNIQUE (habit_id, log_date)
 );
+
+-- Water reminder (schema v15, see MIGRATION_14_15 for the rationale).
+CREATE TABLE water_logs (
+  uid        TEXT PRIMARY KEY,
+  amount_ml  INTEGER NOT NULL CHECK (amount_ml > 0),
+  logged_at  TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_water_logs_logged_at ON water_logs(logged_at);
 
 CREATE TABLE tasks (
   id         INTEGER PRIMARY KEY,

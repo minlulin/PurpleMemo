@@ -124,8 +124,8 @@ function expectBytes(value: unknown, expected: number[]): void {
   assert.deepEqual(Array.from(value), expected);
 }
 
-test("BACKUP_TABLES covers the 31 data tables and excludes the derived notes_fts index", () => {
-  assert.equal(BACKUP_TABLES.length, 31);
+test("BACKUP_TABLES covers the 32 data tables and excludes the derived notes_fts index", () => {
+  assert.equal(BACKUP_TABLES.length, 32);
   assert.ok(
     BACKUP_TABLES.includes("inbox_items"),
     "the capture inbox is backed up",
@@ -147,7 +147,7 @@ test("BACKUP_TABLES covers the 31 data tables and excludes the derived notes_fts
 });
 
 test("readBackupData queries each table once, reads photo bytes, stamps the manifest", async () => {
-  // One canned result per query, in call order: 31 table reads, then the
+  // One canned result per query, in call order: 32 table reads, then the
   // photos path lookup. (Hand-counting this list is how you get off-by-one.)
   const tableResults: Queryable[][] = BACKUP_TABLES.map((t) =>
     t === "collections" ? [{ id: 2, name: "Work" }] : [],
@@ -163,7 +163,7 @@ test("readBackupData queries each table once, reads photo bytes, stamps the mani
   assert.equal(photos[0]?.path, "photos/2026/10/aaa.jpg");
   expectBytes(photos[0]?.bytes, [1, 2, 3]); // mock readPhoto bytes
   const queries = driver.callsTo("query").map((c) => c.args[0] as string);
-  assert.equal(queries.length, 32); // 31 tables + the photo-size lookup
+  assert.equal(queries.length, 33); // 32 tables + the photo-size lookup
   // The export cap needs each photo's stored size, so the lookup reads it in
   // the same pass as the path (no second query, no bytes).
   assert.ok(
@@ -624,7 +624,7 @@ test("parseBackupZip rejects payloads whose data is not a table map", () => {
 });
 
 test("a current-format manifest must name every table (D1)", () => {
-  // The exporter writes all 31 keys, so a version-4 manifest missing one is
+  // The exporter writes all 32 keys, so a current-format manifest missing one is
   // not "an empty table" — it is a file this app did not write. `applyBackup`
   // deletes every table and then inserts `data[table] ?? []`, so accepting it
   // would wipe the live rows of the table it leaves out.
@@ -636,7 +636,7 @@ test("a current-format manifest must name every table (D1)", () => {
       assert.ok(e instanceof Error);
       assert.match(e.message, /is incomplete/);
       assert.match(e.message, /table notes/);
-      assert.match(e.message, /all 31 tables/);
+      assert.match(e.message, /all 32 tables/);
       assert.match(e.message, /would empty the tables it leaves out/);
       return true;
     },
@@ -660,8 +660,8 @@ test("a manifest missing most tables names the count, not thirty errors (D1)", (
       ),
     (e: unknown) => {
       assert.ok(e instanceof Error);
-      assert.match(e.message, /missing 30 tables \(/);
-      assert.match(e.message, /… and 24 more/);
+      assert.match(e.message, /missing 31 tables \(/);
+      assert.match(e.message, /… and 25 more/);
       return true;
     },
   );
@@ -835,11 +835,25 @@ test("a v2 payload upgrades to v4 with empty links and Trash tables", () => {
   assert.deepEqual(parsed.payload.data.trash_items, []);
 });
 
-test("a v3 payload upgrades to v4 with an empty Trash table", () => {
+test("a v3 payload upgrades to the current format with an empty Trash table", () => {
   const v3 = { ...samplePayload(), version: 3 };
   const parsed = parseBackupZip(zipWithPayload(v3));
   assert.equal(parsed.payload.version, BACKUP_FORMAT_VERSION);
   assert.deepEqual(parsed.payload.data.trash_items, []);
+  assert.deepEqual(parsed.payload.data.water_logs, []);
+});
+
+test("a v4 payload upgrades to the current format with an empty water ledger", () => {
+  // The archive 0.4.0 wrote: every table it knew, no `water_logs` (schema v15).
+  // Its own rows must survive untouched, and the new table arrives empty.
+  const v4 = { ...samplePayload(), version: 4 };
+  // A real v4 archive cannot carry the table at all — the exporter of that
+  // build did not know it.
+  delete v4.data.water_logs;
+  const parsed = parseBackupZip(zipWithPayload(v4));
+  assert.equal(parsed.payload.version, BACKUP_FORMAT_VERSION);
+  assert.deepEqual(parsed.payload.data.water_logs, []);
+  assert.deepEqual(parsed.payload.data.notes, [NOTE_ROW]);
 });
 
 test("malformed Trash snapshot data is rejected before backup apply", () => {
@@ -942,7 +956,7 @@ test("applyBackup writes photo files first, then replaces all data in one batch"
   // D1-1 content-addressed like Rust) from the bytes — different from the
   // zip path — so the row is re-pointed at the real location instead of
   // trusting the zip path.
-  assert.deepEqual(result, { tables: 31, rows: 2, photos: 1 });
+  assert.deepEqual(result, { tables: 32, rows: 2, photos: 1 });
 
   // Photo files go through savePhoto BEFORE any DB write — a photo failure
   // must leave the current data untouched.
@@ -966,7 +980,7 @@ test("applyBackup writes photo files first, then replaces all data in one batch"
     params?: unknown[];
   }[];
   const deletes = statements.filter((s) => s.sql.startsWith("DELETE FROM "));
-  // 31 table replacements, then the sync-storage deletions §10.1 adds
+  // 32 table replacements, then the sync-storage deletions §10.1 adds
   // (delivery rows and acks before their parents, then the stamps, v11's
   // aliases and v12's GC log).
   assert.deepEqual(
@@ -1308,7 +1322,7 @@ test("summarizeBackup counts rows and photos for the import summary", () => {
     payload: samplePayload(),
     photos: samplePhotos(),
   });
-  assert.equal(summary.tableCount, 31);
+  assert.equal(summary.tableCount, 32);
   assert.equal(summary.rowCount, 2);
   assert.equal(summary.photoCount, 1);
   assert.equal(summary.exportedAt, "2026-10-12T03:00:00.000Z");
@@ -1819,8 +1833,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    14,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 only indexes",
+    15,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 

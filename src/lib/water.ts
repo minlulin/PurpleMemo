@@ -1,0 +1,388 @@
+// Water reminder: the append-only drink ledger (schema v15), the daily goal
+// formula, its device-local settings, and the pure pace-aware reminder
+// schedule.
+//
+// The goal is the owner's decision (2026-11-29): body weight (kg) x 35 ml,
+// rounded to the nearest 100 ml, with an optional hot-climate uplift, and a
+// manual override that always wins. Everything here is arithmetic on stored
+// rows and settings — no clock reads except the caller's `now`.
+
+import type { DataDriver } from "../data/driver.ts";
+import { addDays, localISODateTime, todayLocal } from "./dates.ts";
+import { createSettingsRepo, SETTING_KEYS } from "./settings.ts";
+import { deleteStatements, outboxStatements } from "./sync/store.ts";
+import type { WaterLogRow } from "./types.ts";
+import { newUid } from "./uid.ts";
+
+/**
+ * The goal settings. They live in `settings` rows, device-local in the same
+ * sense the theme is: ordinary preferences of this installation, never synced
+ * (the `settings` table is §2.2 and never leaves a device).
+ */
+export interface WaterSettings {
+  /** Body weight in kg, or null when the person has not set it up yet. */
+  weightKg: number | null;
+  /** Hot climate: +15% on the weight-based goal. */
+  hotClimate: boolean;
+  /** Manual goal in ml; null means "use the formula". Always wins. */
+  goalOverrideMl: number | null;
+  /** One tap on the card adds this much. */
+  cupSizeMl: number;
+  /** Wake window, local `HH:mm`. */
+  wakeStart: string;
+  wakeEnd: string;
+  /** Reminder spacing in hours. */
+  intervalHours: number;
+  /** False turns water reminders off entirely; null = follow the goal. */
+  remindersEnabled: boolean | null;
+}
+
+export const DEFAULT_WATER_SETTINGS: WaterSettings = {
+  weightKg: null,
+  hotClimate: false,
+  goalOverrideMl: null,
+  cupSizeMl: 250,
+  wakeStart: "07:00",
+  wakeEnd: "22:00",
+  intervalHours: 2,
+  remindersEnabled: null,
+};
+
+/** Millilitres per kilogram of body weight (the owner's 35 ml rule). */
+export const ML_PER_KG = 35;
+/** The hot-climate uplift: +15%. */
+export const HOT_CLIMATE_FACTOR = 1.15;
+
+/** Round to the nearest 100 ml; half-up, so 2449 -> 2400 and 2450 -> 2500. */
+export function round100(ml: number): number {
+  return Math.round(ml / 100) * 100;
+}
+
+/**
+ * The goal in ml: the manual override if one is set, else the weight formula,
+ * else null (no weight -> no goal, and the card invites setup instead of
+ * showing a broken number).
+ */
+export function dailyGoalMl(settings: WaterSettings): number | null {
+  if (settings.goalOverrideMl !== null && settings.goalOverrideMl > 0) {
+    return Math.round(settings.goalOverrideMl);
+  }
+  if (settings.weightKg === null || settings.weightKg <= 0) return null;
+  const base =
+    settings.weightKg *
+    ML_PER_KG *
+    (settings.hotClimate ? HOT_CLIMATE_FACTOR : 1);
+  return round100(base);
+}
+
+/** Progress as a 0..1 fraction, for the glass fill. No goal fills nothing. */
+export function progressFraction(
+  totalMl: number,
+  goalMl: number | null,
+): number {
+  if (goalMl === null || goalMl <= 0) return 0;
+  const fraction = totalMl / goalMl;
+  if (!Number.isFinite(fraction)) return 0;
+  return Math.min(1, Math.max(0, fraction));
+}
+
+/** Has today's goal been met? An unknown goal is never met. */
+export function goalMet(totalMl: number, goalMl: number | null): boolean {
+  return goalMl !== null && goalMl > 0 && totalMl >= goalMl;
+}
+
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function positive(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
+}
+
+/**
+ * Pure: the settings as stored, with every unreadable or nonsense value
+ * normalized to its default. A hand-edited or older row must never produce a
+ * broken card, a zero-cup button or an alarm at 25:00.
+ */
+export function parseWaterSettings(raw: {
+  weightKg?: unknown;
+  hotClimate?: unknown;
+  goalOverrideMl?: unknown;
+  cupSizeMl?: unknown;
+  wakeStart?: unknown;
+  wakeEnd?: unknown;
+  intervalHours?: unknown;
+  remindersEnabled?: unknown;
+}): WaterSettings {
+  const d = DEFAULT_WATER_SETTINGS;
+  const weight = positive(raw.weightKg);
+  const override = positive(raw.goalOverrideMl);
+  const cup = positive(raw.cupSizeMl);
+  const interval = positive(raw.intervalHours);
+  const wakeStart =
+    typeof raw.wakeStart === "string" && CLOCK.test(raw.wakeStart)
+      ? raw.wakeStart
+      : d.wakeStart;
+  const wakeEnd =
+    typeof raw.wakeEnd === "string" && CLOCK.test(raw.wakeEnd)
+      ? raw.wakeEnd
+      : d.wakeEnd;
+  return {
+    weightKg: weight,
+    hotClimate: raw.hotClimate === true,
+    goalOverrideMl: override,
+    cupSizeMl: cup === null ? d.cupSizeMl : Math.round(cup),
+    wakeStart,
+    wakeEnd,
+    // A reminder loop of zero would fire forever; cap the silly values too.
+    intervalHours:
+      interval === null
+        ? d.intervalHours
+        : Math.min(12, Math.max(0.5, interval)),
+    remindersEnabled:
+      raw.remindersEnabled === true
+        ? true
+        : raw.remindersEnabled === false
+          ? false
+          : null,
+  };
+}
+
+/** Minutes from midnight for a `HH:mm` clock time. */
+function minutesOfDay(clock: string): number {
+  const [hours, minutes] = clock.split(":").map(Number);
+  return (hours ?? 0) * 60 + (minutes ?? 0);
+}
+
+function clockOfMinutes(minutes: number): string {
+  const wrapped = ((minutes % 1440) + 1440) % 1440;
+  const hours = Math.floor(wrapped / 60);
+  const mins = wrapped % 60;
+  return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+}
+
+function minutesOfIso(iso: string): number {
+  return minutesOfDay(iso.slice(11, 16));
+}
+
+/** The local day of an ISO local timestamp, `yyyy-MM-dd`. */
+export function dayOf(iso: string): string {
+  return iso.slice(0, 10);
+}
+
+export interface WaterReminderInput {
+  /** Today's drink timestamps, local ISO, in any order. */
+  logsToday: readonly string[];
+  totalMl: number;
+  goalMl: number | null;
+  settings: WaterSettings;
+  /** Local ISO `yyyy-MM-ddTHH:mm`, the instant the schedule is asked for. */
+  now: string;
+}
+
+/**
+ * The next reminder time, or null.
+ *
+ * The pace rule: next = the last drink + the interval. A person who drank
+ * recently is not nagged; one whose interval has already elapsed is due now;
+ * and a person who has not drunk anything today starts the day on the wake
+ * window's schedule rather than an arbitrary clock time. Nothing is returned
+ * when the goal is met, reminders are off, or the answer would fall outside
+ * today's wake window — the caller re-asks; the window is not something a
+ * notification should sit on the far side of.
+ */
+export function nextWaterReminderAt(input: WaterReminderInput): string | null {
+  const { settings, now } = input;
+  if (settings.remindersEnabled === false) return null;
+  if (goalMet(input.totalMl, input.goalMl)) return null;
+  if (input.goalMl === null) return null; // no goal, no nagging
+
+  const nowMinutes = minutesOfIso(now);
+  const start = minutesOfDay(settings.wakeStart);
+  const end = minutesOfDay(settings.wakeEnd);
+  if (nowMinutes < start || nowMinutes > end) return null;
+
+  const interval = settings.intervalHours * 60;
+  const today = dayOf(now);
+  const logs = input.logsToday
+    .filter((entry) => dayOf(entry) === today)
+    .map(minutesOfIso);
+  const last = logs.length === 0 ? null : Math.max(...logs);
+  const baseline = last === null ? start : last;
+  // A slot the day has already passed is due now — the notification is late
+  // by definition, and pretending it belongs to an earlier minute would make
+  // the next ask compute the same past instant forever.
+  const candidate = Math.max(baseline + interval, nowMinutes);
+  if (candidate > end) return null;
+  return `${today}T${clockOfMinutes(candidate)}`;
+}
+
+/** A drink's timestamp for "now", the local shape every date column stores. */
+export function drinkNow(now: Date = new Date()): string {
+  return localISODateTime(now);
+}
+
+export function createWaterRepo(driver: DataDriver) {
+  const settings = createSettingsRepo(driver);
+
+  async function readSettings(): Promise<WaterSettings> {
+    const [
+      weightKg,
+      hotClimate,
+      goalOverrideMl,
+      cupSizeMl,
+      wakeStart,
+      wakeEnd,
+      intervalHours,
+      remindersEnabled,
+    ] = await Promise.all([
+      settings.getJSON<unknown>(SETTING_KEYS.waterWeightKg),
+      settings.getJSON<unknown>(SETTING_KEYS.waterHotClimate),
+      settings.getJSON<unknown>(SETTING_KEYS.waterGoalOverrideMl),
+      settings.getJSON<unknown>(SETTING_KEYS.waterCupSizeMl),
+      settings.getJSON<unknown>(SETTING_KEYS.waterWakeStart),
+      settings.getJSON<unknown>(SETTING_KEYS.waterWakeEnd),
+      settings.getJSON<unknown>(SETTING_KEYS.waterIntervalHours),
+      settings.getJSON<unknown>(SETTING_KEYS.waterRemindersEnabled),
+    ]);
+    return parseWaterSettings({
+      weightKg,
+      hotClimate,
+      goalOverrideMl,
+      cupSizeMl,
+      wakeStart,
+      wakeEnd,
+      intervalHours,
+      remindersEnabled,
+    });
+  }
+
+  return {
+    settings: readSettings,
+
+    /** Write the settings given; keys left out keep their stored value. */
+    async saveSettings(patch: Partial<WaterSettings>): Promise<void> {
+      const entries: { key: string; value: unknown }[] = [];
+      if (patch.weightKg !== undefined)
+        entries.push({
+          key: SETTING_KEYS.waterWeightKg,
+          value: patch.weightKg,
+        });
+      if (patch.hotClimate !== undefined)
+        entries.push({
+          key: SETTING_KEYS.waterHotClimate,
+          value: patch.hotClimate,
+        });
+      if (patch.goalOverrideMl !== undefined)
+        entries.push({
+          key: SETTING_KEYS.waterGoalOverrideMl,
+          value: patch.goalOverrideMl,
+        });
+      if (patch.cupSizeMl !== undefined)
+        entries.push({
+          key: SETTING_KEYS.waterCupSizeMl,
+          value: patch.cupSizeMl,
+        });
+      if (patch.wakeStart !== undefined)
+        entries.push({
+          key: SETTING_KEYS.waterWakeStart,
+          value: patch.wakeStart,
+        });
+      if (patch.wakeEnd !== undefined)
+        entries.push({
+          key: SETTING_KEYS.waterWakeEnd,
+          value: patch.wakeEnd,
+        });
+      if (patch.intervalHours !== undefined)
+        entries.push({
+          key: SETTING_KEYS.waterIntervalHours,
+          value: patch.intervalHours,
+        });
+      if (patch.remindersEnabled !== undefined)
+        entries.push({
+          key: SETTING_KEYS.waterRemindersEnabled,
+          value: patch.remindersEnabled,
+        });
+      if (entries.length > 0) await settings.setManyJSON(entries);
+    },
+
+    /**
+     * Record one drink. A drink IS a `water_logs` row, so it records like any
+     * other mutation: the insert and its outbox op commit together (§6.1).
+     */
+    async log(amountMl: number, at: string = drinkNow()): Promise<string> {
+      const amount = Math.round(amountMl);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error("a drink must be a positive number of millilitres");
+      }
+      const uid = newUid();
+      const created = drinkNow();
+      await driver.batch([
+        {
+          sql: "INSERT INTO water_logs (uid, amount_ml, logged_at, created_at) VALUES (?, ?, ?, ?)",
+          params: [uid, amount, at, created],
+        },
+        ...outboxStatements([
+          {
+            table: "water_logs",
+            uid,
+            kind: "create",
+            fields: { amount_ml: amount, logged_at: at, created_at: created },
+          },
+        ]),
+      ]);
+      return uid;
+    },
+
+    /** Remove one drink by its cross-device identity. */
+    async remove(uid: string): Promise<void> {
+      await driver.batch([
+        { sql: "DELETE FROM water_logs WHERE uid = ?", params: [uid] },
+        ...deleteStatements([{ table: "water_logs", uid }]),
+      ]);
+    },
+
+    /** One day's rows, earliest first — the totals and the schedule's input. */
+    async logsForDay(date: string = todayLocal()): Promise<WaterLogRow[]> {
+      return driver.query<WaterLogRow>(
+        "SELECT uid, amount_ml, logged_at, created_at FROM water_logs WHERE logged_at >= ? AND logged_at < ? ORDER BY logged_at, uid",
+        [`${date}T00:00`, `${addDays(date, 1)}T00:00`],
+      );
+    },
+
+    async todayTotalMl(date: string = todayLocal()): Promise<number> {
+      const [row] = await driver.query<{ total: number | null }>(
+        "SELECT SUM(amount_ml) AS total FROM water_logs WHERE logged_at >= ? AND logged_at < ?",
+        [`${date}T00:00`, `${addDays(date, 1)}T00:00`],
+      );
+      return typeof row?.total === "number" ? row.total : 0;
+    },
+
+    /**
+     * The last `days` days ending today, oldest first, each with its total.
+     * One range read and a group-by: the card's 7-day row must not be seven
+     * queries.
+     */
+    async dailyTotals(
+      days = 7,
+      today: string = todayLocal(),
+    ): Promise<{ date: string; totalMl: number }[]> {
+      const count = Math.max(1, Math.floor(days));
+      const from = addDays(today, -(count - 1));
+      const rows = await driver.query<{ day: string; total: number }>(
+        `SELECT substr(logged_at, 1, 10) AS day, SUM(amount_ml) AS total
+           FROM water_logs
+          WHERE logged_at >= ? AND logged_at < ?
+          GROUP BY day`,
+        [`${from}T00:00`, `${addDays(today, 1)}T00:00`],
+      );
+      const byDay = new Map(rows.map((row) => [row.day, row.total]));
+      const out: { date: string; totalMl: number }[] = [];
+      for (let i = count - 1; i >= 0; i--) {
+        const date = addDays(today, -i);
+        out.push({ date, totalMl: byDay.get(date) ?? 0 });
+      }
+      return out;
+    },
+  };
+}

@@ -46,8 +46,15 @@ export const BACKUP_APP = "purple-memo";
  * Payload version. v2 adds the quick-capture inbox; v1 remains importable and
  * upgrades with an empty `inbox_items`, because a capture inbox that vanished
  * on upgrade would be data loss dressed as a migration.
+ *
+ * v5 adds schema v15's `water_logs`. The bump is what makes old archives
+ * importable: a v4 manifest does not carry the table, and at the CURRENT
+ * version an absent key is refused as an incomplete file (D1). `upgradeBackupData`
+ * therefore adds `water_logs: []` to a v4 archive — and to v1-v3, which lack
+ * every table introduced after them — while a backup this build writes carries
+ * the table itself, so both directions hold and no data is invented.
  */
-export const BACKUP_FORMAT_VERSION = 4;
+export const BACKUP_FORMAT_VERSION = 5;
 export const BACKUP_JSON_ENTRY = "backup.json";
 export const PHOTOS_ZIP_PREFIX = "photos/";
 
@@ -129,7 +136,7 @@ function mib(bytes: number): number {
 }
 
 /**
- * The 31 data tables (the 32nd, notes_fts, is trigger-maintained).
+ * The 32 data tables (the 33rd, notes_fts, is trigger-maintained).
  *
  * The six device-local sync-storage tables (`sync_*`, schema v8) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
@@ -155,6 +162,7 @@ export const BACKUP_TABLES = [
   "shopping_items",
   "habits",
   "habit_logs",
+  "water_logs",
   "tasks",
   "reminders",
   "contacts",
@@ -489,21 +497,34 @@ function upgradeBackupData(payload: BackupPayload): BackupPayload {
       return {
         ...payload,
         version: BACKUP_FORMAT_VERSION,
-        data: { ...payload.data, inbox_items: [], links: [], trash_items: [] },
+        data: {
+          ...payload.data,
+          inbox_items: [],
+          links: [],
+          trash_items: [],
+          water_logs: [],
+        },
       };
     case 2:
       // v2 has the capture inbox but no relationships table.
       return {
         ...payload,
         version: BACKUP_FORMAT_VERSION,
-        data: { ...payload.data, links: [], trash_items: [] },
+        data: { ...payload.data, links: [], trash_items: [], water_logs: [] },
       };
     case 3:
       // v3 has links but no Trash table.
       return {
         ...payload,
         version: BACKUP_FORMAT_VERSION,
-        data: { ...payload.data, trash_items: [] },
+        data: { ...payload.data, trash_items: [], water_logs: [] },
+      };
+    case 4:
+      // v4 is the schema-v14 shape: everything up to Trash, but no water ledger.
+      return {
+        ...payload,
+        version: BACKUP_FORMAT_VERSION,
+        data: { ...payload.data, water_logs: [] },
       };
     default:
       throw new Error(

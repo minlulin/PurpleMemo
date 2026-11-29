@@ -37,7 +37,10 @@ export type SyncAuthority =
   | "desktop-owned"
   | "desktop-to-mobile";
 
-/** The narrow 17-table core (docs/ANDROID_DESIGN.md decision 1), §2.1.
+/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Eighteen
+ * tables: the original seventeen plus `water_logs`, added with schema v15.
+ * A drink is a create/delete row like a habit check-in, so it earns the same
+ * two-way authority.
  *
  * F-3 (2026-11-16, owner's call): `shops` is create-only, not desktop-owned.
  * A new shop walking in is exactly the quick-capture case — the phone could
@@ -62,6 +65,9 @@ export const SYNC_TABLES = {
   shopping_lists: "two-way",
   shopping_items: "two-way",
   vault_items: "desktop-to-mobile",
+  // Schema v15. The order matches `schema::SYNCED_TABLES` (and, for the first
+  // seventeen, `schema::UID_TABLES`); `store.test.ts` pins the two together.
+  water_logs: "two-way",
 } as const satisfies Record<string, SyncAuthority>;
 
 export type SyncTable = keyof typeof SYNC_TABLES;

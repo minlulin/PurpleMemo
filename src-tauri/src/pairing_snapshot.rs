@@ -23,7 +23,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::Connection;
 use serde_json::{json, Map as JsonMap, Number, Value as JsonValue};
 
-use crate::schema::UID_TABLES;
+use crate::schema::SYNCED_TABLES;
 
 /// §8.3's op bound, applied to rows in one batch.
 pub const MAX_SNAPSHOT_BATCH_OPS: usize = 200;
@@ -351,7 +351,7 @@ fn read_all(conn: &Connection) -> Result<Snapshot, String> {
         })
         .map_err(|e| format!("could not read this device's id: {e}"))?;
     let mut rows = Vec::new();
-    for table in UID_TABLES {
+    for table in SYNCED_TABLES {
         rows.extend(read_table(conn, table, &device_id)?);
     }
     let tombstones = read_tombstones(conn)?;
@@ -568,11 +568,11 @@ fn read_tombstones(conn: &Connection) -> Result<Vec<SnapshotTombstone>, String> 
         let table: String = row
             .get(0)
             .map_err(|e| format!("could not read a tombstone: {e}"))?;
-        // §2.1/§2.2: only the 17 tables can have a tombstone; anything else in
+        // §2.1/§2.2: only a synced table can have a tombstone; anything else in
         // this table is corruption and must not be shipped anywhere. Refused,
         // not skipped: a tombstone that reached the phone would delete a row
         // there, so the whole read fails and the pair surface says why.
-        if !UID_TABLES.contains(&table.as_str()) {
+        if !SYNCED_TABLES.contains(&table.as_str()) {
             return Err(format!(
                 "a tombstone names {table}, which is not a synced table (§2.1)"
             ));
@@ -779,8 +779,8 @@ mod tests {
         let snapshot = read_snapshot(&conn).expect("snapshot");
         let tables: Vec<&str> = snapshot.rows.iter().map(|row| row.table.as_str()).collect();
         assert!(
-            tables.iter().all(|table| UID_TABLES.contains(table)),
-            "every row names one of the 17 tables (§2.1)"
+            tables.iter().all(|table| SYNCED_TABLES.contains(table)),
+            "every row names one of the synced tables (§2.1)"
         );
         assert!(tables.contains(&"notes"));
         // §2.2: the database holds many other tables; none of them travels.
@@ -918,8 +918,8 @@ mod tests {
                 batch
                     .rows
                     .iter()
-                    .all(|row| UID_TABLES.contains(&row.table.as_str())),
-                "every row in every batch names one of the 17 tables (§2.1)"
+                    .all(|row| SYNCED_TABLES.contains(&row.table.as_str())),
+                "every row in every batch names one of the synced tables (§2.1)"
             );
         }
         // Positive controls: the synced note and the vault's own line travelled.

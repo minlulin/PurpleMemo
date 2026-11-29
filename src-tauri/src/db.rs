@@ -781,6 +781,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         11 => Some(schema::MIGRATION_11_12),
         12 => Some(schema::MIGRATION_12_13),
         13 => Some(schema::MIGRATION_13_14),
+        14 => Some(schema::MIGRATION_14_15),
         _ => None,
     }
 }
@@ -2187,10 +2188,10 @@ mod tests {
         }
     }
 
-    // -- Baseline schema: 41 tables, user_version = SCHEMA_VERSION, seeds, FK on
+    // -- Baseline schema: 42 tables, user_version = SCHEMA_VERSION, seeds, FK on
 
     #[test]
-    fn baseline_schema_has_41_tables_and_the_declared_user_version() {
+    fn baseline_schema_has_42_tables_and_the_declared_user_version() {
         // The number lives in schema::SCHEMA_VERSION; the old name hard-coded
         // `user_version 4` and went stale when v5 landed.
         let (_dir, conn) = open_baseline("schema");
@@ -2198,7 +2199,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
     }
 
     // -- Hot foreign-key columns are indexed ---------------------
@@ -2299,7 +2300,7 @@ mod tests {
     fn init_schema_is_idempotent_and_fresh_only() {
         let (_dir, conn) = open_baseline("idempotent");
         init_schema(&conn).expect("second init is a no-op");
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
     }
 
     // -- Sequential, forward-only migrations --------
@@ -2368,7 +2369,7 @@ mod tests {
         // carries, or the real 7 -> 8 step collides with them.
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.pragma_update(None, "user_version", 1i64)
             .expect("stamp v1");
         conn.execute_batch(
@@ -2431,7 +2432,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
         // Data, FTS content, settings and foreign-key rows all survived.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 1);
         let collection: i64 = conn
@@ -2608,7 +2609,7 @@ mod tests {
         // carries, or the real 7 -> 8 step collides with them.
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.pragma_update(None, "user_version", 6i64)
             .expect("stamp v6");
         conn.execute_batch(
@@ -2773,7 +2774,7 @@ mod tests {
             .expect("apply baseline");
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.pragma_update(None, "user_version", 7i64)
             .expect("stamp v7");
         conn.execute_batch(
@@ -2835,7 +2836,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
 
         // Exactly one state row, minted with the SAME uuid expression as every
         // synced row (one expression, two callers — as for v7).
@@ -2977,7 +2978,7 @@ mod tests {
         strip_uid_aliases(&conn);
         strip_tombstone_gc_log(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.execute_batch(
             "DROP INDEX idx_trash_items_entity;
              DROP INDEX idx_trash_items_deleted;
@@ -3109,8 +3110,70 @@ mod tests {
         }
         assert_eq!(
             table_count(&conn),
-            41,
-            "v10 adds no table; v11's alias table and v12's GC log add two"
+            42,
+            "v10 adds no table; v11's alias table and v12's GC log add two, v15's water_logs one"
+        );
+    }
+
+    #[test]
+    fn migration_14_15_adds_water_logs_without_touching_anything_else() {
+        // A v14 database is this build's baseline minus the v15 table. Rebuilding
+        // it that way exercises the real step rather than the baseline.
+        let (_dir, conn) = open_baseline("migrate-14-15");
+        conn.execute_batch(
+            "DROP INDEX idx_water_logs_logged_at;
+             DROP TABLE water_logs;
+             INSERT INTO settings (key, value) VALUES ('water-sentinel', 'kept');",
+        )
+        .expect("strip the v15 additions");
+        conn.pragma_update(None, "user_version", 14i64)
+            .expect("stamp v14");
+
+        init_schema(&conn).expect("migrate 14 -> 15");
+
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("read user_version");
+        assert_eq!(version, schema::SCHEMA_VERSION);
+        assert_eq!(table_count(&conn), 42);
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM settings WHERE key = 'water-sentinel'"
+            ),
+            1,
+            "the step rewrites nothing it did not add"
+        );
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='idx_water_logs_logged_at'"
+            ),
+            1,
+            "the range index comes with the table"
+        );
+        // The row shape and both CHECK-free guarantees that matter: uid is the
+        // identity, and a drink of nothing is refused.
+        conn.execute(
+            "INSERT INTO water_logs (uid, amount_ml, logged_at, created_at) VALUES ('u1', 250, '2026-11-29T08:00', '2026-11-29T08:00')",
+            [],
+        )
+        .expect("a drink lands");
+        assert!(
+            conn.execute(
+                "INSERT INTO water_logs (uid, amount_ml, logged_at, created_at) VALUES ('u1', 300, '2026-11-29T09:00', '2026-11-29T09:00')",
+                [],
+            )
+            .is_err(),
+            "uid is the primary key"
+        );
+        assert!(
+            conn.execute(
+                "INSERT INTO water_logs (uid, amount_ml, logged_at, created_at) VALUES ('u2', 0, '2026-11-29T09:00', '2026-11-29T09:00')",
+                [],
+            )
+            .is_err(),
+            "a drink must be a positive amount"
         );
     }
 
@@ -3184,9 +3247,19 @@ mod tests {
 
     /// Remove the v14 expression index so a fixture can be an honest pre-v14
     /// database.
-    fn strip_month_day_index(conn: &Connection) {
-        conn.execute_batch("DROP INDEX IF EXISTS idx_memories_month_day;")
-            .expect("strip the v14 month-day index");
+    /// Remove what the current baseline carries but an older install did not:
+    /// the v14 month-day index and the v15 water ledger. The fixtures below all
+    /// start from the current baseline and step the schema backwards, so every
+    /// fresh-install-only addition has to be undone explicitly — otherwise the
+    /// migration that introduces it collides with the table that is already
+    /// there.
+    fn strip_newest_schema_additions(conn: &Connection) {
+        conn.execute_batch(
+            "DROP INDEX IF EXISTS idx_memories_month_day;
+             DROP INDEX IF EXISTS idx_water_logs_logged_at;
+             DROP TABLE IF EXISTS water_logs;",
+        )
+        .expect("strip the v14 month-day index and the v15 water ledger");
     }
 
     /// `EXPLAIN QUERY PLAN` for `sql`, one `detail` line per node, joined.
@@ -3215,7 +3288,7 @@ mod tests {
         conn.execute_batch(schema::BASELINE_SQL)
             .expect("apply baseline");
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.pragma_update(None, "user_version", 12i64)
             .expect("stamp v12");
         (dir, conn)
@@ -3230,7 +3303,7 @@ mod tests {
         let conn = open_encrypted_db(&dir.db_path(), &key).expect("open encrypted db");
         conn.execute_batch(schema::BASELINE_SQL)
             .expect("apply baseline");
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.pragma_update(None, "user_version", 13i64)
             .expect("stamp v13");
         conn.execute_batch(
@@ -3266,7 +3339,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41, "an index is not a table");
+        assert_eq!(table_count(&conn), 42, "an index is not a table");
         for name in ["idx_income_wallet_date", "idx_expense_wallet_date"] {
             assert_eq!(
                 scalar_i64(
@@ -3318,7 +3391,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41, "an index is not a table");
+        assert_eq!(table_count(&conn), 42, "an index is not a table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3455,7 +3528,7 @@ mod tests {
         strip_uid_aliases(&conn);
         strip_tombstone_gc_log(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.execute_batch(
             "INSERT INTO notes (uid, title, content, tags, created_at, updated_at)
                VALUES ('22222222-2222-4222-8222-222222222222', 'Pre-v11 note', 'body', '', '2026-01-01', '2026-01-01');
@@ -3500,7 +3573,7 @@ mod tests {
         assert_eq!(version, schema::SCHEMA_VERSION);
         // The fixture is v10, so this walks the v11 and v12 steps as well —
         // everything the fixture held has to survive both.
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
 
         // The new table starts empty — nothing before v11 ever folded — and is
         // usable, with the self-alias a CHECK refusal rather than a row.
@@ -3577,7 +3650,7 @@ mod tests {
             .expect("apply baseline");
         strip_tombstone_gc_log(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.execute_batch(
             "INSERT INTO notes (uid, title, content, tags, created_at, updated_at)
                VALUES ('22222222-2222-4222-8222-222222222222', 'Pre-v12 note', 'body', '', '2026-01-01', '2026-01-01');
@@ -3623,7 +3696,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
 
         // The new table starts empty — nothing before v12 ever pruned a
         // tombstone — and is usable, with one row per record.
@@ -3749,7 +3822,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
     }
 
     #[test]
@@ -3857,7 +3930,7 @@ mod tests {
             // carries, or the real 7 -> 8 step collides with them.
             strip_sync_storage(&conn);
             strip_wallet_indexes(&conn);
-            strip_month_day_index(&conn);
+            strip_newest_schema_additions(&conn);
             conn.pragma_update(None, "user_version", 1i64)
                 .expect("stamp v1");
             conn.execute_batch(
@@ -3988,7 +4061,7 @@ mod tests {
         // carries, or the real 7 -> 8 step collides with them.
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.pragma_update(None, "user_version", 2i64)
             .expect("stamp v2");
         conn.execute_batch(
@@ -4047,7 +4120,7 @@ mod tests {
         // carries, or the real 7 -> 8 step collides with them.
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.pragma_update(None, "user_version", 3i64)
             .expect("stamp v3");
         (dir, conn)
@@ -4058,7 +4131,7 @@ mod tests {
         let (_dir, migrated) = seeded_v3("trash-migration");
         let (_fresh_dir, fresh) = open_baseline("trash-baseline");
         init_schema(&migrated).expect("migrate 3 -> 4");
-        assert_eq!(table_count(&migrated), 41);
+        assert_eq!(table_count(&migrated), 42);
         for name in [
             "trash_items",
             "idx_trash_items_entity",
@@ -4133,7 +4206,7 @@ mod tests {
         // carries, or the real 7 -> 8 step collides with them.
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
-        strip_month_day_index(&conn);
+        strip_newest_schema_additions(&conn);
         conn.pragma_update(None, "user_version", 4i64)
             .expect("stamp v4");
         conn.execute_batch(
@@ -4233,7 +4306,7 @@ mod tests {
         conn.execute_batch("DROP TABLE trash_items")
             .expect("remove migration obstacle");
         init_schema(&conn).expect("retry succeeds");
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
     }
 
     #[test]
@@ -4254,7 +4327,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
         // Everything version 2 held is still there, including what the v2
         // migration added — a v2 database is one that already had the capture inbox.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 2);
@@ -4279,7 +4352,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -4303,7 +4376,7 @@ mod tests {
         );
         // A second run changes nothing.
         init_schema(&conn).expect("second run is a no-op");
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
     }
 
     #[test]
@@ -4324,7 +4397,7 @@ mod tests {
         );
         conn.execute_batch("DROP TABLE links").expect("clear it");
         init_schema(&conn).expect("the retry succeeds");
-        assert_eq!(table_count(&conn), 41);
+        assert_eq!(table_count(&conn), 42);
     }
 
     #[test]
@@ -5465,7 +5538,7 @@ mod tests {
             schema::SCHEMA_VERSION,
             "{file} did not reach the current schema version"
         );
-        assert_eq!(table_count(conn), 41);
+        assert_eq!(table_count(conn), 42);
 
         let note: (String, String, String, i64) = conn
             .query_row(

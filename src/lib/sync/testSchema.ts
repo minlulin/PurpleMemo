@@ -112,6 +112,13 @@ CREATE TABLE habit_logs (
   done INTEGER NOT NULL DEFAULT 1 CHECK (done IN (0, 1)),
   UNIQUE (habit_id, log_date)
 );
+-- Schema v15: the water ledger, whose uid IS its primary key.
+CREATE TABLE water_logs (
+  uid TEXT PRIMARY KEY,
+  amount_ml INTEGER NOT NULL CHECK (amount_ml > 0),
+  logged_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE wallets (
   id INTEGER PRIMARY KEY,
   uid TEXT,

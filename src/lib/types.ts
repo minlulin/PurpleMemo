@@ -185,6 +185,17 @@ export interface HabitLogRow extends SyncedRow {
   done: number; // 0 | 1
 }
 
+/**
+ * One drink (schema v15). `uid` is the record's identity — the table has no
+ * surrogate local id, because nothing refers to a drink by row number.
+ */
+export interface WaterLogRow {
+  uid: string;
+  amount_ml: number;
+  logged_at: string;
+  created_at: string;
+}
+
 export interface TaskRow extends SyncedRow {
   id: number;
   title: string;

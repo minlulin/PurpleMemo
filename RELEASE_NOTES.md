@@ -145,8 +145,9 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release keeps schema v14.** 0.4.0 runs no migration, so a database
-  0.3.0 already upgraded opens exactly as it is. Migrations remain
+- **This release moves to schema v15.** The one migration adds the water
+  ledger (`water_logs`); it rewrites and removes nothing. A backup taken by the
+  previous release imports unchanged — the new table arrives empty. Migrations remain
   forward-only: a build older than the database's version refuses to open it,
   and reinstalling an older version does not roll your data back. To go back,
   restore a backup taken before the upgrade.

@@ -929,11 +929,12 @@ test("applying the same snapshot twice is a no-op, tombstone included", async ()
 });
 
 test("the pull's order and budget are the Rust constants, not copies of them", () => {
-  // Parents-first is `UID_TABLES`'s order in schema.rs. If SYNC_TABLES is ever
-  // reordered, a child could be written before its parent and the subselect
-  // would resolve to NULL — so the two lists are pinned together.
+  // Parents-first is `SYNCED_TABLES`'s order in schema.rs (the v7 UID list, then
+  // the tables that joined later). If SYNC_TABLES is ever reordered, a child
+  // could be written before its parent and the subselect would resolve to NULL
+  // — so the two lists are pinned together.
   const declared =
-    /pub const UID_TABLES: \[&str; 17\] = \[([\s\S]*?)\];/.exec(
+    /pub const SYNCED_TABLES: \[&str; 18\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
     )?.[1] ?? "";
   const rustTables = [...declared.matchAll(/"([a-z_]+)"/g)].map(
@@ -942,7 +943,7 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
   assert.deepEqual(
     Object.keys(SYNC_TABLES),
     rustTables,
-    "SYNC_TABLES must stay in UID_TABLES' parents-first order",
+    "SYNC_TABLES must stay in SYNCED_TABLES' parents-first order",
   );
 
   // And the byte budget is one number on both sides: 30 KiB, hex-sealed into
