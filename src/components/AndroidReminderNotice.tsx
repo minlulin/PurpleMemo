@@ -55,7 +55,7 @@ export function AndroidReminderNotice() {
   return (
     <p className="alert alert-note" role="status">
       {state === "exact" ? (
-        <>{t("reminders.noticeExact")}</>
+        t("reminders.noticeExact")
       ) : state === "inexact" ? (
         <>
           {t("reminders.noticeInexact")}{" "}
@@ -69,7 +69,7 @@ export function AndroidReminderNotice() {
           </button>
         </>
       ) : (
-        <>{t("reminders.noticeUnknown")}</>
+        t("reminders.noticeUnknown")
       )}
     </p>
   );

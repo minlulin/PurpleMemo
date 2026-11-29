@@ -742,7 +742,7 @@ type RawRow = Record<string, unknown>;
  * rows are read here, not served.
  *
  * The same rules as `pairing_snapshot.rs`, so both directions carry one
- * shape: all 17 tables in `SYNC_TABLES` order, only rows that hold a uid, a
+ * shape: all 18 tables in `SYNC_TABLES` order, only rows that hold a uid, a
  * foreign key travels as its parent's uid (never the local rowid), and a row
  * with no stamp row reads as pre-history — counter 0, this device's id, the
  * op id `unstamped` — exactly what the desktop's reader emits for its own

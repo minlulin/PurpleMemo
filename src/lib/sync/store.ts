@@ -136,7 +136,7 @@ function nowIso(now: Date): string {
 }
 
 /**
- * Nothing outside the 17-table allowlist may enter the outbox or a tombstone.
+ * Nothing outside the 18-table allowlist may enter the outbox or a tombstone.
  * §2.2 keeps credentials and the inbox out of sync entirely, and an op that
  * reaches the transport for an excluded table is a leak, not a bug report.
  */

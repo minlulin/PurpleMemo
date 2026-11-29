@@ -1,6 +1,6 @@
 // Sync protocol v1 — docs/ANDROID_SYNC_PROTOCOL.md (Phase C Session 1).
 //
-// The protocol's *pure* rules: the 17-table allowlist and the write authority
+// The protocol's *pure* rules: the 18-table allowlist and the write authority
 // each table grants, the clock-free version order that decides conflicts, the
 // handshake, tombstone collection and the first-pair adoption plan.
 //
@@ -167,7 +167,7 @@ export function writeAllowed(
   if (!isSyncTable(table)) {
     return {
       allowed: false,
-      reason: `${table} is not on the 17-table allowlist and never leaves a device (§2.1, §2.2).`,
+      reason: `${table} is not on the 18-table allowlist and never leaves a device (§2.1, §2.2).`,
     };
   }
   if (origin === "desktop") {
