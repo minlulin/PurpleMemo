@@ -146,9 +146,11 @@ export async function syncAndroidReminders(
   rows: ReminderRow[],
   preview: boolean,
   now: string,
+  /** Extra alarms that are not database rows — the water reminder. */
+  extra: readonly ReminderSyncRow[] = [],
 ): Promise<{ report: ReminderSyncReport; outcomes: ReminderOutcome[] }> {
   const report = await invoke<ReminderSyncReport>("reminder_sync", {
-    rows: reminderSyncRows(rows, preview),
+    rows: [...reminderSyncRows(rows, preview), ...extra],
   });
   return {
     report,

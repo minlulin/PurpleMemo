@@ -62,6 +62,7 @@ import {
   trashRepo,
   vaultRepo,
   waitForBoot,
+  waterRepo,
 } from "./data/app.ts";
 import {
   ANDROID_REMINDER_SYNC_MS,
@@ -96,6 +97,14 @@ import {
 import { SETTING_KEYS, type Theme } from "./lib/settings.ts";
 import { remindableHere } from "./lib/sync/reminderDelivery.ts";
 import type { LinkableEntity } from "./lib/types.ts";
+import { onWaterChanged } from "./lib/waterEvents.ts";
+import {
+  planWaterReminder,
+  WATER_REMINDER_ID,
+  type WaterReminderPlan,
+  waterLogInstants,
+  waterTotalMl,
+} from "./lib/waterReminder.ts";
 
 // Every page (including Dashboard, which sits behind the lock screen inside
 // `<Suspense>`) is split into its own chunk so the initial shell + lock screen
@@ -212,6 +221,36 @@ export const RESET_DB_PROBE_TIMEOUT_MS = 3_000;
  * `lib/session.ts`, where the suite can reach them; this hook is
  * only the wiring and the timer.
  */
+/**
+ * The water reminder as the delivery paths need it: the stored settings, the
+ * day's drink rows and the shared pure schedule. Read fresh every time — a log
+ * on another screen is exactly what moves the next reminder.
+ */
+async function readWaterPlan(now: string): Promise<WaterReminderPlan | null> {
+  const settings = await waterRepo.settings();
+  const logs = await waterRepo.logsForDay(now.slice(0, 10));
+  return planWaterReminder({
+    logsToday: waterLogInstants(logs),
+    totalMl: waterTotalMl(logs),
+    settings,
+    now,
+  });
+}
+
+/** The phone's alarm row for a water plan — no database row behind it. */
+function waterAlarmRow(plan: WaterReminderPlan | null) {
+  return plan === null
+    ? []
+    : [
+        {
+          id: WATER_REMINDER_ID,
+          title: plan.title,
+          body: plan.body,
+          due: plan.due,
+        },
+      ];
+}
+
 function useReminderPoll(
   setNotifyNote: (note: string | null) => void,
   enabled: boolean,
@@ -251,10 +290,16 @@ function useReminderPoll(
             .getNotificationPreview()
             .catch(() => false);
           const now = localISODateTime(new Date());
+          // The water reminder rides the same armed set, so the OS holds one
+          // set of alarms and one reschedule rule (§13.1's shape, not a
+          // second scheduler).
+          const plan = await readWaterPlan(now).catch(() => null);
+          if (cancelled) return;
           const { report, outcomes } = await syncAndroidReminders(
             rows,
             preview,
             now,
+            waterAlarmRow(plan),
           );
           if (cancelled) return;
           // Rows that came due while no alarm could fire (phone off, app
@@ -288,11 +333,18 @@ function useReminderPoll(
               await localDeviceId(),
             );
             if (!cancelled) {
-              await syncAndroidReminders(
-                fresh,
-                preview,
-                localISODateTime(new Date()),
+              const rearmedNow = localISODateTime(new Date());
+              const rearmedPlan = await readWaterPlan(rearmedNow).catch(
+                () => null,
               );
+              if (!cancelled) {
+                await syncAndroidReminders(
+                  fresh,
+                  preview,
+                  rearmedNow,
+                  waterAlarmRow(rearmedPlan),
+                );
+              }
             }
           }
         } catch {
@@ -304,9 +356,13 @@ function useReminderPoll(
         () => void sync(),
         ANDROID_REMINDER_SYNC_MS,
       );
+      // A drink moves the next reminder out; re-arm now rather than at the
+      // next poll, so the OS is never holding an alarm the pace has passed.
+      const stopWatchingWater = onWaterChanged(() => void sync());
       return () => {
         cancelled = true;
         clearInterval(nativeTimer);
+        stopWatchingWater();
       };
     }
     const tick = createReminderTicker({
@@ -334,9 +390,38 @@ function useReminderPoll(
     });
     void tick();
     const timer = setInterval(() => void tick(), 30_000);
+    // Desktop water reminder: same schedule, notified through the same plugin
+    // as task reminders, and polled on the same 30-second beat. `lastSlot`
+    // dedupes the minute the schedule says is due, so one due time is one
+    // notification rather than one every tick.
+    let lastSlot: string | null = null;
+    let waterInFlight = false;
+    const waterTick = async () => {
+      if (waterInFlight) return;
+      waterInFlight = true;
+      try {
+        const now = localISODateTime(new Date());
+        const plan = await readWaterPlan(now);
+        if (cancelled || plan === null) return;
+        if (plan.due > now || plan.due === lastSlot) return;
+        if (!(await ensureNotifyPermission())) return;
+        if (cancelled) return;
+        await sendNotification({ title: plan.title, body: plan.body });
+        lastSlot = plan.due;
+      } catch {
+        // Best-effort, like the reminder poll: the ledger is the truth.
+      } finally {
+        waterInFlight = false;
+      }
+    };
+    void waterTick();
+    const waterTimer = setInterval(() => void waterTick(), 30_000);
+    const stopWatchingWater = onWaterChanged(() => void waterTick());
     return () => {
       cancelled = true;
       clearInterval(timer);
+      clearInterval(waterTimer);
+      stopWatchingWater();
     };
   }, [setNotifyNote, enabled, onFired, messages, permissionDeniedNote]);
 }

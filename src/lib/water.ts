@@ -13,6 +13,7 @@ import { createSettingsRepo, SETTING_KEYS } from "./settings.ts";
 import { deleteStatements, outboxStatements } from "./sync/store.ts";
 import type { WaterLogRow } from "./types.ts";
 import { newUid } from "./uid.ts";
+import { notifyWaterChanged } from "./waterEvents.ts";
 
 /**
  * The goal settings. They live in `settings` rows, device-local in the same
@@ -331,6 +332,9 @@ export function createWaterRepo(driver: DataDriver) {
           },
         ]),
       ]);
+      // Re-arm the reminder now: a drink moves the next one out, and the
+      // shell's loop is listening for exactly this.
+      notifyWaterChanged();
       return uid;
     },
 
@@ -340,6 +344,7 @@ export function createWaterRepo(driver: DataDriver) {
         { sql: "DELETE FROM water_logs WHERE uid = ?", params: [uid] },
         ...deleteStatements([{ table: "water_logs", uid }]),
       ]);
+      notifyWaterChanged();
     },
 
     /** One day's rows, earliest first — the totals and the schedule's input. */
