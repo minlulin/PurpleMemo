@@ -40,6 +40,7 @@ import { insertTasks, type TaskInsert } from "../lib/taskImport.ts";
 import { createTasksRepo } from "../lib/tasks.ts";
 import { createTrashRepo } from "../lib/trash.ts";
 import { createVaultRepo } from "../lib/vault.ts";
+import { createWaterRepo } from "../lib/water.ts";
 import { type BootStatus, createTauriDriver } from "./driver.ts";
 
 const driver = createTauriDriver();
@@ -130,6 +131,7 @@ export const budgetRepo = createBudgetRepo(driver);
 export const businessRepo = createBusinessRepo(driver);
 export const loansRepo = createLoansRepo(driver);
 export const habitsRepo = createHabitsRepo(driver);
+export const waterRepo = createWaterRepo(driver);
 export const tasksRepo = createTasksRepo(driver, trashRepo);
 
 /**

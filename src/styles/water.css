@@ -1,0 +1,142 @@
+/* Water card — the glass, the figures, the one-tap actions and the week row.
+ *
+ * Shared by the desktop Dashboard and the phone's. Only tokens are used, so
+ * all seven themes colour it without a per-theme rule: the glass is the
+ * surface's input colour, the fill is the accent gradient (the success
+ * gradient once a day met its goal), and every text colour is a text token.
+ */
+
+.water-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.water-card.is-compact {
+  gap: var(--space-2);
+}
+
+.water-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.water-title {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.water-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+/* The glass: a straight-walled tumbler with a rounded base. The rim is the
+ * thicker top border; overflow hides the fill's square corners. */
+.water-glass {
+  position: relative;
+  flex: 0 0 auto;
+  inline-size: 4.25rem;
+  block-size: 6rem;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-block-start-width: 0.25rem;
+  border-radius: 0.4rem 0.4rem 1.1rem 1.1rem;
+  background: var(--color-surface-input);
+  overflow: hidden;
+}
+
+.water-glass-fill {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  background-color: var(--color-accent);
+  background-image: var(--gradient-accent);
+  transition: block-size 420ms ease;
+}
+
+.is-compact .water-glass {
+  inline-size: 3.5rem;
+  block-size: 5rem;
+}
+
+.water-figures {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.water-amount {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
+}
+
+.is-compact .water-amount {
+  font-size: var(--text-lg);
+}
+
+.water-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+}
+
+.water-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.water-custom-input {
+  inline-size: 5rem;
+}
+
+/* Seven days, drawn relative to the largest value in the window (which is the
+ * goal whenever a goal is set), so a short week still reads. */
+.water-week {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  block-size: 2.25rem;
+}
+
+.is-compact .water-week {
+  block-size: 1.75rem;
+}
+
+.water-day {
+  flex: 1 1 0;
+  block-size: 100%;
+}
+
+.water-day-track {
+  display: flex;
+  align-items: flex-end;
+  block-size: 100%;
+  background: var(--color-surface-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.water-day-fill {
+  inline-size: 100%;
+  background-color: var(--color-accent-soft);
+  background-image: var(--gradient-neutral);
+  border-radius: var(--radius-sm);
+}
+
+.water-day-fill.is-met {
+  background-image: var(--gradient-success);
+}

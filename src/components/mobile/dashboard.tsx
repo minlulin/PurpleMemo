@@ -7,6 +7,7 @@ import {
   habitsRepo,
   notesRepo,
   tasksRepo,
+  waterRepo,
 } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import { recordedBalanceCents } from "../../lib/mobileBudget.ts";
@@ -17,8 +18,10 @@ import {
 } from "../../lib/mobileDashboard.ts";
 import { formatMMK } from "../../lib/money.ts";
 import type { TaskRow } from "../../lib/types.ts";
+import { dailyGoalMl } from "../../lib/water.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
+import { WaterCard } from "../WaterCard.tsx";
 import { LoadMessage, useLoad } from "./common.tsx";
 import { MobileSearch } from "./search.tsx";
 
@@ -31,13 +34,34 @@ export function DashboardScreen({
   const locale = useLocale();
   const load = useCallback(async () => {
     const today = todayLocal();
-    const [balances, tasks, notes, habits] = await Promise.all([
+    const [
+      balances,
+      tasks,
+      notes,
+      habits,
+      waterSettings,
+      waterLogs,
+      waterWeek,
+    ] = await Promise.all([
       budgetRepo.listWalletBalances(),
       tasksRepo.dueTasks(today),
       notesRepo.listNotes({ limit: 100 }),
       habitsRepo.habitProgressList(today),
+      waterRepo.settings(),
+      waterRepo.logsForDay(today),
+      waterRepo.dailyTotals(7, today),
     ]);
-    return { today, balances, tasks, notes, habits };
+    return {
+      today,
+      balances,
+      tasks,
+      notes,
+      habits,
+      waterGoalMl: dailyGoalMl(waterSettings),
+      waterTotalMl: waterLogs.reduce((sum, log) => sum + log.amount_ml, 0),
+      waterDays: waterWeek,
+      cupSizeMl: waterSettings.cupSizeMl,
+    };
   }, []);
   const { data, failed, reload } = useLoad(load);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -55,6 +79,16 @@ export function DashboardScreen({
       setWriteFailed(true);
     } finally {
       setBusyKey(null);
+    }
+  };
+
+  const logWater = async (amountMl: number) => {
+    setWriteFailed(false);
+    try {
+      await waterRepo.log(amountMl);
+      reload();
+    } catch {
+      setWriteFailed(true);
     }
   };
 
@@ -94,6 +128,17 @@ export function DashboardScreen({
     <section className="mobile-page">
       <p className="mobile-section-kicker">{t("nav.dashboard")}</p>
       <LoadMessage failed={failed || writeFailed} />
+
+      <div className="mobile-quick">
+        <WaterCard
+          compact
+          totalMl={data?.waterTotalMl ?? 0}
+          goalMl={data?.waterGoalMl ?? null}
+          days={data?.waterDays ?? []}
+          cupSizeMl={data?.cupSizeMl ?? 250}
+          onLog={logWater}
+        />
+      </div>
 
       <div className="mobile-quick">
         <p className="mobile-section-kicker">

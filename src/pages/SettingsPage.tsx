@@ -24,6 +24,7 @@ import {
 import { PairingPanel } from "../components/PairingPanel.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
+import { WaterSettingsSection } from "../components/WaterSettingsSection.tsx";
 import {
   backupRepo,
   ensurePairedPhoneReachableNow,
@@ -110,6 +111,7 @@ const SETTINGS_SECTIONS: readonly { id: string; labelKey: MessageKey }[] = [
   { id: "appearance", labelKey: "settings.section.appearance" },
   { id: "lock", labelKey: "settings.section.lock" },
   { id: "notifications", labelKey: "settings.section.notifications" },
+  { id: "water", labelKey: "settings.section.water" },
   { id: "vault", labelKey: "settings.section.vault" },
   { id: "key-export", labelKey: "settings.section.keyExport" },
   { id: "backup", labelKey: "settings.section.backup" },
@@ -154,6 +156,16 @@ const SETTINGS_ALIASES: Record<string, string[]> = {
     "toast",
     "alert",
     "tray",
+  ],
+  water: [
+    "water",
+    "hydration",
+    "drink",
+    "goal",
+    "weight",
+    "cup",
+    "reminder",
+    "wake",
   ],
   vault: ["secret", "password", "encrypt", "aes"],
   "key-export": ["key", "backup key", "encryption", "master"],
@@ -1106,6 +1118,8 @@ export default function SettingsPage(p: SettingsPageProps) {
           </span>
         </label>
       </section>
+
+      <WaterSettingsSection hidden={!shows("water")} />
 
       <section
         className="settings-section settings-section-compact"

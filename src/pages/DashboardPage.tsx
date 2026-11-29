@@ -21,6 +21,7 @@ import {
 import { OnboardingGuide } from "../components/OnboardingGuide.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
+import { WaterCard } from "../components/WaterCard.tsx";
 import {
   budgetRepo,
   businessRepo,
@@ -28,6 +29,7 @@ import {
   habitsRepo,
   memoriesRepo,
   tasksRepo,
+  waterRepo,
 } from "../data/app.ts";
 import {
   dayMoneyTotals,
@@ -56,6 +58,7 @@ import type {
 import { badgeFor, SOON_DAYS, urgencyFor } from "../lib/urgency.ts";
 import { useDayRollover } from "../lib/useDayRollover.ts";
 import { useRevealWithin } from "../lib/useReveal.ts";
+import { dailyGoalMl } from "../lib/water.ts";
 
 interface DashboardPageProps {
   notifyNote: string | null;
@@ -130,6 +133,13 @@ export default function DashboardPage(p: DashboardPageProps) {
     { id: number; title: string; endDate: string }[]
   >([]);
   const [receivableCents, setReceivableCents] = useState(0);
+  /** Today's water, its goal, the last seven days and the one-tap cup. */
+  const [waterTotalMl, setWaterTotalMl] = useState(0);
+  const [waterGoalMl, setWaterGoalMl] = useState<number | null>(null);
+  const [waterDays, setWaterDays] = useState<
+    { date: string; totalMl: number }[]
+  >([]);
+  const [cupSizeMl, setCupSizeMl] = useState(250);
   /** Fired one-shots awaiting acknowledge/snooze. */
   const [fired, setFired] = useState<ReminderRow[]>([]);
   /** Active recurring payments due within the horizon. */
@@ -204,6 +214,17 @@ export default function DashboardPage(p: DashboardPageProps) {
       setReceivableCents(
         receivable.reduce((sum, j) => sum + j.remaining_cents, 0),
       );
+      // Water: the settings, today's rows and the week, read together so the
+      // glass, its goal and the bars always describe one moment.
+      const [waterSettings, waterLogs, waterWeek] = await Promise.all([
+        waterRepo.settings(),
+        waterRepo.logsForDay(day),
+        waterRepo.dailyTotals(7, day),
+      ]);
+      setCupSizeMl(waterSettings.cupSizeMl);
+      setWaterGoalMl(dailyGoalMl(waterSettings));
+      setWaterTotalMl(waterLogs.reduce((sum, log) => sum + log.amount_ml, 0));
+      setWaterDays(waterWeek);
       // The rows and the day they belong to land in the same batch.
       setToday(day);
       setError(null);
@@ -231,6 +252,12 @@ export default function DashboardPage(p: DashboardPageProps) {
   // `completeTask` rolls repeats identically for Tasks and Today by being one
   // function (task 6), and snooze/acknowledge are the existing reminder repo
   // calls. Today stores nothing of its own; a reload re-reads the source rows.
+
+  /** One tap (or a typed amount) adds a drink; the reload refills the glass. */
+  const logWater = async (amountMl: number) => {
+    await waterRepo.log(amountMl);
+    await reload();
+  };
 
   const completeTask = async (task: TaskRow) => {
     if (busyRow !== null) return;
@@ -487,6 +514,17 @@ export default function DashboardPage(p: DashboardPageProps) {
       {/* Bento Dashboard Sections */}
       <h2 className="dashboard-section-title">{t("dashboard.todayHeading")}</h2>
       <div className="dashboard-grid">
+        <section className="settings-section reveal-on-scroll delay-5">
+          <WaterCard
+            totalMl={waterTotalMl}
+            goalMl={waterGoalMl}
+            days={waterDays}
+            cupSizeMl={cupSizeMl}
+            onLog={logWater}
+            onSetup={() => p.onNavigate("settings")}
+          />
+        </section>
+
         <section className="settings-section reveal-on-scroll delay-5">
           <div className="dash-card-top">
             <div className="dash-card-head">
