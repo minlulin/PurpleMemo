@@ -2002,6 +2002,8 @@ test("a payload carries the theme and the vault verifier, never the app PIN", as
       // Durable pairing's reachability toggle: whether THIS device keeps a
       // sync window open — a fact about this machine, not the library's.
       "paired_phone_reachable",
+      // Delivery state: which pace slot this machine already announced.
+      "water_reminder_last_slot",
     ],
   );
 });

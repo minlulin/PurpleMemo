@@ -83,6 +83,14 @@ export const SETTING_KEYS = {
   waterIntervalHours: "water_interval_hours",
   waterRemindersEnabled: "water_reminders_enabled",
   /**
+   * The pace slot this device last showed a water notification for
+   * (`water_reminder_last_slot`). DELIVERY state, not a preference —
+   * DEVICE-LOCAL in `backup.ts` like `last_backup_at`. It lives outside the
+   * reminder effect on purpose: the effect re-runs on every lock/unlock, and
+   * a closure-local marker would let the same overdue slot notify again.
+   */
+  waterLastReminderSlot: "water_reminder_last_slot",
+  /**
    * The address each pinned desktop was last reached at (F7), as one JSON map
    * `{ [desktopDeviceId]: endpoint }`. DEVICE-LOCAL in `backup.ts`: it names a
    * place on THIS phone's network, so neither a backup nor a restore may carry

@@ -181,22 +181,33 @@ export interface WaterReminderInput {
   now: string;
 }
 
+export interface WaterReminderSchedule {
+  /** The pace slot this reminder belongs to; stable until the next interval. */
+  slot: string;
+  /** When to arm it: the slot, or the asking minute once it is overdue. */
+  due: string;
+}
+
 /**
- * The pace grid's current slot, or null.
+ * The pace schedule for this moment, or null.
  *
  * A slot is a fixed instant: the baseline (today's last drink, or the wake
  * window's start when there is none) plus whole intervals. It does NOT move
- * with the clock, and that is what makes a repeated poll safe. An overdue
- * reminder stays on the slot it was due at until the next interval arrives,
- * so a caller polling every 30 seconds can tell "this slot was already
- * notified" from "a new interval has come due" instead of seeing a fresh
- * "now" on every tick.
+ * with the clock, and that is what makes a repeated poll safe: an overdue
+ * reminder stays on the slot it was due at until the next interval arrives, so
+ * a caller can tell "this slot was already notified" from "a new interval has
+ * come due" instead of seeing a fresh "now" on every tick.
+ *
+ * `due` is the arm time and moves by design (it is clamped forward once the
+ * slot is overdue), so a notifier dedupes on `slot`, never on `due`.
  *
  * Nothing is returned when the goal is met, reminders are off, or the slot
  * would fall outside today's wake window — the caller re-asks; the window is
  * not something a notification should sit on the far side of.
  */
-export function waterReminderSlot(input: WaterReminderInput): string | null {
+export function waterReminderSchedule(
+  input: WaterReminderInput,
+): WaterReminderSchedule | null {
   const { settings, now } = input;
   if (settings.remindersEnabled === false) return null;
   if (goalMet(input.totalMl, input.goalMl)) return null;
@@ -218,24 +229,11 @@ export function waterReminderSlot(input: WaterReminderInput): string | null {
   // The most recent slot the clock has reached; before the first one, the
   // next slot, which is not due yet.
   const elapsed = Math.floor((nowMinutes - baseline) / interval);
-  const slot =
+  const minutes =
     elapsed >= 1 ? baseline + elapsed * interval : baseline + interval;
-  if (slot > end) return null;
-  return `${today}T${clockOfMinutes(slot)}`;
-}
-
-/**
- * When a reminder should be armed: the current slot, clamped forward to the
- * asking minute when that slot is already overdue.
- *
- * The clamp is an ARM time, not an identity — the identity is
- * {@link waterReminderSlot}. A caller that notifies must dedupe on the slot,
- * never on this value: the clamp moves every minute by design.
- */
-export function nextWaterReminderAt(input: WaterReminderInput): string | null {
-  const slot = waterReminderSlot(input);
-  if (slot === null) return null;
-  return slot > input.now ? slot : input.now;
+  if (minutes > end) return null;
+  const slot = `${today}T${clockOfMinutes(minutes)}`;
+  return { slot, due: slot > now ? slot : now };
 }
 
 /** A drink's timestamp for "now", the local shape every date column stores. */

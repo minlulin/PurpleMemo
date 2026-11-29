@@ -5,6 +5,7 @@ import { DEFAULT_WATER_SETTINGS, type WaterSettings } from "./water.ts";
 import { notifyWaterChanged, onWaterChanged } from "./waterEvents.ts";
 import {
   planWaterReminder,
+  shouldNotifyWater,
   waterLogInstants,
   waterTotalMl,
 } from "./waterReminder.ts";
@@ -88,6 +89,51 @@ test("repeated polls of one overdue reminder keep one plan slot", () => {
     now: "2026-11-29T11:30",
   });
   assert.equal(afterDrink?.slot, "2026-11-29T13:20");
+});
+
+test("one slot notifies once, even after the caller keeps no memory of it", () => {
+  // The lock/unlock regression: the desktop effect re-runs and its local
+  // `lastSlot` restarts at null. The decision therefore takes the persisted
+  // slot as an argument, and a fresh caller reads the same answer back.
+  const input = {
+    settings: settings({ goalOverrideMl: 2000 }),
+    logsToday: ["2026-11-29T09:00"],
+    totalMl: 250,
+  };
+  const first = planWaterReminder({ ...input, now: "2026-11-29T11:05" });
+  assert.equal(shouldNotifyWater(first, null, "2026-11-29T11:05"), true);
+
+  const slot = first?.slot ?? "";
+  // Same slot, a "new" caller that read the persisted marker: silent.
+  assert.equal(
+    shouldNotifyWater(first, slot, "2026-11-29T11:05"),
+    false,
+    "a re-run effect with the stored slot does not notify again",
+  );
+  assert.equal(
+    shouldNotifyWater(
+      planWaterReminder({ ...input, now: "2026-11-29T11:35" }),
+      slot,
+      "2026-11-29T11:35",
+    ),
+    false,
+    "nor does a later poll in the same interval",
+  );
+
+  // The next interval is a new slot: it notifies.
+  const next = planWaterReminder({ ...input, now: "2026-11-29T13:00" });
+  assert.equal(shouldNotifyWater(next, slot, "2026-11-29T13:00"), true);
+
+  // A future slot is armed, not notified; no plan notifies nothing.
+  assert.equal(
+    shouldNotifyWater(
+      planWaterReminder({ ...input, now: "2026-11-29T08:00" }),
+      null,
+      "2026-11-29T08:00",
+    ),
+    false,
+  );
+  assert.equal(shouldNotifyWater(null, null, "2026-11-29T11:05"), false);
 });
 
 test("the row helpers read the ledger as the schedule does", () => {

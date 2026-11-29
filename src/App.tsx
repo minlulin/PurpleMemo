@@ -100,6 +100,7 @@ import type { LinkableEntity } from "./lib/types.ts";
 import { onWaterChanged } from "./lib/waterEvents.ts";
 import {
   planWaterReminder,
+  shouldNotifyWater,
   WATER_REMINDER_ID,
   type WaterReminderPlan,
   waterLogInstants,
@@ -235,6 +236,19 @@ async function readWaterPlan(now: string): Promise<WaterReminderPlan | null> {
     settings,
     now,
   });
+}
+
+/**
+ * The pace slot this device last notified for. Read from the settings row, not
+ * held in the effect: the reminder effect re-runs on every lock/unlock (its
+ * `enabled` is the live workspace), and a closure-local marker would start
+ * from null again and re-notify the same overdue slot.
+ */
+async function lastNotifiedWaterSlot(): Promise<string | null> {
+  const stored = await settingsRepo.getJSON<unknown>(
+    SETTING_KEYS.waterLastReminderSlot,
+  );
+  return typeof stored === "string" && stored.length > 0 ? stored : null;
 }
 
 /** The phone's alarm row for a water plan — no database row behind it. */
@@ -391,11 +405,10 @@ function useReminderPoll(
     void tick();
     const timer = setInterval(() => void tick(), 30_000);
     // Desktop water reminder: same schedule, notified through the same plugin
-    // as task reminders, and polled on the same 30-second beat. `lastSlot`
-    // holds the pace SLOT, not the arm time: an overdue reminder's arm time is
-    // clamped to the asking minute and would otherwise look new on every
-    // poll, so one notification per interval is what the slot gives us.
-    let lastSlot: string | null = null;
+    // as task reminders, and polled on the same 30-second beat. The dedupe is
+    // the persisted pace slot, not the arm time (which is clamped to the
+    // asking minute) and not a closure variable (the effect re-runs whenever
+    // the app locks or unlocks).
     let waterInFlight = false;
     const waterTick = async () => {
       if (waterInFlight) return;
@@ -404,11 +417,16 @@ function useReminderPoll(
         const now = localISODateTime(new Date());
         const plan = await readWaterPlan(now);
         if (cancelled || plan === null) return;
-        if (plan.due > now || plan.slot === lastSlot) return;
+        const notified = await lastNotifiedWaterSlot();
+        if (cancelled || !shouldNotifyWater(plan, notified, now)) return;
         if (!(await ensureNotifyPermission())) return;
         if (cancelled) return;
         await sendNotification({ title: plan.title, body: plan.body });
-        lastSlot = plan.slot;
+        // Record the slot after showing it. A failed write is swallowed: the
+        // notification was shown, and re-notifying would be the worse failure.
+        await settingsRepo
+          .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
+          .catch(() => undefined);
       } catch {
         // Best-effort, like the reminder poll: the ledger is the truth.
       } finally {

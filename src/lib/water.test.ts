@@ -7,12 +7,11 @@ import {
   DEFAULT_WATER_SETTINGS,
   dailyGoalMl,
   goalMet,
-  nextWaterReminderAt,
   parseWaterSettings,
   progressFraction,
   round100,
   type WaterSettings,
-  waterReminderSlot,
+  waterReminderSchedule,
 } from "./water.ts";
 
 function settings(patch: Partial<WaterSettings> = {}): WaterSettings {
@@ -132,13 +131,13 @@ const schedule = (
   logsToday: string[] = [],
   totalMl = 500,
 ) =>
-  nextWaterReminderAt({
+  waterReminderSchedule({
     settings: settings(patch),
     now,
     logsToday,
     totalMl,
     goalMl: 2450,
-  });
+  })?.due ?? null;
 
 test("a recent drink pushes the reminder one interval out", () => {
   assert.equal(
@@ -167,7 +166,7 @@ test("a met goal, a disabled toggle or no goal produce no reminder", () => {
     null,
   );
   assert.equal(
-    nextWaterReminderAt({
+    waterReminderSchedule({
       settings: settings(),
       now: "2026-11-29T10:00",
       logsToday: [],
@@ -201,7 +200,7 @@ test("an overdue reminder keeps ONE slot across repeated polls", () => {
     "2026-11-29T11:01",
     "2026-11-29T11:30",
     "2026-11-29T12:59",
-  ].map((now) => waterReminderSlot({ ...base, now }));
+  ].map((now) => waterReminderSchedule({ ...base, now })?.slot ?? null);
   assert.deepEqual(
     polls,
     [
@@ -213,12 +212,12 @@ test("an overdue reminder keeps ONE slot across repeated polls", () => {
     "every poll inside the interval names the same slot",
   );
   assert.equal(
-    nextWaterReminderAt({ ...base, now: "2026-11-29T11:30" }),
+    waterReminderSchedule({ ...base, now: "2026-11-29T11:30" })?.due,
     "2026-11-29T11:30",
     "the arm time still follows the clock",
   );
   assert.equal(
-    waterReminderSlot({ ...base, now: "2026-11-29T13:00" }),
+    waterReminderSchedule({ ...base, now: "2026-11-29T13:00" })?.slot,
     "2026-11-29T13:00",
     "the next interval is a new slot, so it may notify again",
   );
@@ -234,7 +233,7 @@ test("a minute-by-minute poll inside one interval yields one slot", () => {
   const slots = new Set<string | null>();
   for (let minute = 0; minute < 60; minute += 1) {
     const now = `2026-11-29T10:${String(minute).padStart(2, "0")}`;
-    slots.add(waterReminderSlot({ ...base, now }));
+    slots.add(waterReminderSchedule({ ...base, now })?.slot ?? null);
   }
   assert.deepEqual([...slots], ["2026-11-29T10:00"]);
 });

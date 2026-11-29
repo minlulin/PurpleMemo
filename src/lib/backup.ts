@@ -213,6 +213,12 @@ export const BACKUP_TABLES = [
  * grants the network reachability of THIS machine, and an archive has no
  * claim on it either.
  *
+ * `water_reminder_last_slot` is delivery state in the narrowest sense: it says
+ * this device already showed the reminder for that pace slot. A restored copy
+ * would silence the first overdue water reminder on a machine that never saw
+ * one — and §10.3 keeps notification delivery state out of a payload for
+ * exactly this reason.
+ *
  * Every `pairing_counter.` row (§7.2's durable floors) is the same kind of
  * fact once more — this device's envelope history — so the prefix is
  * device-local too (see `DEVICE_LOCAL_SETTING_PREFIXES`), not just the exact
@@ -229,6 +235,7 @@ export const DEVICE_LOCAL_SETTING_KEYS = [
   SETTING_KEYS.biometricUnlock,
   SETTING_KEYS.syncEndpoints,
   SETTING_KEYS.pairedPhoneReachable,
+  SETTING_KEYS.waterLastReminderSlot,
 ] as const;
 
 /**
