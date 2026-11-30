@@ -1,4 +1,4 @@
-# Purple Memo 0.4.0
+# Purple Memo 0.5.0
 
 Purple Memo is a personal offline notebook and life/money manager for one
 person — notes, journal, tasks and reminders, budget and business tracking,
