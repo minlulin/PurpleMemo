@@ -34,10 +34,10 @@ eighteenth synced table.
 | W2 | Low–Medium | Integrity | `water_logs.amount_ml` is unbounded and untyped at every write boundary; SQLite accepts `REAL` and even `TEXT` there | fixed |
 | W3 | Low–Medium | Sync contract | `docs/ANDROID_SYNC_PROTOCOL.md` §2.1 still defines a **17-table** allowlist; the code ships 18 two-way tables | fixed |
 | W4 | Low | Phone delivery | A water slot that elapses with no armed alarm is dropped on Android, though the desktop notifies late; the phone keeps no delivered-slot state | fixed (code path; device run still outstanding) |
-| W5 | Low | i18n gate | The new `water.` / `settings.water*` / `mobile.water.*` keys are translated but not pinned by the namespace test the README advertises | open |
-| W6 | Low | Performance | Startup payload is 306.5 kB gzip preloaded (was ~243 kB at the last audit), and desktop preloads `react-markdown` because the phone shell is a static import | open |
-| W7 | Low | Settings UX | A wake window whose end is at or before its start silently disables every water reminder, with no validation message | open |
-| W8 | Info | Dependencies | 8 packages behind latest (4 of them previously held on purpose) | open |
+| W5 | Low | i18n gate | The new `water.` / `settings.water*` / `mobile.water.*` keys are translated but not pinned by the namespace test the README advertises | fixed |
+| W6 | Low | Performance | Startup payload is 306.5 kB gzip preloaded (was ~243 kB at the last audit), and desktop preloads `react-markdown` because the phone shell is a static import | fixed — 262.9 kB |
+| W7 | Low | Settings UX | A wake window whose end is at or before its start silently disables every water reminder, with no validation message | fixed |
+| W8 | Info | Dependencies | 8 packages behind latest (4 of them previously held on purpose) | updated (biome held) |
 
 Nothing found permits a remote party to read the database, and no new money
 column can be written as `REAL` (the A3 guards are intact).
@@ -278,6 +278,13 @@ gate, which is the drift the README says cannot happen. Fix: two
 `assertNamespaceTranslated` calls (`water.`, and `mobile.water.` plus the
 `settings.water` prefix), and update the README's page list to name Water.
 
+**Fixed.** `src/lib/i18n.test.ts` now pins three namespaces — `water.` (21
+keys), `settings.water*` (18) and `mobile.water.` — with the same not-English
+guard as every other page, and the README's page list names Water with those
+prefixes. Three calls rather than two, because the Settings side is where the
+copy is least likely to be revisited: a `water.`-only test would not notice a
+wake-window label or the reminder toggle pasted back in English.
+
 ---
 
 ### W6 — Low — Startup payload grew to 306.5 kB gzip, and the desktop preloads the markdown renderer for the phone's benefit
@@ -309,6 +316,27 @@ behind the existing platform check, so the phone chunk and `react-markdown`
 leave the desktop's startup graph. That should also bring `index` under Vite's
 500 kB warning without changing any page-level code splitting.
 
+**Fixed.** `App.tsx` now imports the phone shell with `lazy()` and renders it
+inside the same `Suspense` skeleton the lazy pages use, behind the existing
+platform check, so the desktop never requests that chunk. Measured from the
+built `dist/` (gzip level 9) over exactly the files `index.html` preloads:
+
+| file | before | after |
+|---|---|---|
+| `index-*.js` | 509.8 kB / 149.0 kB | 427.7 kB / 132.6 kB |
+| `vendor-markdown-*.js` | 117.0 kB / 35.1 kB | not preloaded |
+| `vendor-react-*.js` | 218.7 kB / 67.4 kB | 218.2 kB / 67.3 kB |
+| `i18n-*.js` | 274.7 kB / 54.3 kB | 274.9 kB / 54.3 kB |
+| `vendor-crypto-zip-*.js` | 15.2 kB / 7.3 kB | 15.2 kB / 7.3 kB |
+| `core`, `rolldown-runtime` | 2.8 kB / 1.3 kB | 2.8 kB / 1.3 kB |
+| **preloaded total** | **1138.1 kB / 314.4 kB** | **938.8 kB / 262.9 kB** |
+
+That is −16.4 % gzip before first paint, and the `index` chunk is under Vite's
+500 kB warning again (the build no longer prints it). `MobileShell` is now its
+own 77.5 kB / 15.9 kB chunk, loaded once on the phone and never on the desktop;
+`vendor-markdown` travels with it and with the first note render on either
+platform, which is where it is actually parsed.
+
 ---
 
 ### W7 — Low — An impossible wake window disables reminders silently
@@ -328,6 +356,14 @@ card, a zero-cup button or an alarm at 25:00" — this is the remaining member o
 that family. Fix: refuse the save (or clamp with a one-line message) when
 `wakeEnd <= wakeStart`, and/or normalise in `parseWaterSettings`.
 
+**Fixed.** Both surfaces now refuse the edit and say why — `settings.waterWakeOrder`,
+translated in both languages — and `parseWaterSettings` normalises an
+already-stored inverted row back to the whole default window instead of keeping
+half of it, so a hand-edited row keeps reminding rather than going silent.
+`wakeWindowInvalid` is the single predicate the two edges and the parser share;
+`water.test.ts` pins the boundary (`07:00→22:00` valid, `22:00→07:00` and
+`09:00→09:00` invalid) and that a normalised row still produces a schedule.
+
 ---
 
 ### W8 — Info — Dependency drift
@@ -343,6 +379,21 @@ open deliberately, each with the check that would clear it (open both native
 dialogs, one real update rehearsal, the biome rules as their own commit,
 `assert.match`'s message argument). Nothing here blocks the release; recording
 it so the release-day re-check has a baseline.
+
+**Updated.** Seven of the eight moved to their current release:
+`@tauri-apps/api` 2.13.0, `@tauri-apps/cli` 2.13.0,
+`@tauri-apps/plugin-dialog` 2.8.4, `@tauri-apps/plugin-updater` 2.14.1,
+`@types/node` 26.6.11, `@types/react` 19.3.3 and `vite` 8.4.0. The full gate —
+Biome, token-lint, dead code, `tsc`, 1 256 frontend tests, 340 Rust tests,
+clippy, rustfmt, `check-android` and the Vite build — is green on them.
+`@biomejs/biome` stays on 2.5.15 **on purpose**: 2.6.9 changes markdown
+formatting (it re-indents list continuations, which rewrites 18 documents with
+no prose change) and turns on two React rules (`noComponentHookFactories` in
+`MobilePairingCard.tsx` and `markdownHeadings.ts`, plus `useMathMinMax`), so it
+is the "biome rules as their own commit" hold from the 0.3.0 record, now with
+the exact work written down. The dialog and updater bumps carry the same
+caveat as before: no native dialog was opened and no update was rehearsed in
+this pass, so their runtime behaviour is unchanged-by-inspection, not verified.
 
 ---
 
