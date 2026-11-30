@@ -188,7 +188,6 @@ export const enMobile = {
   "mobile.settings.themeSepia": "Sepia",
   "mobile.settings.themeClean": "Clean White",
   "mobile.settings.syncHeading": "Sync",
-  "mobile.settings.syncOff": "Off — this phone is local-only until it pairs.",
   "mobile.settings.pairHeading": "Pairing",
   "mobile.settings.pairBody":
     "Scan the desktop's QR to pair. The six-digit code is the fallback.",
@@ -512,7 +511,6 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.themeSepia": "စာရွက်ဝါ",
   "mobile.settings.themeClean": "အဖြူသန့်",
   "mobile.settings.syncHeading": "စန့် (Sync)",
-  "mobile.settings.syncOff": "ပိတ်ထားသည် — မတွဲချိတ်ရသေးသရွေ့ ဤဖုန်းသည် ဒေသတွင်းသာ ဖြစ်သည်။",
   "mobile.settings.pairHeading": "တွဲချိတ်ခြင်း",
   "mobile.settings.pairBody":
     "တွဲချိတ်ရန် ကွန်ပျူတာ၏ QR ကို စကင်ဖတ်ပါ။ ဂဏန်းခြောက်လုံးကုဒ်က အရန်နည်းလမ်း ဖြစ်သည်။",

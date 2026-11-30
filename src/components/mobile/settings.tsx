@@ -405,13 +405,6 @@ export function SettingsScreen({
       </div>
 
       <p className="mobile-section-kicker">
-        {t("mobile.settings.syncHeading")}
-      </p>
-      <div className="mobile-card">
-        <p className="mobile-row-text">{t("mobile.settings.syncOff")}</p>
-      </div>
-
-      <p className="mobile-section-kicker">
         {t("mobile.settings.pairHeading")}
       </p>
       <MobilePairingCard />
