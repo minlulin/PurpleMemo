@@ -62,6 +62,7 @@ import {
   TaskCompose,
   TasksScreen,
   VaultScreen,
+  WaterSetupScreen,
 } from "./MobileScreens.tsx";
 import { useT } from "./useTranslation.ts";
 
@@ -250,6 +251,7 @@ export function MobileShell({
             page={route.page}
             onCompose={(id) => go(routeForCompose(id))}
             onOpenNote={(id) => go(routeForNote(id))}
+            onOpenWater={() => go(routeForPage("water"))}
             onResetFinished={onResetFinished}
           />
         ) : route.tab === "more" ? (
@@ -261,6 +263,7 @@ export function MobileShell({
             page={route.tab}
             onCompose={(id) => go(routeForCompose(id))}
             onOpenNote={(id) => go(routeForNote(id))}
+            onOpenWater={() => go(routeForPage("water"))}
             onResetFinished={onResetFinished}
           />
         )}
@@ -382,11 +385,18 @@ function SectionBody({
   page,
   onCompose,
   onOpenNote,
+  onOpenWater,
   onResetFinished,
 }: {
   page: PageKey;
   onCompose: (id: FabActionId) => void;
   onOpenNote: (id: number) => void;
+  /**
+   * The phone's own water setup page. Settings opens it from its Water entry,
+   * and the Dashboard card's setup invitation opens it when no goal is set —
+   * water settings never sync, so the phone's goal can only be set here.
+   */
+  onOpenWater: () => void;
   /** Forwarded to Settings, the only screen here that can finish a reset. */
   onResetFinished: (attempt: ResetAttempt) => void;
 }) {
@@ -406,8 +416,17 @@ function SectionBody({
   if (page === "habits") return <HabitsScreen />;
   if (page === "vault") return <VaultScreen />;
   if (page === "settings")
-    return <SettingsScreen onResetFinished={onResetFinished} />;
-  if (page === "dashboard") return <DashboardScreen onOpenNote={onOpenNote} />;
+    return (
+      <SettingsScreen
+        onOpenWater={onOpenWater}
+        onResetFinished={onResetFinished}
+      />
+    );
+  if (page === "dashboard")
+    return (
+      <DashboardScreen onOpenNote={onOpenNote} onOpenWater={onOpenWater} />
+    );
+  if (page === "water") return <WaterSetupScreen />;
   return (
     <section className="mobile-page">
       <p className="mobile-section-kicker">{label}</p>

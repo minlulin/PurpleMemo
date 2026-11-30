@@ -86,8 +86,14 @@ const EMPTY_FACTS: SettingsFacts = {
  * and a second explicit confirmation.
  */
 export function SettingsScreen({
+  onOpenWater,
   onResetFinished,
 }: {
+  /**
+   * The phone's own water setup page. Water settings are device-local, so the
+   * desktop's goal never reaches this phone and this entry is the way in.
+   */
+  onOpenWater: () => void;
   /**
    * Where a finished attempt lands — the shell's top-level handler, which
    * replaces the workspace with the terminal result screen. Same seam the
@@ -402,6 +408,14 @@ export function SettingsScreen({
             );
           })}
         </fieldset>
+      </div>
+
+      <p className="mobile-section-kicker">{t("settings.section.water")}</p>
+      <div className="mobile-card">
+        <p className="mobile-row-text">{t("mobile.settings.waterBody")}</p>
+        <button type="button" className="btn" onClick={onOpenWater}>
+          {t("mobile.settings.waterOpen")}
+        </button>
       </div>
 
       <p className="mobile-section-kicker">

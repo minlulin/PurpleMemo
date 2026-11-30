@@ -19,7 +19,8 @@ export interface WaterCardProps {
   days: { date: string; totalMl: number }[];
   cupSizeMl: number;
   onLog: (amountMl: number) => Promise<void> | void;
-  /** Desktop only: open the Settings that set the goal up. */
+  /** Open the setup that sets the goal up: the desktop's Settings section, or
+   *  the phone's own water setup page. */
   onSetup?: () => void;
   compact?: boolean;
 }

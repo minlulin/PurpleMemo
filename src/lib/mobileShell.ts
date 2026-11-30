@@ -46,10 +46,12 @@ export const MORE_SHEET_ITEMS: readonly { page: PageKey; label: MessageKey }[] =
   ];
 
 /**
- * The ten sections the phone is allowed to show: 8 modules + Dashboard +
- * Settings (design §2). Gallery, Contacts, Journal, Memories, Inbox, Exports and
- * Trash are desktop-only and are *not* reachable from the shell — the list is
- * the allowlist, so a navigation path cannot smuggle one in.
+ * The sections the phone is allowed to show: 8 modules + Dashboard + Settings
+ * (design §2), plus the phone-only water setup page opened from Settings and
+ * from the Dashboard card's setup invitation. Gallery, Contacts, Journal,
+ * Memories, Inbox, Exports and Trash are desktop-only and are *not* reachable
+ * from the shell — the list is the allowlist, so a navigation path cannot
+ * smuggle one in.
  */
 export const MOBILE_SECTIONS: readonly PageKey[] = [
   "dashboard",
@@ -62,6 +64,7 @@ export const MOBILE_SECTIONS: readonly PageKey[] = [
   "habits",
   "vault",
   "settings",
+  "water",
 ];
 
 /** Section title keys. Every mobile section is named once, here. */
@@ -76,6 +79,7 @@ export const SECTION_LABELS: Record<string, MessageKey> = {
   habits: "nav.habits",
   vault: "nav.vault",
   settings: "nav.settings",
+  water: "settings.section.water",
 };
 
 /** Which tab owns a section: the four tab sections keep their tab, the rest live under More. */

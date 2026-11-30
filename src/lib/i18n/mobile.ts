@@ -25,6 +25,7 @@ export const enMobile = {
   "mobile.noteTitlePlaceholder": "Title (optional)",
   "mobile.noteSaved": "Saved to Notes.",
   "mobile.loadFailed": "Could not load this screen. Try again.",
+  "mobile.water.saveFailed": "Could not save that setting. Try again.",
   "mobile.shoppingNoLists":
     "No lists yet — create one below to start your shopping list.",
   "mobile.shoppingEmpty": "Nothing on this list yet.",
@@ -187,6 +188,9 @@ export const enMobile = {
   "mobile.settings.themeForest": "Forest",
   "mobile.settings.themeSepia": "Sepia",
   "mobile.settings.themeClean": "Clean White",
+  "mobile.settings.waterBody":
+    "Your water goal lives on this phone. Set your weight, cup size and reminders here — these settings stay on this phone.",
+  "mobile.settings.waterOpen": "Open water setup",
   "mobile.settings.syncHeading": "Sync",
   "mobile.settings.pairHeading": "Pairing",
   "mobile.settings.pairBody":
@@ -353,6 +357,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.noteTitlePlaceholder": "ခေါင်းစဉ် (မဖြစ်မနေ မဟုတ်)",
   "mobile.noteSaved": "မှတ်စုများထဲသို့ သိမ်းပြီးပါပြီ။",
   "mobile.loadFailed": "ဤစာမျက်နှာကို ဖွင့်၍မရပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.water.saveFailed": "ထို ဆက်တင်ကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.shoppingNoLists": "စာရင်း မရှိသေးပါ — အောက်တွင် တစ်ခု ဖန်တီးပြီး စတင်ပါ။",
   "mobile.shoppingEmpty": "ဤစာရင်းတွင် မည်သည့်အရာမှ မရှိသေးပါ။",
   "mobile.shoppingItemsAria": "ဈေးဝယ်စာရင်း ပစ္စည်းများ",
@@ -510,6 +515,9 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.themeForest": "သစ်တော",
   "mobile.settings.themeSepia": "စာရွက်ဝါ",
   "mobile.settings.themeClean": "အဖြူသန့်",
+  "mobile.settings.waterBody":
+    "သင့်ရေ ပန်းတိုင်သည် ဤဖုန်းပေါ်တွင် ရှိသည်။ ကိုယ်အလေးချိန်၊ ခွက်အရွယ်နှင့် သတိပေးချက်များကို ဤနေရာတွင် သတ်မှတ်ပါ — ဤဆက်တင်များသည် ဤဖုန်းတွင်သာ ရှိသည်။",
+  "mobile.settings.waterOpen": "ရေ ဆက်တင် ဖွင့်ရန်",
   "mobile.settings.syncHeading": "စန့် (Sync)",
   "mobile.settings.pairHeading": "တွဲချိတ်ခြင်း",
   "mobile.settings.pairBody":

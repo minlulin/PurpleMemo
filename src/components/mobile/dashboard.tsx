@@ -27,8 +27,15 @@ import { MobileSearch } from "./search.tsx";
 
 export function DashboardScreen({
   onOpenNote,
+  onOpenWater,
 }: {
   onOpenNote: (id: number) => void;
+  /**
+   * Where the water card's no-goal invitation leads: the phone's own setup
+   * page, because water settings never sync and the desktop's goal cannot
+   * arrive here.
+   */
+  onOpenWater: () => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -137,6 +144,7 @@ export function DashboardScreen({
           days={data?.waterDays ?? []}
           cupSizeMl={data?.cupSizeMl ?? 250}
           onLog={logWater}
+          onSetup={onOpenWater}
         />
       </div>
 

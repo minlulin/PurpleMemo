@@ -32,7 +32,11 @@ export type PageKey =
   | "vault"
   | "exports"
   | "more"
-  | "settings";
+  | "settings"
+  // Phone-only: the water goal setup page (water settings never sync, so this
+  // installation needs its own surface). Desktop reaches the same settings
+  // through a section on its Settings page, never through this route.
+  | "water";
 
 /** Which page shows which kind of entity. The whole map, in one place. */
 export const ENTITY_PAGE: Record<LinkableEntityType, PageKey> = {

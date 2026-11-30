@@ -39,8 +39,11 @@ test("More holds the remaining sections and nothing desktop-only", () => {
   );
 });
 
-test("the mobile surface is the ten agreed sections", () => {
-  assert.equal(MOBILE_SECTIONS.length, 10);
+test("the mobile surface is the agreed sections plus the water setup page", () => {
+  // 8 modules + Dashboard + Settings, and the phone-only water setup page
+  // (water settings never sync, so this installation needs its own surface).
+  assert.equal(MOBILE_SECTIONS.length, 11);
+  assert.ok(MOBILE_SECTIONS.includes("water"));
   for (const excluded of [
     "gallery",
     "contacts",
@@ -64,6 +67,7 @@ test("each section opens on the tab that owns it", () => {
   assert.equal(tabForPage("shopping"), "shopping");
   assert.equal(tabForPage("notes"), "more");
   assert.equal(tabForPage("settings"), "more");
+  assert.equal(tabForPage("water"), "more");
   assert.equal(tabForPage("gallery"), "more");
 });
 

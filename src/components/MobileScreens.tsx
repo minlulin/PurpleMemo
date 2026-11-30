@@ -25,3 +25,4 @@ export { SettingsScreen } from "./mobile/settings.tsx";
 export { ShoppingItemCompose, ShoppingScreen } from "./mobile/shopping.tsx";
 export { TaskCompose, TasksScreen } from "./mobile/tasks.tsx";
 export { VaultScreen } from "./mobile/vault.tsx";
+export { WaterSetupScreen } from "./mobile/water.tsx";
