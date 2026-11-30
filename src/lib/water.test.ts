@@ -12,6 +12,7 @@ import {
   progressFraction,
   round100,
   type WaterSettings,
+  wakeWindowInvalid,
   waterReminderSchedule,
 } from "./water.ts";
 
@@ -122,6 +123,34 @@ test("parseWaterSettings keeps the values it can trust", () => {
     intervalHours: 1.5,
     remindersEnabled: false,
   });
+});
+
+test("an inverted wake window falls back to the default one", () => {
+  // From 22:00 to 07:00 reads like "overnight", but it closes the window for
+  // the whole day: keeping it would silence every reminder while the toggle
+  // still said "on". A hand-edited row is normalised, not honoured.
+  assert.equal(wakeWindowInvalid("07:00", "22:00"), false);
+  assert.equal(wakeWindowInvalid("22:00", "07:00"), true);
+  assert.equal(wakeWindowInvalid("09:00", "09:00"), true);
+  for (const [start, end] of [
+    ["22:00", "07:00"],
+    ["09:00", "09:00"],
+  ] as const) {
+    const parsed = parseWaterSettings({ wakeStart: start, wakeEnd: end });
+    assert.equal(parsed.wakeStart, DEFAULT_WATER_SETTINGS.wakeStart);
+    assert.equal(parsed.wakeEnd, DEFAULT_WATER_SETTINGS.wakeEnd);
+    assert.equal(
+      waterReminderSchedule({
+        settings: parsed,
+        now: "2026-11-29T10:00",
+        logsToday: [],
+        totalMl: 0,
+        goalMl: 2450,
+      })?.slot,
+      "2026-11-29T09:00",
+      "the normalised window must keep reminding",
+    );
+  }
 });
 
 // -- The schedule ------------------------------------------------------------

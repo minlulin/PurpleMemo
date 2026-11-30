@@ -39,6 +39,8 @@ export const enWater = {
   "settings.waterWake": "Wake window",
   "settings.waterStart": "From",
   "settings.waterEnd": "To",
+  "settings.waterWakeOrder":
+    "The wake window's end must be later than its start.",
   "settings.waterInterval": "Reminder interval (hours)",
   "settings.waterGoalPreview": "Daily goal: {goal} ml",
   "settings.waterGoalUnset":
@@ -84,6 +86,7 @@ export const myWater: Record<keyof typeof enWater, string> = {
   "settings.waterWake": "နိုးနေချိန်",
   "settings.waterStart": "မှ",
   "settings.waterEnd": "အထိ",
+  "settings.waterWakeOrder": "နိုးနေချိန်၏ အဆုံးသည် အစထက် နောက်ကျရပါမည်။",
   "settings.waterInterval": "သတိပေးချက် ကြားကာလ (နာရီ)",
   "settings.waterGoalPreview": "နေ့စဉ် ပန်းတိုင် — {goal} မီလီလီတာ",
   "settings.waterGoalUnset": "နေ့စဉ် ပန်းတိုင် ကြည့်ရန် ကိုယ်အလေးချိန် သို့မဟုတ် ပန်းတိုင် သတ်မှတ်ပါ။",

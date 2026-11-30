@@ -16,6 +16,7 @@ import {
   MAX_GOAL_ML,
   MAX_WEIGHT_KG,
   type WaterSettings,
+  wakeWindowInvalid,
 } from "../lib/water.ts";
 import { useLocale, useT } from "./useTranslation.ts";
 
@@ -43,6 +44,9 @@ export function WaterSettingsSection({ hidden }: { hidden: boolean }) {
   const [override, setOverride] = useState("");
   const [cup, setCup] = useState("");
   const [interval, setIntervalHours] = useState("");
+  // An end at or before the start would switch every reminder off while the
+  // toggle still read "on", so that edit is refused and said out loud.
+  const [wakeError, setWakeError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -211,7 +215,14 @@ export function WaterSettingsSection({ hidden }: { hidden: boolean }) {
             value={settings?.wakeStart ?? DEFAULT_WATER_SETTINGS.wakeStart}
             onChange={(e) => {
               const next = e.currentTarget.value;
-              if (next !== "") void save({ wakeStart: next });
+              if (next === "") return;
+              const end = settings?.wakeEnd ?? DEFAULT_WATER_SETTINGS.wakeEnd;
+              if (wakeWindowInvalid(next, end)) {
+                setWakeError(true);
+                return;
+              }
+              setWakeError(false);
+              void save({ wakeStart: next });
             }}
           />
         </label>
@@ -224,11 +235,25 @@ export function WaterSettingsSection({ hidden }: { hidden: boolean }) {
             value={settings?.wakeEnd ?? DEFAULT_WATER_SETTINGS.wakeEnd}
             onChange={(e) => {
               const next = e.currentTarget.value;
-              if (next !== "") void save({ wakeEnd: next });
+              if (next === "") return;
+              const start =
+                settings?.wakeStart ?? DEFAULT_WATER_SETTINGS.wakeStart;
+              if (wakeWindowInvalid(start, next)) {
+                setWakeError(true);
+                return;
+              }
+              setWakeError(false);
+              void save({ wakeEnd: next });
             }}
           />
         </label>
       </div>
+
+      {wakeError ? (
+        <p className="alert alert-error" role="alert">
+          {t("settings.waterWakeOrder")}
+        </p>
+      ) : null}
 
       <p className="muted">{t("settings.waterOverrideHint")}</p>
       <p className="muted">

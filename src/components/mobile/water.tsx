@@ -17,6 +17,7 @@ import {
   MAX_GOAL_ML,
   MAX_WEIGHT_KG,
   type WaterSettings,
+  wakeWindowInvalid,
 } from "../../lib/water.ts";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
@@ -46,6 +47,9 @@ export function WaterSetupScreen() {
   const [override, setOverride] = useState("");
   const [cup, setCup] = useState("");
   const [interval, setIntervalHours] = useState("");
+  // An end at or before the start would switch every reminder off while the
+  // toggle still read "on", so that edit is refused and said out loud.
+  const [wakeError, setWakeError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -193,7 +197,14 @@ export function WaterSetupScreen() {
               value={settings?.wakeStart ?? DEFAULT_WATER_SETTINGS.wakeStart}
               onChange={(event) => {
                 const next = event.currentTarget.value;
-                if (next !== "") void save({ wakeStart: next });
+                if (next === "") return;
+                const end = settings?.wakeEnd ?? DEFAULT_WATER_SETTINGS.wakeEnd;
+                if (wakeWindowInvalid(next, end)) {
+                  setWakeError(true);
+                  return;
+                }
+                setWakeError(false);
+                void save({ wakeStart: next });
               }}
             />
           </label>
@@ -207,7 +218,15 @@ export function WaterSetupScreen() {
               value={settings?.wakeEnd ?? DEFAULT_WATER_SETTINGS.wakeEnd}
               onChange={(event) => {
                 const next = event.currentTarget.value;
-                if (next !== "") void save({ wakeEnd: next });
+                if (next === "") return;
+                const start =
+                  settings?.wakeStart ?? DEFAULT_WATER_SETTINGS.wakeStart;
+                if (wakeWindowInvalid(start, next)) {
+                  setWakeError(true);
+                  return;
+                }
+                setWakeError(false);
+                void save({ wakeEnd: next });
               }}
             />
           </label>
@@ -235,6 +254,12 @@ export function WaterSetupScreen() {
             />
           </label>
         </div>
+
+        {wakeError ? (
+          <p className="mobile-error" role="alert">
+            {t("settings.waterWakeOrder")}
+          </p>
+        ) : null}
 
         <label className="mobile-row">
           <input

@@ -123,6 +123,15 @@ function positiveWithin(value: unknown, max: number): number | null {
 }
 
 /**
+ * True when a wake window's end is at or before its start. The schedule treats
+ * that window as "never open", so every reminder for the day is silently off
+ * while the toggle still reads "on".
+ */
+export function wakeWindowInvalid(start: string, end: string): boolean {
+  return minutesOfDay(end) <= minutesOfDay(start);
+}
+
+/**
  * Pure: the settings as stored, with every unreadable or nonsense value
  * normalized to its default. A hand-edited or older row must never produce a
  * broken card, a zero-cup button or an alarm at 25:00.
@@ -142,14 +151,19 @@ export function parseWaterSettings(raw: {
   const override = positiveWithin(raw.goalOverrideMl, MAX_GOAL_ML);
   const cup = positiveWithin(raw.cupSizeMl, MAX_CUP_ML);
   const interval = positive(raw.intervalHours);
-  const wakeStart =
+  const storedStart =
     typeof raw.wakeStart === "string" && CLOCK.test(raw.wakeStart)
       ? raw.wakeStart
       : d.wakeStart;
-  const wakeEnd =
+  const storedEnd =
     typeof raw.wakeEnd === "string" && CLOCK.test(raw.wakeEnd)
       ? raw.wakeEnd
       : d.wakeEnd;
+  // An end at or before the start closes the window for the whole day, so an
+  // inverted row falls back to the whole default window rather than half of it.
+  const ordered = !wakeWindowInvalid(storedStart, storedEnd);
+  const wakeStart = ordered ? storedStart : d.wakeStart;
+  const wakeEnd = ordered ? storedEnd : d.wakeEnd;
   return {
     weightKg: weight,
     hotClimate: raw.hotClimate === true,
