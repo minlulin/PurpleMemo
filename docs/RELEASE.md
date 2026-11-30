@@ -84,7 +84,10 @@ The position, decided by the owner on 2026-11-16:
 ## Per release
 
 1. **Dependency re-check**: confirm every pinned version is still the max
-   stable one (`npm outdated`; `cargo info <crate>@<major>`).
+   stable one (`npm outdated`; `cargo info <crate>@<major>`). An npm Tauri
+   package must not be a minor ahead of its Rust crate: the CLI's precheck
+   refuses every build in that state, so move the two sides together or not at
+   all.
 2. **Green local gate** — run the complete check locally:
 
    ```bash

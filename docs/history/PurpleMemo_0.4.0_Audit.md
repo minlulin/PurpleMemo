@@ -395,6 +395,19 @@ the exact work written down. The dialog and updater bumps carry the same
 caveat as before: no native dialog was opened and no update was rehearsed in
 this pass, so their runtime behaviour is unchanged-by-inspection, not verified.
 
+**Re-checked for the 0.5.0 release build (2026-11-30).** Two of those bumps
+could not ship. The Tauri CLI refuses any `tauri build` / `tauri android build`
+while an npm package's minor is ahead of its Rust crate, and
+`@tauri-apps/api` 2.13.0 / `@tauri-apps/plugin-updater` 2.14.1 were ahead of
+`tauri` 2.12.7 / `tauri-plugin-updater` 2.13.3 in `src-tauri/Cargo.toml`: the
+0.5.0 Android build aborted in that precheck, before compiling anything.
+Moving the crates forward instead does not resolve — `tauri` 2.13.0 needs
+`gtk-sys` 0.19 while `rfd` (through `tauri-plugin-dialog`) pins `gtk-sys` 0.18,
+and only one package may link `gtk-3`. Both npm packages are back on 2.12.5 and
+2.13.3, so each pair shares a minor and the CLI's guard passes.
+`@tauri-apps/plugin-dialog` stays at 2.8.4 against the 2.8.2 crate: same minor,
+accepted by the guard.
+
 ---
 
 ## 4. Verified solid (mechanism checked, not assumed)
