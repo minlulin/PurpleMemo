@@ -40,6 +40,7 @@ import { SETTING_KEYS } from "./settings.ts";
 import { restoreStatements } from "./sync/store.ts";
 import { validateTrashPayload } from "./trash.ts";
 import type { LinkableEntityType } from "./types.ts";
+import { MAX_DRINK_ML } from "./water.ts";
 
 export const BACKUP_APP = "purple-memo";
 /**
@@ -739,6 +740,32 @@ function validateCentsColumns(payload: BackupPayload): void {
 }
 
 /**
+ * Refuse a water row whose amount is not a whole, plausible number of
+ * millilitres.
+ *
+ * `water_logs.amount_ml` is a bare INTEGER in a non-STRICT table, so a
+ * hand-edited archive can put a REAL or a TEXT in it — and every drink total is
+ * a `SUM` over that column. The ceiling is the same one the log path and the
+ * sync apply enforce, so no import can seed a ledger a drink could not have
+ * produced.
+ */
+function validateWaterRows(payload: BackupPayload): void {
+  for (const [index, row] of (payload.data.water_logs ?? []).entries()) {
+    const amount = row.amount_ml;
+    if (
+      typeof amount !== "number" ||
+      !Number.isSafeInteger(amount) ||
+      amount <= 0 ||
+      amount > MAX_DRINK_ML
+    ) {
+      throw new Error(
+        `Backup water_logs row ${index + 1} has amount_ml = ${JSON.stringify(amount)}, which is not a whole positive number of millilitres up to ${MAX_DRINK_ML} — import rejected, nothing was changed.`,
+      );
+    }
+  }
+}
+
+/**
  * Refuse a backup that carries a malformed vault verifier.
  *
  * `vault_verify` travels in the `settings` table (§12.3) because a restored
@@ -837,6 +864,7 @@ function parseBackupJson(text: string): BackupPayload {
   // "no validation needed" — and still before a single byte is written.
   validateLinks(upgraded);
   validateCentsColumns(upgraded);
+  validateWaterRows(upgraded);
   validateVaultVerifier(upgraded);
   const trashItems = upgraded.data.trash_items ?? [];
   if (!Array.isArray(trashItems)) {

@@ -22,6 +22,7 @@
  * 4. the cursor, appended by `applyStatements` (§6.4).
  */
 import type { BatchStatement, DataDriver } from "../../data/driver.ts";
+import { MAX_DRINK_ML } from "../water.ts";
 import { CONFLICT_COPY_LABEL } from "./bootstrap.ts";
 import {
   compareStamps,
@@ -386,6 +387,23 @@ function validate(op: PeerOp, request: ApplyRequest): void {
     if (typeof value !== "number" || !Number.isSafeInteger(value)) {
       throw new Error(
         `${name} sends ${table}.${field} as ${JSON.stringify(value)}, which is not a whole number of cents (§3.4).`,
+      );
+    }
+  }
+  // A drink's amount is whole millilitres in a fixed, sane range (v15's
+  // `amount_ml` is a bare INTEGER in a non-STRICT table, so a REAL or a TEXT
+  // would bind without complaint and corrupt every total over the ledger).
+  if (table === "water_logs") {
+    const amount = rowFieldsOf(op).amount_ml;
+    if (
+      amount !== undefined &&
+      (typeof amount !== "number" ||
+        !Number.isSafeInteger(amount) ||
+        amount <= 0 ||
+        amount > MAX_DRINK_ML)
+    ) {
+      throw new Error(
+        `${name} sends water_logs.amount_ml as ${JSON.stringify(amount)}, which is not a whole positive number of millilitres up to ${MAX_DRINK_ML} (§3.4).`,
       );
     }
   }

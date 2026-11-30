@@ -13,15 +13,24 @@ import { formatNumber } from "../../lib/format.ts";
 import {
   DEFAULT_WATER_SETTINGS,
   dailyGoalMl,
+  MAX_CUP_ML,
+  MAX_GOAL_ML,
+  MAX_WEIGHT_KG,
   type WaterSettings,
 } from "../../lib/water.ts";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
 
-/** A numeric input's text as a number, or null when it is empty/nonsense. */
-function numberOrNull(text: string): number | null {
+/**
+ * A numeric input's text as a number within `max`, or null when it is empty,
+ * nonsense, or above the ceiling the stored setting accepts.
+ */
+function numberOrNull(text: string, max: number): number | null {
   const value = Number(text);
-  return text.trim() !== "" && Number.isFinite(value) && value > 0
+  return text.trim() !== "" &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= max
     ? value
     : null;
 }
@@ -106,7 +115,21 @@ export function WaterSetupScreen() {
               disabled={settings === null}
               value={weight}
               onChange={(event) => setWeight(event.currentTarget.value)}
-              onBlur={() => void save({ weightKg: numberOrNull(weight) })}
+              onBlur={() => {
+                const next = numberOrNull(weight, MAX_WEIGHT_KG);
+                // Empty still means "no weight, no goal"; out of range is a
+                // typo and keeps what is stored instead of saving it.
+                if (next === null && weight.trim() !== "") {
+                  setWeight(
+                    settings?.weightKg === null ||
+                      settings?.weightKg === undefined
+                      ? ""
+                      : String(settings.weightKg),
+                  );
+                  return;
+                }
+                void save({ weightKg: next });
+              }}
             />
           </label>
 
@@ -122,9 +145,19 @@ export function WaterSetupScreen() {
               disabled={settings === null}
               value={override}
               onChange={(event) => setOverride(event.currentTarget.value)}
-              onBlur={() =>
-                void save({ goalOverrideMl: numberOrNull(override) })
-              }
+              onBlur={() => {
+                const next = numberOrNull(override, MAX_GOAL_ML);
+                if (next === null && override.trim() !== "") {
+                  setOverride(
+                    settings?.goalOverrideMl === null ||
+                      settings?.goalOverrideMl === undefined
+                      ? ""
+                      : String(settings.goalOverrideMl),
+                  );
+                  return;
+                }
+                void save({ goalOverrideMl: next });
+              }}
             />
           </label>
           <p className="muted">{t("settings.waterOverrideHint")}</p>
@@ -141,7 +174,7 @@ export function WaterSetupScreen() {
               value={cup}
               onChange={(event) => setCup(event.currentTarget.value)}
               onBlur={() => {
-                const next = numberOrNull(cup);
+                const next = numberOrNull(cup, MAX_CUP_ML);
                 if (next === null) {
                   setCup(String(settings?.cupSizeMl ?? 250));
                   return;
@@ -192,7 +225,7 @@ export function WaterSetupScreen() {
               value={interval}
               onChange={(event) => setIntervalHours(event.currentTarget.value)}
               onBlur={() => {
-                const next = numberOrNull(interval);
+                const next = numberOrNull(interval, 12);
                 if (next === null) {
                   setIntervalHours(String(settings?.intervalHours ?? 2));
                   return;

@@ -1,4 +1,4 @@
-//! The §8.4 snapshot reader: the 17 synced tables plus their tombstones, read
+//! The §8.4 snapshot reader: the 18 synced tables plus their tombstones, read
 //! as one point in time, ready to be batched and sealed.
 //!
 //! Two shapes matter here, and both come from the protocol:

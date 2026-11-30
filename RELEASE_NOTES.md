@@ -5,9 +5,11 @@ person — notes, journal, tasks and reminders, budget and business tracking,
 contacts, and a photo library, in a single encrypted local database.
 
 This release adds five more themes, fingerprint or face unlock on the phone, a
-pairing that survives the panel closing, and a line in Settings that tells you
-when you last backed up. Nothing about your data changes: this build runs **no
-database migration**.
+pairing that survives the panel closing, a line in Settings that tells you when
+you last backed up, and a water tracker with a daily goal and reminders.
+Nothing you already have is rewritten: this build **moves to schema v15**, and
+the one migration only adds the new water table (see *Scope and
+compatibility*).
 
 ## Install the phone app
 
@@ -117,6 +119,26 @@ or a password-protected `.pmbk` (PBKDF2-SHA256 600,000 iterations,
 AES-256-GCM). The 112 MiB photo allowance and the 128 MiB archive cap still
 apply, and the database key is still **not** in the archive — export it
 separately from **Settings → Key export**.
+
+## Water: a daily goal you can actually reach
+
+The Dashboard now carries a glass that fills as you drink, one tap to add your
+cup, and a small row of the last seven days against the goal.
+
+- **The goal is your body weight in kilograms × 35 ml**, rounded to the nearest
+  100 ml. A **hot climate** setting adds 15%, and a manual goal always wins over
+the formula. Until a weight or a goal is set the card invites setup instead of
+showing a number that means nothing.
+- **Reminders follow your pace, not the clock.** The next one is due one
+  interval after your last drink (or your wake window's start), only inside the
+  wake window, and never once the goal is met. The interval, the wake window,
+  the cup size and a switch to turn reminders off are all in Settings → Water.
+- **The phone uses the OS alarm clock**, so a reminder still arrives with the
+  app closed or Dozed. A reminder already due is shown once, not repeatedly.
+- **Every drink is a row in the new `water_logs` table**, so it syncs to the
+  desktop like the rest of the ledger, and it is carried in backups. The
+  settings themselves (weight, goal, wake window) are a preference of the
+  machine you set them on, like the theme, and do not travel.
 
 ## Upgrades tested against real old databases
 

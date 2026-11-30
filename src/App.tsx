@@ -251,18 +251,24 @@ async function lastNotifiedWaterSlot(): Promise<string | null> {
   return typeof stored === "string" && stored.length > 0 ? stored : null;
 }
 
-/** The phone's alarm row for a water plan — no database row behind it. */
-function waterAlarmRow(plan: WaterReminderPlan | null) {
-  return plan === null
-    ? []
-    : [
-        {
-          id: WATER_REMINDER_ID,
-          title: plan.title,
-          body: plan.body,
-          due: plan.due,
-        },
-      ];
+/**
+ * The phone's alarm row for a water plan — no database row behind it.
+ *
+ * The bridge arms only future rows and reports only delivered ids, so a plan
+ * whose slot the clock has already reached is not armed here. The caller
+ * delivers that one itself, once per slot, exactly as the desktop tick does —
+ * otherwise the bridge would drop it and the slot would never be notified.
+ */
+function waterAlarmRow(plan: WaterReminderPlan | null, now: string) {
+  if (plan === null || plan.due <= now) return [];
+  return [
+    {
+      id: WATER_REMINDER_ID,
+      title: plan.title,
+      body: plan.body,
+      due: plan.due,
+    },
+  ];
 }
 
 function useReminderPoll(
@@ -313,9 +319,28 @@ function useReminderPoll(
             rows,
             preview,
             now,
-            waterAlarmRow(plan),
+            waterAlarmRow(plan, now),
           );
           if (cancelled) return;
+          // A slot the clock has already reached rides no OS alarm (the bridge
+          // arms only future rows), so it is notified here, late if need be,
+          // and its slot is recorded so the next poll does not repeat it. An
+          // armed future slot is recorded now: the OS will post it, and the
+          // overdue pass must not post it a second time afterwards.
+          if (plan !== null && plan.due > now) {
+            await settingsRepo
+              .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
+              .catch(() => undefined);
+          } else if (plan !== null) {
+            const notified = await lastNotifiedWaterSlot();
+            if (cancelled) return;
+            if (shouldNotifyWater(plan, notified, now)) {
+              await sendNotification({ title: plan.title, body: plan.body });
+              await settingsRepo
+                .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
+                .catch(() => undefined);
+            }
+          }
           // Rows that came due while no alarm could fire (phone off, app
           // force-stopped): the bridge skips past-due rows and reports
           // nothing for them, so they settle here — notified late, as the
@@ -356,7 +381,7 @@ function useReminderPoll(
                   fresh,
                   preview,
                   rearmedNow,
-                  waterAlarmRow(rearmedPlan),
+                  waterAlarmRow(rearmedPlan, rearmedNow),
                 );
               }
             }

@@ -204,8 +204,9 @@ CREATE TABLE inbox_items (
 CREATE INDEX idx_inbox_items_status ON inbox_items(status, id);
 "#;
 
-/// Cross-device identity for the 17 synced tables
-/// (docs/ANDROID_DESIGN.md, "Cross-device UID contract").
+/// Cross-device identity for the synced tables: the seventeen in
+/// [`UID_TABLES`], plus schema v15's `water_logs`, which has carried its uid
+/// from its first DDL (docs/ANDROID_DESIGN.md, "Cross-device UID contract").
 ///
 /// Each row gets a UUID v4 the client that creates it mints locally, so an
 /// offline phone and a desktop can both create records without coordination
@@ -252,12 +253,14 @@ pub fn migration_6_7() -> &'static str {
     })
 }
 
-/// The 17 tables that carry a cross-device UID (the narrow sync core).
+/// The 17 tables v7 gave a cross-device UID (the original sync core).
 ///
 /// One list, not three copies: `MIGRATION_6_7`, the baseline's unique indexes
 /// and the database tests that build pre-v7 fixtures all describe the same 17
 /// tables, and a table missing from one of them would only show up as a sync
-/// bug months later.
+/// bug months later. A table that joins the core later is NOT added here — the
+/// migration rewrites a v6 database, where `water_logs` does not exist yet. The
+/// sync set is [`SYNCED_TABLES`].
 pub const UID_TABLES: [&str; 17] = [
     "collections",
     "notes",
@@ -437,7 +440,7 @@ pub const SYNC_STORAGE_TABLES: [&str; 9] = [
 /// `db::init_schema`, which then stamps `user_version`.
 /// Schema v8 → v9: `sync_row_stamps`, the stamp of the value each row holds.
 ///
-/// §8.4's snapshot must be a read of the 17 tables "plus their tombstones", and
+/// §8.4's snapshot must be a read of the 18 tables "plus their tombstones", and
 /// §9.5 merges a shared UID by comparing stamps — but the entity tables never
 /// carried one: `sync_outbox` holds the stamps of *operations* and is pruned
 /// once every live peer acks (§6.5), so a row delivered months ago has no

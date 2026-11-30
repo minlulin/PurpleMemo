@@ -7,6 +7,7 @@ import {
   DEFAULT_WATER_SETTINGS,
   dailyGoalMl,
   goalMet,
+  MAX_DRINK_ML,
   parseWaterSettings,
   progressFraction,
   round100,
@@ -262,10 +263,15 @@ test("log writes the row and its outbox op in one batch", async () => {
   assert.ok(stamp, "the drink produces a row stamp (§4.2)");
 });
 
-test("log refuses a non-positive amount before writing", async () => {
+test("log refuses a non-positive or implausible amount before writing", async () => {
   const driver = createMockDriver();
   const repo = createWaterRepo(driver);
   await assert.rejects(() => repo.log(0), /positive number of millilitres/);
+  await assert.rejects(
+    () => repo.log(Number.NaN),
+    /positive number of millilitres/,
+  );
+  await assert.rejects(() => repo.log(MAX_DRINK_ML + 1), /at most 5000/);
   assert.equal(driver.callsTo("batch").length, 0);
 });
 

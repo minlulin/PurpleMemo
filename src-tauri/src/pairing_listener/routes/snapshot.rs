@@ -241,7 +241,9 @@ pub(super) mod tests {
         conn
     }
 
-    /// One row in each of the 17 tables with its foreign keys resolved, plus
+    /// One row in each of the 17 original tables with its foreign keys
+    /// resolved (`water_logs`, added in v15, has no parent and is not seeded
+    /// here), plus
     /// `extra_notes` notes of `body` bytes each, plus one tombstone.
     pub(crate) fn seed_all(conn: &Connection, extra_notes: usize, body: usize) {
         let col = "c0000000-0000-4000-8000-000000000001";

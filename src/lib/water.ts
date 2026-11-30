@@ -54,6 +54,22 @@ export const ML_PER_KG = 35;
 /** The hot-climate uplift: +15%. */
 export const HOT_CLIMATE_FACTOR = 1.15;
 
+/**
+ * The ceiling on one recorded drink, in ml.
+ *
+ * `water_logs.amount_ml` is a plain `INTEGER` in a non-STRICT table, so the
+ * database will happily store a REAL or a TEXT there. Every path that writes a
+ * drink bounds it to this instead: five litres is already more than a person
+ * drinks in a task, let alone in one glass, so anything above it is a typo or
+ * a hand-edited row rather than a drink.
+ */
+export const MAX_DRINK_ML = 5_000;
+
+/** Ceilings for the goal inputs, so no card can offer a goal no one could drink. */
+export const MAX_WEIGHT_KG = 500;
+export const MAX_CUP_ML = 2_000;
+export const MAX_GOAL_ML = 20_000;
+
 /** Round to the nearest 100 ml; half-up, so 2449 -> 2400 and 2450 -> 2500. */
 export function round100(ml: number): number {
   return Math.round(ml / 100) * 100;
@@ -100,6 +116,12 @@ function positive(value: unknown): number | null {
     : null;
 }
 
+/** As `positive`, capped: a stored setting above `max` reads as `max`. */
+function positiveWithin(value: unknown, max: number): number | null {
+  const number = positive(value);
+  return number === null ? null : Math.min(max, number);
+}
+
 /**
  * Pure: the settings as stored, with every unreadable or nonsense value
  * normalized to its default. A hand-edited or older row must never produce a
@@ -116,9 +138,9 @@ export function parseWaterSettings(raw: {
   remindersEnabled?: unknown;
 }): WaterSettings {
   const d = DEFAULT_WATER_SETTINGS;
-  const weight = positive(raw.weightKg);
-  const override = positive(raw.goalOverrideMl);
-  const cup = positive(raw.cupSizeMl);
+  const weight = positiveWithin(raw.weightKg, MAX_WEIGHT_KG);
+  const override = positiveWithin(raw.goalOverrideMl, MAX_GOAL_ML);
+  const cup = positiveWithin(raw.cupSizeMl, MAX_CUP_ML);
   const interval = positive(raw.intervalHours);
   const wakeStart =
     typeof raw.wakeStart === "string" && CLOCK.test(raw.wakeStart)
@@ -331,8 +353,10 @@ export function createWaterRepo(driver: DataDriver) {
      */
     async log(amountMl: number, at: string = drinkNow()): Promise<string> {
       const amount = Math.round(amountMl);
-      if (!Number.isFinite(amount) || amount <= 0) {
-        throw new Error("a drink must be a positive number of millilitres");
+      if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_DRINK_ML) {
+        throw new Error(
+          `a drink must be a positive number of millilitres, at most ${MAX_DRINK_ML}`,
+        );
       }
       const uid = newUid();
       const created = drinkNow();

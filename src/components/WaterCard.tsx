@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { formatNumber } from "../lib/format.ts";
-import { goalMet, progressFraction } from "../lib/water.ts";
+import { goalMet, MAX_DRINK_ML, progressFraction } from "../lib/water.ts";
 import { useLocale, useT } from "./useTranslation.ts";
 
 export interface WaterCardProps {
@@ -46,7 +46,13 @@ export function WaterCard({
   const weekMax = Math.max(goalMl ?? 0, ...days.map((day) => day.totalMl), 1);
 
   const log = async (amount: number) => {
-    if (busy || !Number.isFinite(amount) || amount <= 0) return;
+    if (
+      busy ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > MAX_DRINK_ML
+    )
+      return;
     setBusy(true);
     setFailed(false);
     try {
@@ -60,7 +66,10 @@ export function WaterCard({
 
   const customAmount = Number(custom);
   const customValid =
-    custom.trim() !== "" && Number.isFinite(customAmount) && customAmount > 0;
+    custom.trim() !== "" &&
+    Number.isFinite(customAmount) &&
+    customAmount > 0 &&
+    customAmount <= MAX_DRINK_ML;
 
   return (
     <div className={compact ? "water-card is-compact" : "water-card"}>
