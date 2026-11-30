@@ -433,9 +433,10 @@ The two `#[ignore]`d Rust tests (the prepared-statement measurement and its
 companion) were not run.
 
 **Environment note:** early in the run `git status` reported one phantom
-untracked path, `docs/history/PurpleMemo_0.4.0_Pre_Release_Audit.md`, which did
-not exist on disk and was absent from `git ls-files --others`. It disappeared
-on a later status call, so it was a stale untracked-cache entry, not a file.
+untracked path, a `PurpleMemo_0.4.0_Pre_Release_Audit.md` under
+`docs/history/`, which did not exist on disk and was absent from
+`git ls-files --others`. It disappeared on a later status call, so it was a
+stale untracked-cache entry, not a file.
 Nothing in this audit depends on it.
 
 ---

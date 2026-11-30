@@ -24,6 +24,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getLocale, translate } from "./i18n.ts";
 import { nextReminderAt, type ReminderOutcome } from "./tasks.ts";
 import type { ReminderRow } from "./types.ts";
+import { WATER_REMINDER_ID } from "./waterReminder.ts";
 
 /** How often the armed set and the delivery report are reconciled. */
 export const ANDROID_REMINDER_SYNC_MS = 30_000;
@@ -42,6 +43,8 @@ export interface ReminderSyncReport {
   /** False when the inexact fallback is in use — the UI discloses this. */
   exact: boolean;
   delivered: number[];
+  /** Ids this pass actually armed with the OS. Absent from an older bridge. */
+  armed?: number[];
   scheduled: number;
   inexact: number;
   error?: string;
@@ -156,6 +159,21 @@ export async function syncAndroidReminders(
     report,
     outcomes: deliveredOutcomes(rows, report.delivered ?? [], now),
   };
+}
+
+/**
+ * Whether a sync report proves the phone armed the water alarm.
+ *
+ * `scheduled` is only a count, and a row the bridge skips (past due, no alarm
+ * manager) is not an error either — so neither is evidence. The armed id set
+ * is. The caller records `water_reminder_last_slot` from this answer, so a
+ * failed arm leaves the slot unrecorded, to be notified late, rather than
+ * silently swallowing it. A bridge that sends no `armed` list gets the same
+ * conservative answer.
+ */
+export function waterAlarmArmed(report: ReminderSyncReport): boolean {
+  if (report.error !== undefined) return false;
+  return (report.armed ?? []).includes(WATER_REMINDER_ID);
 }
 
 /** Copy through the sensitive path: marked, then cleared after a short delay. */

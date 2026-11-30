@@ -146,10 +146,13 @@ object ReminderBridge {
      * armed: the app is open on this pass and settles them itself, so arming an
      * alarm for the past would fire a duplicate notification.
      *
-     * Returns `{exact, delivered[], scheduled, inexact, error?}`. `delivered`
-     * is the ids whose alarm fired since the last sync — the delivery state is
-     * device-local, and handing those ids back is how the app marks the rows
-     * without ever notifying a second time.
+     * Returns `{exact, delivered[], armed[], scheduled, inexact, error?}`.
+     * `delivered` is the ids whose alarm fired since the last sync — the
+     * delivery state is device-local, and handing those ids back is how the app
+     * marks the rows without ever notifying a second time. `armed` is the ids
+     * this pass actually put on the AlarmManager: a row skipped as past due is
+     * absent there, so the app can record delivery state only for a row the OS
+     * really holds.
      */
     @JvmStatic
     fun sync(rowsJson: String): String {
@@ -157,6 +160,7 @@ object ReminderBridge {
             ?: return JSONObject()
                 .put("exact", false)
                 .put("delivered", JSONArray())
+                .put("armed", JSONArray())
                 .put("scheduled", 0)
                 .put("inexact", 0)
                 .put("error", "the reminder bridge is not installed")
@@ -176,6 +180,7 @@ object ReminderBridge {
             return JSONObject()
                 .put("exact", exactAllowed(context))
                 .put("delivered", JSONArray())
+                .put("armed", JSONArray())
                 .put("scheduled", 0)
                 .put("inexact", 0)
                 .put("error", e.toString())
@@ -195,12 +200,14 @@ object ReminderBridge {
         var scheduled = 0
         var inexact = 0
         val next = JSONObject()
+        val armed = JSONArray()
         for ((id, row) in desired) {
             val due = row.optString("due")
             val at = epochMillis(due) ?: continue
             if (at <= System.currentTimeMillis()) continue
             val usedExact = schedule(context, manager, id, row, at, exact)
             next.put(id.toString(), row)
+            armed.put(id)
             scheduled += 1
             if (!usedExact) inexact += 1
         }
@@ -216,6 +223,7 @@ object ReminderBridge {
         return JSONObject()
             .put("exact", exact)
             .put("delivered", delivered)
+            .put("armed", armed)
             .put("scheduled", scheduled)
             .put("inexact", inexact)
             .toString()

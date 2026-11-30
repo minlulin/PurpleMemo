@@ -70,6 +70,7 @@ import {
   missedOutcomes,
   reminderSyncRows,
   syncAndroidReminders,
+  waterAlarmArmed,
 } from "./lib/android-reminders.ts";
 import {
   classifyPin,
@@ -324,13 +325,18 @@ function useReminderPoll(
           if (cancelled) return;
           // A slot the clock has already reached rides no OS alarm (the bridge
           // arms only future rows), so it is notified here, late if need be,
-          // and its slot is recorded so the next poll does not repeat it. An
-          // armed future slot is recorded now: the OS will post it, and the
-          // overdue pass must not post it a second time afterwards.
+          // and its slot is recorded so the next poll does not repeat it. A
+          // future slot is recorded as soon as the OS holds it: the alarm will
+          // post it, and the overdue pass must not post it a second time
+          // afterwards. Only a report that proves the arm counts — `scheduled`
+          // is a count, and a skipped row is not an error — so a failed arm
+          // leaves the slot unrecorded and the reminder is not swallowed.
           if (plan !== null && plan.due > now) {
-            await settingsRepo
-              .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
-              .catch(() => undefined);
+            if (waterAlarmArmed(report)) {
+              await settingsRepo
+                .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
+                .catch(() => undefined);
+            }
           } else if (plan !== null) {
             const notified = await lastNotifiedWaterSlot();
             if (cancelled) return;

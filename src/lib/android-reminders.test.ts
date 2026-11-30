@@ -9,8 +9,10 @@ import {
   isAndroidPlatform,
   missedOutcomes,
   reminderSyncRows,
+  waterAlarmArmed,
 } from "./android-reminders.ts";
 import type { ReminderRow } from "./types.ts";
+import { WATER_REMINDER_ID } from "./waterReminder.ts";
 
 function row(over: Partial<ReminderRow> = {}): ReminderRow {
   return {
@@ -104,6 +106,33 @@ test("delivered, future and already-settled rows are never missed", () => {
   );
   // Already settled by another path.
   assert.deepEqual(missedOutcomes([row({ id: 9, fired: 1 })], [], now), []);
+});
+
+test("the water slot is recorded only when the report proves the arm", () => {
+  const base = { exact: true, delivered: [], scheduled: 2, inexact: 0 };
+  assert.equal(
+    waterAlarmArmed({ ...base, armed: [1, WATER_REMINDER_ID] }),
+    true,
+  );
+  assert.equal(
+    waterAlarmArmed({ ...base, armed: [1] }),
+    false,
+    "a successful count does not prove the water alarm is armed",
+  );
+  assert.equal(
+    waterAlarmArmed({
+      ...base,
+      armed: [WATER_REMINDER_ID],
+      error: "no bridge",
+    }),
+    false,
+    "an error report proves nothing about the arm",
+  );
+  assert.equal(
+    waterAlarmArmed({ ...base }),
+    false,
+    "a bridge without the armed list answers conservatively",
+  );
 });
 
 test("the platform check is false outside the Android webview", () => {

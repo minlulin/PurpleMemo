@@ -44,6 +44,12 @@ pub struct ReminderSyncReport {
     /// Ids whose alarm fired since the previous sync — device-local delivery
     /// state. The app settles those rows without notifying a second time.
     pub delivered: Vec<i64>,
+    /// Ids this pass actually armed with the `AlarmManager`. A row that was
+    /// skipped (past due) is absent, so the caller can tell "the phone holds
+    /// this alarm" from "the row was only sent". Older bridges omit the list,
+    /// which deserializes to empty — the conservative answer.
+    #[serde(default)]
+    pub armed: Vec<i64>,
     pub scheduled: i64,
     pub inexact: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

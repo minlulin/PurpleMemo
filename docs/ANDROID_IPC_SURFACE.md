@@ -68,8 +68,11 @@ Unknown commands behave as expected: `this_command_does_not_exist` →
 ## Reminder and clipboard surface, in one line each
 
 * `reminder_sync(rows)` reconciles the phone's armed alarms with the pending
-  rows and returns `{exact, delivered[], scheduled, inexact}`; `delivered` is
-  the device-local delivery state the app settles rows from.
+  rows and returns `{exact, delivered[], armed[], scheduled, inexact}`;
+  `delivered` is the device-local delivery state the app settles rows from, and
+  `armed` (added after this probe) lists the ids the pass actually put on the
+  `AlarmManager` — the app records the water slot only from it, so an arm the
+  phone refused leaves the slot to be notified late instead of swallowed.
 * `clipboard_copy_sensitive(text)` copies through the native bridge so the
   clip can be marked sensitive and cleared on a timer; `clipboard_probe_read()`
   exists only in debug builds.
