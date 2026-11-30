@@ -43,7 +43,6 @@ import {
   LockScreen,
   SetupScreen,
 } from "./components/LockScreens.tsx";
-import { MobileShell } from "./components/MobileShell.tsx";
 import { ResetResultScreen } from "./components/ResetScreen.tsx";
 import { Skeleton } from "./components/Skeleton.tsx";
 import { ToastProvider, useToast } from "./components/Toast.tsx";
@@ -112,6 +111,17 @@ import {
 // `<Suspense>`) is split into its own chunk so the initial shell + lock screen
 // paint without parsing the workspace pages first. Lazy pages stay cached by
 // the WebView after first visit.
+//
+// The phone shell is the desktop's one eager branch that should not be: it
+// pulls every mobile screen and, with them, `react-markdown`. Lazying it
+// behind the platform check keeps that whole tree out of the desktop's
+// startup graph — desktop never asks for the chunk, and the phone pays once.
+const MobileShell = lazy(() =>
+  import("./components/MobileShell.tsx").then((module) => ({
+    default: module.MobileShell,
+  })),
+);
+
 const BudgetPage = lazy(() => import("./pages/BudgetPage"));
 const BusinessPage = lazy(() => import("./pages/BusinessPage"));
 const ContactsPage = lazy(() => import("./pages/ContactsPage"));
@@ -1201,11 +1211,19 @@ function AppShell() {
   // exactly as it was, so nothing below this branch changes there.
   if (isAndroidPlatform()) {
     return (
-      <MobileShell
-        onLock={lockNow}
-        onBackground={evictCachesOnBackground}
-        onResetFinished={handleResetFinished}
-      />
+      <Suspense
+        fallback={
+          <div className="page-loading" role="status" aria-busy="true">
+            <Skeleton variant="card" />
+          </div>
+        }
+      >
+        <MobileShell
+          onLock={lockNow}
+          onBackground={evictCachesOnBackground}
+          onResetFinished={handleResetFinished}
+        />
+      </Suspense>
     );
   }
 
