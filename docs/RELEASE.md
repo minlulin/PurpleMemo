@@ -274,17 +274,18 @@ The position, decided by the owner on 2026-11-16:
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v14**: 40 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v16**: 40 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
   do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Nine
   of the 40 are device-local sync storage — `sync_state`, `sync_outbox`,
   `sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`,
   `sync_peers`, `sync_row_stamps`, `sync_uid_aliases`,
-  `sync_tombstone_gc_log`. The v9–v14 steps, all device-local except v10, v13
-  and v14. v9 adds `sync_row_stamps` (the §4.2 stamp of the value each row
-  currently
-  holds, backfilled at `migration-8-9` with whatever counter the database has,
-  since before v9 there is no per-row history); v10 **rebuilds** `trash_items`
+  `sync_tombstone_gc_log`. The v9–v16 steps are all device-local except v10,
+  v13, v14, v15 and v16 (v15's `water_logs` syncs, and v16 adds columns to
+  `contacts`, which a backup carries). v9 adds `sync_row_stamps` (the §4.2 stamp
+  of the value each row currently holds, backfilled at `migration-8-9` with
+  whatever counter the database has, since before v9 there is no per-row
+  history); v10 **rebuilds** `trash_items`
   to widen its `entity_type` CHECK with `shopping_list`/`shopping_item`, so a
   Shopping conflict loser has somewhere to land (a rebuild, not an in-place
   change — SQLite cannot widen a CHECK — and nothing else about the row shape,
@@ -294,15 +295,23 @@ The position, decided by the owner on 2026-11-16:
   below that counter cannot resurrect a row the user deleted); v13 adds the
   wallet-side ledger indexes both tables were missing, so the per-wallet
   figures stop scanning (`MIGRATION_12_13`); v14 adds the month-day index the
-  Memories "On this day" list filters on (`MIGRATION_13_14`). Earlier steps:
+  Memories "On this day" list filters on (`MIGRATION_13_14`); v15 adds the
+  water ledger `water_logs` and its `logged_at` index (`MIGRATION_14_15`); v16
+  adds the four contact fields a vCard import fills — `contacts.org`, `title`,
+  `nickname` and `photo`, each `TEXT NOT NULL DEFAULT ''` — as four
+  `ALTER TABLE … ADD COLUMN` steps (`MIGRATION_15_16`), so a contact that
+  arrived from a phone keeps its employer, job title, nickname and image.
+  Earlier steps:
   v8 the six original `sync_*` tables of docs/ANDROID_SYNC_PROTOCOL.md —
   outbox, tombstones, peers, cursors/device identity — plus a nullable
   `reminders.created_by_device_id`; v7 the cross-device `uid` columns; v6 the
   hot-path index set; v5 the `photo_refs`/`reminders` indexes; v4
   `inbox_items`, `links`, `trash_items`. An older binary opens a migrated
   database only to refuse it, by design. Every table added after v8 is one of
-  the nine `sync_*` tables, so no migration past v8 has changed the backup
-  payload (still v4). The `sync_*` tables are
+  the nine `sync_*` tables except v15's `water_logs`, which is why the backup
+  payload is **v5** and not v4. The v16 contact columns changed no payload: the
+  importer writes the columns a row names, so a pre-v16 archive's contact rows
+  still insert and the new columns take their `''` default. The `sync_*` tables are
   device-local and deliberately absent from `BACKUP_TABLES` (§10.3), so a
   schema bump there changes no backup payload version. Release notes must say so, and
   must not imply that reinstalling an older version rolls the data back — the
