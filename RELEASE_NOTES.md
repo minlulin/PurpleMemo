@@ -7,9 +7,9 @@ contacts, and a photo library, in a single encrypted local database.
 This release adds five more themes, fingerprint or face unlock on the phone, a
 pairing that survives the panel closing, a line in Settings that tells you when
 you last backed up, and a water tracker with a daily goal and reminders.
-Nothing you already have is rewritten: this build **moves to schema v15**, and
-the one migration only adds the new water table (see *Scope and
-compatibility*).
+Nothing you already have is rewritten: this build **moves to schema v16**, and
+the migrations only add the new water table and four contact fields (see *Scope
+and compatibility*).
 
 ## Install the phone app
 
@@ -167,9 +167,11 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v15.** The one migration adds the water
-  ledger (`water_logs`); it rewrites and removes nothing. A backup taken by the
-  previous release imports unchanged — the new table arrives empty. Migrations remain
+- **This release moves to schema v16.** The migrations add the water ledger
+  (`water_logs`) and four contact fields (`org`, `title`, `nickname`, `photo`,
+  filled by a vCard import); they rewrite and remove nothing. A backup taken by
+  the previous release imports unchanged — the new table arrives empty and the
+  new contact fields empty, without a backup-format bump. Migrations remain
   forward-only: a build older than the database's version refuses to open it,
   and reinstalling an older version does not roll your data back. To go back,
   restore a backup taken before the upgrade.

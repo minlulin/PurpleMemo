@@ -782,6 +782,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         12 => Some(schema::MIGRATION_12_13),
         13 => Some(schema::MIGRATION_13_14),
         14 => Some(schema::MIGRATION_14_15),
+        15 => Some(schema::MIGRATION_15_16),
         _ => None,
     }
 }
@@ -3123,9 +3124,13 @@ mod tests {
         conn.execute_batch(
             "DROP INDEX idx_water_logs_logged_at;
              DROP TABLE water_logs;
+             ALTER TABLE contacts DROP COLUMN photo;
+             ALTER TABLE contacts DROP COLUMN nickname;
+             ALTER TABLE contacts DROP COLUMN title;
+             ALTER TABLE contacts DROP COLUMN org;
              INSERT INTO settings (key, value) VALUES ('water-sentinel', 'kept');",
         )
-        .expect("strip the v15 additions");
+        .expect("strip the v15 and v16 additions");
         conn.pragma_update(None, "user_version", 14i64)
             .expect("stamp v14");
 
@@ -3174,6 +3179,156 @@ mod tests {
             )
             .is_err(),
             "a drink must be a positive amount"
+        );
+    }
+
+    #[test]
+    fn migration_15_16_adds_the_contact_fields_and_keeps_every_row() {
+        // A v15 database is this build's baseline minus the four v16 columns.
+        // Stripping them that way exercises the real step rather than the
+        // baseline.
+        let (_dir, conn) = open_baseline("migrate-15-16");
+        conn.execute_batch(
+            "ALTER TABLE contacts DROP COLUMN photo;
+             ALTER TABLE contacts DROP COLUMN nickname;
+             ALTER TABLE contacts DROP COLUMN title;
+             ALTER TABLE contacts DROP COLUMN org;
+             INSERT INTO contacts (id, name, address, birthday, notes, created_at)
+               VALUES (1, 'A Contact', '12 Market Road', '1990-04-18', 'note text', '2026-01-01');
+             INSERT INTO contact_channels (id, contact_id, kind, value, is_primary, sort_order)
+               VALUES (1, 1, 'phone', '555-0100', 1, 0);
+             INSERT INTO settings (key, value) VALUES ('contact-sentinel', 'kept');",
+        )
+        .expect("strip the v16 additions");
+        conn.pragma_update(None, "user_version", 15i64)
+            .expect("stamp v15");
+
+        init_schema(&conn).expect("migrate 15 -> 16");
+
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("read user_version");
+        assert_eq!(version, schema::SCHEMA_VERSION);
+        assert_eq!(table_count(&conn), 42, "adding columns adds no table");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM settings WHERE key = 'contact-sentinel'"
+            ),
+            1,
+            "the step rewrites nothing it did not add"
+        );
+        // The existing contact survives with its row untouched, and the four
+        // new columns arrive empty rather than NULL.
+        assert_eq!(
+            scalar_i64(&conn, "SELECT id FROM contacts WHERE name = 'A Contact'"),
+            1
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM contacts WHERE address = '12 Market Road' AND birthday = '1990-04-18' AND notes = 'note text'"),
+            1,
+            "the pre-v16 row reads back unchanged"
+        );
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM contacts WHERE org = '' AND title = '' AND nickname = '' AND photo = ''"
+            ),
+            1,
+            "the new columns default to empty, never NULL"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM contact_channels"),
+            1
+        );
+        // A row the importer writes — every column, or the columns it names —
+        // and one that omits the new fields, exactly like a pre-v16 archive.
+        conn.execute_batch(
+            "INSERT INTO contacts (name, address, birthday, notes, org, title, nickname, photo, created_at)
+               VALUES ('Full', '', NULL, '', 'Purple Memo', 'Developer', 'PM', 'data:image/jpeg;base64,AA==', '2026-01-02');
+             INSERT INTO contacts (name, address, birthday, notes, created_at)
+               VALUES ('Archive', '', NULL, '', '2026-01-03');",
+        )
+        .expect("both row shapes are storable");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM contacts WHERE name = 'Full' AND org = 'Purple Memo' AND title = 'Developer' AND nickname = 'PM' AND photo = 'data:image/jpeg;base64,AA=='"
+            ),
+            1
+        );
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM contacts WHERE name = 'Archive' AND org = '' AND title = '' AND nickname = '' AND photo = ''"
+            ),
+            1,
+            "a pre-v16 archive row imports with the new columns empty"
+        );
+        assert!(
+            conn.execute(
+                "INSERT INTO contacts (name, org, created_at) VALUES ('null org', NULL, '2026-01-04')",
+                [],
+            )
+            .is_err(),
+            "the columns are NOT NULL"
+        );
+    }
+
+    #[test]
+    fn a_migrated_contacts_table_matches_a_fresh_baseline() {
+        // The baseline repeats the migrated shape, so the agreement is pinned
+        // rather than trusted: the columns and their order must match exactly.
+        let (_fresh_dir, fresh) = open_baseline("contacts-structure-fresh");
+        let (_v15_dir, migrated) = open_baseline("contacts-structure-migrated");
+        migrated
+            .execute_batch(
+                "ALTER TABLE contacts DROP COLUMN photo;
+                 ALTER TABLE contacts DROP COLUMN nickname;
+                 ALTER TABLE contacts DROP COLUMN title;
+                 ALTER TABLE contacts DROP COLUMN org;",
+            )
+            .expect("strip the v16 columns");
+        migrated
+            .pragma_update(None, "user_version", 15i64)
+            .expect("stamp v15");
+        init_schema(&migrated).expect("migrate 15 -> 16");
+        let select =
+            "SELECT name, type, \"notnull\", dflt_value FROM pragma_table_info('contacts')";
+        let fresh_columns: Vec<String> = fresh
+            .prepare(select)
+            .expect("fresh columns")
+            .query_map([], |row| {
+                Ok(format!(
+                    "{} {} {} {}",
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, Option<String>>(3)?.unwrap_or_default()
+                ))
+            })
+            .expect("read fresh columns")
+            .collect::<Result<Vec<_>, _>>()
+            .expect("collect fresh columns");
+        let migrated_columns: Vec<String> = migrated
+            .prepare(select)
+            .expect("migrated columns")
+            .query_map([], |row| {
+                Ok(format!(
+                    "{} {} {} {}",
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, Option<String>>(3)?.unwrap_or_default()
+                ))
+            })
+            .expect("read migrated columns")
+            .collect::<Result<Vec<_>, _>>()
+            .expect("collect migrated columns");
+        assert_eq!(fresh_columns, migrated_columns);
+        assert!(
+            fresh_columns.iter().any(|c| c.starts_with("photo ")),
+            "the baseline really carries the v16 columns"
         );
     }
 
@@ -3245,21 +3400,26 @@ mod tests {
         .expect("strip the v13 wallet indexes");
     }
 
-    /// Remove the v14 expression index so a fixture can be an honest pre-v14
-    /// database.
     /// Remove what the current baseline carries but an older install did not:
-    /// the v14 month-day index and the v15 water ledger. The fixtures below all
-    /// start from the current baseline and step the schema backwards, so every
-    /// fresh-install-only addition has to be undone explicitly — otherwise the
-    /// migration that introduces it collides with the table that is already
-    /// there.
+    /// the v14 month-day index, the v15 water ledger and the v16 contact
+    /// columns. The fixtures below all start from the current baseline and step
+    /// the schema backwards, so every fresh-install-only addition has to be
+    /// undone explicitly — otherwise the migration that introduces it collides
+    /// with what is already there.
+    ///
+    /// The v16 columns are dropped in reverse add order; SQLite allows
+    /// `DROP COLUMN` here because no index, trigger or view names them.
     fn strip_newest_schema_additions(conn: &Connection) {
         conn.execute_batch(
             "DROP INDEX IF EXISTS idx_memories_month_day;
              DROP INDEX IF EXISTS idx_water_logs_logged_at;
-             DROP TABLE IF EXISTS water_logs;",
+             DROP TABLE IF EXISTS water_logs;
+             ALTER TABLE contacts DROP COLUMN photo;
+             ALTER TABLE contacts DROP COLUMN nickname;
+             ALTER TABLE contacts DROP COLUMN title;
+             ALTER TABLE contacts DROP COLUMN org;",
         )
-        .expect("strip the v14 month-day index and the v15 water ledger");
+        .expect("strip the v14 index, the v15 water ledger and the v16 contact columns");
     }
 
     /// `EXPLAIN QUERY PLAN` for `sql`, one `detail` line per node, joined.

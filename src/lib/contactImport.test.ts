@@ -21,6 +21,7 @@ import {
   CONTACT_CSV_ALIASES,
   insertContacts,
   mapContactRows,
+  vcardToContacts,
 } from "./contactImport.ts";
 import { parseCsv } from "./csv.ts";
 import { todayLocal } from "./dates.ts";
@@ -33,7 +34,11 @@ CREATE TABLE contacts (
   address    TEXT NOT NULL DEFAULT '',
   birthday   TEXT,
   notes      TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  org        TEXT NOT NULL DEFAULT '',
+  title      TEXT NOT NULL DEFAULT '',
+  nickname   TEXT NOT NULL DEFAULT '',
+  photo      TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE contact_channels (
   id         INTEGER PRIMARY KEY,
@@ -139,6 +144,10 @@ test("maps every column rule", () => {
     address: "12 Market Road",
     birthday: "1990-04-18",
     notes: "Met at the market",
+    org: "",
+    title: "",
+    nickname: "",
+    photo: "",
     channels: [
       { kind: "phone", value: "555-0100", is_primary: 1, sort_order: 0 },
       { kind: "phone", value: "555-0101", is_primary: 0, sort_order: 1 },
@@ -202,6 +211,10 @@ test("an absent optional column falls back to its empty value", () => {
       address: "",
       birthday: null,
       notes: "",
+      org: "",
+      title: "",
+      nickname: "",
+      photo: "",
       channels: [],
       tags: [],
     },
@@ -262,6 +275,10 @@ test("accepts singular header aliases and unescapes formula-guarded phone number
       address: "",
       birthday: null,
       notes: "- VIP client",
+      org: "",
+      title: "",
+      nickname: "",
+      photo: "",
       channels: [
         { kind: "phone", value: "+95 9 123", is_primary: 1, sort_order: 0 },
         { kind: "phone", value: "+95 9 777", is_primary: 0, sort_order: 1 },
@@ -349,6 +366,10 @@ test("contacts, channels and tags land attached to the right contact", async () 
       birthday: "1990-04-18",
       notes: "Met at the market",
       created_at: todayLocal(),
+      org: "",
+      title: "",
+      nickname: "",
+      photo: "",
     },
   );
   assert.equal(contacts[1]?.name, "Grace Hopper");
@@ -430,6 +451,51 @@ test("a failing statement rolls back every contact, channel and tag", async () =
       `${table} must be empty after the rollback`,
     );
   }
+});
+
+test("a vCard import writes org, title, nickname and photo in the same batch", async () => {
+  const driver = sqliteDriver();
+  const { valid, errors } = vcardToContacts(
+    [
+      "BEGIN:VCARD",
+      "VERSION:3.0",
+      "FN:Mary Jones",
+      "ORG:Acme Ltd;Sales",
+      "TITLE:Account Manager",
+      "NICKNAME:May",
+      "PHOTO;ENCODING=b;TYPE=PNG:iVBORw0KGgo=",
+      "CATEGORIES:friends",
+      "TEL;TYPE=cell:555-0100",
+      "END:VCARD",
+    ].join("\r\n"),
+  );
+  assert.deepEqual(errors, []);
+  await insertContacts(driver, valid);
+
+  const stored = rows<{
+    name: string;
+    org: string;
+    title: string;
+    nickname: string;
+    photo: string;
+  }>(driver.db, "SELECT name, org, title, nickname, photo FROM contacts").map(
+    (row) => ({ ...row }),
+  );
+  assert.deepEqual(stored, [
+    {
+      name: "Mary Jones",
+      org: "Acme Ltd · Sales",
+      title: "Account Manager",
+      nickname: "May",
+      photo: "data:image/png;base64,iVBORw0KGgo=",
+    },
+  ]);
+  assert.equal(
+    rows<{ n: number }>(driver.db, "SELECT count(*) AS n FROM contact_tags")[0]
+      ?.n,
+    1,
+    "tags still land beside the contact",
+  );
 });
 
 test("a rejected row never reaches the batch", async () => {

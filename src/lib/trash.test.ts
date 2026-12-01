@@ -32,7 +32,9 @@ CREATE TABLE tasks (
 );
 CREATE TABLE contacts (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL,
-  birthday TEXT, notes TEXT NOT NULL, created_at TEXT NOT NULL
+  birthday TEXT, notes TEXT NOT NULL, created_at TEXT NOT NULL,
+  org TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
+  nickname TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE contact_channels (
   id INTEGER PRIMARY KEY, contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
@@ -344,7 +346,7 @@ test("contact children restore with collision-free child IDs", async () => {
   const driver = sqliteDriver();
   const { db } = driver;
   db.prepare(
-    "INSERT INTO contacts VALUES (1, 'Ada', '', NULL, '', '2026-01-01')",
+    "INSERT INTO contacts VALUES (1, 'Ada', '', NULL, '', '2026-01-01', '', '', '', '')",
   ).run();
   db.prepare(
     "INSERT INTO contact_channels VALUES (4, 1, 'email', 'ada@example.test', 1, 0)",
@@ -353,7 +355,7 @@ test("contact children restore with collision-free child IDs", async () => {
   const trash = createTrashRepo(driver);
   await trash.trashEntity("contact", 1);
   db.prepare(
-    "INSERT INTO contacts VALUES (1, 'Replacement', '', NULL, '', '2026-01-01')",
+    "INSERT INTO contacts VALUES (1, 'Replacement', '', NULL, '', '2026-01-01', '', '', '', '')",
   ).run();
   db.prepare(
     "INSERT INTO contact_channels VALUES (4, 1, 'phone', '555', 0, 0)",

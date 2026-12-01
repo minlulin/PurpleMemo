@@ -295,6 +295,12 @@ export interface ContactRow {
   birthday: string | null; // full date or month-day
   notes: string;
   created_at: string;
+  /** Schema v16: imported from a vCard's ORG / TITLE / NICKNAME / PHOTO. */
+  org: string;
+  title: string;
+  nickname: string;
+  /** A `data:` URI or an http(s) URL; `""` when the contact has no photo. */
+  photo: string;
 }
 
 export interface ContactChannelRow {

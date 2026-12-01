@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 15;
+pub const SCHEMA_VERSION: i64 = 16;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -657,6 +657,27 @@ CREATE TABLE water_logs (
 CREATE INDEX idx_water_logs_logged_at ON water_logs(logged_at);
 "#;
 
+/// Schema v15 → v16: the contact fields a phone `.vcf` export carries but the
+/// address book had nowhere to put.
+///
+/// `org`, `title` and `nickname` are ordinary text: the export wrote them into
+/// the vCard and the import dropped them, so a contact arrived with its
+/// employer, job title and nickname missing. `photo` holds an image as a data
+/// URI (or an http(s) URL when the card carried one), and `''` means none.
+///
+/// Every column is added with a default: the import path writes a backup row as
+/// the columns that row names (see `insertStatement` in `lib/backup.ts`), so a
+/// pre-v16 archive simply omits these and SQLite fills `''` — which is why this
+/// bump does NOT move `BACKUP_FORMAT_VERSION`. The migration is additive and
+/// rewrites no row; a fresh install gets the same four columns in the baseline,
+/// appended in this order so both shapes match byte for byte.
+pub const MIGRATION_15_16: &str = r#"
+ALTER TABLE contacts ADD COLUMN org TEXT NOT NULL DEFAULT '';
+ALTER TABLE contacts ADD COLUMN title TEXT NOT NULL DEFAULT '';
+ALTER TABLE contacts ADD COLUMN nickname TEXT NOT NULL DEFAULT '';
+ALTER TABLE contacts ADD COLUMN photo TEXT NOT NULL DEFAULT '';
+"#;
+
 pub const BASELINE_SQL: &str = r#"
 -- ============================================================
 -- Notes & collections
@@ -968,7 +989,12 @@ CREATE TABLE contacts (
   address    TEXT NOT NULL DEFAULT '',
   birthday   TEXT,
   notes      TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  -- Schema v16 (see MIGRATION_15_16): the fields a .vcf import carries.
+  org        TEXT NOT NULL DEFAULT '',
+  title      TEXT NOT NULL DEFAULT '',
+  nickname   TEXT NOT NULL DEFAULT '',
+  photo      TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE contact_channels (

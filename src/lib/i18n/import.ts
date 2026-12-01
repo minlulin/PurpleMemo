@@ -40,6 +40,8 @@ export const enImport = {
   "import.reason.nameRequired": "Name is required.",
   "import.reason.birthday":
     "Birthday must be a valid YYYY-MM-DD or MM-DD date (or empty).",
+  "import.reason.photoTooLarge":
+    "The photo on this card is larger than 2 MiB and was not imported.",
 } as const;
 
 export const myImport: Record<keyof typeof enImport, string> = {
@@ -83,4 +85,6 @@ export const myImport: Record<keyof typeof enImport, string> = {
   "import.reason.nameRequired": "အမည် လိုအပ်ပါသည်။",
   "import.reason.birthday":
     "မွေးနေ့သည် မှန်ကန်သော YYYY-MM-DD သို့မဟုတ် MM-DD ရက်စွဲ ဖြစ်ရမည် (သို့မဟုတ် အလွတ်ထားနိုင်သည်)။",
+  "import.reason.photoTooLarge":
+    "ဤကတ်ပြားပါ ဓာတ်ပုံသည် ၂ MiB ထက် ကြီးသဖြင့် တင်သွင်းမည် မဟုတ်ပါ။",
 };

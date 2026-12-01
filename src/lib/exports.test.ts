@@ -162,6 +162,10 @@ function fixture(): ExportData {
           birthday: "10-20",
           notes: "Met at, coffee",
           created_at: "2026-01-01",
+          org: "",
+          title: "",
+          nickname: "",
+          photo: "",
         },
         channels: [
           {
@@ -445,6 +449,10 @@ test("tasks.csv and contacts.csv round-trip losslessly through the CSV importers
       address: "No. 1, Main St; Yangon",
       birthday: "10-20",
       notes: "Met at, coffee",
+      org: "",
+      title: "",
+      nickname: "",
+      photo: "",
       channels: [
         { kind: "phone", value: "+95 9 123", is_primary: 1, sort_order: 0 },
         { kind: "email", value: "a@example.com", is_primary: 0, sort_order: 1 },
@@ -477,6 +485,10 @@ test("contactVcard escapes CATEGORIES as text; the separators stay literal", () 
       birthday: null,
       notes: "",
       created_at: "2026-01-01",
+      org: "",
+      title: "",
+      nickname: "",
+      photo: "",
     },
     channels: [],
     tags: ["fun, friends", "work; team"],

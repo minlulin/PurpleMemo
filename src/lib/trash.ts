@@ -136,7 +136,19 @@ const COLUMNS: Record<TrashEntityType, string[]> = {
     "note",
     "created_at",
   ],
-  contact: ["id", "name", "address", "birthday", "notes", "created_at"],
+  contact: [
+    "id",
+    "name",
+    "address",
+    "birthday",
+    "notes",
+    "created_at",
+    // Schema v16 — a trashed contact must restore with its vCard fields.
+    "org",
+    "title",
+    "nickname",
+    "photo",
+  ],
   memory: ["id", "title", "memory_date", "note", "created_at"],
   journal_entry: ["id", "entry_date", "content", "created_at", "updated_at"],
   // §13.2's two: a conflict copy stores the row whole, uid included, so the

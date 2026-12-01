@@ -856,6 +856,56 @@ test("a v4 payload upgrades to the current format with an empty water ledger", (
   assert.deepEqual(parsed.payload.data.notes, [NOTE_ROW]);
 });
 
+test("a pre-v16 archive's contact rows import without the new columns", async () => {
+  // A backup written before schema v16 carries contacts rows with no org,
+  // title, nickname or photo. The importer writes the columns a row names, so
+  // the INSERT must stay valid and SQLite's NOT NULL DEFAULT '' fills the rest
+  // — which is exactly why the schema bump did NOT move the backup format
+  // (the matching default is asserted in db.rs's 15 -> 16 migration test).
+  const driver = createMockDriver();
+  const payload: BackupPayload = {
+    ...samplePayload(),
+    data: {
+      ...emptyTables(),
+      contacts: [
+        {
+          id: 1,
+          name: "A Contact",
+          address: "12 Market Road",
+          birthday: null,
+          notes: "kept",
+          created_at: "2026-01-01",
+        },
+      ],
+    },
+  };
+
+  const result = await applyBackup(driver, { payload, photos: [] });
+  assert.equal(result.rows, 1);
+
+  const statements = first(driver.callsTo("batch"), "batch").args[0] as {
+    sql: string;
+    params?: unknown[];
+  }[];
+  const insert = statements.find((s) =>
+    s.sql.startsWith("INSERT INTO contacts "),
+  );
+  assert.ok(insert, "the contact row is written");
+  assert.equal(
+    insert.sql,
+    "INSERT INTO contacts (id, name, address, birthday, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    "the archive's own columns, not a fabricated v16 shape",
+  );
+  assert.deepEqual(insert.params, [
+    1,
+    "A Contact",
+    "12 Market Road",
+    null,
+    "kept",
+    "2026-01-01",
+  ]);
+});
+
 test("malformed Trash snapshot data is rejected before backup apply", () => {
   const payload = {
     ...samplePayload(),
@@ -1833,8 +1883,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    15,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger",
+    16,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 

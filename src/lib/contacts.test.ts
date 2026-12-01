@@ -208,6 +208,10 @@ test("searchContacts: case-insensitive match on name/address/notes", () => {
       birthday: null,
       notes: "works at the market",
       created_at: "2026-10-01",
+      org: "",
+      title: "",
+      nickname: "",
+      photo: "",
     },
     {
       id: 2,
@@ -216,6 +220,10 @@ test("searchContacts: case-insensitive match on name/address/notes", () => {
       birthday: "10-20",
       notes: "dentist",
       created_at: "2026-10-01",
+      org: "",
+      title: "",
+      nickname: "",
+      photo: "",
     },
   ];
   assert.deepEqual(

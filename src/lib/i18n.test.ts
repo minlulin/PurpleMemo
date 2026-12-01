@@ -300,6 +300,7 @@ test("the import refusals and row reasons have Burmese text", () => {
     "import.reason.repeat",
     "import.reason.nameRequired",
     "import.reason.birthday",
+    "import.reason.photoTooLarge",
   ];
   for (const key of keys) {
     assert.notEqual(translateFor("my", key), translateFor("en", key), key);

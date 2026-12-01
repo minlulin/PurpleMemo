@@ -45,6 +45,10 @@ function contact(id: number, over: Partial<ContactRow> = {}): ContactRow {
     birthday: null,
     notes: "",
     created_at: "2026-01-01",
+    org: "",
+    title: "",
+    nickname: "",
+    photo: "",
     ...over,
   };
 }
