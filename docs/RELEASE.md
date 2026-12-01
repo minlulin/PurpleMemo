@@ -87,7 +87,7 @@ The position, decided by the owner on 2026-11-16:
    stable one (`npm outdated`; `cargo info <crate>@<major>`). An npm Tauri
    package must not be a minor ahead of its Rust crate: the CLI's precheck
    refuses every build in that state, so move the two sides together or not at
-   all.
+   all — `check-versions` enforces that major.minor parity in `verify`.
 2. **Green local gate** — run the complete check locally:
 
    ```bash
