@@ -52,7 +52,7 @@ from `backup_save_file`; an export is never passed off as a backup.
 | jobs + shops | id, title, shop, total_cents, total, paid_cents, paid, remaining_cents, remaining, job_date, warranty_days, status, note, created_at | finance/jobs.csv | shop is the shop name, or empty when the job has none. Remaining never goes below zero. |
 | payables + shops | id, title, shop, amount_cents, amount, due_date, paid, note, created_at | finance/payables.csv | Paid and unpaid rows are both exported; paid stays the stored 0/1 flag. |
 | tasks | id, title, due_date, done, repeat, note, created_at | tasks.csv | Open and completed tasks are both exported; columns match the Tasks CSV importer. |
-| contacts, contact_channels, contact_tags | id, name, address, birthday, notes, created_at, channels, tags | contacts.vcf, contacts.csv | vCard 4.0 cards plus a semicolon-joined CSV matching the Contacts CSV importer; channels keep primary order. |
+| contacts, contact_channels, contact_tags | id, name, address, birthday, notes, org, title, nickname, photo, created_at, channels, tags | contacts.vcf, contacts.csv | vCard 4.0 cards plus a semicolon-joined CSV matching the Contacts CSV importer; channels keep primary order. |
 | wallets, income_categories, expense_categories, shops | id, name | referenced by name in finance CSVs | Reference tables are not separate files; a renamed row exports under its current name. |
 | trash_items | - | - | Deliberately excluded from readable exports. Trash stays recoverable in the app and is included in backup archives. |
 | vault_items | - | - | Deliberately excluded. Vault contents are ciphertext and are covered by backup archives instead. |

@@ -23,6 +23,14 @@ import {
  */
 export const MAX_CSV_BYTES = 5 * 1024 * 1024;
 
+/**
+ * Cap for the contacts import, which also reads `.vcf` files. A phone
+ * export carrying contact photos is legitimately far larger than a CSV
+ * (each card's photo is separately capped at import), so the CSV cap must
+ * not refuse it before parsing.
+ */
+export const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+
 /** Largest accepted number of data rows (the header row does not count). */
 export const MAX_CSV_ROWS = 5_000;
 
@@ -120,6 +128,23 @@ export async function readCsvFile(file: {
   if (file.size > MAX_CSV_BYTES) {
     throw new CsvImportError("import.error.tooLarge", {
       limit: MAX_CSV_BYTES / (1024 * 1024),
+    });
+  }
+  return file.text();
+}
+
+/**
+ * Read a picked contacts-import file (CSV or vCard), refusing files larger
+ * than `MAX_IMPORT_BYTES`. The refusal wording is format-neutral — the
+ * CSV-specific message would be wrong for a `.vcf`.
+ */
+export async function readImportFile(file: {
+  size: number;
+  text: () => Promise<string>;
+}): Promise<string> {
+  if (file.size > MAX_IMPORT_BYTES) {
+    throw new CsvImportError("import.error.tooLargeFile", {
+      limit: MAX_IMPORT_BYTES / (1024 * 1024),
     });
   }
   return file.text();

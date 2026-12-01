@@ -339,6 +339,42 @@ test("an Android-style 2.1 export maps end to end", () => {
   ]);
 });
 
+test("an unindented QP soft-break continuation may itself contain a colon", () => {
+  // Regression: the join used to require the continuation to carry no `:`,
+  // so value text like "world: tail" truncated the value and the tail
+  // parsed as a bogus WORLD property. A trailing `=` on a QP line IS the
+  // soft break, whatever the next line holds.
+  const text = card(
+    "VERSION:2.1",
+    "FN:Colon",
+    "NOTE;ENCODING=QUOTED-PRINTABLE:Hello=",
+    "world: tail",
+  );
+  const parsed = parseVcards(text)[0];
+  assert.equal(
+    parsed?.properties.find((p) => p.name === "NOTE")?.value,
+    "Helloworld: tail",
+  );
+  assert.equal(
+    parsed?.properties.some((p) => p.name === "WORLD"),
+    false,
+  );
+});
+
+test("a base64 value ending in padding does not swallow the next property", () => {
+  const text = card(
+    "VERSION:3.0",
+    "FN:Photo",
+    "PHOTO;ENCODING=b;TYPE=JPEG:QUJDRA==",
+    "NOTE:after",
+  );
+  const parsed = parseVcards(text)[0];
+  assert.equal(
+    parsed?.properties.find((p) => p.name === "NOTE")?.value,
+    "after",
+  );
+});
+
 test("unknown properties and a card-less file are ignored, never an error", () => {
   const text = card("VERSION:3.0", "FN:Known", "X-FUTURE-THING:value");
 

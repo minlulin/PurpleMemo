@@ -114,6 +114,27 @@ function addParam(
 }
 
 /** Strip a BOM, normalise line endings, and join folded continuation lines. */
+/**
+ * True when a raw property line declares quoted-printable — as an
+ * `ENCODING=QUOTED-PRINTABLE` param or as the bare 2.1 token. Only the part
+ * before the first unquoted `:` is inspected, so a value that merely
+ * mentions the words cannot fake the declaration.
+ */
+function declaresQuotedPrintable(line: string): boolean {
+  const [left] = splitFirst(line, ":");
+  return splitOutsideQuotes(left)
+    .slice(1)
+    .some((part) => {
+      const trimmed = part.trim().toUpperCase();
+      return (
+        trimmed === "QUOTED-PRINTABLE" ||
+        trimmed === "QUOTEDPRINTABLE" ||
+        trimmed === "ENCODING=QUOTED-PRINTABLE" ||
+        trimmed === "ENCODING=QUOTEDPRINTABLE"
+      );
+    });
+}
+
 function unfoldedLines(text: string): string[] {
   const lines: string[] = [];
   for (const line of text
@@ -130,12 +151,20 @@ function unfoldedLines(text: string): string[] {
       continue;
     }
     // A quoted-printable value may also be soft-broken without the leading
-    // whitespace (`...=E1=80=` + newline + `90...`). Joining there keeps the
-    // hex triplets whole and the property one line. Only a line with no `:`
-    // can be such a continuation: every property and the END marker carry
-    // one, and a base64 value ending in `=` padding must not swallow the line
-    // after it.
-    if (previous?.endsWith("=") && line !== "" && !line.includes(":")) {
+    // whitespace (`...=E1=80=` + newline + `90...`). In QP a trailing `=`
+    // IS the soft break — a literal trailing `=` would be encoded `=3D` —
+    // so when the previous line declares QUOTED-PRINTABLE and ends in `=`,
+    // the next line is value text even when it contains a `:` (a NOTE can
+    // hold "world: tail"). The QP declaration is what keeps a base64 value
+    // ending in `=` padding from swallowing the line after it: base64
+    // lines never declare QP. The card markers are never value text.
+    if (
+      previous?.endsWith("=") &&
+      declaresQuotedPrintable(previous) &&
+      line !== "" &&
+      line !== "END:VCARD" &&
+      line !== "BEGIN:VCARD"
+    ) {
       lines[lines.length - 1] = previous + line;
       continue;
     }

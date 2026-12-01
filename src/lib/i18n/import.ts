@@ -25,6 +25,9 @@ export const enImport = {
   "import.done": "Done",
   "import.error.tooLarge":
     "CSV file is larger than the {limit} MiB limit — import rejected.",
+  "import.error.tooLargeFile":
+    "File is larger than the {limit} MiB limit — import rejected.",
+  "import.chooseContactFile": "Choose CSV or vCard file",
   "import.error.tooManyRows":
     "CSV has more than {rows} rows — import rejected.",
   "import.error.missingColumn":
@@ -69,6 +72,9 @@ export const myImport: Record<keyof typeof enImport, string> = {
   "import.done": "ပြီးပါပြီ",
   "import.error.tooLarge":
     "CSV ဖိုင်သည် {limit} MiB ကန့်သတ်ချက်ထက် ကြီးနေသည် — တင်သွင်းမှု ငြင်းပယ်ခဲ့သည်။",
+  "import.error.tooLargeFile":
+    "ဖိုင်သည် {limit} MiB ကန့်သတ်ချက်ထက် ကြီးနေသည် — တင်သွင်းမှု ငြင်းပယ်ခဲ့သည်။",
+  "import.chooseContactFile": "CSV သို့မဟုတ် vCard ဖိုင် ရွေးချယ်မည်",
   "import.error.tooManyRows":
     "CSV တွင် အတန်း {rows} ခုထက် ပိုနေသည် — တင်သွင်းမှု ငြင်းပယ်ခဲ့သည်။",
   "import.error.missingColumn":

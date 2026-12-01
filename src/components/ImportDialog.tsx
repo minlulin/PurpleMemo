@@ -74,6 +74,8 @@ interface ImportDialogProps<T> {
   accept?: string;
   /** Translated hint above the picker; the CSV-only default when omitted. */
   fileHint?: string;
+  /** Translated pick-button label; "Choose CSV file" when omitted. */
+  chooseLabel?: string;
   /** Parse + validate in memory; throw to refuse the whole file. */
   parse: (text: string) => ImportPreview<T>;
   /** Write the accepted rows; the dialog never writes anything itself. */
@@ -91,6 +93,7 @@ export function ImportDialog<T extends object>({
   onPick,
   accept,
   fileHint,
+  chooseLabel,
   parse,
   onConfirm,
   onClose,
@@ -258,7 +261,9 @@ export function ImportDialog<T extends object>({
                 focusable control. */}
             <label className="btn btn-primary">
               <IconUpload className="icon" />
-              {reading ? t("import.reading") : t("import.chooseFile")}
+              {reading
+                ? t("import.reading")
+                : (chooseLabel ?? t("import.chooseFile"))}
               <input
                 className="visually-hidden"
                 type="file"

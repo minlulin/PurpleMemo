@@ -1,7 +1,7 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 42 tables at `PRAGMA user_version = 15`: 41 regular tables + the
+//! 42 tables at `PRAGMA user_version = 16`: 41 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
 //! shadow tables are FTS internals, not part of the 41).
 //!

@@ -197,7 +197,8 @@ export const EXPORT_FIELD_MAPPING: FieldMappingRow[] = [
   },
   {
     source: "contacts, contact_channels, contact_tags",
-    fields: "id, name, address, birthday, notes, created_at, channels, tags",
+    fields:
+      "id, name, address, birthday, notes, org, title, nickname, photo, created_at, channels, tags",
     destination: "contacts.vcf, contacts.csv",
     notesKey: "exports.mapping.contacts",
   },

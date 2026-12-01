@@ -274,7 +274,7 @@ The position, decided by the owner on 2026-11-16:
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v16**: 40 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v16**: 41 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
   do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Nine
   of the 40 are device-local sync storage — `sync_state`, `sync_outbox`,

@@ -1,4 +1,9 @@
-# Purple Memo 0.5.0
+# Purple Memo — next release (unreleased)
+
+> These notes describe work on `dev` after 0.5.0. The published 0.5.0
+> shipped the previous schema version; the v16 contact fields below are
+> not in it. The heading becomes the new version number at the next
+> release bump.
 
 Purple Memo is a personal offline notebook and life/money manager for one
 person — notes, journal, tasks and reminders, budget and business tracking,
@@ -138,7 +143,8 @@ showing a number that means nothing.
 - **Every drink is a row in the new `water_logs` table**, so it syncs to the
   desktop like the rest of the ledger, and it is carried in backups. The
   settings themselves (weight, goal, wake window) are a preference of the
-  machine you set them on, like the theme, and do not travel.
+  machine you set them on, like the theme: they do not sync to the other
+  device, though they are carried in that machine's own backups.
 
 ## Upgrades tested against real old databases
 

@@ -13,9 +13,11 @@ import {
   encodeCsvTemplate,
   MAX_CSV_BYTES,
   MAX_CSV_ROWS,
+  MAX_IMPORT_BYTES,
   PREVIEW_ROW_LIMIT,
   parseCsv,
   readCsvFile,
+  readImportFile,
   unescapeSpreadsheetCell,
 } from "./csv.ts";
 
@@ -106,6 +108,25 @@ test("missing required columns are named before any row is returned", () => {
       assert.deepEqual(error.params, {
         columns: '"due_date", "done"',
       });
+      return true;
+    },
+  );
+});
+
+test("the contacts import reader allows photo-heavy files past the CSV cap", async () => {
+  // A .vcf with contact photos is legitimately larger than MAX_CSV_BYTES;
+  // the contacts reader must not refuse it with CSV wording.
+  const overCsvCap = {
+    size: MAX_CSV_BYTES + 1,
+    text: async () => "BEGIN:VCARD",
+  };
+  assert.equal(await readImportFile(overCsvCap), "BEGIN:VCARD");
+  await assert.rejects(
+    readImportFile({ size: MAX_IMPORT_BYTES + 1, text: async () => "" }),
+    (error: unknown) => {
+      assert.ok(error instanceof CsvImportError);
+      assert.equal(error.messageKey, "import.error.tooLargeFile");
+      assert.deepEqual(error.params, { limit: 25 });
       return true;
     },
   );
@@ -224,12 +245,20 @@ test("ImportDialog saves templates via native dialog rather than blocked data: a
   );
   assert.match(importDialog, /\bsaveCsvTemplate\(/);
 
-  for (const page of ["../pages/TasksPage.tsx", "../pages/ContactsPage.tsx"]) {
+  // Every import page must refuse oversized files before file.text().
+  // Tasks reads CSV only (readCsvFile, 5 MiB); Contacts also reads .vcf,
+  // whose photo-bearing exports need the larger, format-neutral
+  // readImportFile cap.
+  const readers: Record<string, RegExp> = {
+    "../pages/TasksPage.tsx": /onPick=\{readCsvFile\}/,
+    "../pages/ContactsPage.tsx": /onPick=\{readImportFile\}/,
+  };
+  for (const [page, reader] of Object.entries(readers)) {
     const src = readFileSync(new URL(page, import.meta.url), "utf8");
     assert.match(
       src,
-      /onPick=\{readCsvFile\}/,
-      `${page} must pass readCsvFile so oversized files are refused before file.text()`,
+      reader,
+      `${page} must pass its capped reader so oversized files are refused before file.text()`,
     );
   }
   assert.match(

@@ -26,7 +26,7 @@ import {
   normalizeMonthDay,
   searchContacts,
 } from "../lib/contacts.ts";
-import { readCsvFile } from "../lib/csv.ts";
+import { readImportFile } from "../lib/csv.ts";
 import { isValidISODate } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import type { MessageKey } from "../lib/i18n.ts";
@@ -950,7 +950,8 @@ export default function ContactsPage(p: ContactsPageProps) {
           title={t("contacts.importTitle")}
           templateCsv={CONTACTS_TEMPLATE_CSV}
           templateName="purple-memo-contacts-template.csv"
-          onPick={readCsvFile}
+          onPick={readImportFile}
+          chooseLabel={t("import.chooseContactFile")}
           // One picker for both formats: `parseContactsFile` reads the file's
           // own content, so a `.vcf` goes to the vCard mapper and a CSV to the
           // row mapper without the user choosing a format first.
