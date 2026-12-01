@@ -30,7 +30,10 @@ from `backup_save_file`; an export is never passed off as a backup.
 - Contacts are exported as both `contacts.vcf` (vCard 4.0 with CRLF line endings
   and UTF-8 line folding at 75 octets; month-day birthdays use `BDAY:--MM-DD`)
   and `contacts.csv` (semicolon-separated channels and tags matching the
-  Contacts CSV importer).
+  Contacts CSV importer). The Address Book's importer reads both back: it takes
+  a `.csv` or a `.vcf` (vCard 2.1, 3.0 or 4.0), detected by content, so an
+  export re-imports with its organisation, job title, nickname, categories,
+  web addresses and photo intact.
 - `README.txt` and the prose in `EXPORT-FIELDS.md` are written in the interface
   language active at export time. Schema names, column names and destination
   paths stay literal, because they name what the archive actually contains.

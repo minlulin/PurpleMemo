@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { createMockDriver } from "../data/mock-driver.ts";
-import { CONTACT_CSV_ALIASES, mapContactRows } from "./contactImport.ts";
+import {
+  CONTACT_CSV_ALIASES,
+  mapContactRows,
+  vcardToContacts,
+} from "./contactImport.ts";
 import { parseCsv as parseImportCsv } from "./csv.ts";
 import {
   ALL_EXPORT_GROUPS,
@@ -500,6 +504,70 @@ test("contactVcard escapes CATEGORIES as text; the separators stay literal", () 
     line,
     "CATEGORIES:fun\\, friends,work\\; team",
     "escaped inside the tag, literal between tags",
+  );
+});
+
+test("a 3.0 card round-trips through export and import unchanged", () => {
+  // Export and import are one loop for the fields schema v16 added: a card
+  // taken off a phone, written back out by `contactVcard` and read in again
+  // has to produce the same row — including the photo bytes the data URI
+  // encodes.
+  const original = [
+    "BEGIN:VCARD",
+    "VERSION:3.0",
+    "FN:Mary Jones",
+    "N:Jones;Mary;;;",
+    "NICKNAME:May,MJ",
+    "ORG:Acme Ltd;Sales",
+    "TITLE:Account Manager",
+    "CATEGORIES:friends,suppliers",
+    "ADR;TYPE=home:;;12 Market Road;Yangon;;11181;Myanmar",
+    "BDAY:1990-04-18",
+    "NOTE:Met at the market",
+    "TEL;TYPE=cell;PREF=1:+95 9 123 456",
+    "TEL;TYPE=home:+95 9 777 888",
+    "EMAIL;TYPE=work:mary@example.com",
+    "URL:https://example.com/mary",
+    "PHOTO;ENCODING=b;TYPE=PNG:iVBORw0KGgo=",
+    "END:VCARD",
+  ].join("\r\n");
+
+  const imported = vcardToContacts(original);
+  assert.deepEqual(imported.errors, []);
+  const insert = imported.valid[0];
+  assert.ok(insert, "the card maps to one contact");
+
+  const entry: ExportContact = {
+    contact: {
+      id: 21,
+      name: insert.name,
+      address: insert.address,
+      birthday: insert.birthday,
+      notes: insert.notes,
+      created_at: "2026-01-01",
+      org: insert.org,
+      title: insert.title,
+      nickname: insert.nickname,
+      photo: insert.photo,
+    },
+    channels: insert.channels.map((channel, index) => ({
+      id: index + 1,
+      contact_id: 21,
+      kind: channel.kind,
+      value: channel.value,
+      is_primary: channel.is_primary,
+      sort_order: channel.sort_order,
+    })),
+    tags: insert.tags,
+  };
+
+  const reimported = vcardToContacts(contactVcard(entry));
+  assert.deepEqual(reimported.errors, []);
+  assert.deepEqual(reimported.valid[0], insert);
+  assert.equal(
+    reimported.valid[0]?.photo,
+    insert.photo,
+    "the photo bytes survive the round trip",
   );
 });
 

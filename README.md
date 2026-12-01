@@ -54,6 +54,10 @@ Two things the archive is not:
 
 - The **Exports page** writes a readable ZIP of Markdown, CSV and vCard files
   — see [`docs/EXPORTS.md`](docs/EXPORTS.md) for the exact field mapping.
+- **Contacts import** from a phone or another app: the Address Book's
+  *Import CSV or vCard* reads the exported `.csv` template and vCard `.vcf`
+  files (2.1, 3.0 and 4.0, detected by content), keeping photos,
+  organisations, job titles, nicknames and categories.
 
 Device-to-device sync is **pairing**, not a share: the phone pairs with the
 desktop over the local network and exchanges changes in both directions (see

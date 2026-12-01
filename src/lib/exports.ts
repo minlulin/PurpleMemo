@@ -630,6 +630,19 @@ function foldVcardLine(line: string): string {
   return pieces.join("\r\n");
 }
 
+/** An `other` channel that is a web address, which vCard 4.0 writes as URL. */
+function isHttpUrl(value: string): boolean {
+  return /^https?:\/\/[^\s]+$/i.test(value.trim());
+}
+
+/**
+ * A photo this export can hand over as a URI: a data URI (what an import
+ * stores) or an http(s) address (what a card can carry instead).
+ */
+function isPhotoUri(value: string): boolean {
+  return /^(data:|https?:\/\/)/i.test(value.trim());
+}
+
 export function contactVcard(entry: ExportContact): string {
   const { contact, channels, tags } = entry;
   const lines: string[] = [
@@ -640,6 +653,17 @@ export function contactVcard(entry: ExportContact): string {
     `FN:${escapeVcardText(contact.name)}`,
     `N:${escapeVcardText(contact.name)};;;;`,
   ];
+  // Schema v16: the fields a vCard import fills travel back out, so an export
+  // re-imported — here or on a phone — keeps them.
+  if (contact.nickname.trim() !== "") {
+    lines.push(`NICKNAME:${escapeVcardText(contact.nickname)}`);
+  }
+  if (contact.org.trim() !== "") {
+    lines.push(`ORG:${escapeVcardText(contact.org)}`);
+  }
+  if (contact.title.trim() !== "") {
+    lines.push(`TITLE:${escapeVcardText(contact.title)}`);
+  }
   if (contact.birthday !== null && contact.birthday.length > 0) {
     const value =
       contact.birthday.length >= 10
@@ -658,6 +682,10 @@ export function contactVcard(entry: ExportContact): string {
       lines.push(
         `TEL;VALUE=text;TYPE=voice${preference}:${escapeVcardText(channel.value)}`,
       );
+    } else if (isHttpUrl(channel.value)) {
+      // A web address is a URL in vCard, not a telephone number with a text
+      // value; the importer maps URL back to the `other` channel.
+      lines.push(`URL${preference}:${escapeVcardText(channel.value)}`);
     } else {
       lines.push(
         `TEL;VALUE=text;TYPE=other${preference}:${escapeVcardText(channel.value)}`,
@@ -674,6 +702,12 @@ export function contactVcard(entry: ExportContact): string {
   }
   if (contact.notes.trim().length > 0) {
     lines.push(`NOTE:${escapeVcardText(contact.notes)}`);
+  }
+  // PHOTO is a URI value in RFC 6350 (a data URI, or an http(s) address), so
+  // it is written unescaped: a data URI's own `;base64,` header is part of the
+  // URI, not a text escape. The importer passes either form through as-is.
+  if (isPhotoUri(contact.photo)) {
+    lines.push(`PHOTO:${contact.photo.trim()}`);
   }
   lines.push("END:VCARD");
   return `${lines.map(foldVcardLine).join("\r\n")}\r\n`;
