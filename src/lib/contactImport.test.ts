@@ -7,6 +7,7 @@
 // transaction — a recording mock cannot prove it.
 
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type {
@@ -21,6 +22,7 @@ import {
   CONTACT_CSV_ALIASES,
   insertContacts,
   mapContactRows,
+  parseContactsFile,
   vcardToContacts,
 } from "./contactImport.ts";
 import { parseCsv } from "./csv.ts";
@@ -496,6 +498,45 @@ test("a vCard import writes org, title, nickname and photo in the same batch", a
     1,
     "tags still land beside the contact",
   );
+});
+
+test("parseContactsFile routes by content, not by file name", () => {
+  const vcard = [
+    "BEGIN:VCARD",
+    "VERSION:3.0",
+    "FN:Mary Jones",
+    "ORG:Acme Ltd",
+    "END:VCARD",
+  ].join("\r\n");
+
+  const fromCard = parseContactsFile(vcard);
+  assert.deepEqual(fromCard.errors, []);
+  assert.equal(fromCard.valid[0]?.name, "Mary Jones");
+  assert.equal(fromCard.valid[0]?.org, "Acme Ltd");
+
+  // A BOM and leading blank lines are still the same card.
+  assert.equal(parseContactsFile(`\uFEFF\r\n\r\n${vcard}`).valid.length, 1);
+
+  // The same name in CSV is read by the row mapper, not the card parser — a
+  // CSV row has channels and no card fields.
+  const fromCsv = parseContactsFile("Name,Phone\nMary Jones,555-0100\n");
+  assert.deepEqual(fromCsv.errors, []);
+  assert.deepEqual(fromCsv.valid[0]?.channels, [
+    { kind: "phone", value: "555-0100", is_primary: 1, sort_order: 0 },
+  ]);
+  assert.equal(fromCsv.valid[0]?.org, "");
+});
+
+test("the contacts page offers one picker for both formats", () => {
+  // No DOM test harness for pages; this pins the wiring the routing depends
+  // on, the way `csv.test.ts` pins the dialog's own file handling.
+  const page = readFileSync(
+    new URL("../pages/ContactsPage.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /parse=\{parseContactsFile\}/);
+  assert.match(page, /accept="[^"]*\.vcf/);
+  assert.match(page, /fileHint=\{t\("contacts\.importHint"\)\}/);
 });
 
 test("a rejected row never reaches the batch", async () => {

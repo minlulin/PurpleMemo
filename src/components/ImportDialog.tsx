@@ -1,6 +1,10 @@
-// Shared CSV import dialog: pick a file, preview what would be written, then
+// Shared file import dialog: pick a file, preview what would be written, then
 // confirm. Nothing touches the database until the confirm step, and the
 // preview is built in memory from the parser's rows.
+//
+// CSV is the default format; a page whose importer reads more than one (the
+// address book takes CSV and vCard) overrides `accept` and `fileHint` and
+// routes between them in its own `parse`.
 //
 // The file input lives here, inside the dialog, exactly as Settings' backup
 // import does — a hidden input behind a styled button, read with the File API.
@@ -66,6 +70,10 @@ interface ImportDialogProps<T> {
   columns?: NoInfer<ImportColumn<T>>[];
   /** Read the picked file and return its text. */
   onPick: (file: File) => Promise<string>;
+  /** Picker filter for the formats this page's `parse` accepts. */
+  accept?: string;
+  /** Translated hint above the picker; the CSV-only default when omitted. */
+  fileHint?: string;
   /** Parse + validate in memory; throw to refuse the whole file. */
   parse: (text: string) => ImportPreview<T>;
   /** Write the accepted rows; the dialog never writes anything itself. */
@@ -81,6 +89,8 @@ export function ImportDialog<T extends object>({
   templateName,
   columns: customColumns,
   onPick,
+  accept,
+  fileHint,
   parse,
   onConfirm,
   onClose,
@@ -241,7 +251,7 @@ export function ImportDialog<T extends object>({
 
       {phase === "pick" ? (
         <div className="import-step">
-          <p className="muted">{t("import.fileHint")}</p>
+          <p className="muted">{fileHint ?? t("import.fileHint")}</p>
           <div className="row-actions">
             {/* A label wrapping the input is the app's existing pick pattern
                 (SettingsPage's backup import), and keeps the button a real
@@ -252,7 +262,7 @@ export function ImportDialog<T extends object>({
               <input
                 className="visually-hidden"
                 type="file"
-                accept=".csv,text/csv"
+                accept={accept ?? ".csv,text/csv"}
                 disabled={busy}
                 // The dialog opens on the control the flow starts with (G5):
                 // without initial focus, `document.activeElement` stayed on

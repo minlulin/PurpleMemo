@@ -18,6 +18,10 @@ export interface ContactInput {
   address?: string;
   birthday?: string | null;
   notes?: string;
+  /** Schema v16: the fields a vCard import carries and the form edits. */
+  org?: string;
+  title?: string;
+  nickname?: string;
 }
 
 export interface ChannelInput {
@@ -168,12 +172,15 @@ export function createContactsRepo(
 
     async createContact(input: ContactInput): Promise<number> {
       const r = await driver.execute(
-        "INSERT INTO contacts (name, address, birthday, notes, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO contacts (name, address, birthday, notes, org, title, nickname, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         [
           input.name,
           input.address ?? "",
           input.birthday ?? null,
           input.notes ?? "",
+          input.org ?? "",
+          input.title ?? "",
+          input.nickname ?? "",
           todayLocal(),
         ],
       );
@@ -205,6 +212,18 @@ export function createContactsRepo(
       if (fields.notes !== undefined) {
         sets.push("notes = ?");
         params.push(fields.notes);
+      }
+      if (fields.org !== undefined) {
+        sets.push("org = ?");
+        params.push(fields.org);
+      }
+      if (fields.title !== undefined) {
+        sets.push("title = ?");
+        params.push(fields.title);
+      }
+      if (fields.nickname !== undefined) {
+        sets.push("nickname = ?");
+        params.push(fields.nickname);
       }
       if (sets.length === 0) return;
       params.push(id);

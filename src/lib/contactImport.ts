@@ -14,7 +14,7 @@
 
 import type { BatchStatement, DataDriver } from "../data/driver.ts";
 import { normalizeMonthDay } from "./contacts.ts";
-import { cellValue, unescapeSpreadsheetCell } from "./csv.ts";
+import { cellValue, parseCsv, unescapeSpreadsheetCell } from "./csv.ts";
 import { isValidISODate, todayLocal } from "./dates.ts";
 import type { MessageKey } from "./i18n.ts";
 import type { ContactChannelKind } from "./types.ts";
@@ -404,6 +404,27 @@ export function vcardToContacts(text: string): ContactImportResult {
   });
 
   return { valid, errors };
+}
+
+/**
+ * Is this file a vCard? Detection is by CONTENT, not by extension: the dialog
+ * accepts both formats, phones hand the file over as `.vcf`, `.vcard` or
+ * something with no extension at all, and a CSV exported from a phone's
+ * address book can still be named `.vcf`. `BEGIN:VCARD` after a BOM and any
+ * leading whitespace is the format's own signature.
+ */
+export function looksLikeVcard(text: string): boolean {
+  return /^BEGIN:VCARD\b/i.test(text.replace(/^\uFEFF/, "").trimStart());
+}
+
+/**
+ * Parse a contacts file of either format. This is what the import dialog
+ * calls: one preview, one error list and one batch serve both, because
+ * `vcardToContacts` and `mapContactRows` return the same shape.
+ */
+export function parseContactsFile(text: string): ContactImportResult {
+  if (looksLikeVcard(text)) return vcardToContacts(text);
+  return mapContactRows(parseCsv(text, ["name"], CONTACT_CSV_ALIASES).rows);
 }
 
 /**

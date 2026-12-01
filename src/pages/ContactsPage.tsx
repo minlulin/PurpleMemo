@@ -19,14 +19,14 @@ import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
 import { contactsRepo, insertImportedContacts } from "../data/app.ts";
-import { CONTACT_CSV_ALIASES, mapContactRows } from "../lib/contactImport.ts";
+import { parseContactsFile } from "../lib/contactImport.ts";
 import {
   birthdayLabel,
   contactInitial,
   normalizeMonthDay,
   searchContacts,
 } from "../lib/contacts.ts";
-import { parseCsv, readCsvFile } from "../lib/csv.ts";
+import { readCsvFile } from "../lib/csv.ts";
 import { isValidISODate } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import type { MessageKey } from "../lib/i18n.ts";
@@ -72,6 +72,43 @@ function avatarClass(name: string): string {
   return `contact-avatar contact-avatar-gradient is-g${hash % 5}`;
 }
 
+/** `Job title · Organisation`, from whichever of the two the contact has. */
+function roleLine(contact: ContactRow): string {
+  return [contact.title, contact.org]
+    .map((part) => (part ?? "").trim())
+    .filter((part) => part !== "")
+    .join(" · ");
+}
+
+/**
+ * An imported photo when the contact has one, the name's initial otherwise.
+ *
+ * The photo is either a `data:` URI or an http(s) URL (schema v16); a broken
+ * URL fails silently back to the initial, because an avatar is decoration and
+ * the address book must not require a network. `failedSrc` is keyed to the
+ * source string, so choosing another contact — or a newer photo — retries
+ * instead of staying broken forever.
+ */
+function ContactAvatar({ contact }: { contact: ContactRow }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const photo = contact.photo?.trim() ?? "";
+  if (photo === "" || failedSrc === photo) {
+    return (
+      <span className={avatarClass(contact.name)}>
+        {contactInitial(contact.name)}
+      </span>
+    );
+  }
+  return (
+    <img
+      className="contact-avatar is-photo"
+      src={photo}
+      alt=""
+      onError={() => setFailedSrc(photo)}
+    />
+  );
+}
+
 interface ContactsPageProps {
   /**
    * The contact to open on arrival, from a relationship click.
@@ -115,6 +152,10 @@ export default function ContactsPage(p: ContactsPageProps) {
   const [edit, setEdit] = useState({
     name: "",
     address: "",
+    /** Schema v16 fields; a vCard import fills them, the form edits them. */
+    org: "",
+    title: "",
+    nickname: "",
     mode: "none" as BirthdayMode,
     birthday: "",
     notes: "",
@@ -186,6 +227,9 @@ export default function ContactsPage(p: ContactsPageProps) {
           setEdit({
             name: d.contact.name,
             address: d.contact.address,
+            org: d.contact.org ?? "",
+            title: d.contact.title ?? "",
+            nickname: d.contact.nickname ?? "",
             mode: modeOf(d.contact.birthday),
             birthday: d.contact.birthday ?? "",
             notes: d.contact.notes,
@@ -355,6 +399,9 @@ export default function ContactsPage(p: ContactsPageProps) {
       await contactsRepo.updateContact(id, {
         name: edit.name.trim(),
         address: edit.address.trim(),
+        org: edit.org.trim(),
+        title: edit.title.trim(),
+        nickname: edit.nickname.trim(),
         birthday: birthday.value,
         notes: edit.notes,
       });
@@ -487,7 +534,7 @@ export default function ContactsPage(p: ContactsPageProps) {
             onClick={() => setImportOpen(true)}
           >
             <IconUpload className="icon" />
-            {t("contacts.importCsv")}
+            {t("contacts.importFile")}
           </button>
         </div>
       </header>
@@ -558,9 +605,7 @@ export default function ContactsPage(p: ContactsPageProps) {
                     onClick={() => void select(c.id)}
                   >
                     <span className="row-title">
-                      <span className={avatarClass(c.name)}>
-                        {contactInitial(c.name)}
-                      </span>
+                      <ContactAvatar contact={c} />
                       <span>{c.name}</span>
                     </span>
                   </button>
@@ -575,10 +620,16 @@ export default function ContactsPage(p: ContactsPageProps) {
             <>
               <div className="dash-card-head">
                 <div className="row-title">
-                  <span className={avatarClass(selectedContact.name)}>
-                    {contactInitial(selectedContact.name)}
-                  </span>
+                  <ContactAvatar contact={selectedContact} />
                   <h3 className="settings-heading">{selectedContact.name}</h3>
+                  {selectedContact.nickname.trim() !== "" ? (
+                    <span className="chip">{selectedContact.nickname}</span>
+                  ) : null}
+                  {roleLine(selectedContact) !== "" ? (
+                    <span className="muted contact-role">
+                      {roleLine(selectedContact)}
+                    </span>
+                  ) : null}
                   {selectedContact.birthday ? (
                     <span className="badge badge-accent">
                       {t("contacts.birthdayBadge", {
@@ -626,6 +677,36 @@ export default function ContactsPage(p: ContactsPageProps) {
                       placeholder={t("contacts.addressPlaceholder")}
                       onChange={(e) =>
                         setEdit({ ...edit, address: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    {t("contacts.orgLabel")}
+                    <input
+                      className="input"
+                      value={edit.org}
+                      onChange={(e) =>
+                        setEdit({ ...edit, org: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    {t("contacts.jobTitleLabel")}
+                    <input
+                      className="input"
+                      value={edit.title}
+                      onChange={(e) =>
+                        setEdit({ ...edit, title: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    {t("contacts.nicknameLabel")}
+                    <input
+                      className="input"
+                      value={edit.nickname}
+                      onChange={(e) =>
+                        setEdit({ ...edit, nickname: e.target.value })
                       }
                     />
                   </label>
@@ -870,9 +951,12 @@ export default function ContactsPage(p: ContactsPageProps) {
           templateCsv={CONTACTS_TEMPLATE_CSV}
           templateName="purple-memo-contacts-template.csv"
           onPick={readCsvFile}
-          parse={(text) =>
-            mapContactRows(parseCsv(text, ["name"], CONTACT_CSV_ALIASES).rows)
-          }
+          // One picker for both formats: `parseContactsFile` reads the file's
+          // own content, so a `.vcf` goes to the vCard mapper and a CSV to the
+          // row mapper without the user choosing a format first.
+          accept=".csv,.vcf,.vcard,text/csv,text/vcard,text/x-vcard"
+          fileHint={t("contacts.importHint")}
+          parse={parseContactsFile}
           columns={[
             { key: "name", label: t("contacts.nameLabel") },
             {

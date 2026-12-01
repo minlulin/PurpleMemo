@@ -3004,6 +3004,13 @@ tbody .week-row {
   flex: none;
 }
 
+/* An imported contact photo (schema v16) in the same circle as the letter.
+   `object-fit` keeps a wide photo from stretching the avatar. */
+.contact-avatar.is-photo {
+  object-fit: cover;
+  background: var(--color-accent-soft);
+}
+
 /* Name-hashed preset fills. The letter flips to inverse so it stays readable. */
 .contact-avatar-gradient {
   background: transparent;
