@@ -18,6 +18,7 @@ export const enCommon = {
   "common.dismissNotification": "Dismiss notification",
   "common.deleteWhat": "Delete {what}",
   "common.somethingWentWrong": "Something went wrong.",
+  "help.label": "Help",
 } as const;
 
 export const myCommon: Record<keyof typeof enCommon, string> = {
@@ -40,4 +41,5 @@ export const myCommon: Record<keyof typeof enCommon, string> = {
   "common.dismissNotification": "အသိပေးချက်ကို ပိတ်မည်",
   "common.deleteWhat": "{what} ကို ဖျက်မည်",
   "common.somethingWentWrong": "တစ်ခုခုမှားသွားပါသည်",
+  "help.label": "အကူအညီ",
 };

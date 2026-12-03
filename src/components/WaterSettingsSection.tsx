@@ -18,6 +18,7 @@ import {
   type WaterSettings,
   wakeWindowInvalid,
 } from "../lib/water.ts";
+import { HelpTip } from "./HelpTip.tsx";
 import { useLocale, useT } from "./useTranslation.ts";
 
 /**
@@ -90,15 +91,19 @@ export function WaterSettingsSection({ hidden }: { hidden: boolean }) {
     <section className="settings-section" id="settings-water" hidden={hidden}>
       <div className="dash-card-head">
         <h3 className="settings-heading">{t("settings.waterTitle")}</h3>
-        <span className={goal === null ? "badge" : "badge badge-accent"}>
-          {goal === null
-            ? t("water.setup")
-            : t("settings.waterGoalPreview", {
-                goal: formatNumber(locale, goal),
-              })}
-        </span>
+        <div className="dash-card-head-actions">
+          <span className={goal === null ? "badge" : "badge badge-accent"}>
+            {goal === null
+              ? t("water.setup")
+              : t("settings.waterGoalPreview", {
+                  goal: formatNumber(locale, goal),
+                })}
+          </span>
+          <HelpTip
+            text={`${t("settings.waterHint")}\n\n${t("settings.waterOverrideHint")}\n\n${t("settings.waterRemindersHint")}`}
+          />
+        </div>
       </div>
-      <p className="muted">{t("settings.waterHint")}</p>
 
       {error !== null && (
         <p className="alert alert-error" role="alert">
@@ -255,7 +260,6 @@ export function WaterSettingsSection({ hidden }: { hidden: boolean }) {
         </p>
       ) : null}
 
-      <p className="muted">{t("settings.waterOverrideHint")}</p>
       <p className="muted">
         {goal === null
           ? t("settings.waterGoalUnset")
@@ -280,10 +284,7 @@ export function WaterSettingsSection({ hidden }: { hidden: boolean }) {
           disabled={settings === null}
           onChange={(e) => void save({ remindersEnabled: e.target.checked })}
         />
-        <span>
-          <b>{t("settings.waterReminders")}</b> —{" "}
-          {t("settings.waterRemindersHint")}
-        </span>
+        {t("settings.waterReminders")}
       </label>
 
       {saved ? (

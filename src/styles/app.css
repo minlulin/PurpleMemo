@@ -1041,6 +1041,34 @@ button.chip:hover {
   cursor: pointer;
 }
 
+/* A section header's instruction text lives behind this "?" (HelpTip), so the
+ * badge and the button share the header's right-hand side. */
+.dash-card-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.help-tip {
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+}
+
+.help-tip:hover:not(:disabled) {
+  color: var(--color-accent);
+  border-color: var(--color-accent-ring);
+  background: var(--color-accent-soft);
+}
+
+.help-tip-modal {
+  inline-size: min(30rem, 100%);
+}
+
+.help-tip-text {
+  margin: 0;
+  white-space: pre-line;
+}
+
 /* ---------------------------------------------------------------------------
  * Settings: sticky sub-nav, filter, segmented theme, section density
  * ------------------------------------------------------------------------- */

@@ -11,6 +11,7 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import {
   IconArrowRight,
   IconDownload,
@@ -1095,9 +1096,14 @@ export default function SettingsPage(p: SettingsPageProps) {
           <h3 className="settings-heading">
             {t("settings.section.notifications")}
           </h3>
-          <span className={preview ? "badge badge-accent" : "badge"}>
-            {preview ? t("settings.previewsOn") : t("settings.previewsOff")}
-          </span>
+          <div className="dash-card-head-actions">
+            <span className={preview ? "badge badge-accent" : "badge"}>
+              {preview ? t("settings.previewsOn") : t("settings.previewsOff")}
+            </span>
+            <HelpTip
+              text={`${t("settings.previewHint")}\n\n${t("settings.closeToTrayHint")}`}
+            />
+          </div>
         </div>
         <label className="check-label">
           <input
@@ -1105,7 +1111,7 @@ export default function SettingsPage(p: SettingsPageProps) {
             checked={preview}
             onChange={(e) => void changePreview(e.target.checked)}
           />
-          {t("settings.previewHint")}
+          {preview ? t("settings.previewsOn") : t("settings.previewsOff")}
         </label>
         <label className="check-label">
           <input
@@ -1113,9 +1119,7 @@ export default function SettingsPage(p: SettingsPageProps) {
             checked={closeToTray}
             onChange={(e) => void changeCloseToTray(e.target.checked)}
           />
-          <span>
-            <b>{t("settings.closeToTray")}</b> — {t("settings.closeToTrayHint")}
-          </span>
+          {t("settings.closeToTray")}
         </label>
       </section>
 
@@ -1366,19 +1370,22 @@ export default function SettingsPage(p: SettingsPageProps) {
       >
         <div className="dash-card-head">
           <h3 className="settings-heading">{t("settings.pairedPhoneTitle")}</h3>
-          <span
-            className={
-              pairedPhone === undefined || pairedPhone === null
-                ? "badge"
-                : "badge badge-accent"
-            }
-          >
-            {pairedPhone === undefined
-              ? "…"
-              : pairedPhone === null
-                ? t("settings.pairedPhoneNoneBadge")
-                : t("settings.pairedPhoneTrustedBadge")}
-          </span>
+          <div className="dash-card-head-actions">
+            <span
+              className={
+                pairedPhone === undefined || pairedPhone === null
+                  ? "badge"
+                  : "badge badge-accent"
+              }
+            >
+              {pairedPhone === undefined
+                ? "…"
+                : pairedPhone === null
+                  ? t("settings.pairedPhoneNoneBadge")
+                  : t("settings.pairedPhoneTrustedBadge")}
+            </span>
+            <HelpTip text={t("settings.pairedPhoneReachableHint")} />
+          </div>
         </div>
         <label className="check-label">
           <input
@@ -1386,10 +1393,7 @@ export default function SettingsPage(p: SettingsPageProps) {
             checked={reachable}
             onChange={(e) => void changePairedReachable(e.target.checked)}
           />
-          <span>
-            <b>{t("settings.pairedPhoneReachable")}</b> —{" "}
-            {t("settings.pairedPhoneReachableHint")}
-          </span>
+          {t("settings.pairedPhoneReachable")}
         </label>
         {reachable && reachableOutcome === "opened" ? (
           <p className="muted">{t("settings.pairedPhoneStatusReachable")}</p>

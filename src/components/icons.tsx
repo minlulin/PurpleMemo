@@ -409,6 +409,18 @@ export function IconInfo(props: IconProps) {
   );
 }
 
+/** The help sign: a circled question mark for HelpTip's button. */
+export function IconHelp(props: IconProps) {
+  return (
+    // biome-ignore lint/a11y/noSvgWithoutTitle: decorative, aria-hidden
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.6 9.2a2.6 2.6 0 1 1 3.4 2.5c-.7.3-1 .8-1 1.5v.3" />
+      <path d="M12 16.8h.01" />
+    </svg>
+  );
+}
+
 export function IconMarkdown(props: IconProps) {
   return (
     // biome-ignore lint/a11y/noSvgWithoutTitle: decorative, aria-hidden
