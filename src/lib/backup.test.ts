@@ -1516,6 +1516,22 @@ test("exportBackup with a password seals the same archive in the container", asy
   assert.equal(inner.length, sealed.bytes.length - 60);
 });
 
+test("checking a file reuses the import's validation — good accepted, damaged named", async () => {
+  // "Check this backup file" is `inspectBackup` and nothing else: the same
+  // parse, version upgrade and row validation the import runs, so the check
+  // cannot pass a file the import would refuse.
+  const repo = createBackupRepo(exportDriver());
+  const { bytes } = await repo.exportBackup();
+  const { summary } = await repo.inspectBackup(bytes);
+  assert.equal(summary.rowCount, 2);
+  assert.equal(summary.photoCount, 1);
+  // A damaged manifest is refused with the importer's own message.
+  const damaged = zipSync({
+    [BACKUP_JSON_ENTRY]: new TextEncoder().encode("{nope"),
+  });
+  await assert.rejects(() => repo.inspectBackup(damaged), /JSON/);
+});
+
 test("inspectBackup refuses a wrong password and writes nothing at all", async () => {
   const driver = exportDriver();
   const repo = createBackupRepo(driver);

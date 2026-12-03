@@ -93,6 +93,8 @@ export const enSettings = {
   "settings.noNewerRelease": "No newer release is published yet.",
   "settings.updateInstalled":
     "Update installed — restart Purple Memo to run the new version.",
+  "settings.backupBeforeUpdate":
+    "Back up before updating. An update never touches your data, but a backup is how you go back if anything goes wrong.",
   "settings.checkFailed": "Could not check for updates: {error}",
   "settings.updateFailed": "Update failed: {error}",
   "settings.openSource": "Open Source",
@@ -146,6 +148,15 @@ export const enSettings = {
   "settings.importBackup": "Import backup",
   "settings.opening": "Opening…",
   "settings.openBackup": "Open backup",
+  "settings.checkBackup": "Check a backup file",
+  "settings.checkBackupHint":
+    "Runs the import's own checks on the file and changes nothing — if it says OK, the import would accept it.",
+  "settings.checkingBackup": "Checking…",
+  "settings.checkOk":
+    "This file is a complete backup: {rows} rows and {photos} photos, exported {date}.",
+  "settings.checkEncrypted":
+    "This file is password-protected — choose it under Import backup to enter its password.",
+  "settings.checkBad": "Not a backup this build can open: {error}",
   "settings.summary":
     "Backup from {date}: {rows} rows across {tables} tables, {photos} photos. Continuing replaces ALL current data.",
   "settings.replaceAll": "Replace all data",
@@ -260,6 +271,8 @@ export const mySettings: Record<keyof typeof enSettings, string> = {
   "settings.noNewerRelease": "အသစ်သော ထုတ်ဝေမှု မရှိသေးပါ။",
   "settings.updateInstalled":
     "အပ်ဒိတ် တပ်ဆင်ပြီးပါပြီ — ဗားရှင်းအသစ် အသုံးပြုရန် Purple Memo ကို ပြန်ဖွင့်ပါ။",
+  "settings.backupBeforeUpdate":
+    "အပ်ဒိတ် မတင်မီ အရန်သိမ်းပါ။ အပ်ဒိတ်က သင့်ဒေတာကို မထိပါ၊ သို့သော် တစ်ခုခု မှားယွင်းပါက ပြန်သွားရန် နည်းလမ်းမှာ အရန်သိမ်းဆည်းမှု ဖြစ်သည်။",
   "settings.checkFailed": "အပ်ဒိတ်များကို စစ်ဆေး၍ မရပါ — {error}",
   "settings.updateFailed": "အပ်ဒိတ် မအောင်မြင်ပါ — {error}",
   "settings.openSource": "ပွင့်လင်းရင်းမြစ်",
@@ -312,6 +325,15 @@ export const mySettings: Record<keyof typeof enSettings, string> = {
   "settings.importBackup": "အရန်သိမ်းဆည်းမှု တင်သွင်းမည်",
   "settings.opening": "ဖွင့်နေသည်…",
   "settings.openBackup": "အရန်သိမ်းဆည်းမှု ဖွင့်မည်",
+  "settings.checkBackup": "အရန်သိမ်းဆည်းမှု ဖိုင်ကို စစ်ဆေးမည်",
+  "settings.checkBackupHint":
+    "ဖိုင်ပေါ်တွင် ပြန်လည်ရယူမှု၏ စစ်ဆေးချက်များကို လုပ်ပြီး ဘာမျှ မပြောင်းပါ — OK ဟု ပြောပါက ပြန်လည်ရယူမှု လက်ခံမည် ဖြစ်သည်။",
+  "settings.checkingBackup": "စစ်ဆေးနေသည်…",
+  "settings.checkOk":
+    "ဤဖိုင်သည် ပြည့်စုံသော အရန်သိမ်းဆည်းမှု ဖြစ်သည် — အတန်း {rows} ခု၊ ဓာတ်ပုံ {photos} ခု၊ {date} တွင် ထုတ်ယူထားသည်။",
+  "settings.checkEncrypted":
+    "ဤဖိုင်ကို စကားဝှက်ဖြင့် ကာကွယ်ထားသည် — စကားဝှက် ရိုက်ထည့်ရန် အရန်သိမ်းဆည်းမှု ပြန်လည်ရယူမှု အောက်တွင် ရွေးပါ။",
+  "settings.checkBad": "ဤဗားရှင်း ဖွင့်၍ မရသော အရန်သိမ်းဆည်းမှု မဟုတ်ပါ — {error}",
   "settings.summary":
     "{date} မှ အရန်သိမ်းဆည်းမှု — ဇယား {tables} ခုတွင် အတန်း {rows} ခု၊ ဓာတ်ပုံ {photos} ခု။ ဆက်လုပ်ပါက လက်ရှိဒေတာအားလုံးကို အစားထိုးမည်။",
   "settings.replaceAll": "ဒေတာအားလုံး အစားထိုးမည်",

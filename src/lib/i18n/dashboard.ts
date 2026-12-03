@@ -38,6 +38,11 @@ export const enDashboard = {
   "dashboard.noHabits": "No habits yet.",
   "dashboard.habitWeekProgress": "{done}/7 this week",
   "dashboard.openHabits": "Open Habits",
+  "dashboard.backupNever":
+    "No backup yet — everything here lives only on this machine.",
+  "dashboard.backupOld":
+    "Last backup {age} — back up again so a disk failure does not lose what is new.",
+  "dashboard.backUpNow": "Back up now",
   "dashboard.onThisDayHeading": "On this day",
   "dashboard.onThisDayHint":
     "Journal entries and notes from this same day in earlier years, newest first — pick one to open its page.",
@@ -116,6 +121,11 @@ export const myDashboard: Record<keyof typeof enDashboard, string> = {
   "dashboard.noHabits": "အလေ့အထ မရှိသေးပါ။",
   "dashboard.habitWeekProgress": "ဤရက်သတ္တပတ် {done}/7",
   "dashboard.openHabits": "အလေ့အထများ ဖွင့်မည်",
+  "dashboard.backupNever":
+    "အရန်သိမ်းဆည်းမှု မရှိသေးပါ — ဤနေရာရှိ အရာအားလုံး ဤစက်ပေါ်တွင်သာ ရှိသည်။",
+  "dashboard.backupOld":
+    "နောက်ဆုံး အရန်သိမ်းဆည်းမှုမှာ {age} ဖြစ်သည် — ဒစ်ခ် ပျက်စီးပါက အသစ်များ မဆုံးရှုံးရန် ထပ်မံ အရန်သိမ်းပါ။",
+  "dashboard.backUpNow": "ယခု အရန်သိမ်းမည်",
   "dashboard.onThisDayHeading": "ဤနေ့ လွန်ခဲ့သော",
   "dashboard.onThisDayHint":
     "လွန်ခဲ့သော နှစ်များ၏ ဤနေ့တူ ဒိုင်ယာရီနှင့် မှတ်စုများ — အသစ်ဆုံးမှ စ၍။ တစ်ခုကို ရွေးပြီး ၎င်း၏ စာမျက်နှာ ဖွင့်ပါ။",

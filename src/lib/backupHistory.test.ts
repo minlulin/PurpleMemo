@@ -5,7 +5,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeBackupAge, parseLastBackup } from "./backupHistory.ts";
+import {
+  BACKUP_WARNING_DAYS,
+  describeBackupAge,
+  needsBackupNudge,
+  parseLastBackup,
+} from "./backupHistory.ts";
 
 const NOW = new Date("2026-11-22T09:00:00.000Z");
 
@@ -56,11 +61,25 @@ test("the age reads the way a person would say it, and counts whole days", () =>
     age: "3 days ago",
     days: 3,
   });
+  assert.deepEqual(describeBackupAge("en", at(14), NOW), {
+    age: "14 days ago",
+    days: 14,
+  });
   // Past two months the unit changes: "47 days ago" is harder to read.
   assert.deepEqual(describeBackupAge("en", at(61), NOW), {
     age: "2 months ago",
     days: 61,
   });
+});
+
+test("a backup is due when there is none, and once it is two weeks old", () => {
+  // The Dashboard nudge: no recorded backup is exactly the case to ask, and
+  // a fresh one is not — the boundary day itself is still fine.
+  assert.equal(needsBackupNudge(null), true);
+  assert.equal(needsBackupNudge(0), false);
+  assert.equal(needsBackupNudge(1), false);
+  assert.equal(needsBackupNudge(BACKUP_WARNING_DAYS), false);
+  assert.equal(needsBackupNudge(BACKUP_WARNING_DAYS + 1), true);
 });
 
 test("a future timestamp reads as today, never as a negative age", () => {

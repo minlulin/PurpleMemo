@@ -53,13 +53,14 @@ import {
   ENCRYPTED_BACKUP_MIME,
   isEncryptedBackup,
 } from "../lib/backupContainer.ts";
+import { exportBackupToFile } from "../lib/backupExport.ts";
 import {
   BACKUP_STALE_DAYS,
   describeBackupAge,
   type LastBackupRecord,
 } from "../lib/backupHistory.ts";
 import { hashAnswer, hashPin, verifyPin } from "../lib/crypto.ts";
-import { localISODateTime, todayLocal } from "../lib/dates.ts";
+import { localISODateTime } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import { formatDateTime, formatNumber } from "../lib/format.ts";
 import {
@@ -538,6 +539,16 @@ export default function SettingsPage(p: SettingsPageProps) {
    */
   const [lockedFile, setLockedFile] = useState<Uint8Array | null>(null);
   const [importPassword, setImportPassword] = useState("");
+  /**
+   * The answer to "check this backup file": OK with its counts, or the
+   * reason the importer's own validation refused it. `null` is "not run".
+   */
+  const [checkResult, setCheckResult] = useState<{
+    ok: boolean;
+    name: string;
+    detail: string;
+  } | null>(null);
+  const [checkBusy, setCheckBusy] = useState(false);
   const [pending, setPending] = useState<{
     /** The authenticated zip, ready for `importBackup`. */
     bytes: Uint8Array;
@@ -564,49 +575,28 @@ export default function SettingsPage(p: SettingsPageProps) {
     savingRef.current = true;
     setBackupBusy(true);
     try {
-      // The dialog comes first: the extension the user
-      // sees follows the password toggle, not the build's own result, and
-      // the backup is only built once a destination exists — cancelling the
-      // dialog now costs nothing.
-      const path = await save({
+      // The save dialog, the export and the record are ONE shared
+      // operation (`backupExport.ts`), so Today's "back up now" performs
+      // exactly this action instead of a second copy that could drift.
+      // `null` is a cancelled dialog: nothing was written.
+      const exported = await exportBackupToFile({
         title: t("settings.saveBackupTitle"),
-        defaultPath: `purple-memo-backup-${todayLocal()}.${passwordBackup ? ENCRYPTED_BACKUP_EXTENSION : "zip"}`,
-        filters: [
-          {
-            name: passwordBackup
-              ? t("settings.encryptedBackupFilter")
-              : t("settings.backupFilter"),
-            extensions: [passwordBackup ? ENCRYPTED_BACKUP_EXTENSION : "zip"],
-          },
-        ],
+        filterName: passwordBackup
+          ? t("settings.encryptedBackupFilter")
+          : t("settings.backupFilter"),
+        password: passwordBackup ? backupPassword : undefined,
       });
-      if (path === null) return;
-      const { bytes, summary, encrypted } = await backupRepo.exportBackup(
-        passwordBackup ? backupPassword : undefined,
-      );
-      await backupRepo.saveBackupFile(path, bytes);
-      // The file is on disk, so this export succeeded: record it where
-      // Settings reads it back, and show the new age immediately. A failed
-      // write is logged, not reported — the backup WAS saved, and telling the
-      // user otherwise invites a second export over a good file.
-      const record: LastBackupRecord = {
-        at: summary.exportedAt,
-        rows: summary.rowCount,
-        photos: summary.photoCount,
-      };
-      try {
-        await settingsRepo.setLastBackup(record);
-        setLastBackup(record);
-      } catch (e) {
-        console.error("[settings] could not record the last backup", e);
-      }
+      if (exported === null) return;
+      setLastBackup(exported.record);
       toast.success(
         t(
-          encrypted ? "settings.backupSavedEncrypted" : "settings.backupSaved",
+          exported.encrypted
+            ? "settings.backupSavedEncrypted"
+            : "settings.backupSaved",
           {
-            path,
-            rows: summary.rowCount,
-            photos: summary.photoCount,
+            path: exported.path,
+            rows: exported.rows,
+            photos: exported.photos,
           },
         ),
       );
@@ -626,6 +616,55 @@ export default function SettingsPage(p: SettingsPageProps) {
     const { summary, inner } = await backupRepo.inspectBackup(bytes, password);
     setPending({ bytes: inner, summary });
     setLockedFile(null);
+  };
+
+  /**
+   * Check a picked file with the SAME validation the import runs, and
+   * report the answer without touching a row: `inspectBackup` opens the
+   * container, parses the manifest, upgrades an old payload version and
+   * validates every row, so a file this accepts is one the import would
+   * accept — no second validator to drift. A password-protected file is
+   * reported, never guessed at: its password belongs to the import's step.
+   */
+  const onCheckFile = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setError(null);
+    setCheckResult(null);
+    if (file.size > MAX_ENCRYPTED_BACKUP_BYTES) {
+      setError(t("settings.tooLarge", { limit: MAX_ENCRYPTED_BACKUP_BYTES }));
+      return;
+    }
+    setCheckBusy(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (isEncryptedBackup(bytes)) {
+        setCheckResult({
+          ok: false,
+          name: file.name,
+          detail: t("settings.checkEncrypted"),
+        });
+        return;
+      }
+      const { summary } = await backupRepo.inspectBackup(bytes);
+      setCheckResult({
+        ok: true,
+        name: file.name,
+        detail: t("settings.checkOk", {
+          rows: formatNumber(locale, summary.rowCount),
+          photos: formatNumber(locale, summary.photoCount),
+          date: formatDateTime(locale, summary.exportedAt),
+        }),
+      });
+    } catch (e) {
+      setCheckResult({
+        ok: false,
+        name: file.name,
+        detail: t("settings.checkBad", { error: errText(e) }),
+      });
+    } finally {
+      setCheckBusy(false);
+    }
   };
 
   const onPickBackup = async (files: FileList | null) => {
@@ -1276,7 +1315,31 @@ export default function SettingsPage(p: SettingsPageProps) {
               }}
             />
           </label>
+          <label className="btn">
+            {checkBusy
+              ? t("settings.checkingBackup")
+              : t("settings.checkBackup")}
+            <input
+              className="visually-hidden"
+              type="file"
+              accept={`.zip,.${ENCRYPTED_BACKUP_EXTENSION},application/zip,application/x-zip-compressed,${ENCRYPTED_BACKUP_MIME}`}
+              disabled={checkBusy}
+              onChange={(e) => {
+                void onCheckFile(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <HelpTip text={t("settings.checkBackupHint")} />
         </div>
+        {checkResult !== null && (
+          <p
+            className={checkResult.ok ? "alert alert-note" : "alert alert-warn"}
+            role="status"
+          >
+            <strong>{checkResult.name}</strong> — {checkResult.detail}
+          </p>
+        )}
         {lockedFile !== null && (
           <div>
             <label>
@@ -1496,6 +1559,9 @@ export default function SettingsPage(p: SettingsPageProps) {
         </div>
         {update !== null && (
           <div>
+            <p className="alert alert-note">
+              {t("settings.backupBeforeUpdate")}
+            </p>
             <p className="figure">
               {t("settings.updateAvailable", {
                 version: update.version,

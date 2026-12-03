@@ -12,6 +12,7 @@ import {
   IconBusiness,
   IconCalendar,
   IconDashboard,
+  IconDownload,
   IconHabits,
   IconJournal,
   IconMemories,
@@ -22,6 +23,7 @@ import {
 } from "../components/icons.tsx";
 import { OnboardingGuide } from "../components/OnboardingGuide.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
+import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
 import { WaterCard } from "../components/WaterCard.tsx";
 import {
@@ -32,9 +34,16 @@ import {
   journalRepo,
   memoriesRepo,
   notesRepo,
+  settingsRepo,
   tasksRepo,
   waterRepo,
 } from "../data/app.ts";
+import { exportBackupToFile } from "../lib/backupExport.ts";
+import {
+  describeBackupAge,
+  type LastBackupRecord,
+  needsBackupNudge,
+} from "../lib/backupHistory.ts";
 import {
   dayMoneyTotals,
   expiringWarranties,
@@ -164,6 +173,16 @@ export default function DashboardPage(p: DashboardPageProps) {
   /** The last seven days' counts and money — read-only, nothing stored. */
   const [week, setWeek] = useState<WeeklyReview | null>(null);
   /**
+   * When this device last backed up: `undefined` is "not read yet" and
+   * `null` is "never", so the banner never claims a backup exists before
+   * the row came back.
+   */
+  const [lastBackup, setLastBackup] = useState<
+    LastBackupRecord | null | undefined
+  >(undefined);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const toast = useToast();
+  /**
    * The row an action is in flight on (`task:3`, `rem:7`). Double-clicking
    * Complete on a repeating task would roll its due date two periods forward,
    * so every Today action shares this guard and raises it before its first
@@ -259,11 +278,14 @@ export default function DashboardPage(p: DashboardPageProps) {
       );
       // Water: the settings, today's rows and the week, read together so the
       // glass, its goal and the bars always describe one moment.
-      const [waterSettings, waterLogs, waterWeek] = await Promise.all([
-        waterRepo.settings(),
-        waterRepo.logsForDay(day),
-        waterRepo.dailyTotals(7, day),
-      ]);
+      const [waterSettings, waterLogs, waterWeek, backupRecord] =
+        await Promise.all([
+          waterRepo.settings(),
+          waterRepo.logsForDay(day),
+          waterRepo.dailyTotals(7, day),
+          settingsRepo.getLastBackup(),
+        ]);
+      setLastBackup(backupRecord);
       setCupSizeMl(waterSettings.cupSizeMl);
       setWaterGoalMl(dailyGoalMl(waterSettings));
       setWaterTotalMl(waterLogs.reduce((sum, log) => sum + log.amount_ml, 0));
@@ -295,6 +317,35 @@ export default function DashboardPage(p: DashboardPageProps) {
   // `completeTask` rolls repeats identically for Tasks and Today by being one
   // function (task 6), and snooze/acknowledge are the existing reminder repo
   // calls. Today stores nothing of its own; a reload re-reads the source rows.
+
+  /**
+   * The banner's one tap: the SAME export Settings runs, through the shared
+   * `exportBackupToFile`, so a backup taken here is recorded here too.
+   */
+  const backUpNow = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const exported = await exportBackupToFile({
+        title: t("settings.saveBackupTitle"),
+        filterName: t("settings.backupFilter"),
+      });
+      // A cancelled dialog wrote nothing, so the banner stays as it was.
+      if (exported === null) return;
+      setLastBackup(exported.record);
+      toast.success(
+        t("settings.backupSaved", {
+          path: exported.path,
+          rows: exported.rows,
+          photos: exported.photos,
+        }),
+      );
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   /** One tap (or a typed amount) adds a drink; the reload refills the glass. */
   const logWater = async (amountMl: number) => {
@@ -418,6 +469,15 @@ export default function DashboardPage(p: DashboardPageProps) {
     h.week.some((d) => d.date === today && d.done),
   ).length;
   const netTodayCents = money.incomeCents - money.expenseCents;
+  // The same rule Settings uses for "never", earlier: no readable backup,
+  // or one older than `BACKUP_WARNING_DAYS`. No banner until the row came
+  // back — `undefined` is "not read", not "never".
+  const backupAge =
+    lastBackup === null || lastBackup === undefined
+      ? null
+      : describeBackupAge(locale, lastBackup.at);
+  const backupNudge =
+    lastBackup !== undefined && needsBackupNudge(backupAge?.days ?? null);
 
   return (
     <div className="budget-page" ref={pageRef}>
@@ -466,6 +526,26 @@ export default function DashboardPage(p: DashboardPageProps) {
       {p.notifyNote ? <p className="alert alert-note">{p.notifyNote}</p> : null}
 
       <OnboardingGuide />
+
+      {backupNudge ? (
+        <div className="alert alert-note dashboard-backup-nudge" role="status">
+          <span>
+            {lastBackup === null || lastBackup === undefined
+              ? t("dashboard.backupNever")
+              : t("dashboard.backupOld", {
+                  age: backupAge?.age ?? "",
+                })}
+          </span>
+          <button
+            type="button"
+            className="btn"
+            disabled={backupBusy}
+            onClick={() => void backUpNow()}
+          >
+            <IconDownload className="icon" /> {t("dashboard.backUpNow")}
+          </button>
+        </div>
+      ) : null}
 
       {/* Executive KPI Strip */}
       <h2 className="dashboard-section-title">{t("dashboard.overview")}</h2>

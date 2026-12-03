@@ -18,6 +18,13 @@ const DAY_MS = 86_400_000;
  */
 export const BACKUP_STALE_DAYS = 30;
 
+/**
+ * How old a backup may be before Today asks for a new one: two weeks. The
+ * Dashboard nudge is gentler and earlier than the Settings warning, so the
+ * habit is named while there is still time to act on it.
+ */
+export const BACKUP_WARNING_DAYS = 14;
+
 /** One successful export, written once the archive is on disk. */
 export interface LastBackupRecord {
   /** `payload.exportedAt` — when the archive was made, as an ISO instant. */
@@ -67,6 +74,15 @@ function daysSince(atIso: string, now: Date): number | null {
   const at = new Date(atIso).getTime();
   if (Number.isNaN(at)) return null;
   return Math.max(0, Math.floor((now.getTime() - at) / DAY_MS));
+}
+
+/**
+ * Whether Today should ask for a backup: none at all (`days === null`), or
+ * one older than `BACKUP_WARNING_DAYS`. The page holds no copy of this rule,
+ * so "never" and "too old" cannot drift apart.
+ */
+export function needsBackupNudge(days: number | null): boolean {
+  return days === null || days > BACKUP_WARNING_DAYS;
 }
 
 /**

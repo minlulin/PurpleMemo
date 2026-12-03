@@ -1383,6 +1383,14 @@ button.chip:hover {
   background: var(--color-warn);
 }
 
+/* Today's backup nudge: one line and one button, wrapping on a narrow window
+ * instead of squeezing the sentence into a sliver. */
+.dashboard-backup-nudge {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+
 /* Explicit column counts (not auto-fit) so row heights stay predictable, plus
  * a shared minimum row height for the bento rhythm. */
 .dashboard-grid {
