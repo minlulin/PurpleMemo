@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import { IconInbox, IconSpinner } from "../components/icons.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -394,9 +395,11 @@ export default function InboxPage(p: InboxPageProps) {
       <section className="settings-section">
         <div className="dash-card-head">
           <h3 className="settings-heading">{t("inbox.earlier")}</h3>
-          <span className="badge">{t("inbox.earlierBadge")}</span>
+          <div className="dash-card-head-actions">
+            <span className="badge">{t("inbox.earlierBadge")}</span>
+            <HelpTip text={t("inbox.earlierNote")} />
+          </div>
         </div>
-        <p className="muted">{t("inbox.earlierNote")}</p>
         <button
           type="button"
           className="btn btn-ghost"

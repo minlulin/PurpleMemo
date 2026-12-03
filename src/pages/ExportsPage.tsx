@@ -1,5 +1,6 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useRef, useState } from "react";
+import { HelpTip } from "../components/HelpTip.tsx";
 import {
   IconContacts,
   IconDownload,
@@ -164,10 +165,14 @@ export default function ExportsPage() {
       )}
 
       <section className="settings-section" aria-labelledby="export-groups">
-        <h3 className="settings-heading" id="export-groups">
-          {t("exports.whatToExport")}
-        </h3>
-        <p className="muted">{t("exports.readableCopy")}</p>
+        <div className="dash-card-head">
+          <h3 className="settings-heading" id="export-groups">
+            {t("exports.whatToExport")}
+          </h3>
+          <HelpTip
+            text={`${t("exports.readableCopy")}\n\n${t("exports.oneFile")}`}
+          />
+        </div>
         <div className="exports-group-grid">
           {GROUPS.map((group) => {
             const Icon = group.icon;
@@ -214,15 +219,16 @@ export default function ExportsPage() {
               t("exports.export")
             )}
           </button>
-          <span className="muted">{t("exports.oneFile")}</span>
         </div>
       </section>
 
       <section className="settings-section" aria-labelledby="export-fields">
-        <h3 className="settings-heading" id="export-fields">
-          {t("exports.fieldMapping")}
-        </h3>
-        <p className="muted">{t("exports.sameTable")}</p>
+        <div className="dash-card-head">
+          <h3 className="settings-heading" id="export-fields">
+            {t("exports.fieldMapping")}
+          </h3>
+          <HelpTip text={t("exports.sameTable")} />
+        </div>
         <div className="exports-table-wrap">
           <table className="exports-table">
             <thead>

@@ -378,7 +378,6 @@ export function PairingPanel() {
 
   return (
     <div className="pairing-panel">
-      <p className="muted">{t("pairing.listenNotice")}</p>
       {error !== null ? (
         <p className="pairing-error" role="alert">
           {error}

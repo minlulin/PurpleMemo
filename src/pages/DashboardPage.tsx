@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import {
   IconArrowRight,
   IconBudget,
@@ -534,15 +535,17 @@ export default function DashboardPage(p: DashboardPageProps) {
                   {t("dashboard.tasksRemindersHeading")}
                 </h3>
               </div>
-              <span
-                className={attentionCount > 0 ? "badge badge-warn" : "badge"}
-              >
-                {attentionCount}
-              </span>
+              <div className="dash-card-head-actions">
+                <span
+                  className={attentionCount > 0 ? "badge badge-warn" : "badge"}
+                >
+                  {attentionCount}
+                </span>
+                <HelpTip
+                  text={t("dashboard.urgencyLegend", { days: SOON_DAYS })}
+                />
+              </div>
             </div>
-            <p className="muted">
-              {t("dashboard.urgencyLegend", { days: SOON_DAYS })}
-            </p>
             {openTasks.length === 0 &&
             reminders.length === 0 &&
             fired.length === 0 ? (
@@ -1001,12 +1004,14 @@ export default function DashboardPage(p: DashboardPageProps) {
                   {t("dashboard.totalReceivableHeading")}
                 </h3>
               </div>
-              <span className="badge badge-accent">
-                {t("dashboard.outstanding")}
-              </span>
+              <div className="dash-card-head-actions">
+                <span className="badge badge-accent">
+                  {t("dashboard.outstanding")}
+                </span>
+                <HelpTip text={t("dashboard.receivableNote")} />
+              </div>
             </div>
             <p className="figure amount-large">{formatMMK(receivableCents)}</p>
-            <p className="page-subtitle">{t("dashboard.receivableNote")}</p>
           </div>
           <div className="dash-card-foot">
             <button

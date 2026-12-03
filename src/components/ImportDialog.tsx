@@ -24,6 +24,7 @@ import { cellText, PREVIEW_ROW_LIMIT } from "../lib/csv.ts";
 import { errText } from "../lib/errors.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import { Dialog } from "./Dialog.tsx";
+import { HelpTip } from "./HelpTip.tsx";
 import { IconDownload, IconUpload } from "./icons.tsx";
 import { useToast } from "./Toast.tsx";
 import { usePlural, useT } from "./useTranslation.ts";
@@ -244,6 +245,7 @@ export function ImportDialog<T extends object>({
         <h2 className="editor-title" id="import-dialog-title">
           {title}
         </h2>
+        <HelpTip text={fileHint ?? t("import.fileHint")} />
       </header>
 
       {error !== null ? (
@@ -254,7 +256,6 @@ export function ImportDialog<T extends object>({
 
       {phase === "pick" ? (
         <div className="import-step">
-          <p className="muted">{fileHint ?? t("import.fileHint")}</p>
           <div className="row-actions">
             {/* A label wrapping the input is the app's existing pick pattern
                 (SettingsPage's backup import), and keeps the button a real

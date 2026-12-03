@@ -1355,7 +1355,10 @@ export default function SettingsPage(p: SettingsPageProps) {
       >
         <div className="dash-card-head">
           <h3 className="settings-heading">{t("settings.pairTitle")}</h3>
-          <span className="badge">Protocol v1</span>
+          <div className="dash-card-head-actions">
+            <span className="badge">Protocol v1</span>
+            <HelpTip text={t("pairing.listenNotice")} />
+          </div>
         </div>
         {/* A filtered-away section must unmount, not just hide: `hidden` left
             the panel mounted and its listener serving a code nobody can see
