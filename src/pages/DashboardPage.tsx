@@ -28,13 +28,17 @@ import {
   businessRepo,
   contactsRepo,
   habitsRepo,
+  journalRepo,
   memoriesRepo,
+  notesRepo,
   tasksRepo,
   waterRepo,
 } from "../data/app.ts";
 import {
   dayMoneyTotals,
   expiringWarranties,
+  type OnThisDayItem,
+  onThisDay,
   TODAY_HORIZON_DAYS,
   upcomingRecurring,
 } from "../lib/dashboard.ts";
@@ -146,6 +150,11 @@ export default function DashboardPage(p: DashboardPageProps) {
   /** Active recurring payments due within the horizon. */
   const [recurring, setRecurring] = useState<RecurringPaymentRow[]>([]);
   /**
+   * Earlier years' rows on today's month-day. Empty hides the whole card —
+   * there is no placeholder for something that did not happen.
+   */
+  const [onThisDayItems, setOnThisDayItems] = useState<OnThisDayItem[]>([]);
+  /**
    * The row an action is in flight on (`task:3`, `rem:7`). Double-clicking
    * Complete on a repeating task would roll its due date two periods forward,
    * so every Today action shares this guard and raises it before its first
@@ -174,6 +183,8 @@ export default function DashboardPage(p: DashboardPageProps) {
         receivable,
         firedRows,
         recurringRows,
+        journalOnDay,
+        notesOnDay,
       ] = await Promise.all([
         tasksRepo.openTasks(),
         tasksRepo.dueReminders(localISODateTime(new Date())),
@@ -185,6 +196,8 @@ export default function DashboardPage(p: DashboardPageProps) {
         businessRepo.listReceivable(),
         tasksRepo.firedReminders(),
         budgetRepo.listRecurring(false),
+        journalRepo.onThisDay(day),
+        notesRepo.onThisDayNotes(day),
       ]);
       setOpenTasks(tasks);
       setReminders(rems);
@@ -200,6 +213,7 @@ export default function DashboardPage(p: DashboardPageProps) {
       setBirthdays(birthdayContacts);
       setFired(firedRows);
       setRecurring(upcomingRecurring(recurringRows, day));
+      setOnThisDayItems(onThisDay(journalOnDay, notesOnDay, day));
       setWarranties(
         expiringWarranties(
           jobs.map((j: JobRow) => ({
@@ -826,6 +840,71 @@ export default function DashboardPage(p: DashboardPageProps) {
             </button>
           </div>
         </section>
+
+        {/* On This Day: hidden entirely when no earlier year wrote something
+            on today's day — a placeholder would be noise about nothing. */}
+        {onThisDayItems.length > 0 ? (
+          <section className="settings-section reveal-on-scroll delay-7">
+            <div className="dash-card-top">
+              <div className="dash-card-head">
+                <div className="dash-card-title">
+                  <IconJournal className="icon" />
+                  <h3 className="settings-heading">
+                    {t("dashboard.onThisDayHeading")}
+                  </h3>
+                </div>
+                <div className="dash-card-head-actions">
+                  <span className="badge">{onThisDayItems.length}</span>
+                  <HelpTip text={t("dashboard.onThisDayHint")} />
+                </div>
+              </div>
+              <ul className="budget-list">
+                {onThisDayItems.map((item) => (
+                  <li
+                    key={`on-this-day-${item.kind}-${item.id}`}
+                    className="budget-row"
+                  >
+                    <div className="row-main">
+                      <button
+                        type="button"
+                        className="row-title btn btn-ghost"
+                        onClick={() =>
+                          p.onNavigate(
+                            item.kind === "journal" ? "journal" : "notes",
+                          )
+                        }
+                      >
+                        <b>
+                          {item.title.trim() !== "" ? item.title : item.excerpt}
+                        </b>
+                      </button>
+                      <span className="row-sub">
+                        {t(
+                          item.kind === "journal"
+                            ? "dashboard.onThisDayJournal"
+                            : "dashboard.onThisDayNote",
+                          { year: item.year },
+                        )}
+                      </span>
+                      {item.title.trim() !== "" && item.excerpt !== "" ? (
+                        <span className="row-sub">{item.excerpt}</span>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="dash-card-foot">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => p.onNavigate("journal")}
+              >
+                {t("dashboard.openJournal")} <IconArrowRight className="icon" />
+              </button>
+            </div>
+          </section>
+        ) : null}
       </div>
 
       <h2 className="dashboard-section-title">{t("dashboard.comingUp")}</h2>

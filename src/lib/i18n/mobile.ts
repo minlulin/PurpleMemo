@@ -53,6 +53,11 @@ export const enMobile = {
   "mobile.dashboard.pinnedAria": "Pinned notes",
   "mobile.dashboard.noPinned": "No pinned notes yet.",
   "mobile.dashboard.openNote": "Open note",
+  "mobile.dashboard.onThisDayHeading": "On this day",
+  "mobile.dashboard.onThisDayHint":
+    "Journal entries and notes from this same day in earlier years, newest first. Journal entries open on the desktop — the phone has no Journal screen.",
+  "mobile.dashboard.onThisDayJournal": "Journal · {year}",
+  "mobile.dashboard.onThisDayNote": "Note · {year}",
   "mobile.dashboard.habitsHeading": "Today's habits",
   "mobile.dashboard.habitsAria": "Today's habit check-ins",
   "mobile.dashboard.noHabits":
@@ -384,6 +389,11 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.dashboard.pinnedAria": "ပင်ထားသော မှတ်စုများ",
   "mobile.dashboard.noPinned": "ပင်ထားသော မှတ်စု မရှိသေးပါ။",
   "mobile.dashboard.openNote": "မှတ်စုကို ဖွင့်ရန်",
+  "mobile.dashboard.onThisDayHeading": "ဤနေ့ လွန်ခဲ့သော",
+  "mobile.dashboard.onThisDayHint":
+    "လွန်ခဲ့သော နှစ်များ၏ ဤနေ့တူ ဒိုင်ယာရီနှင့် မှတ်စုများ — အသစ်ဆုံးမှ စ၍။ ဒိုင်ယာရီကို ကွန်ပျူတာပေါ်တွင် ဖွင့်သည် — ဖုန်းတွင် ဒိုင်ယာရီ မျက်နှာပြင် မရှိပါ။",
+  "mobile.dashboard.onThisDayJournal": "ဒိုင်ယာရီ · {year}",
+  "mobile.dashboard.onThisDayNote": "မှတ်စု · {year}",
   "mobile.dashboard.habitsHeading": "ယနေ့ အလေ့အထများ",
   "mobile.dashboard.habitsAria": "ယနေ့ အလေ့အထ မှတ်တမ်းများ",
   "mobile.dashboard.noHabits": "အလေ့အထ မရှိသေးပါ။ အလေ့အထများကို ကွန်ပျူတာပေါ်တွင် ဖန်တီးသည်။",

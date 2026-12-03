@@ -56,6 +56,18 @@ export type NoteTitleRow = Pick<NoteRow, "id" | "title">;
  */
 export type NoteListRow = NoteRow;
 
+/**
+ * The narrow projection On This Day (Dashboard) reads off a note: its
+ * identity, its title, a content preview cut in SQL and the day it was written.
+ * Deliberately not a `NoteListRow` — that row carries `tags`, `collection_id`,
+ * `pinned`, `archived` and `updated_at`, none of which the card renders, and a
+ * projection that selects more than it shows is a query the reader pays for.
+ */
+export type OnThisDayNoteRow = Pick<
+  NoteRow,
+  "id" | "title" | "content" | "created_at"
+>;
+
 export interface JournalEntryRow {
   id: number;
   entry_date: string; // yyyy-mm-dd, UNIQUE — one entry per calendar day

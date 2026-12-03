@@ -16,6 +16,7 @@ import type {
   NoteListRow,
   NoteRow,
   NoteTitleRow,
+  OnThisDayNoteRow,
 } from "./types.ts";
 import { newUid } from "./uid.ts";
 
@@ -326,6 +327,29 @@ export function createNotesRepo(
         filter.projection ?? "list",
       );
       return driver.query<NoteListRow>(sql, params);
+    },
+
+    /**
+     * Notes written on today's month-day in an EARLIER year, newest first —
+     * the On This Day card on the Dashboard.
+     *
+     * Archived notes are excluded for the reason the browse list excludes
+     * them: a note the writer put away is not something to resurface. The
+     * preview is cut in SQL exactly like the list projection, so the card
+     * never pulls a whole body to show a line of it.
+     *
+     * Same one-filter-a-range-cannot-express trade as
+     * `journal.ts::onThisDay`: `substr(created_at, 6, 5)` scans, on a bounded
+     * personal library, once per Dashboard load.
+     */
+    async onThisDayNotes(today = todayLocal()): Promise<OnThisDayNoteRow[]> {
+      return driver.query<OnThisDayNoteRow>(
+        `SELECT id, title, substr(content, 1, ${LIST_CONTENT_CHARS}) AS content, created_at
+           FROM notes
+          WHERE archived = 0 AND substr(created_at, 6, 5) = ? AND created_at < ?
+          ORDER BY created_at DESC, id DESC`,
+        [today.slice(5, 10), today],
+      );
     },
 
     /**

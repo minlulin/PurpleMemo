@@ -5,10 +5,12 @@ import { useCallback, useState } from "react";
 import {
   budgetRepo,
   habitsRepo,
+  journalRepo,
   notesRepo,
   tasksRepo,
   waterRepo,
 } from "../../data/app.ts";
+import { onThisDay } from "../../lib/dashboard.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import { recordedBalanceCents } from "../../lib/mobileBudget.ts";
 import {
@@ -46,6 +48,8 @@ export function DashboardScreen({
       balances,
       tasks,
       notes,
+      onDayNotes,
+      onDayJournal,
       habits,
       waterSettings,
       waterLogs,
@@ -54,6 +58,8 @@ export function DashboardScreen({
       budgetRepo.listWalletBalances(),
       tasksRepo.dueTasks(today),
       notesRepo.listNotes({ limit: 100 }),
+      notesRepo.onThisDayNotes(today),
+      journalRepo.onThisDay(today),
       habitsRepo.habitProgressList(today),
       waterRepo.settings(),
       waterRepo.logsForDay(today),
@@ -65,6 +71,7 @@ export function DashboardScreen({
       tasks,
       notes,
       habits,
+      onThisDay: onThisDay(onDayJournal, onDayNotes, today),
       waterGoalMl: dailyGoalMl(waterSettings),
       waterTotalMl: waterLogs.reduce((sum, log) => sum + log.amount_ml, 0),
       waterDays: waterWeek,
@@ -246,6 +253,64 @@ export function DashboardScreen({
           ))}
         </ul>
       </div>
+
+      {/* On This Day: nothing written on this day before means no card at
+          all. A journal entry has no phone screen to open — `mobileShell.ts`
+          keeps Journal desktop-only — so it reads as plain text while a note
+          opens in the reader, exactly as the pinned cards do. */}
+      {data !== null && data.onThisDay.length > 0 ? (
+        <div className="mobile-quick">
+          <div className="mobile-section-head">
+            <p className="mobile-section-kicker">
+              {t("mobile.dashboard.onThisDayHeading")}
+            </p>
+            <HelpTip text={t("mobile.dashboard.onThisDayHint")} />
+          </div>
+          <ul
+            className="mobile-list"
+            aria-label={t("mobile.dashboard.onThisDayHeading")}
+          >
+            {data.onThisDay.map((item) =>
+              item.kind === "note" ? (
+                <li key={`on-this-day-note-${item.id}`}>
+                  <button
+                    type="button"
+                    className="mobile-card mobile-card-btn"
+                    onClick={() => onOpenNote(item.id)}
+                  >
+                    <span className="mobile-card-title">
+                      {item.title.trim() === ""
+                        ? t("notes.untitled")
+                        : item.title}
+                    </span>
+                    {item.excerpt !== "" ? (
+                      <span className="mobile-card-body">{item.excerpt}</span>
+                    ) : null}
+                    <span className="mobile-card-meta">
+                      {t("mobile.dashboard.onThisDayNote", {
+                        year: item.year,
+                      })}
+                    </span>
+                  </button>
+                </li>
+              ) : (
+                <li key={`on-this-day-journal-${item.id}`}>
+                  <div className="mobile-row">
+                    <span className="mobile-row-text">
+                      {item.excerpt}
+                      <span className="mobile-row-meta">
+                        {t("mobile.dashboard.onThisDayJournal", {
+                          year: item.year,
+                        })}
+                      </span>
+                    </span>
+                  </div>
+                </li>
+              ),
+            )}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="mobile-quick">
         <p className="mobile-section-kicker">

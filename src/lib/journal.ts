@@ -139,6 +139,29 @@ export function createJournalRepo(
     },
 
     /**
+     * The entries written on today's month-day in an EARLIER year, newest
+     * year first (On This Day on the Dashboard). Pure read, no schema change.
+     *
+     * "Earlier years" is strict: today's own entry is what the Journal page
+     * is showing, so resurfacing it would be the one row that tells the reader
+     * nothing new. The year decides it, compared as the `yyyy` prefix, so a row
+     * written earlier today cannot slip in as "earlier".
+     *
+     * This is the one date filter a range cannot express (`dates.ts` states
+     * the rule for every other one), so `substr(entry_date, 6, 5)` scans — the
+     * same trade the Memories card made before schema v14 gave it an
+     * expression index. A personal journal is thousands of rows, not millions,
+     * and this is one bounded read per Dashboard load; if it ever measures
+     * slow, the fix is the same expression index for this column.
+     */
+    async onThisDay(today = todayLocal()): Promise<JournalEntryRow[]> {
+      return driver.query<JournalEntryRow>(
+        "SELECT * FROM journal_entries WHERE substr(entry_date, 6, 5) = ? AND entry_date < ? ORDER BY entry_date DESC",
+        [today.slice(5, 10), today],
+      );
+    },
+
+    /**
      * Days of `yyyy-mm` that have an entry — the month grid's marked days.
      * Range predicate so the `entry_date` index is used instead of a scan.
      */
