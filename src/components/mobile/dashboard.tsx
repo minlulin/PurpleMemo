@@ -341,7 +341,12 @@ export function DashboardScreen({
                     }
                     onChange={() => void toggleHabit(progress.habit.id, today)}
                   />
-                  <span className="mobile-row-text">{progress.habit.name}</span>
+                  <span className="mobile-row-text">
+                    {progress.habit.name}
+                    <span className="mobile-row-meta">
+                      {t("habits.strength", { score: progress.score })}
+                    </span>
+                  </span>
                 </label>
               </li>
             );

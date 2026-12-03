@@ -1,7 +1,7 @@
 # Purple Memo — next release (unreleased)
 
 > These notes describe work on `dev` after 0.5.0. The published 0.5.0
-> shipped the previous schema version; the v16 contact fields below are
+> shipped the previous schema version; the v17 habit columns below are
 > not in it. The heading becomes the new version number at the next
 > release bump.
 
@@ -11,10 +11,11 @@ contacts, and a photo library, in a single encrypted local database.
 
 This release adds five more themes, fingerprint or face unlock on the phone, a
 pairing that survives the panel closing, a line in Settings that tells you when
-you last backed up, and a water tracker with a daily goal and reminders.
-Nothing you already have is rewritten: this build **moves to schema v16**, and
-the migrations only add the new water table and four contact fields (see *Scope
-and compatibility*).
+you last backed up, a water tracker with a daily goal and reminders, and habit
+schedules — daily, chosen weekdays, a weekly target or a measurable amount.
+Nothing you already have is rewritten: this build **moves to schema v17**, and
+the migrations only add the new water table, four contact fields and six habit
+columns (see *Scope and compatibility*).
 
 ## Install the phone app
 
@@ -173,9 +174,13 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v16.** The migrations add the water ledger
-  (`water_logs`) and four contact fields (`org`, `title`, `nickname`, `photo`,
-  filled by a vCard import); they rewrite and remove nothing. A backup taken by
+- **This release moves to schema v17.** The migrations add the water ledger
+  (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
+  filled by a vCard import) and six habit columns (`schedule_kind`,
+  `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and
+  `amount` on `habit_logs`); they rewrite and remove nothing. A habit check-in
+  keeps `done = 1` and a skip is a row with `done = 0, skipped = 1`, so an
+  existing check-in reads the same as before. A backup taken by
   the previous release imports unchanged — the new table arrives empty and the
   new contact fields empty, without a backup-format bump. Migrations remain
   forward-only: a build older than the database's version refuses to open it,

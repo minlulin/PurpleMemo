@@ -188,13 +188,25 @@ export interface HabitRow extends SyncedRow {
   id: number;
   name: string;
   created_at: string;
+  /** Schema v17: how often a check-in is asked for (`lib/habits.ts`). */
+  schedule_kind: "daily" | "weekdays" | "weekly";
+  /** ISO weekdays (`1` = Monday … `7` = Sunday), comma separated. */
+  schedule_days: string;
+  /** Check-ins per week for a `weekly` habit; NULL for the other kinds. */
+  weekly_target: number | null;
+  /** A measurable habit's target per check-in; 0 means not measurable. */
+  target_amount: number;
 }
 
 export interface HabitLogRow extends SyncedRow {
   id: number;
   habit_id: number;
   log_date: string;
-  done: number; // 0 | 1
+  done: number; // 0 | 1 — 0 on a skipped day too, never a check-in
+  /** Schema v17: 1 marks the scheduled day skipped (sick, travel). */
+  skipped: number; // 0 | 1
+  /** Schema v17: the measurable check-in's amount; 0 for a plain "done". */
+  amount: number;
 }
 
 /**

@@ -102,7 +102,11 @@ CREATE TABLE habits (
   id INTEGER PRIMARY KEY,
   uid TEXT,
   name TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  schedule_kind TEXT NOT NULL DEFAULT 'daily',
+  schedule_days TEXT NOT NULL DEFAULT '',
+  weekly_target INTEGER,
+  target_amount INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE habit_logs (
   id INTEGER PRIMARY KEY,
@@ -110,6 +114,8 @@ CREATE TABLE habit_logs (
   habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
   log_date TEXT NOT NULL,
   done INTEGER NOT NULL DEFAULT 1 CHECK (done IN (0, 1)),
+  skipped INTEGER NOT NULL DEFAULT 0,
+  amount INTEGER NOT NULL DEFAULT 0,
   UNIQUE (habit_id, log_date)
 );
 -- Schema v15: the water ledger, whose uid IS its primary key.

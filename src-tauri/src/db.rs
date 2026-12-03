@@ -783,6 +783,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         13 => Some(schema::MIGRATION_13_14),
         14 => Some(schema::MIGRATION_14_15),
         15 => Some(schema::MIGRATION_15_16),
+        16 => Some(schema::MIGRATION_16_17),
         _ => None,
     }
 }
@@ -2371,6 +2372,7 @@ mod tests {
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
         strip_newest_schema_additions(&conn);
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 1i64)
             .expect("stamp v1");
         conn.execute_batch(
@@ -2611,6 +2613,7 @@ mod tests {
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
         strip_newest_schema_additions(&conn);
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 6i64)
             .expect("stamp v6");
         conn.execute_batch(
@@ -2776,6 +2779,7 @@ mod tests {
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
         strip_newest_schema_additions(&conn);
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 7i64)
             .expect("stamp v7");
         conn.execute_batch(
@@ -2999,6 +3003,7 @@ mod tests {
              CREATE INDEX idx_trash_items_deleted ON trash_items(deleted_at);",
         )
         .expect("rebuild trash_items at the v9 CHECK");
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 9i64)
             .expect("stamp v9");
         // One row per type v9 could hold. The snapshot text is not a valid
@@ -3131,6 +3136,7 @@ mod tests {
              INSERT INTO settings (key, value) VALUES ('water-sentinel', 'kept');",
         )
         .expect("strip the v15 and v16 additions");
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 14i64)
             .expect("stamp v14");
 
@@ -3200,6 +3206,7 @@ mod tests {
              INSERT INTO settings (key, value) VALUES ('contact-sentinel', 'kept');",
         )
         .expect("strip the v16 additions");
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 15i64)
             .expect("stamp v15");
 
@@ -3276,6 +3283,156 @@ mod tests {
     }
 
     #[test]
+    fn migration_16_17_adds_habit_schedules_and_keeps_every_row() {
+        // A v16 database is this build's baseline minus the six v17 columns.
+        // Stripping them that way exercises the real step rather than the
+        // baseline.
+        let (_dir, conn) = open_baseline("migrate-16-17");
+        conn.execute_batch(
+            "ALTER TABLE habits DROP COLUMN target_amount;
+             ALTER TABLE habits DROP COLUMN weekly_target;
+             ALTER TABLE habits DROP COLUMN schedule_days;
+             ALTER TABLE habits DROP COLUMN schedule_kind;
+             ALTER TABLE habit_logs DROP COLUMN amount;
+             ALTER TABLE habit_logs DROP COLUMN skipped;
+             INSERT INTO habits (id, name, created_at) VALUES (1, 'Read', '2026-01-01');
+             INSERT INTO habit_logs (id, habit_id, log_date, done)
+               VALUES (1, 1, '2026-01-02', 1);
+             INSERT INTO settings (key, value) VALUES ('habit-sentinel', 'kept');",
+        )
+        .expect("strip the v17 additions");
+        strip_v17_columns(&conn);
+        conn.pragma_update(None, "user_version", 16i64)
+            .expect("stamp v16");
+
+        init_schema(&conn).expect("migrate 16 -> 17");
+
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("read user_version");
+        assert_eq!(version, schema::SCHEMA_VERSION);
+        assert_eq!(table_count(&conn), 42, "adding columns adds no table");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM settings WHERE key = 'habit-sentinel'"
+            ),
+            1,
+            "the step rewrites nothing it did not add"
+        );
+        // A pre-v17 habit is exactly the daily habit it always was, and its
+        // check-in is a plain done — never a skip.
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM habits WHERE name = 'Read' AND schedule_kind = 'daily' AND schedule_days = '' AND weekly_target IS NULL AND target_amount = 0"
+            ),
+            1,
+            "the pre-v17 habit reads back as a daily habit"
+        );
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM habit_logs WHERE log_date = '2026-01-02' AND done = 1 AND skipped = 0 AND amount = 0"
+            ),
+            1,
+            "a pre-v17 check-in is a plain done, not a skip"
+        );
+        // A row the importer writes — every column, or the columns it names
+        // — and one that omits the new fields, exactly like a pre-v17
+        // archive. A skip is storable too: `done = 0` with `skipped = 1`.
+        conn.execute_batch(
+            "INSERT INTO habits (name, created_at, schedule_kind, schedule_days, weekly_target, target_amount)
+               VALUES ('Gym', '2026-01-03', 'weekly', '1,3,5', 3, 20);
+             INSERT INTO habits (name, created_at) VALUES ('Archive', '2026-01-04');
+             INSERT INTO habit_logs (habit_id, log_date, done, skipped, amount)
+               VALUES (2, '2026-01-05', 0, 1, 0);",
+        )
+        .expect("both row shapes are storable");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM habits WHERE name = 'Gym' AND schedule_kind = 'weekly' AND schedule_days = '1,3,5' AND weekly_target = 3 AND target_amount = 20"
+            ),
+            1
+        );
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM habits WHERE name = 'Archive' AND schedule_kind = 'daily' AND schedule_days = '' AND weekly_target IS NULL AND target_amount = 0"
+            ),
+            1,
+            "a pre-v17 archive row imports with the new columns defaulted"
+        );
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM habit_logs WHERE done = 0 AND skipped = 1"
+            ),
+            1,
+            "a skip is a row that is not a check-in"
+        );
+        assert!(
+            conn.execute(
+                "INSERT INTO habits (name, schedule_kind, created_at) VALUES ('null kind', NULL, '2026-01-06')",
+                [],
+            )
+            .is_err(),
+            "the columns are NOT NULL"
+        );
+    }
+
+    #[test]
+    fn a_migrated_habits_table_matches_a_fresh_baseline() {
+        // The baseline repeats the migrated shape, so the agreement is pinned
+        // rather than trusted: the columns and their order must match
+        // exactly, for both tables the step touches.
+        let (_fresh_dir, fresh) = open_baseline("habits-structure-fresh");
+        let (_v16_dir, migrated) = open_baseline("habits-structure-migrated");
+        migrated
+            .execute_batch(
+                "ALTER TABLE habits DROP COLUMN target_amount;
+                 ALTER TABLE habits DROP COLUMN weekly_target;
+                 ALTER TABLE habits DROP COLUMN schedule_days;
+                 ALTER TABLE habits DROP COLUMN schedule_kind;
+                 ALTER TABLE habit_logs DROP COLUMN amount;
+                 ALTER TABLE habit_logs DROP COLUMN skipped;",
+            )
+            .expect("strip the v17 columns");
+        strip_v17_columns(&migrated);
+        migrated
+            .pragma_update(None, "user_version", 16i64)
+            .expect("stamp v16");
+        init_schema(&migrated).expect("migrate 16 -> 17");
+        for table in ["habits", "habit_logs"] {
+            let select = format!(
+                "SELECT name, type, \"notnull\", dflt_value FROM pragma_table_info('{table}')"
+            );
+            let read = |conn: &Connection| -> Vec<String> {
+                conn.prepare(&select)
+                    .expect("columns")
+                    .query_map([], |row| {
+                        Ok(format!(
+                            "{} {} {} {}",
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, i64>(2)?,
+                            row.get::<_, Option<String>>(3)?.unwrap_or_default()
+                        ))
+                    })
+                    .expect("read columns")
+                    .collect::<Result<Vec<_>, _>>()
+                    .expect("collect columns")
+            };
+            assert_eq!(
+                read(&migrated),
+                read(&fresh),
+                "{table}: a migrated table matches a fresh baseline column for column"
+            );
+        }
+    }
+
+    #[test]
     fn a_migrated_contacts_table_matches_a_fresh_baseline() {
         // The baseline repeats the migrated shape, so the agreement is pinned
         // rather than trusted: the columns and their order must match exactly.
@@ -3289,6 +3446,7 @@ mod tests {
                  ALTER TABLE contacts DROP COLUMN org;",
             )
             .expect("strip the v16 columns");
+        strip_v17_columns(&migrated);
         migrated
             .pragma_update(None, "user_version", 15i64)
             .expect("stamp v15");
@@ -3409,6 +3567,43 @@ mod tests {
     ///
     /// The v16 columns are dropped in reverse add order; SQLite allows
     /// `DROP COLUMN` here because no index, trigger or view names them.
+    /// Strip the six schema-v17 columns, whatever is still there.
+    ///
+    /// Idempotent on purpose: a fixture helper that already strips the
+    /// newest additions can call this too without a second `DROP COLUMN`
+    /// failing, so every older-version database says "no v17 columns" in one
+    /// place instead of each test keeping its own copy of the list.
+    fn strip_v17_columns(conn: &Connection) {
+        let tables: [(&str, &[&str]); 2] = [
+            (
+                "habits",
+                &[
+                    "target_amount",
+                    "weekly_target",
+                    "schedule_days",
+                    "schedule_kind",
+                ],
+            ),
+            ("habit_logs", &["amount", "skipped"]),
+        ];
+        for (table, columns) in tables {
+            for column in columns {
+                let present: i64 = conn
+                    .prepare(&format!(
+                        "SELECT count(*) FROM pragma_table_info('{table}') WHERE name = '{column}'"
+                    ))
+                    .expect("prepare the column probe")
+                    .query_row([], |row| row.get(0))
+                    .expect("probe the column");
+                if present == 0 {
+                    continue;
+                }
+                conn.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN {column}"))
+                    .expect("strip a v17 column");
+            }
+        }
+    }
+
     fn strip_newest_schema_additions(conn: &Connection) {
         conn.execute_batch(
             "DROP INDEX IF EXISTS idx_memories_month_day;
@@ -3420,6 +3615,7 @@ mod tests {
              ALTER TABLE contacts DROP COLUMN org;",
         )
         .expect("strip the v14 index, the v15 water ledger and the v16 contact columns");
+        strip_v17_columns(conn);
     }
 
     /// `EXPLAIN QUERY PLAN` for `sql`, one `detail` line per node, joined.
@@ -3449,6 +3645,7 @@ mod tests {
             .expect("apply baseline");
         strip_wallet_indexes(&conn);
         strip_newest_schema_additions(&conn);
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 12i64)
             .expect("stamp v12");
         (dir, conn)
@@ -3464,6 +3661,7 @@ mod tests {
         conn.execute_batch(schema::BASELINE_SQL)
             .expect("apply baseline");
         strip_newest_schema_additions(&conn);
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 13i64)
             .expect("stamp v13");
         conn.execute_batch(
@@ -3706,6 +3904,7 @@ mod tests {
                        (SELECT device_id FROM sync_state WHERE id = 1), 'op-del', '2026-01-01');",
         )
         .expect("strip v11");
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 10i64)
             .expect("stamp v10");
         (dir, conn)
@@ -3830,6 +4029,7 @@ mod tests {
                VALUES ('collections', 'loser-uid', 'winner-uid', '2026-01-01');",
         )
         .expect("seed the v11 fixture");
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 11i64)
             .expect("stamp v11");
         (dir, conn)
@@ -4091,6 +4291,7 @@ mod tests {
             strip_sync_storage(&conn);
             strip_wallet_indexes(&conn);
             strip_newest_schema_additions(&conn);
+            strip_v17_columns(&conn);
             conn.pragma_update(None, "user_version", 1i64)
                 .expect("stamp v1");
             conn.execute_batch(
@@ -4222,6 +4423,7 @@ mod tests {
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
         strip_newest_schema_additions(&conn);
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 2i64)
             .expect("stamp v2");
         conn.execute_batch(
@@ -4281,6 +4483,7 @@ mod tests {
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
         strip_newest_schema_additions(&conn);
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 3i64)
             .expect("stamp v3");
         (dir, conn)
@@ -4367,6 +4570,7 @@ mod tests {
         strip_sync_storage(&conn);
         strip_wallet_indexes(&conn);
         strip_newest_schema_additions(&conn);
+        strip_v17_columns(&conn);
         conn.pragma_update(None, "user_version", 4i64)
             .expect("stamp v4");
         conn.execute_batch(

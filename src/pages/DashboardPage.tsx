@@ -78,7 +78,8 @@ interface DashboardPageProps {
 
 interface HabitWeek {
   name: string;
-  week: { date: string; done: boolean }[];
+  /** A skipped day reads as answered, so the strip never shows it as a miss. */
+  week: { date: string; done: boolean; skipped?: boolean }[];
 }
 
 /**
@@ -846,7 +847,11 @@ export default function DashboardPage(p: DashboardPageProps) {
                               }
                               title={d.date}
                             >
-                              {d.done ? "✓" : weekdayNarrow(locale, d.date)}
+                              {d.done
+                                ? "✓"
+                                : d.skipped
+                                  ? "–"
+                                  : weekdayNarrow(locale, d.date)}
                             </span>
                           );
                         })}

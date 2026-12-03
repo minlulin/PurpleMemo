@@ -1,7 +1,7 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 42 tables at `PRAGMA user_version = 16`: 41 regular tables + the
+//! 42 tables at `PRAGMA user_version = 17`: 41 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
 //! shadow tables are FTS internals, not part of the 41).
 //!
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 16;
+pub const SCHEMA_VERSION: i64 = 17;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -678,6 +678,50 @@ ALTER TABLE contacts ADD COLUMN nickname TEXT NOT NULL DEFAULT '';
 ALTER TABLE contacts ADD COLUMN photo TEXT NOT NULL DEFAULT '';
 "#;
 
+/// Schema v16 → v17: habit schedules, skips and measurable targets.
+///
+/// Four columns on `habits`:
+///
+/// * `schedule_kind` — `daily`, `weekdays` or `weekly`. The default is
+///   `daily`, which is exactly what every habit was before this version; a
+///   missing row therefore reads as the habit it always was, with no
+///   migration of meaning. The CHECK of the baseline is deliberately not
+///   repeated here: SQLite refuses a CHECK on `ADD COLUMN`, and an
+///   unreadable kind is normalised by `parseSchedule` in `lib/habits.ts`
+///   rather than refused by the table.
+/// * `schedule_days` — the ISO weekdays (`1` = Monday … `7` = Sunday) a
+///   `weekdays` habit is scheduled on, comma separated. `''` for the other
+///   kinds, and for a `weekdays` habit with no days, which reads as daily.
+/// * `weekly_target` — how many check-ins a `weekly` habit wants per week,
+///   NULL for the other kinds.
+/// * `target_amount` — an optional numeric target per check-in (pages,
+///   minutes). `0` means "not measurable", which is what every habit was.
+///
+/// Two columns on `habit_logs`, so one row stays one habit-day:
+///
+/// * `skipped` — `1` marks a scheduled day skipped (sick, travel). The row
+///   keeps `done = 0`, so every existing read (`WHERE done = 1`) still means
+///   "checked in" and a skip never counts as one. It is a `habit_logs` row
+///   rather than a new table on purpose: the row is keyed by
+///   `UNIQUE (habit_id, log_date)`, so a skip and a check-in can never
+///   disagree about one day, and the table already travels in every snapshot.
+/// * `amount` — the check-in's amount for a measurable habit; `0` when the
+///   writer just marked it done (which scores full credit, `habits.ts`).
+///
+/// Every column is additive and carries a default, so a pre-v17 backup row
+/// — written as the columns that row names — still imports and SQLite fills
+/// the defaults. That is why this bump does NOT move
+/// `BACKUP_FORMAT_VERSION`. No row is rewritten and no index changes; a
+/// fresh install gets the same columns in the baseline, in this order.
+pub const MIGRATION_16_17: &str = r#"
+ALTER TABLE habits ADD COLUMN schedule_kind TEXT NOT NULL DEFAULT 'daily';
+ALTER TABLE habits ADD COLUMN schedule_days TEXT NOT NULL DEFAULT '';
+ALTER TABLE habits ADD COLUMN weekly_target INTEGER;
+ALTER TABLE habits ADD COLUMN target_amount INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE habit_logs ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE habit_logs ADD COLUMN amount INTEGER NOT NULL DEFAULT 0;
+"#;
+
 pub const BASELINE_SQL: &str = r#"
 -- ============================================================
 -- Notes & collections
@@ -935,19 +979,35 @@ CREATE TABLE shopping_items (
 -- ============================================================
 -- Personal
 -- ============================================================
+-- Schema v17 (see MIGRATION_16_17): the four schedule columns are declared
+-- exactly as the migration adds them, so a migrated database and a fresh one
+-- have the same shape — with no CHECK on the kind, which `parseSchedule`
+-- normalises instead. Deliberately no comment INSIDE the column list:
+-- SQLite's DROP COLUMN rebuilds the table's text, and a comment above a
+-- removed column swallows the rest of the statement (a test drops these).
 CREATE TABLE habits (
-  id         INTEGER PRIMARY KEY,
-  uid        TEXT,
-  name       TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  id            INTEGER PRIMARY KEY,
+  uid           TEXT,
+  name          TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  schedule_kind TEXT NOT NULL DEFAULT 'daily',
+  schedule_days TEXT NOT NULL DEFAULT '',
+  weekly_target INTEGER,
+  target_amount INTEGER NOT NULL DEFAULT 0
 );
 
+-- Schema v17 (see MIGRATION_16_17): a skipped scheduled day keeps
+-- `done = 0`, so a skip is still never read as a check-in, and `amount` is
+-- the measurable check-in's value (0 = plain "done"). Same no-comment rule
+-- inside the list as `habits` above.
 CREATE TABLE habit_logs (
   id       INTEGER PRIMARY KEY,
   uid      TEXT,
   habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
   log_date TEXT NOT NULL,
   done     INTEGER NOT NULL DEFAULT 1 CHECK (done IN (0, 1)),
+  skipped  INTEGER NOT NULL DEFAULT 0,
+  amount   INTEGER NOT NULL DEFAULT 0,
   UNIQUE (habit_id, log_date)
 );
 

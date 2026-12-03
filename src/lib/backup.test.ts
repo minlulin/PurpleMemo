@@ -1883,8 +1883,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    16,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields",
+    17,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 
@@ -2309,4 +2309,48 @@ test("a restore bumps the generation, clears the old line's bookkeeping and keep
   // A second restore is a second line, not a re-flagged first one.
   await restore();
   assert.equal((await readState(driver)).dataGeneration, 3);
+});
+
+test("a pre-v17 archive's habit rows import without the new columns", async () => {
+  // A backup written before schema v17 carries habits rows with no schedule
+  // and no target, and habit_logs rows with no skipped/amount. The importer
+  // writes the columns a row names, so both INSERTs stay valid and SQLite's
+  // defaults fill the rest — which is why the schema bump did NOT move the
+  // backup format (the matching defaults are asserted in db.rs's 16 -> 17
+  // migration test).
+  const driver = createMockDriver();
+  const payload: BackupPayload = {
+    ...samplePayload(),
+    data: {
+      ...emptyTables(),
+      habits: [{ id: 1, name: "Read", created_at: "2026-01-01" }],
+      habit_logs: [{ id: 1, habit_id: 1, log_date: "2026-01-02", done: 1 }],
+    },
+  };
+
+  const result = await applyBackup(driver, { payload, photos: [] });
+  assert.equal(result.rows, 2);
+
+  const statements = first(driver.callsTo("batch"), "batch").args[0] as {
+    sql: string;
+    params?: unknown[];
+  }[];
+  const habit = statements.find((s) => s.sql.startsWith("INSERT INTO habits "));
+  assert.ok(habit, "the habit row is written");
+  assert.equal(
+    habit.sql,
+    "INSERT INTO habits (id, name, created_at) VALUES (?, ?, ?)",
+    "the archive's own columns, not a fabricated v17 shape",
+  );
+  assert.deepEqual(habit.params, [1, "Read", "2026-01-01"]);
+
+  const log = statements.find((s) =>
+    s.sql.startsWith("INSERT INTO habit_logs "),
+  );
+  assert.ok(log, "the check-in row is written");
+  assert.equal(
+    log.sql,
+    "INSERT INTO habit_logs (id, habit_id, log_date, done) VALUES (?, ?, ?, ?)",
+  );
+  assert.deepEqual(log.params, [1, 1, "2026-01-02", 1]);
 });

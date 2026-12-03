@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import {
   IconChevronDown,
   IconChevronLeft,
@@ -18,6 +19,11 @@ import { habitsRepo } from "../data/app.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import {
+  type HabitDayLog,
+  type HabitScheduleKind,
+  parseSchedule,
+} from "../lib/habits.ts";
+import {
   buildMonthGrid,
   DAY_LABEL_KEYS,
   monthLabel,
@@ -30,7 +36,10 @@ import { useDayRollover } from "../lib/useDayRollover.ts";
 interface HabitProgress {
   current: number;
   best: number;
-  week: { date: string; done: boolean }[];
+  week: { date: string; done: boolean; skipped: boolean }[];
+  score: number;
+  due: boolean;
+  logs: HabitDayLog[];
 }
 
 export default function HabitsPage() {
@@ -53,6 +62,15 @@ export default function HabitsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
+  /** The schedule the add form will create: daily, certain days, or N a week. */
+  const [scheduleKind, setScheduleKind] = useState<HabitScheduleKind>("daily");
+  const [scheduleDays, setScheduleDays] = useState<Set<number>>(
+    () => new Set(),
+  );
+  const [timesPerWeek, setTimesPerWeek] = useState("3");
+  const [target, setTarget] = useState("");
+  /** The amount typed per measurable habit, keyed by habit id. */
+  const [amounts, setAmounts] = useState<Record<number, string>>({});
   /** Add-habit submit guard: ref authoritative, state for the button (P3-6). */
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -92,7 +110,14 @@ export default function HabitsPage() {
         new Map<number, HabitProgress>(
           progs.map((p): [number, HabitProgress] => [
             p.habit.id,
-            { current: p.current, best: p.best, week: p.week },
+            {
+              current: p.current,
+              best: p.best,
+              week: p.week,
+              score: p.score,
+              due: p.due,
+              logs: p.logs,
+            },
           ]),
         ),
       );
@@ -127,17 +152,75 @@ export default function HabitsPage() {
     if (savingRef.current) return;
     const trimmed = name.trim();
     if (trimmed.length === 0) return;
+    // A "certain days" habit with no day would never be due again, so it is
+    // refused here with its reason instead of being stored that way.
+    if (scheduleKind === "weekdays" && scheduleDays.size === 0) {
+      setError(t("habits.daysRequired"));
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
     try {
-      await habitsRepo.createHabit(trimmed);
+      const weekly = Number(timesPerWeek);
+      await habitsRepo.createHabit(
+        trimmed,
+        {
+          kind: scheduleKind,
+          days:
+            scheduleKind === "weekdays"
+              ? [...scheduleDays].sort((a, b) => a - b)
+              : [],
+          timesPerWeek:
+            Number.isFinite(weekly) && weekly >= 1
+              ? Math.min(7, Math.round(weekly))
+              : 1,
+        },
+        Math.max(0, Math.round(Number(target) || 0)),
+      );
       setName("");
+      setTarget("");
       await reload();
     } catch (e) {
       setError(errText(e));
     } finally {
       savingRef.current = false;
       setSaving(false);
+    }
+  };
+
+  /** Skip (or un-skip) today: no penalty to the streak or the score. */
+  const skip = async (habitId: number, date: string) => {
+    if (togglingRef.current) return;
+    togglingRef.current = true;
+    setToggling(true);
+    try {
+      await habitsRepo.skipDay(habitId, date);
+      await reload();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      togglingRef.current = false;
+      setToggling(false);
+    }
+  };
+
+  /** A measurable check-in: the amount typed, credited against the target. */
+  const logAmount = async (habitId: number, date: string) => {
+    const raw = amounts[habitId] ?? "";
+    const amount = Math.round(Number(raw));
+    if (raw.trim() === "" || !Number.isFinite(amount) || amount <= 0) return;
+    if (togglingRef.current) return;
+    togglingRef.current = true;
+    setToggling(true);
+    try {
+      await habitsRepo.logAmount(habitId, date, amount);
+      setAmounts((current) => ({ ...current, [habitId]: "" }));
+      await reload();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      togglingRef.current = false;
+      setToggling(false);
     }
   };
 
@@ -180,6 +263,7 @@ export default function HabitsPage() {
             <div>
               <h2 className="editor-title">{t("habits.title")}</h2>
               <p className="page-subtitle">{t("habits.subtitle")}</p>
+              <HelpTip text={t("habits.upgradesHint")} />
             </div>
           </div>
         </div>
@@ -196,6 +280,38 @@ export default function HabitsPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
+          <select
+            className="select"
+            value={scheduleKind}
+            aria-label={t("habits.scheduleAria")}
+            onChange={(e) =>
+              setScheduleKind(e.target.value as HabitScheduleKind)
+            }
+          >
+            <option value="daily">{t("habits.scheduleDaily")}</option>
+            <option value="weekdays">{t("habits.scheduleWeekdays")}</option>
+            <option value="weekly">{t("habits.scheduleWeekly")}</option>
+          </select>
+          {scheduleKind === "weekly" ? (
+            <input
+              className="input habit-number"
+              type="number"
+              min={1}
+              max={7}
+              value={timesPerWeek}
+              aria-label={t("habits.timesPerWeekAria")}
+              onChange={(e) => setTimesPerWeek(e.target.value)}
+            />
+          ) : null}
+          <input
+            className="input habit-number"
+            type="number"
+            min={1}
+            value={target}
+            placeholder={t("habits.targetPlaceholder")}
+            aria-label={t("habits.targetAria")}
+            onChange={(e) => setTarget(e.target.value)}
+          />
           <button
             type="submit"
             className="btn btn-primary"
@@ -204,6 +320,35 @@ export default function HabitsPage() {
             <IconPlus className="icon" /> {t("habits.add")}
           </button>
         </form>
+        {scheduleKind === "weekdays" ? (
+          // Same shape as the editor's view modes: a fieldset IS the ARIA
+          // `group`, and the seven toggles are the ISO weekdays.
+          <fieldset className="editor-viewmodes">
+            <legend className="visually-hidden">{t("habits.daysAria")}</legend>
+            {DAY_LABEL_KEYS.map((key, index) => {
+              const day = index === 0 ? 7 : index;
+              const on = scheduleDays.has(day);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={on ? "btn is-on" : "btn"}
+                  aria-pressed={on}
+                  onClick={() =>
+                    setScheduleDays((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(day)) next.delete(day);
+                      else next.add(day);
+                      return next;
+                    })
+                  }
+                >
+                  {t(key)}
+                </button>
+              );
+            })}
+          </fieldset>
+        ) : null}
       </header>
 
       {loading ? (
@@ -227,9 +372,23 @@ export default function HabitsPage() {
         <div className="dashboard-grid">
           {habits.map((h) => {
             const p = progress.get(h.id);
-            const doneToday =
-              p?.week.find((d) => d.date === today)?.done ?? false;
+            const todayCell = p?.week.find((d) => d.date === today);
+            const doneToday = todayCell?.done ?? false;
+            const skippedToday = todayCell?.skipped ?? false;
             const open = expanded.has(h.id);
+            const sched = parseSchedule(h);
+            const schedText =
+              sched.kind === "weekly"
+                ? t("habits.timesPerWeekShort", { count: sched.timesPerWeek })
+                : sched.kind === "weekdays"
+                  ? sched.days
+                      .map((day) => {
+                        const key = DAY_LABEL_KEYS[day === 7 ? 0 : day];
+                        return key === undefined ? "" : t(key);
+                      })
+                      .filter((label) => label !== "")
+                      .join(" ")
+                  : "";
             return (
               <section key={h.id} className="budget-manage" aria-label={h.name}>
                 <div className="dash-card-head">
@@ -238,10 +397,15 @@ export default function HabitsPage() {
                       <b>{h.name}</b>
                     </span>
                     <span className="row-sub figure">
+                      {t("habits.strength", { score: p?.score ?? 100 })} ·{" "}
                       {t("habits.streak", {
                         current: p?.current ?? 0,
                         best: p?.best ?? 0,
                       })}
+                      {h.target_amount > 0
+                        ? ` · ${t("habits.target", { target: h.target_amount })}`
+                        : ""}
+                      {schedText === "" ? "" : ` · ${schedText}`}
                     </span>
                   </div>
                   <span className="row-actions">
@@ -256,6 +420,17 @@ export default function HabitsPage() {
                         ? t("habits.doneToday")
                         : t("habits.markDoneToday")}
                     </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      aria-pressed={skippedToday}
+                      disabled={toggling}
+                      onClick={() => void skip(h.id, todayLocal())}
+                    >
+                      {skippedToday
+                        ? t("habits.skippedToday")
+                        : t("habits.skipToday")}
+                    </button>
                     {/* Cascades to every `habit_logs` row, so the streak history
                         goes with it and cannot be rebuilt (review P2-10). */}
                     <ConfirmButton
@@ -268,6 +443,36 @@ export default function HabitsPage() {
                   </span>
                 </div>
 
+                {h.target_amount > 0 ? (
+                  <div className="editor-row">
+                    <input
+                      className="input"
+                      type="number"
+                      min={1}
+                      value={amounts[h.id] ?? ""}
+                      placeholder={t("habits.amountPlaceholder", {
+                        target: h.target_amount,
+                      })}
+                      aria-label={t("habits.amountAria", { name: h.name })}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setAmounts((current) => ({
+                          ...current,
+                          [h.id]: value,
+                        }));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={toggling || (amounts[h.id] ?? "").trim() === ""}
+                      onClick={() => void logAmount(h.id, todayLocal())}
+                    >
+                      {t("habits.logAmount")}
+                    </button>
+                  </div>
+                ) : null}
+
                 <div className="habit-week-block">
                   <span className="editor-pane-label">{t("habits.last7")}</span>
                   <div className="habit-week-strip">
@@ -278,9 +483,13 @@ export default function HabitsPage() {
                           key={d.date}
                           type="button"
                           className={
-                            d.done ? "habit-day-btn is-on" : "habit-day-btn"
+                            d.done
+                              ? "habit-day-btn is-on"
+                              : d.skipped
+                                ? "habit-day-btn is-skipped"
+                                : "habit-day-btn"
                           }
-                          aria-pressed={d.done}
+                          aria-pressed={d.done || d.skipped}
                           aria-label={d.date}
                           disabled={toggling}
                           onClick={() => void toggle(h.id, d.date)}
@@ -290,7 +499,13 @@ export default function HabitsPage() {
                               ? ""
                               : t(DAY_LABEL_KEYS[dayIdx])}
                           </span>
-                          <span>{d.done ? "✓" : Number(d.date.slice(8))}</span>
+                          <span>
+                            {d.done
+                              ? "✓"
+                              : d.skipped
+                                ? "–"
+                                : Number(d.date.slice(8))}
+                          </span>
                         </button>
                       );
                     })}

@@ -3,10 +3,15 @@ import { test } from "node:test";
 
 import { createMockDriver } from "../data/mock-driver.ts";
 import { at } from "../test-utils.ts";
+import { addDays } from "./dates.ts";
 import {
   bestStreak,
   createHabitsRepo,
   currentStreak,
+  dueOn,
+  isoWeekday,
+  parseSchedule,
+  strengthScore,
   weekProgress,
 } from "./habits.ts";
 
@@ -58,6 +63,183 @@ test("weekProgress maps the 7 days ending today to done/not", () => {
   assert.deepEqual(
     week.map((d) => d.done),
     [false, false, false, false, false, true, true],
+  );
+});
+
+// -- Schedules, skips and the strength score (schema v17) --------------------
+
+test("a schedule reads back from its columns, normalised", () => {
+  // Every habit that predates v17 is daily, and so is anything unreadable —
+  // the kind the app had before is the safe reading of a broken column.
+  assert.deepEqual(parseSchedule({}), {
+    kind: "daily",
+    days: [],
+    timesPerWeek: 1,
+  });
+  assert.equal(parseSchedule({ schedule_kind: "monthly" }).kind, "daily");
+  // A "certain days" habit with no readable day would never be due again,
+  // so it falls back to daily rather than being stored that way.
+  assert.equal(
+    parseSchedule({ schedule_kind: "weekdays", schedule_days: "" }).kind,
+    "daily",
+  );
+  assert.deepEqual(
+    parseSchedule({ schedule_kind: "weekdays", schedule_days: "5,1,9,x,5" }),
+    { kind: "weekdays", days: [1, 5], timesPerWeek: 1 },
+  );
+  assert.deepEqual(
+    parseSchedule({ schedule_kind: "weekly", weekly_target: 12 }),
+    { kind: "weekly", days: [], timesPerWeek: 7 },
+  );
+  assert.equal(
+    parseSchedule({ schedule_kind: "weekly", weekly_target: 0 }).timesPerWeek,
+    1,
+  );
+});
+
+test("a check-in is due until the day is answered", () => {
+  const daily = parseSchedule({ schedule_kind: "daily" });
+  assert.equal(dueOn(daily, "2026-12-03", []), true);
+  assert.equal(
+    dueOn(daily, "2026-12-03", [
+      { date: "2026-12-03", done: true, skipped: false, amount: 0 },
+    ]),
+    false,
+    "a check-in answers the day",
+  );
+  assert.equal(
+    dueOn(daily, "2026-12-03", [
+      { date: "2026-12-03", done: false, skipped: true, amount: 0 },
+    ]),
+    false,
+    "a skip answers the day too — no penalty and no second ask",
+  );
+  // 2026-12-03 is a Thursday (ISO 4).
+  assert.equal(isoWeekday("2026-12-03"), 4);
+  const weekdays = parseSchedule({
+    schedule_kind: "weekdays",
+    schedule_days: "1,4",
+  });
+  assert.equal(dueOn(weekdays, "2026-12-03", []), true);
+  assert.equal(
+    dueOn(weekdays, "2026-12-04", []),
+    false,
+    "Friday is not chosen",
+  );
+});
+
+test("a weekly habit is due until its week holds enough answers", () => {
+  const weekly = parseSchedule({ schedule_kind: "weekly", weekly_target: 2 });
+  // The week of Thursday 2026-12-03 runs Monday 2026-11-30 to Sunday.
+  assert.equal(dueOn(weekly, "2026-12-02", []), true);
+  const one = [{ date: "2026-12-01", done: true, skipped: false, amount: 0 }];
+  assert.equal(dueOn(weekly, "2026-12-02", one), true, "one of two so far");
+  const two = [
+    ...one,
+    { date: "2026-12-02", done: false, skipped: true, amount: 0 },
+  ];
+  assert.equal(
+    dueOn(weekly, "2026-12-03", two),
+    false,
+    "two answers — a skip counts — and the week is done",
+  );
+  // A new week asks again.
+  assert.equal(dueOn(weekly, "2026-12-07", two), true);
+});
+
+test("a skip neither counts nor breaks the streak", () => {
+  const dates = ["2026-11-29", "2026-11-30"];
+  const skips = ["2026-12-01", "2026-12-02", "2026-12-03"];
+  assert.equal(
+    currentStreak(dates, "2026-12-03"),
+    0,
+    "three unlogged days after the run end it",
+  );
+  assert.equal(
+    currentStreak(dates, "2026-12-03", skips),
+    2,
+    "a skipped day steps over the day without counting it, so the run survives",
+  );
+  // The skipped days join the run between two check-ins for the best streak.
+  assert.equal(bestStreak([...dates, "2026-12-04"], skips), 3);
+});
+
+test("strength rises with a check-in, decays a day at a time, skips cost nothing", () => {
+  const habit = {
+    created_at: "2026-11-04",
+    schedule_kind: "daily",
+    schedule_days: "",
+    weekly_target: null,
+    target_amount: 0,
+  };
+  const today = "2026-12-03";
+  const done = (date: string) => ({
+    date,
+    done: true,
+    skipped: false,
+    amount: 0,
+  });
+  // Thirty days of nothing: the window asks for every one of them.
+  assert.equal(strengthScore(habit, [], today), 0);
+  // One check-in is one day of thirty, and it raises the number at once.
+  assert.equal(strengthScore(habit, [done("2026-12-03")], today), 3);
+  // 29 of 30 days: a single miss costs a little, not everything — the whole
+  // point of the score over a streak.
+  const many: {
+    date: string;
+    done: boolean;
+    skipped: boolean;
+    amount: number;
+  }[] = [];
+  for (let date = "2026-11-04"; date < today; date = addDays(date, 1)) {
+    many.push(done(date));
+  }
+  assert.equal(strengthScore(habit, many, today), 97);
+  assert.equal(strengthScore(habit, [...many, done(today)], today), 100);
+  // Every day skipped: answered, never missed.
+  const skips = many.map((log) => ({ ...log, done: false, skipped: true }));
+  assert.equal(strengthScore(habit, skips, today), 97);
+  // Nothing is expected before the habit existed: a day before it was
+  // created has no window to score.
+  assert.equal(strengthScore(habit, [], "2026-11-03"), 100);
+  // Created today, one day IS expected — it is due today.
+  assert.equal(strengthScore(habit, [], "2026-11-04"), 0);
+});
+
+test("a measurable check-in earns partial credit toward its target", () => {
+  const habit = {
+    created_at: "2026-12-02",
+    schedule_kind: "daily",
+    schedule_days: "",
+    weekly_target: null,
+    target_amount: 20,
+  };
+  const today = "2026-12-03";
+  // Two days asked for: half of one day's target is 10/20 of one of them.
+  assert.equal(
+    strengthScore(
+      habit,
+      [{ date: today, done: true, skipped: false, amount: 10 }],
+      today,
+    ),
+    25,
+  );
+  assert.equal(
+    strengthScore(
+      habit,
+      [{ date: today, done: true, skipped: false, amount: 20 }],
+      today,
+    ),
+    50,
+  );
+  // More than the target is not more than a full day.
+  assert.equal(
+    strengthScore(
+      habit,
+      [{ date: today, done: true, skipped: false, amount: 99 }],
+      today,
+    ),
+    50,
   );
 });
 
