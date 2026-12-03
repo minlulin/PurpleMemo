@@ -7,6 +7,7 @@ import { loanFormReady, loanStateKey } from "../../lib/mobileCreate.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import type { LoanDirection } from "../../lib/types.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 
@@ -29,13 +30,15 @@ export function LoansScreen({ onCompose }: { onCompose: () => void }) {
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.loans")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("nav.loans")}</p>
+        <HelpTip text={t("mobile.loan.noRepayment")} />
+      </div>
       <div className="mobile-actions">
         <button type="button" className="btn btn-primary" onClick={onCompose}>
           {t("mobile.loan.new")}
         </button>
       </div>
-      <p className="muted">{t("mobile.loan.noRepayment")}</p>
       <LoadMessage failed={failed} />
       {data !== null && loans.length === 0 ? (
         <EmptyState>{t("mobile.loan.empty")}</EmptyState>

@@ -5,6 +5,7 @@ import { habitsRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import { habitDoneToday } from "../../lib/mobileDashboard.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { HelpTip } from "../HelpTip.tsx";
 import { useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 
@@ -42,8 +43,10 @@ export function HabitsScreen() {
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.habits")}</p>
-      <p className="muted">{t("mobile.habits.noCreate")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("nav.habits")}</p>
+        <HelpTip text={t("mobile.habits.noCreate")} />
+      </div>
       <LoadMessage failed={failed || writeFailed} />
       {data !== null && habits.length === 0 ? (
         <EmptyState>{t("mobile.habits.empty")}</EmptyState>

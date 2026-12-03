@@ -8,6 +8,7 @@ import { todayLocal } from "../../lib/dates.ts";
 import { entryFormReady } from "../../lib/mobileBudget.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 
@@ -77,7 +78,10 @@ export function BudgetScreen({
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.budget")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("nav.budget")}</p>
+        <HelpTip text={t("mobile.budget.appendOnly")} />
+      </div>
       <div className="mobile-actions">
         <button
           type="button"
@@ -94,7 +98,6 @@ export function BudgetScreen({
           {t("mobile.fab.expense")}
         </button>
       </div>
-      <p className="muted">{t("mobile.budget.appendOnly")}</p>
       <LoadMessage failed={failed} />
       {data !== null && wallets.length === 0 ? (
         <EmptyState>{t("mobile.budget.noWallets")}</EmptyState>

@@ -19,6 +19,7 @@ import {
   type WaterSettings,
   wakeWindowInvalid,
 } from "../../lib/water.ts";
+import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
 
@@ -91,11 +92,15 @@ export function WaterSetupScreen() {
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("settings.section.water")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("settings.section.water")}</p>
+        <HelpTip
+          text={`${t("settings.waterHint")}\n\n${t("settings.waterOverrideHint")}\n\n${t("settings.waterRemindersHint")}`}
+        />
+      </div>
       <LoadMessage failed={loadFailed} />
 
       <div className="mobile-card">
-        <p className="mobile-row-text">{t("settings.waterHint")}</p>
         <p className="mobile-balance" role="status">
           {goal === null
             ? t("settings.waterGoalUnset")
@@ -164,8 +169,6 @@ export function WaterSetupScreen() {
               }}
             />
           </label>
-          <p className="muted">{t("settings.waterOverrideHint")}</p>
-
           <label className="mobile-field">
             <span>{t("settings.waterCup")}</span>
             <input
@@ -284,9 +287,6 @@ export function WaterSetupScreen() {
           />
           <span className="mobile-row-text">
             {t("settings.waterReminders")}
-            <span className="mobile-row-meta">
-              {t("settings.waterRemindersHint")}
-            </span>
           </span>
         </label>
 

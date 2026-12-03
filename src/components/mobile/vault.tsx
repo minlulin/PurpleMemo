@@ -9,6 +9,7 @@ import {
 } from "../../lib/android-reminders.ts";
 import type { VaultItemRow } from "../../lib/types.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { HelpTip } from "../HelpTip.tsx";
 import { useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
 
@@ -158,8 +159,12 @@ export function VaultScreen() {
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.vault")}</p>
-      <p className="muted">{t("mobile.vault.noCreate")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("nav.vault")}</p>
+        <HelpTip
+          text={`${t("mobile.vault.noCreate")}\n\n${t("mobile.vault.lockedHint")}\n\n${t("mobile.vault.revealHint")}`}
+        />
+      </div>
 
       {phase === "error" ? (
         <>
@@ -180,7 +185,6 @@ export function VaultScreen() {
 
       {phase === "locked" ? (
         <>
-          <p className="muted">{t("mobile.vault.lockedHint")}</p>
           {items.length === 0 ? (
             <EmptyState>{t("mobile.vault.empty")}</EmptyState>
           ) : (
@@ -232,9 +236,7 @@ export function VaultScreen() {
         <>
           {items.length === 0 ? (
             <EmptyState>{t("mobile.vault.empty")}</EmptyState>
-          ) : (
-            <p className="muted">{t("mobile.vault.revealHint")}</p>
-          )}
+          ) : null}
           <ul className="mobile-list" aria-label={t("mobile.vault.listAria")}>
             {items.map((item) => {
               const open = revealedId === item.id;

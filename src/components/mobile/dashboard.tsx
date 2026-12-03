@@ -20,6 +20,7 @@ import { formatMMK } from "../../lib/money.ts";
 import type { TaskRow } from "../../lib/types.ts";
 import { dailyGoalMl } from "../../lib/water.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { WaterCard } from "../WaterCard.tsx";
 import { LoadMessage, useLoad } from "./common.tsx";
@@ -284,9 +285,12 @@ export function DashboardScreen({
       </div>
 
       <div className="mobile-quick">
-        <label className="mobile-quick-label" htmlFor="mobile-quick-capture">
-          {t("mobile.quickCapture")}
-        </label>
+        <div className="mobile-section-head">
+          <label className="mobile-quick-label" htmlFor="mobile-quick-capture">
+            {t("mobile.quickCapture")}
+          </label>
+          <HelpTip text={t("mobile.quickCaptureHint")} />
+        </div>
         <input
           id="mobile-quick-capture"
           className="input"
@@ -310,7 +314,6 @@ export function DashboardScreen({
             }
           }}
         />
-        <p className="muted">{t("mobile.quickCaptureHint")}</p>
         <div className="mobile-actions">
           <button
             type="button"

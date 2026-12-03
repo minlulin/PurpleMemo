@@ -33,6 +33,7 @@ import {
 } from "../../lib/reset.ts";
 import { SETTING_KEYS, THEMES, type Theme } from "../../lib/settings.ts";
 import { Dialog } from "../Dialog.tsx";
+import { HelpTip } from "../HelpTip.tsx";
 import { MobilePairingCard } from "../MobilePairingCard.tsx";
 import { useT } from "../useTranslation.ts";
 
@@ -410,9 +411,11 @@ export function SettingsScreen({
         </fieldset>
       </div>
 
-      <p className="mobile-section-kicker">{t("settings.section.water")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("settings.section.water")}</p>
+        <HelpTip text={t("mobile.settings.waterBody")} />
+      </div>
       <div className="mobile-card">
-        <p className="mobile-row-text">{t("mobile.settings.waterBody")}</p>
         <button type="button" className="btn" onClick={onOpenWater}>
           {t("mobile.settings.waterOpen")}
         </button>

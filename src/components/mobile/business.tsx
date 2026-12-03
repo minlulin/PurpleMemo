@@ -7,6 +7,7 @@ import { todayLocal } from "../../lib/dates.ts";
 import { jobFormReady, shopFormReady } from "../../lib/mobileCreate.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 
@@ -41,7 +42,10 @@ export function BusinessScreen({
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.business")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("nav.business")}</p>
+        <HelpTip text={t("mobile.job.noPayment")} />
+      </div>
       <div className="mobile-actions">
         <button
           type="button"
@@ -58,7 +62,6 @@ export function BusinessScreen({
           {t("mobile.shop.new")}
         </button>
       </div>
-      <p className="muted">{t("mobile.job.noPayment")}</p>
       <LoadMessage failed={failed} />
       {data !== null && jobs.length === 0 ? (
         <EmptyState>{t("mobile.job.empty")}</EmptyState>

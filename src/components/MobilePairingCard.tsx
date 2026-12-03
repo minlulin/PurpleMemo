@@ -42,6 +42,7 @@ import {
 import type { PeerRow, SnapshotOp } from "../lib/sync/store.ts";
 import type { SyncOutcome } from "../lib/sync/syncSession.ts";
 import { ConfirmButton } from "./ConfirmButton.tsx";
+import { HelpTip } from "./HelpTip.tsx";
 import { useT } from "./useTranslation.ts";
 
 type Scanning = "idle" | "scanning" | "unavailable";
@@ -111,8 +112,6 @@ export function MobilePairingCard() {
    * needs no fresh scan.
    */
   const [remembered, setRemembered] = useState<RememberedEndpoints>({});
-  /** True when the press that just ran dialled a remembered address. */
-  const [syncUsedRemembered, setSyncUsedRemembered] = useState(false);
   /** Whether the folded setup block is open while sync owns the card. */
   const [showSetup, setShowSetup] = useState(false);
   /** Durable pairing: the "Forget this desktop" confirm is in flight. */
@@ -537,7 +536,6 @@ export function MobilePairingCard() {
     setSyncing(true);
     setSyncError(null);
     setSynced(null);
-    setSyncUsedRemembered(syncEndpoint.remembered);
     try {
       const outcome = await syncRepo.run({
         endpoint,
@@ -555,18 +553,6 @@ export function MobilePairingCard() {
       setSyncing(false);
     }
   };
-
-  /**
-   * F7: a failed sync that dialled a remembered address also names the two
-   * reasons an address stops working — the desktop is closed, or it moved —
-   * and points at the panel that shows the current one, so the person is never
-   * left at a dead end. A failure with a freshly scanned code gets no such
-   * sentence: they are already looking at that desktop's screen.
-   */
-  const endpointHint = (text: string) =>
-    syncUsedRemembered
-      ? `${text} ${t("mobile.settings.syncEndpointHint")}`
-      : text;
 
   /**
    * The daily-sync home: once a desktop is pinned and no pairing flow is in
@@ -804,9 +790,12 @@ export function MobilePairingCard() {
   const syncSection =
     pins.length === 0 ? null : (
       <section className="mobile-section">
-        <h3 className="mobile-section-heading">
-          {t("mobile.settings.syncHeading")}
-        </h3>
+        <div className="mobile-section-head">
+          <h3 className="mobile-section-heading">
+            {t("mobile.settings.syncHeading")}
+          </h3>
+          <HelpTip text={t("mobile.settings.syncEndpointHint")} />
+        </div>
         <p className="mobile-note">{t("mobile.settings.syncBody")}</p>
         {syncEndpoint === null ? (
           <p className="mobile-note">{t("mobile.settings.syncNeedsCode")}</p>
@@ -849,15 +838,13 @@ export function MobilePairingCard() {
             {synced !== null && !synced.confirmed ? (
               <p className="mobile-error" role="alert">
                 {synced.state === "pending"
-                  ? endpointHint(t("mobile.settings.syncUnconfirmed"))
-                  : endpointHint(
-                      `${t("mobile.settings.syncFailed")} ${synced.refusal?.message ?? ""}`,
-                    )}
+                  ? t("mobile.settings.syncUnconfirmed")
+                  : `${t("mobile.settings.syncFailed")} ${synced.refusal?.message ?? ""}`}
               </p>
             ) : null}
             {syncError !== null ? (
               <p className="mobile-error" role="alert">
-                {endpointHint(syncError)}
+                {syncError}
               </p>
             ) : null}
           </>

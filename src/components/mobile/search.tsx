@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { searchMobileWorkspace } from "../../data/app.ts";
 import type { SearchGroup } from "../../lib/globalSearch.ts";
 import { SEARCH_DEBOUNCE_MS } from "../../lib/searchContract.ts";
+import { HelpTip } from "../HelpTip.tsx";
 import { useT } from "../useTranslation.ts";
 
 /** Search scoped to the two entities the phone may see. */
@@ -36,9 +37,12 @@ export function MobileSearch() {
 
   return (
     <div className="mobile-quick">
-      <label className="mobile-quick-label" htmlFor="mobile-search">
-        {t("mobile.searchLabel")}
-      </label>
+      <div className="mobile-section-head">
+        <label className="mobile-quick-label" htmlFor="mobile-search">
+          {t("mobile.searchLabel")}
+        </label>
+        <HelpTip text={t("mobile.searchHint")} />
+      </div>
       <input
         id="mobile-search"
         className="input"
@@ -47,9 +51,7 @@ export function MobileSearch() {
         placeholder={t("mobile.searchPlaceholder")}
         onChange={(event) => setTerm(event.currentTarget.value)}
       />
-      {term.trim() === "" ? (
-        <p className="muted">{t("mobile.searchHint")}</p>
-      ) : results.length === 0 ? (
+      {term.trim() === "" ? null : results.length === 0 ? (
         <p className="muted">{t("mobile.searchNoResults")}</p>
       ) : (
         <ul className="mobile-list" aria-label={t("mobile.searchResultsAria")}>
