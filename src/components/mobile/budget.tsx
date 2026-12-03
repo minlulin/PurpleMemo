@@ -259,7 +259,10 @@ export function EntryCompose({
 
   return (
     <section className="mobile-page">
-      <p className="muted">{t("mobile.budget.appendOnly")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("nav.budget")}</p>
+        <HelpTip text={t("mobile.budget.appendOnly")} />
+      </div>
       <LoadMessage failed={failed} />
       {data !== null && wallets.length === 0 ? (
         <EmptyState>{t("mobile.entry.noWalletGuide")}</EmptyState>

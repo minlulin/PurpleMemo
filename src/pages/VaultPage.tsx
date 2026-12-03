@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import { IconLock, IconVault } from "../components/icons.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useT } from "../components/useTranslation.ts";
@@ -319,8 +320,8 @@ export default function VaultPage() {
           </span>
           <div>
             <h2 className="editor-title">{t("vault.title")}</h2>
-            <p className="page-subtitle">{t("vault.subtitle")}</p>
           </div>
+          <HelpTip text={t("vault.subtitle")} />
         </div>
       </div>
       {phase === "open" ? (

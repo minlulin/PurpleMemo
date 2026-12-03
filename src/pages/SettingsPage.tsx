@@ -1111,7 +1111,7 @@ export default function SettingsPage(p: SettingsPageProps) {
             checked={preview}
             onChange={(e) => void changePreview(e.target.checked)}
           />
-          {preview ? t("settings.previewsOn") : t("settings.previewsOff")}
+          {t("settings.previewLabel")}
         </label>
         <label className="check-label">
           <input

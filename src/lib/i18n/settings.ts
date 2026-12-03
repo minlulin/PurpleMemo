@@ -61,6 +61,7 @@ export const enSettings = {
     "Not available on this phone right now.",
   "settings.biometric.setPinFirst":
     "Set an app PIN first — fingerprint or face unlock sits beside the PIN, not in place of it.",
+  "settings.previewLabel": "Notification previews",
   "settings.previewsOn": "previews on",
   "settings.previewsOff": "previews off",
   "settings.previewHint":
@@ -227,6 +228,7 @@ export const mySettings: Record<keyof typeof enSettings, string> = {
   "settings.biometric.reasonUnavailable": "ဤဖုန်းတွင် ယခု အချိန်တွင် မရနိုင်ပါ။",
   "settings.biometric.setPinFirst":
     "ဦးစွာ အက်ပ် PIN သတ်မှတ်ပါ — လက်ဗွေ/မျက်နှာ ဖြင့် ဖွင့်ခြင်းသည် PIN ၏ အစားထိုး မဟုတ်ဘဲ ၎င်းဘေးတွင် ရှိသည်။",
+  "settings.previewLabel": "အကြောင်းကြားစာ အစမ်းပြချက်",
   "settings.previewsOn": "အစမ်းပြချက် ဖွင့်ထားသည်",
   "settings.previewsOff": "အစမ်းပြချက် ပိတ်ထားသည်",
   "settings.previewHint":

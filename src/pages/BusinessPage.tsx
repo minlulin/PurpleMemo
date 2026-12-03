@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import { IconBusiness, IconCalendar } from "../components/icons.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useT } from "../components/useTranslation.ts";
@@ -968,6 +969,7 @@ function ReceivableView() {
               </span>
               <span className="figure">{rows.length}</span>
             </div>
+            <HelpTip text={t("business.receivable.note")} />
           </div>
           <ul className="budget-list">
             {rows.map((r) => (
@@ -998,7 +1000,6 @@ function ReceivableView() {
               </li>
             ))}
           </ul>
-          <p className="muted">{t("business.receivable.note")}</p>
         </>
       )}
     </section>
