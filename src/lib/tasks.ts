@@ -345,6 +345,23 @@ export function createTasksRepo(
      * `due_date NULLS LAST` yields the display order for free: overdue first,
      * then soon, then ok, then no-date last — in index order, not sorted.
      */
+    /**
+     * How many finished tasks carry a due date in `[from, to)` — the weekly
+     * review's count.
+     *
+     * `tasks` stores no completion stamp, so this is the honest window the
+     * columns allow: a task done and due in the week. A finished task with no
+     * due date is NOT counted — inventing it from `done = 1` alone would
+     * count every task ever finished, every week.
+     */
+    async doneInRange(from: string, to: string): Promise<number> {
+      const rows = await driver.query<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM tasks WHERE done = 1 AND due_date IS NOT NULL AND due_date >= ? AND due_date < ?",
+        [from, to],
+      );
+      return rows[0]?.count ?? 0;
+    },
+
     async openTasks(): Promise<TaskRow[]> {
       return driver.query<TaskRow>(taskListQuery(false));
     },

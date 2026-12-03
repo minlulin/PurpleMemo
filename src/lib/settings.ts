@@ -17,6 +17,7 @@ import {
   withoutRememberedEndpoint,
   withRememberedEndpoint,
 } from "./sync/rememberedEndpoint.ts";
+import { parsePrompts, type TemplateKind } from "./templates.ts";
 import type { SettingRow } from "./types.ts";
 
 export const SETTING_KEYS = {
@@ -52,6 +53,15 @@ export const SETTING_KEYS = {
    * (durable pairing). DEVICE-LOCAL in `backup.ts`: it grants the network
    * reachability of THIS machine, so a restore must not switch it on. */
   pairedPhoneReachable: "paired_phone_reachable",
+  /**
+   * The journal prompts the writer edited (`templates.ts`), one JSON array.
+   * An absent row shows the built-in set; an empty array means they removed
+   * every prompt. Ordinary preferences of this installation, like the theme
+   * — `settings` never syncs, so a phone and a desktop may differ.
+   */
+  journalPrompts: "journal_prompts",
+  /** The note prompts, with the same contract as `journalPrompts`. */
+  notePrompts: "note_prompts",
   notesViewMode: "notes_view_mode",
   notesCollectionsCollapsed: "notes_collections_collapsed",
   /**
@@ -263,6 +273,32 @@ export function createSettingsRepo(driver: DataDriver) {
 
     async setOnboardingDismissed(dismissed: boolean): Promise<void> {
       await this.setJSON(SETTING_KEYS.onboardingDismissed, dismissed);
+    },
+
+    /**
+     * The saved prompt list for one kind, or `null` when none was saved.
+     *
+     * `null` and `[]` mean different things here (`templates.ts` explains
+     * why): absent shows the built-ins, empty shows none.
+     */
+    async getPrompts(kind: TemplateKind): Promise<string[] | null> {
+      return parsePrompts(
+        await this.getJSON<unknown>(
+          kind === "journal"
+            ? SETTING_KEYS.journalPrompts
+            : SETTING_KEYS.notePrompts,
+        ),
+      );
+    },
+
+    /** Replace one kind's prompt list with the writer's own. */
+    async setPrompts(kind: TemplateKind, prompts: string[]): Promise<void> {
+      await this.setJSON(
+        kind === "journal"
+          ? SETTING_KEYS.journalPrompts
+          : SETTING_KEYS.notePrompts,
+        prompts,
+      );
     },
 
     async getAutoLockMinutes(): Promise<number | null> {

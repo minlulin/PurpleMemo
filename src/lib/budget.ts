@@ -1016,6 +1016,31 @@ export function createBudgetRepo(driver: DataDriver) {
       return rows;
     },
 
+    /**
+     * Money in and out over `[from, to)` — the weekly review's figures.
+     * Range predicates so each ledger's `entry_date` index answers; two
+     * sums, not two per day.
+     */
+    async rangeMoneyTotals(
+      from: string,
+      to: string,
+    ): Promise<{ incomeCents: number; expenseCents: number }> {
+      const [incomeRows, expenseRows] = await Promise.all([
+        driver.query<{ total: number }>(
+          "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM income_entries WHERE entry_date >= ? AND entry_date < ?",
+          [from, to],
+        ),
+        driver.query<{ total: number }>(
+          "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM expense_entries WHERE entry_date >= ? AND entry_date < ?",
+          [from, to],
+        ),
+      ]);
+      return {
+        incomeCents: incomeRows[0]?.total ?? 0,
+        expenseCents: expenseRows[0]?.total ?? 0,
+      };
+    },
+
     // -- Summaries (monthly / yearly / per-category) --------------------
     // Range predicates (`entry_date >= from AND entry_date < to`) rather than
     // `substr(entry_date, 1, 7) = ?`: a function of the column cannot use the

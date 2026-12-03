@@ -36,6 +36,7 @@ import { enSettings, mySettings } from "./settings.ts";
 import { enShell, myShell } from "./shell.ts";
 import { enShopping, myShopping } from "./shopping.ts";
 import { enTasks, myTasks } from "./tasks.ts";
+import { enTemplates, myTemplates } from "./templates.ts";
 import { enTrash, myTrash } from "./trash.ts";
 import { enVault, myVault } from "./vault.ts";
 import { enWater, myWater } from "./water.ts";
@@ -75,6 +76,7 @@ export const en = {
   ...enVault,
   ...enBudget,
   ...enWater,
+  ...enTemplates,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -114,4 +116,5 @@ export const my: Record<MessageKey, string> = {
   ...myVault,
   ...myBudget,
   ...myWater,
+  ...myTemplates,
 };

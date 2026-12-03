@@ -10,6 +10,7 @@ import {
   IconArrowRight,
   IconBudget,
   IconBusiness,
+  IconCalendar,
   IconDashboard,
   IconHabits,
   IconJournal,
@@ -64,6 +65,11 @@ import { badgeFor, SOON_DAYS, urgencyFor } from "../lib/urgency.ts";
 import { useDayRollover } from "../lib/useDayRollover.ts";
 import { useRevealWithin } from "../lib/useReveal.ts";
 import { dailyGoalMl } from "../lib/water.ts";
+import {
+  type WeeklyReview,
+  weeklyReview,
+  weekReviewWindow,
+} from "../lib/weeklyReview.ts";
 
 interface DashboardPageProps {
   notifyNote: string | null;
@@ -154,6 +160,8 @@ export default function DashboardPage(p: DashboardPageProps) {
    * there is no placeholder for something that did not happen.
    */
   const [onThisDayItems, setOnThisDayItems] = useState<OnThisDayItem[]>([]);
+  /** The last seven days' counts and money — read-only, nothing stored. */
+  const [week, setWeek] = useState<WeeklyReview | null>(null);
   /**
    * The row an action is in flight on (`task:3`, `rem:7`). Double-clicking
    * Complete on a repeating task would roll its due date two periods forward,
@@ -171,6 +179,7 @@ export default function DashboardPage(p: DashboardPageProps) {
     // The day THIS load is for, read when the load runs — not in the render
     // that happened to be on screen (C2).
     const day = todayLocal();
+    const window = weekReviewWindow(day);
     try {
       const [
         tasks,
@@ -185,6 +194,9 @@ export default function DashboardPage(p: DashboardPageProps) {
         recurringRows,
         journalOnDay,
         notesOnDay,
+        weekEntries,
+        weekTasksDone,
+        weekMoney,
       ] = await Promise.all([
         tasksRepo.openTasks(),
         tasksRepo.dueReminders(localISODateTime(new Date())),
@@ -198,6 +210,9 @@ export default function DashboardPage(p: DashboardPageProps) {
         budgetRepo.listRecurring(false),
         journalRepo.onThisDay(day),
         notesRepo.onThisDayNotes(day),
+        journalRepo.countInRange(window.from, window.to),
+        tasksRepo.doneInRange(window.from, window.to),
+        budgetRepo.rangeMoneyTotals(window.from, window.to),
       ]);
       setOpenTasks(tasks);
       setReminders(rems);
@@ -214,6 +229,18 @@ export default function DashboardPage(p: DashboardPageProps) {
       setFired(firedRows);
       setRecurring(upcomingRecurring(recurringRows, day));
       setOnThisDayItems(onThisDay(journalOnDay, notesOnDay, day));
+      // Check-ins ride along in the habit batch pass: every done date is
+      // already in hand, so the window is applied here, not in a query per
+      // habit.
+      setWeek(
+        weeklyReview(day, {
+          entries: weekEntries,
+          tasksDone: weekTasksDone,
+          incomeCents: weekMoney.incomeCents,
+          expenseCents: weekMoney.expenseCents,
+          checkInDates: habitProg.flatMap((p) => p.dates),
+        }),
+      );
       setWarranties(
         expiringWarranties(
           jobs.map((j: JobRow) => ({
@@ -902,6 +929,55 @@ export default function DashboardPage(p: DashboardPageProps) {
               >
                 {t("dashboard.openJournal")} <IconArrowRight className="icon" />
               </button>
+            </div>
+          </section>
+        ) : null}
+
+        {/* The weekly review: read-only aggregation over the last seven days.
+            Nothing here is stored, and nothing is editable. */}
+        {week !== null ? (
+          <section className="settings-section reveal-on-scroll delay-8">
+            <div className="dash-card-top">
+              <div className="dash-card-head">
+                <div className="dash-card-title">
+                  <IconCalendar className="icon" />
+                  <h3 className="settings-heading">
+                    {t("dashboard.weeklyHeading")}
+                  </h3>
+                </div>
+                <div className="dash-card-head-actions">
+                  <span className="badge badge-accent">
+                    {t("dashboard.weeklyDays", { days: week.days })}
+                  </span>
+                  <HelpTip text={t("dashboard.weeklyHint")} />
+                </div>
+              </div>
+              <div className="summary-figures">
+                <div>
+                  <span className="muted">{t("dashboard.weeklyEntries")}</span>
+                  <span className="figure">{week.entries}</span>
+                </div>
+                <div>
+                  <span className="muted">{t("dashboard.weeklyTasks")}</span>
+                  <span className="figure">{week.tasksDone}</span>
+                </div>
+                <div>
+                  <span className="muted">{t("dashboard.weeklyCheckIns")}</span>
+                  <span className="figure">{week.checkIns}</span>
+                </div>
+                <div>
+                  <span className="muted">{t("dashboard.weeklyIn")}</span>
+                  <span className="figure amount-income">
+                    {formatMMK(week.incomeCents)}
+                  </span>
+                </div>
+                <div>
+                  <span className="muted">{t("dashboard.weeklyOut")}</span>
+                  <span className="figure amount-expense">
+                    {formatMMK(week.expenseCents)}
+                  </span>
+                </div>
+              </div>
             </div>
           </section>
         ) : null}

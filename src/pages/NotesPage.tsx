@@ -26,6 +26,7 @@ import {
   markdownUrlTransform,
 } from "../components/MarkdownLink.tsx";
 import { NoteReaderDialog } from "../components/NoteReaderDialog.tsx";
+import { PromptPicker } from "../components/PromptPicker.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
@@ -59,6 +60,7 @@ import {
   toggleViewMode,
 } from "../lib/notesView.ts";
 import { SEARCH_DEBOUNCE_MS } from "../lib/searchContract.ts";
+import { BUILT_IN_TEMPLATES, seedContent } from "../lib/templates.ts";
 import type { CollectionRow, LinkableEntity, NoteRow } from "../lib/types.ts";
 
 interface EditorProps {
@@ -99,6 +101,10 @@ interface EditorProps {
    * session has shown another note with the same heading (audit A4).
    */
   documentKey: string;
+  /** The note prompts, in the reader's language (built-ins when unsaved). */
+  prompts: string[];
+  /** Seed the editor with a picked prompt — the page owns the text. */
+  onPickPrompt: (text: string) => void;
 }
 
 function NoteEditor(p: EditorProps) {
@@ -211,6 +217,11 @@ function NoteEditor(p: EditorProps) {
           <span className="editor-pane-label">
             <IconMarkdown className="icon" /> {t("notes.markdown")}
           </span>
+          <PromptPicker
+            kind="note"
+            prompts={p.prompts}
+            onPick={p.onPickPrompt}
+          />
           <textarea
             className="textarea editor-input"
             value={p.content}
@@ -373,6 +384,27 @@ export default function NotesPage(p: NotesPageProps) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [tags, setTags] = useState("");
+  /**
+   * The saved note prompts (`null` = never saved): the built-ins are
+   * resolved at render, so a language switch relabels them without a reload.
+   */
+  const [savedPrompts, setSavedPrompts] = useState<string[] | null>(null);
+  // One read at mount; a failure leaves the built-ins in place, because a
+  // prompt row is an aid, never a reason to refuse the editor.
+  useEffect(() => {
+    let cancelled = false;
+    void settingsRepo
+      .getPrompts("note")
+      .then((list) => {
+        if (!cancelled) setSavedPrompts(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const notePrompts =
+    savedPrompts ?? BUILT_IN_TEMPLATES.note.map((key) => t(key));
   const [noteCollection, setNoteCollection] = useState<number | "none">("none");
   /** Id of the note currently reflected in `title`/`content`/`tags`/`noteCollection`. */
   const [editorNoteId, setEditorNoteId] = useState<number | null>(null);
@@ -1230,6 +1262,10 @@ export default function NotesPage(p: NotesPageProps) {
                     onViewMode={changeViewMode}
                     onOpenReader={() => setReaderOpen(true)}
                     documentKey={`note:${selected.id}`}
+                    prompts={notePrompts}
+                    onPickPrompt={(text) =>
+                      editNote({ content: seedContent(content, text) })
+                    }
                   />
                 )}
               </section>

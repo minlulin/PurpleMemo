@@ -23,6 +23,7 @@ import {
   IconUpload,
 } from "../components/icons.tsx";
 import { PairingPanel } from "../components/PairingPanel.tsx";
+import { TemplatesSection } from "../components/TemplatesSection.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
 import { WaterSettingsSection } from "../components/WaterSettingsSection.tsx";
@@ -113,6 +114,7 @@ const SETTINGS_SECTIONS: readonly { id: string; labelKey: MessageKey }[] = [
   { id: "lock", labelKey: "settings.section.lock" },
   { id: "notifications", labelKey: "settings.section.notifications" },
   { id: "water", labelKey: "settings.section.water" },
+  { id: "prompts", labelKey: "templates.settingsHeading" },
   { id: "vault", labelKey: "settings.section.vault" },
   { id: "key-export", labelKey: "settings.section.keyExport" },
   { id: "backup", labelKey: "settings.section.backup" },
@@ -1124,6 +1126,8 @@ export default function SettingsPage(p: SettingsPageProps) {
       </section>
 
       <WaterSettingsSection hidden={!shows("water")} />
+
+      <TemplatesSection hidden={!shows("prompts")} />
 
       <section
         className="settings-section settings-section-compact"

@@ -162,6 +162,19 @@ export function createJournalRepo(
     },
 
     /**
+     * How many entries were written in `[from, to)` — the weekly review's
+     * count. Range predicate on `entry_date`, so the unique index answers it
+     * without a scan (the review never reads the bodies).
+     */
+    async countInRange(from: string, to: string): Promise<number> {
+      const rows = await driver.query<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM journal_entries WHERE entry_date >= ? AND entry_date < ?",
+        [from, to],
+      );
+      return rows[0]?.count ?? 0;
+    },
+
+    /**
      * Days of `yyyy-mm` that have an entry — the month grid's marked days.
      * Range predicate so the `entry_date` index is used instead of a scan.
      */

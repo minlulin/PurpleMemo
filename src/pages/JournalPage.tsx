@@ -15,6 +15,7 @@ import {
   markdownComponents,
   markdownUrlTransform,
 } from "../components/MarkdownLink.tsx";
+import { PromptPicker } from "../components/PromptPicker.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
 import { journalRepo, settingsRepo } from "../data/app.ts";
@@ -33,6 +34,7 @@ import {
   monthLabel,
   weekRowKey,
 } from "../lib/journal.ts";
+import { BUILT_IN_TEMPLATES, seedContent } from "../lib/templates.ts";
 import { useDayRollover } from "../lib/useDayRollover.ts";
 
 export default function JournalPage({
@@ -59,6 +61,11 @@ export default function JournalPage({
   const [content, setContent] = useState("");
   /** The entry's stored content — `dirty` is `content !== savedContent`. */
   const [savedContent, setSavedContent] = useState("");
+  /**
+   * The saved journal prompts (`null` = never saved). Resolved against the
+   * built-ins at render, so a language switch relabels them without a reload.
+   */
+  const [savedPrompts, setSavedPrompts] = useState<string[] | null>(null);
   /** The entry row's `updated_at` (null = no row yet): the draft base. */
   const [entryBase, setEntryBase] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -105,6 +112,21 @@ export default function JournalPage({
     } catch (e) {
       if (seq === gridSeqRef.current) setError(errText(e));
     }
+  }, []);
+
+  // One read at mount; a failure leaves the built-ins in place, because a
+  // prompt row is an aid, never a reason to refuse the editor.
+  useEffect(() => {
+    let cancelled = false;
+    void settingsRepo
+      .getPrompts("journal")
+      .then((list) => {
+        if (!cancelled) setSavedPrompts(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Effects run in declaration order, so this mirror lands before the grid
@@ -464,6 +486,16 @@ export default function JournalPage({
               <span className="editor-pane-label">
                 {t("journal.reflection")}
               </span>
+              <PromptPicker
+                kind="journal"
+                prompts={
+                  savedPrompts ??
+                  BUILT_IN_TEMPLATES.journal.map((key) => t(key))
+                }
+                onPick={(text) =>
+                  editContent(seedContent(contentRef.current, text))
+                }
+              />
               <textarea
                 className="textarea editor-input"
                 value={content}
