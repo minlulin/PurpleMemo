@@ -128,8 +128,15 @@
   --shadow-lock-glow: 0 0 2.5rem rgba(121, 77, 255, 0.15);
 
   /* Typography */
+  /* The Myanmar names are the ones Windows ("Myanmar Text"), Android
+   * ("Noto Sans Myanmar"), iOS ("Myanmar Sangam MN") and Linux ("Padauk")
+   * actually ship: an offline app bundles no font files, so a script the
+   * system lacks has no glyphs at all. Latin stays first, so an English line
+   * looks the same. */
   --font-sans:
-    "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    "Inter", "Segoe UI", "Myanmar Text", "Noto Sans Myanmar",
+    "Myanmar Sangam MN", "Pyidaungsu", "Padauk", system-ui, -apple-system,
+    "Helvetica Neue", sans-serif;
   --font-mono:
     "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
   --text-2xs: 0.6875rem;

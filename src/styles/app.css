@@ -1383,6 +1383,17 @@ button.chip:hover {
   background: var(--color-warn);
 }
 
+/* Burmese stacks consonants above and below the Latin line box (ေက်ာက္ ၊
+ * သင့် ၊ ပြု), and the tight Latin leading (1.25) clips them. Overriding
+ * the tokens in the Burmese UI raises every rule that reads them; a rule
+ * setting its own `line-height: 1` (icons) is untouched, so glyph
+ * centring does not break. `setLocale` sets `lang` on the root element, so
+ * the whole window switches with the language. */
+html:lang(my) {
+  --leading-tight: 1.5;
+  --leading-normal: 1.9;
+}
+
 /* Today's backup nudge: one line and one button, wrapping on a narrow window
  * instead of squeezing the sentence into a sliver. */
 .dashboard-backup-nudge {
@@ -2794,6 +2805,46 @@ tbody .week-row {
 
 .day-cell.is-blank {
   visibility: hidden;
+}
+
+/* Myanmar holiday and full-moon marks on the Journal calendar. Absolute, so
+ * the day number keeps its centre; the holiday sits top-right and the
+ * full-moon bottom-right, because 2 March 2026 carries both. */
+.day-mark {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+}
+
+.day-mark.is-holiday {
+  background: var(--color-warn);
+}
+
+.day-mark.is-full-moon {
+  top: auto;
+  bottom: var(--space-1);
+  background: var(--color-accent);
+}
+
+/* On the selected day the marks invert with the number, so they stay visible. */
+.day-cell.is-active .day-mark {
+  background: var(--color-text-inverse);
+}
+
+.day-marks-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  margin: 0;
+}
+
+.day-marks-legend .day-mark {
+  position: static;
 }
 
 .day-cell.has-entry::after {

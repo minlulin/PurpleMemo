@@ -34,6 +34,7 @@ import {
   monthLabel,
   weekRowKey,
 } from "../lib/journal.ts";
+import { myanmarDaysOn } from "../lib/myanmarCalendar.ts";
 import { BUILT_IN_TEMPLATES, seedContent } from "../lib/templates.ts";
 import { useDayRollover } from "../lib/useDayRollover.ts";
 
@@ -307,6 +308,11 @@ export default function JournalPage({
   );
   const label = monthLabel(month, t);
   const entrySet = useMemo(() => new Set(entryDates), [entryDates]);
+  // The legend only appears in a month that has a mark: explaining two dots
+  // that are nowhere on screen would be noise.
+  const monthHasMarks = weeks.some((week) =>
+    week.some((cell) => cell !== null && myanmarDaysOn(cell.date).length > 0),
+  );
   const readableActiveDate = formatLongDate(locale, activeDate);
 
   return (
@@ -370,11 +376,22 @@ export default function JournalPage({
                         />
                       );
                     }
+                    // Myanmar public holidays and full-moon days: the marks
+                    // come from the built-in list, never from a network call.
+                    const observances = myanmarDaysOn(cell.date);
+                    const observed = observances
+                      .map((day) => t(day.nameKey))
+                      .join(" · ");
                     return (
                       <td key={cell.date} className="day-td">
                         <button
                           type="button"
-                          aria-label={cell.date}
+                          title={observed === "" ? undefined : observed}
+                          aria-label={
+                            observed === ""
+                              ? cell.date
+                              : `${cell.date} — ${observed}`
+                          }
                           aria-pressed={cell.date === activeDate}
                           className={[
                             "day-cell",
@@ -390,6 +407,20 @@ export default function JournalPage({
                           }}
                         >
                           {Number(cell.date.slice(8, 10))}
+                          {observances.some((day) => day.kind === "holiday") ? (
+                            <span
+                              className="day-mark is-holiday"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          {observances.some(
+                            (day) => day.kind === "fullMoon",
+                          ) ? (
+                            <span
+                              className="day-mark is-full-moon"
+                              aria-hidden="true"
+                            />
+                          ) : null}
                         </button>
                       </td>
                     );
@@ -399,6 +430,14 @@ export default function JournalPage({
             })}
           </tbody>
         </table>
+        {monthHasMarks ? (
+          <p className="day-marks-legend muted">
+            <span className="day-mark is-holiday" aria-hidden="true" />
+            {t("journal.holidayLegend")}
+            <span className="day-mark is-full-moon" aria-hidden="true" />
+            {t("journal.fullMoonLegend")}
+          </p>
+        ) : null}
         <button
           type="button"
           className="btn"

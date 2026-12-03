@@ -24,6 +24,7 @@ import { enLoans, myLoans } from "./loans.ts";
 import { enLock, myLock } from "./lock.ts";
 import { enMemories, myMemories } from "./memories.ts";
 import { enMobile, myMobile } from "./mobile.ts";
+import { enMyanmar, myMyanmar } from "./myanmar.ts";
 import { enNav, myNav } from "./nav.ts";
 import { enNotes, myNotes } from "./notes.ts";
 import { enOnboarding, myOnboarding } from "./onboarding.ts";
@@ -77,6 +78,7 @@ export const en = {
   ...enBudget,
   ...enWater,
   ...enTemplates,
+  ...enMyanmar,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -117,4 +119,5 @@ export const my: Record<MessageKey, string> = {
   ...myBudget,
   ...myWater,
   ...myTemplates,
+  ...myMyanmar,
 };

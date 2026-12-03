@@ -4,6 +4,8 @@ export const enJournal = {
   // here.
   "journal.calendar": "Calendar",
   "journal.monthGrid": "Month grid",
+  "journal.holidayLegend": "Public holiday",
+  "journal.fullMoonLegend": "Full-moon day",
   "journal.today": "Today",
   "journal.entryAria": "Journal entry",
   "journal.missing":
@@ -27,6 +29,8 @@ export const enJournal = {
 export const myJournal: Record<keyof typeof enJournal, string> = {
   "journal.calendar": "ပြက္ခဒိန်",
   "journal.monthGrid": "လ ဇယားကွက်",
+  "journal.holidayLegend": "ရုံးပိတ်ရက်",
+  "journal.fullMoonLegend": "လပြည့်နေ့",
   "journal.today": "ယနေ့",
   "journal.entryAria": "ဂျာနယ် မှတ်တမ်း",
   "journal.missing": "ထို ဂျာနယ် မှတ်တမ်း မရှိတော့ပါ — ဖျက်လိုက်ခြင်း ဖြစ်နိုင်သည်။",
