@@ -14,6 +14,7 @@ import {
 } from "react";
 import { Dialog } from "./components/Dialog.tsx";
 import { GlobalSearchDialog } from "./components/GlobalSearchDialog.tsx";
+import { HelpTip } from "./components/HelpTip.tsx";
 import {
   IconBudget,
   IconBusiness,
@@ -1432,6 +1433,7 @@ function AppShell() {
             <h2 className="side-heading" id="capture-title">
               {t("capture.title")}
             </h2>
+            <HelpTip text={t("capture.hint")} />
             <button
               type="button"
               className="btn btn-icon"
@@ -1473,7 +1475,6 @@ function AppShell() {
                 {captureError}
               </p>
             ) : null}
-            <p className="muted">{t("capture.hint")}</p>
             <div className="editor-actions">
               <button
                 type="submit"

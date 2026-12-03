@@ -28,6 +28,15 @@ interface DialogProps {
 const FOCUSABLE =
   'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Open dialogs, in mount order. A HelpTip inside a dialog (ImportDialog,
+ * the capture dialog) opens a second Dialog on top of the first, and both
+ * listen on `window` keydown — without a stack, one Escape closes both
+ * and the outer trap fights the inner one for Tab. Only the topmost
+ * dialog answers the keyboard.
+ */
+const dialogStack: object[] = [];
+
 export function Dialog({
   labelledBy,
   onClose,
@@ -37,6 +46,9 @@ export function Dialog({
 }: DialogProps) {
   const t = useT();
   const contentRef = useRef<HTMLDivElement | null>(null);
+  // This dialog's place in the stack (see dialogStack above).
+  const stackTokenRef = useRef<object | null>(null);
+  if (stackTokenRef.current === null) stackTokenRef.current = {};
   // Whatever had focus when the dialog opened gets it back on close.
   const triggerRef = useRef<HTMLElement | null>(null);
 
@@ -63,13 +75,22 @@ export function Dialog({
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+    const token = stackTokenRef.current as object;
+    dialogStack.push(token);
     return () => {
+      const at = dialogStack.indexOf(token);
+      if (at >= 0) dialogStack.splice(at, 1);
       triggerRef.current?.focus();
     };
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A dialog under another one stays quiet: the topmost owns Escape
+      // and the Tab trap (see dialogStack above).
+      if (dialogStack[dialogStack.length - 1] !== stackTokenRef.current) {
+        return;
+      }
       if (e.key === "Escape") {
         close();
         return;

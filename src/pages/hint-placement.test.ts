@@ -18,7 +18,11 @@ import { en } from "../lib/i18n/catalogues.ts";
 /** `src/`, so the reported paths read like the repository's own. */
 const SRC = dirname(dirname(fileURLToPath(import.meta.url)));
 
-const HINT_KEYS = Object.keys(en).filter((key) => key.endsWith("Hint"));
+// Case-insensitive on purpose: most keys end in `Hint`, but `capture.hint`
+// is lowercase — a case-sensitive filter let it stay inline (2026-12-03).
+const HINT_KEYS = Object.keys(en).filter((key) =>
+  key.toLowerCase().endsWith("hint"),
+);
 
 /**
  * A caller may hand a hint key to a component that renders it through HelpTip.
@@ -55,9 +59,9 @@ function strayHintKeys(text: string): string[] {
 
 test("the sweep sees the hint keys the catalogues carry", () => {
   assert.ok(
-    // The tree carries 13 (the prompt's `capture.hint` is not in this tree).
-    HINT_KEYS.length >= 13,
-    `expected at least 13 *Hint keys, saw ${HINT_KEYS.length}`,
+    // The tree carries 14 hint keys (13 `*Hint` plus lowercase `capture.hint`).
+    HINT_KEYS.length >= 14,
+    `expected at least 14 hint keys, saw ${HINT_KEYS.length}`,
   );
 });
 
