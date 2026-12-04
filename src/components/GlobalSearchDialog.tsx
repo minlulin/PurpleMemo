@@ -17,6 +17,7 @@ import {
   type SearchEntitySpec,
 } from "../lib/searchContract.ts";
 import { Dialog } from "./Dialog.tsx";
+import { HelpTip } from "./HelpTip.tsx";
 import { IconClose, IconSearch } from "./icons.tsx";
 import { useLocale, usePlural, useT } from "./useTranslation.ts";
 
@@ -170,6 +171,7 @@ export function GlobalSearchDialog({
         <h2 className="side-heading" id="global-search-title">
           <IconSearch className="icon" /> {t("search.title")}
         </h2>
+        <HelpTip text={t("search.operatorsHint")} title={t("search.filters")} />
         <button
           type="button"
           className="btn btn-icon"

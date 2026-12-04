@@ -83,6 +83,13 @@ CREATE TABLE shopping_items (
   uid       TEXT,
   done INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0
 );
+-- Gallery attachments are polymorphic; the only way to answer has:photo.
+CREATE TABLE photo_refs (
+  id INTEGER PRIMARY KEY,
+  photo_id INTEGER NOT NULL,
+  entity_type TEXT NOT NULL CHECK (entity_type IN ('note', 'memory', 'job')),
+  entity_id INTEGER NOT NULL
+);
 -- Present so the contract's EXCLUSIONS can be asserted as exclusions: a search
 -- that reached into any of these would find these rows.
 CREATE TABLE vault_items (
@@ -175,6 +182,9 @@ function seed(db: DatabaseSync): void {
   addNote(3, "Archived shopping note", "old milk list", "", 1, "2026-01-01");
   addNote(4, "Tightrope repair", "fix the milk shed", "", 0, "2026-10-10");
   addNote(5, "Roof quote", "three quotes, cheap one won", "", 0, "2026-10-10");
+  // A tag that CONTAINS "home": `tag:home` must not find it, because the
+  // stored list is compared by whole segment.
+  addNote(6, "Homework note", "school work", "homework", 0, "2026-10-11");
 
   db.prepare(
     "INSERT INTO tasks (id, title, due_date, done, repeat, note, created_at) VALUES (1, 'Buy milk', '2026-10-20', 0, 'none', '', 'x'), (2, 'Milk the cow', NULL, 1, 'none', '', 'x'), (3, 'Fix the shed', '2026-10-01', 0, 'none', '', 'x')",
@@ -202,6 +212,12 @@ function seed(db: DatabaseSync): void {
   ).run();
   db.prepare(
     "INSERT INTO shopping_items (id, list_id, text, done, sort_order) VALUES (1, 1, 'Milk', 0, 0), (2, 1, 'Bread', 0, 1)",
+  ).run();
+  // One photo on each of the three kinds Gallery can attach to. Tasks cannot
+  // own a photo (the schema's CHECK says so), which is why `has:photo` drops
+  // that entity instead of asking it.
+  db.prepare(
+    "INSERT INTO photo_refs (id, photo_id, entity_type, entity_id) VALUES (1, 10, 'note', 1), (2, 11, 'memory', 1), (3, 12, 'job', 1)",
   ).run();
   // The three things that must never be findable.
   db.prepare(
@@ -1490,5 +1506,214 @@ test("a collection name is not matched by the global search (D1(a))", async () =
     notes?.results.map((r) => r.id),
     [202],
     "only the note that mentions the term in its own text matches",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Operators (Batch 3, Session 1)
+// ---------------------------------------------------------------------------
+
+const OPERATOR_TODAY = "2026-10-15";
+
+/** Every result in the answer, with the group it came from. */
+async function operatorHits(
+  driver: DataDriver,
+  input: string,
+  options: Parameters<typeof globalSearch>[2] = {},
+): Promise<{ type: string; id: number | null }[]> {
+  const groups = await globalSearch(driver, input, {
+    today: OPERATOR_TODAY,
+    ...options,
+  });
+  return groups.flatMap((group) =>
+    group.results.map((result) => ({ type: group.type, id: result.id })),
+  );
+}
+
+test("tag: matches a whole tag, only on notes", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+
+  const hits = await operatorHits(driver, "tag:home");
+  assert.deepEqual(
+    hits,
+    [
+      { type: "note", id: 2 },
+      { type: "note", id: 1 },
+    ],
+    "both tagged notes, newest first; `homework` is a different tag",
+  );
+  assert.equal(
+    hits.some((hit) => hit.type !== "note"),
+    false,
+    "no other entity owns tags, so none is asked",
+  );
+});
+
+test("an operator composes with plain words (all must match)", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+  assert.deepEqual(await operatorHits(driver, "shopping tag:home"), [
+    { type: "note", id: 2 },
+    { type: "note", id: 1 },
+  ]);
+  assert.deepEqual(
+    await operatorHits(driver, "roof tag:home"),
+    [],
+    "the tag still has to hold",
+  );
+});
+
+test("before: and after: are strict, local-date bounds on the contract's date", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+
+  const before = await operatorHits(driver, "before:2026-10-06");
+  assert.ok(before.some((hit) => hit.type === "task" && hit.id === 3));
+  assert.equal(
+    before.some((hit) => hit.type === "task" && hit.id === 1),
+    false,
+    "a task due on the boundary day is not before it",
+  );
+  assert.ok(before.some((hit) => hit.type === "journal" && hit.id === 2));
+  assert.equal(
+    before.some((hit) => hit.type === "journal" && hit.id === 1),
+    false,
+  );
+
+  const after = await operatorHits(driver, "after:2026-10-15");
+  assert.ok(after.some((hit) => hit.type === "task" && hit.id === 1));
+  assert.equal(
+    after.some((hit) => hit.type === "task" && hit.id === 3),
+    false,
+    "a task due on the boundary day is not after it",
+  );
+  assert.ok(after.some((hit) => hit.type === "loan" && hit.id === 1));
+  assert.equal(
+    after.some((hit) => hit.type === "journal"),
+    false,
+    "no journal entry is after the bound",
+  );
+});
+
+test("has:photo keeps only the three entities a photo can belong to", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+
+  assert.deepEqual(await operatorHits(driver, "has:photo"), [
+    { type: "note", id: 1 },
+    { type: "memory", id: 1 },
+  ]);
+  assert.deepEqual(
+    await operatorHits(driver, "has:photo", { includeInactive: true }),
+    [
+      { type: "note", id: 1 },
+      { type: "memory", id: 1 },
+      { type: "job", id: 1 },
+    ],
+    "a settled job is still a row that owns a photo",
+  );
+});
+
+test("is:overdue asks tasks, excludes every other entity, and uses today", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+
+  assert.deepEqual(await operatorHits(driver, "is:overdue"), [
+    { type: "task", id: 3 },
+  ]);
+  // Before task 3's due day it is not overdue; nothing else can answer.
+  assert.deepEqual(
+    await operatorHits(driver, "is:overdue", { today: "2026-09-30" }),
+    [],
+  );
+  // A finished task stays finished, even when asked for inactive rows.
+  assert.deepEqual(
+    await operatorHits(driver, "is:overdue", { includeInactive: true }),
+    [{ type: "task", id: 3 }],
+  );
+});
+
+test("type: narrows to one entity, and several types are OR-ed", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+
+  const notes = await operatorHits(driver, "type:note");
+  assert.equal(notes.length, 5, "every live note (the archived one stays out)");
+  assert.equal(
+    notes.every((hit) => hit.type === "note"),
+    true,
+  );
+
+  const both = await operatorHits(driver, "type:note type:task");
+  assert.deepEqual([...new Set(both.map((hit) => hit.type))], ["note", "task"]);
+});
+
+test("an operator that does not apply excludes the entity instead of erroring", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+
+  // The type filter says contacts; `is:overdue` says nothing about contacts.
+  assert.deepEqual(
+    await operatorHits(driver, "is:overdue", { types: ["contact"] }),
+    [],
+  );
+  // The same for a tag on an entity that has no tags.
+  assert.deepEqual(
+    await operatorHits(driver, "tag:home", { types: ["task"] }),
+    [],
+  );
+});
+
+test("an unknown operator is plain text, and still never errors", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+  for (const input of [
+    "col:milk",
+    "has:colour",
+    "is:someday",
+    "type:garden",
+    "before:tomorrowish",
+    "tag:",
+    "after:",
+  ]) {
+    const groups = await globalSearch(driver, input, { today: OPERATOR_TODAY });
+    assert.ok(Array.isArray(groups), `${input} must not throw`);
+  }
+  // `col:milk` is a literal search phrase, not an operator, so nothing in the
+  // fixture contains it.
+  assert.deepEqual(await operatorHits(driver, "col:milk"), []);
+});
+
+test("the operator date words are the quick-add words", async () => {
+  const driver = sqliteDriver();
+  seed(driver.db);
+  // `tomorrow` on 2026-10-15 is 10-16; strictly before it includes 10-15.
+  const before = await operatorHits(driver, "before:tomorrow");
+  assert.ok(before.some((hit) => hit.type === "journal" && hit.id === 1));
+  assert.equal(
+    before.some((hit) => hit.type === "task" && hit.id === 1),
+    false,
+  );
+});
+
+test("operator values are bound, never interpolated into the SQL", () => {
+  const spec = specFor("note");
+  assert.ok(spec);
+  const { sql, params } = buildSearchQuery(spec, "", {
+    tags: ["it's a 'tag'"],
+    hasPhoto: true,
+    since: "2026-01-01",
+    until: "2026-12-31",
+  });
+  assert.doesNotMatch(sql, /it's/);
+  assert.ok(
+    params.some(
+      (param) =>
+        typeof param === "string" &&
+        param.startsWith("*,") &&
+        param.endsWith(",*"),
+    ),
+    "the tag arrives as a folded, comma-padded bound pattern",
   );
 });

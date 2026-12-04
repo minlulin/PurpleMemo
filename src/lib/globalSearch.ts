@@ -39,6 +39,14 @@ import {
   SEARCH_TOTAL_CAP,
   type SearchEntitySpec,
 } from "./searchContract.ts";
+import {
+  earlierBound,
+  hasSearchOperators,
+  laterBound,
+  operatorDateWindow,
+  PHOTO_TYPES,
+  parseSearchInput,
+} from "./searchOperators.ts";
 import type { LinkableEntity, LinkableEntityType } from "./types.ts";
 
 /** One hit, already flattened for the UI. */
@@ -92,6 +100,21 @@ export interface SearchOptions {
   since?: string;
   /** Only rows whose date column is on or before this `yyyy-mm-dd`. */
   until?: string;
+  /**
+   * Only notes carrying every one of these tags (the parsed `tag:` operator).
+   * Empty or omitted means no tag filter. Tags are stored comma separated, so
+   * the predicate compares whole segments, never a substring.
+   */
+  tags?: string[];
+  /** Only rows with a photo attached (the parsed `has:photo` operator). */
+  hasPhoto?: boolean;
+  /**
+   * Only open tasks overdue on {@link overdueToday} (the parsed `is:overdue`
+   * operator). The caller has already limited the entity to tasks.
+   */
+  overdue?: boolean;
+  /** The day `is:overdue` compares against; defaults to today. */
+  overdueToday?: string;
   totalCap?: number;
   /** Injectable clock, so "last 30 days" is testable. */
   today?: string;
@@ -163,9 +186,17 @@ function excerptExpr(
   alias: string,
   term: string,
   params: unknown[],
+  hasText: boolean,
 ): string {
   const column = spec.excerpt;
   if (column === null) return "";
+  if (!hasText) {
+    // An operator-only search (`is:overdue`) has no term to anchor on, so the
+    // excerpt is the bounded head of the row: the same payload cap (K1), with
+    // no `instr` call that would report a match at position 1 for "" and cut
+    // the window from the wrong place.
+    return `substr(${alias}${column}, 1, ${EXCERPT_SQL_CHARS}) AS ${EXCERPT_ALIAS}`;
+  }
   if (spec.match === "fts") {
     // FTS5 builds the window itself, centered on the matched tokens in the
     // excerpt column. When the match was in another column (title, tags),
@@ -210,6 +241,7 @@ function projectionList(
   spec: SearchEntitySpec,
   term: string,
   excerptParams: unknown[],
+  hasText: boolean,
 ): string {
   const alias = spec.match === "fts" ? "n." : "";
   const seen = new Set<string>(["id"]);
@@ -225,7 +257,7 @@ function projectionList(
   };
   for (const column of spec.title) add(column, column === spec.excerpt);
   if (spec.excerpt !== null) {
-    columns.push(excerptExpr(spec, alias, term, excerptParams));
+    columns.push(excerptExpr(spec, alias, term, excerptParams, hasText));
   }
   if (spec.date !== null) add(spec.date);
   if (spec.inactive !== null) {
@@ -292,6 +324,11 @@ export function buildSearchQuery(
   options: SearchOptions,
 ): { sql: string; params: unknown[] } {
   const term = normalizeTerm(input);
+  // Operator-only input (`is:overdue`) has no term: the filters are the whole
+  // query, so no MATCH/GLOB clause is emitted. `isSearchable` is the same
+  // refusal the search box uses (marks are content), so a punctuation-only
+  // term adds no clause either.
+  const hasText = isSearchable(input);
   // Every column is qualified: the FTS query joins two tables, so a bare
   // `archived` is ambiguous there and only works by accident elsewhere.
   const alias = spec.match === "fts" ? "n." : "";
@@ -300,9 +337,9 @@ export function buildSearchQuery(
   // The excerpt window binds the term inside the SELECT list (K2), whose
   // placeholders precede the WHERE's in the SQL — so its params must lead.
   const selectParams: unknown[] = [];
-  const projection = projectionList(spec, term, selectParams);
+  const projection = projectionList(spec, term, selectParams, hasText);
 
-  if (spec.match === "fts") {
+  if (spec.match === "fts" && hasText) {
     // The existing builder: every token quoted, AND-ed, prefix-matched.
     // Wrapped in the contract's column filter (K3 / D1(a)): an unfiltered
     // FTS5 MATCH covers EVERY indexed column, `folder` included — and
@@ -314,7 +351,7 @@ export function buildSearchQuery(
     whereParams.push(
       `{${spec.searchable.join(" ")}} : ${buildMatchQuery(input)}`,
     );
-  } else {
+  } else if (spec.match === "like" && hasText) {
     clauses.push(`(${globExpression(spec)})`);
     // One parameter per searchable column — the OR cannot share one. The
     // pattern is the term folded into character classes (K4) and wrapped for
@@ -322,6 +359,39 @@ export function buildSearchQuery(
     // literal, so `a_b` finds `a_b` and nothing wider (K6).
     const pattern = `*${globTerm(input)}*`;
     for (const _ of spec.searchable) whereParams.push(pattern);
+  }
+
+  if (options.tags !== undefined && options.tags.length > 0) {
+    // Notes only (the caller has already narrowed the entity). `tags` is a
+    // comma-separated list, so the comma padding turns "home" into a whole
+    // SEGMENT comparison: `tag:home` must not find `homework`. The value is
+    // still a bound pattern built by `globTerm`, so a tag's own `*`/`?`/`[`
+    // stays literal.
+    for (const tag of options.tags) {
+      clauses.push(`(',' || ${alias}tags || ',') GLOB ?`);
+      whereParams.push(`*,${globTerm(tag)},*`);
+    }
+  }
+
+  if (options.hasPhoto === true) {
+    // The three entities Gallery can attach a photo to (`photo_refs` is
+    // polymorphic, so its own table cannot be joined by a foreign key). The
+    // caller has already narrowed to these kinds; this stays a bound value.
+    // The row id must name the OUTER table: inside the subquery a bare `id`
+    // resolves to `photo_refs.id` and matches nothing.
+    const rowId = spec.match === "fts" ? "n.id" : `${spec.table}.id`;
+    clauses.push(
+      `EXISTS (SELECT 1 FROM photo_refs pr WHERE pr.entity_type = ? AND pr.entity_id = ${rowId})`,
+    );
+    whereParams.push(spec.type);
+  }
+
+  if (options.overdue === true && spec.type === "task") {
+    // Open, dated and past `overdueToday` — the one meaning of overdue the
+    // tasks page uses. `done = 0` is explicit so `includeInactive` cannot
+    // turn a finished task into an overdue one.
+    clauses.push("done = 0 AND due_date IS NOT NULL AND due_date < ?");
+    whereParams.push(options.overdueToday ?? todayLocal());
   }
 
   if (spec.inactive !== null && options.includeInactive !== true) {
@@ -366,21 +436,28 @@ export function buildSearchQuery(
   // A title that STARTS with the term outranks one that merely contains it,
   // which is what someone typing a name is looking for. Same folded term, one
   // trailing `*` — and `globTerm` already made any `*` in the term literal, so
-  // the only wildcard in this pattern is ours.
-  if (spec.match === "like" && spec.title[0] !== undefined) {
+  // the only wildcard in this pattern is ours. Only a text term has a prefix.
+  if (hasText && spec.match === "like" && spec.title[0] !== undefined) {
     whereParams.push(`${globTerm(input)}*`);
   }
-  const rank =
-    spec.match === "fts"
+  // Without a text term there is no rank or prefix: newest first, which is a
+  // total order on its own. `rank` is an FTS5 bm25 helper only meaningful
+  // beside MATCH, so an operator-only note query must not name it.
+  const rank = !hasText
+    ? spec.date === null
+      ? `${alias}id DESC`
+      : `${alias}${spec.date} DESC`
+    : spec.match === "fts"
       ? "rank"
       : spec.title[0] === undefined
         ? "id DESC"
         : `(${spec.title[0]} GLOB ?) DESC`;
   // A total order, always: the same query must not reorder between two runs.
   const tieBreak = `, ${alias}${spec.date ?? "id"} DESC, ${alias}id DESC`;
+  const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
 
   return {
-    sql: `${prefix} WHERE ${clauses.join(" AND ")} ORDER BY ${rank}${tieBreak} LIMIT ${spec.cap + 1}`,
+    sql: `${prefix}${where} ORDER BY ${rank}${tieBreak} LIMIT ${spec.cap + 1}`,
     // SELECT-list placeholders come first in the SQL text, so their params
     // lead the array (K2) — a bound parameter out of position is a SQL error.
     params: [...selectParams, ...whereParams],
@@ -458,18 +535,57 @@ export async function globalSearch(
   input: string,
   options: SearchOptions = {},
 ): Promise<SearchGroup[]> {
-  if (!isSearchable(input)) return [];
+  const today = options.today ?? todayLocal();
+  // Operators are parsed here, once, before any query is built. The text that
+  // remains is what the MATCH/GLOB clauses search for; the structured filters
+  // below decide which entities are asked at all.
+  const parsed = parseSearchInput(input, today);
+  const operators = parsed.operators;
+  const operatorsOnly = hasSearchOperators(operators);
+  if (!operatorsOnly && !isSearchable(parsed.text)) return [];
+
+  const window = operatorDateWindow(operators);
+  const effective: SearchOptions = {
+    ...options,
+    today,
+    since: laterBound(options.since, window.since),
+    until: earlierBound(options.until, window.until),
+    tags: operators.tags.length > 0 ? operators.tags : undefined,
+    hasPhoto: operators.hasPhoto,
+    overdue: operators.overdue,
+    overdueToday: today,
+  };
+
   const wanted = new Set(options.types ?? []);
-  const specs = SEARCH_CONTRACT.filter(
+  let specs = SEARCH_CONTRACT.filter(
     (spec) => wanted.size === 0 || wanted.has(spec.type),
   );
+  // An operator applies only where it means something. Entities it cannot
+  // describe are excluded rather than handed a clause that would quietly
+  // match nothing: `is:overdue` asks about tasks, so contacts are not a
+  // question this search can answer.
+  if (operators.types !== null) {
+    const types = new Set(operators.types);
+    specs = specs.filter((spec) => types.has(spec.type));
+  }
+  if (operators.overdue) specs = specs.filter((spec) => spec.type === "task");
+  if (operators.hasPhoto) {
+    specs = specs.filter((spec) => PHOTO_TYPES.includes(spec.type));
+  }
+  if (operators.tags.length > 0) {
+    specs = specs.filter((spec) => spec.type === "note");
+  }
+  if (window.since !== null || window.until !== null) {
+    specs = specs.filter((spec) => spec.date !== null);
+  }
+  if (specs.length === 0) return [];
   // Issued together, not one behind the other (K1): nine sequential IPC round
   // trips per keystroke bought nothing, because the group order is the
   // contract's — `Promise.all` answers in input order no matter which query
   // finishes first.
   const rowSets = await Promise.all(
     specs.map((spec) => {
-      const { sql, params } = buildSearchQuery(spec, input, options);
+      const { sql, params } = buildSearchQuery(spec, parsed.text, effective);
       return driver.query(sql, params);
     }),
   );

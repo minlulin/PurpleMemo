@@ -3,6 +3,8 @@ export const enSearch = {
   "search.close": "Close search",
   "search.contentAria": "Search workspace content",
   "search.placeholder": "Search notes, tasks, people…",
+  "search.operatorsHint":
+    "Search words as usual. To narrow it, add tag:home for notes with a tag, before:2026-12-31 or after:tomorrow for dates, has:photo for entries with a photo, is:overdue for late tasks, and type:task (or note, contact, journal…) for one kind of entry.",
   "search.filters": "Search filters",
   "search.type": "Type",
   "search.allTypes": "All types",
@@ -36,6 +38,8 @@ export const mySearch: Record<keyof typeof enSearch, string> = {
   "search.close": "ရှာဖွေမှုကို ပိတ်မည်",
   "search.contentAria": "လုပ်ငန်းခွင်အကြောင်းအရာကို ရှာဖွေမည်",
   "search.placeholder": "မှတ်စုများ၊ လုပ်ငန်းများ၊ လူများကို ရှာဖွေပါ…",
+  "search.operatorsHint":
+    "လိုရင်းအတိုင်း စကားလုံးများ ရှာနိုင်သည်။ ပိုကျဉ်းစေရန် tag:home (တံဆိပ်ပါ မှတ်စုများ)၊ before:2026-12-31 သို့မဟုတ် after:မနက်ဖြန် (ရက်စွဲများ)၊ has:photo (ဓာတ်ပုံပါ အရာများ)၊ is:overdue (နောက်ကျနေသော လုပ်ငန်းများ) နှင့် type:task (မှတ်စု၊ ဆက်သွယ်ရန် စသည့် အမျိုးအစားတစ်ခု) ကို ထည့်ပါ။",
   "search.filters": "ရှာဖွေမှု စစ်ထုတ်ချက်များ",
   "search.type": "အမျိုးအစား",
   "search.allTypes": "အမျိုးအစားအားလုံး",

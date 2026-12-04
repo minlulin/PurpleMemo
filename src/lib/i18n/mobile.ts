@@ -38,7 +38,8 @@ export const enMobile = {
   "mobile.shoppingItemPlaceholder": "e.g. Milk",
   "mobile.searchLabel": "Search",
   "mobile.searchPlaceholder": "Search notes and tasks…",
-  "mobile.searchHint": "The phone searches notes and tasks only.",
+  "mobile.searchHint":
+    "The phone searches notes and tasks only. To narrow it, add tag:home, before:2026-12-31, after:tomorrow, has:photo, is:overdue, or type:task.",
   "mobile.searchNoResults": "Nothing found in notes or tasks.",
   "mobile.searchResultsAria": "Search results",
 
@@ -375,7 +376,8 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.shoppingItemPlaceholder": "ဥပမာ နို့",
   "mobile.searchLabel": "ရှာဖွေရန်",
   "mobile.searchPlaceholder": "မှတ်စုနှင့် လုပ်ငန်းများကို ရှာပါ…",
-  "mobile.searchHint": "ဖုန်းတွင် မှတ်စုနှင့် လုပ်ငန်းများကိုသာ ရှာသည်။",
+  "mobile.searchHint":
+    "ဖုန်းတွင် မှတ်စုနှင့် လုပ်ငန်းများကိုသာ ရှာသည်။ ပိုကျဉ်းစေရန် tag:home၊ before:2026-12-31၊ after:မနက်ဖြန်၊ has:photo၊ is:overdue သို့မဟုတ် type:task ကို ထည့်ပါ။",
   "mobile.searchNoResults": "မှတ်စုနှင့် လုပ်ငန်းများထဲတွင် မတွေ့ပါ။",
   "mobile.searchResultsAria": "ရှာဖွေမှု ရလဒ်များ",
 
