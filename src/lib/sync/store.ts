@@ -345,6 +345,81 @@ export function outboxStatements(
   return statements;
 }
 
+/**
+ * One outbox entry whose payload is built by SQL rather than JSON.stringify.
+ *
+ * A conversion records the capture's new state in the same batch that writes
+ * the target, and the target's row id only exists after that insert. The
+ * payload therefore has to be assembled inside the transaction —
+ * `json_object('converted_id', (SELECT id FROM notes WHERE uid = ?))` — which a
+ * JS-side object cannot express.
+ */
+export interface SqlPayloadOutboxEntry {
+  table: string;
+  uid: string;
+  kind: OpKind;
+  /** A SQL expression that yields the JSON payload object. */
+  payloadSql: string;
+  payloadParams: unknown[];
+}
+
+/**
+ * `outboxStatements` for an entry whose payload is a SQL JSON expression.
+ *
+ * Deliberately narrow: callers that can name their fields as an object keep
+ * using `outboxStatements`. Field stamps are empty — the op still carries the
+ * Lamport counter, which is what a peer's last-writer rule reads.
+ */
+export function outboxStatementsWithSqlPayload(
+  entries: readonly SqlPayloadOutboxEntry[],
+  now: Date = new Date(),
+  guard?: OutboxGuard,
+): BatchStatement[] {
+  const stamp = nowIso(now);
+  const guardParams = guard?.params ?? [];
+  const out: BatchStatement[] = [];
+  for (const entry of entries) {
+    assertSyncTable(entry.table);
+    const opId = crypto.randomUUID();
+    out.push(bumpClock(stamp));
+    const where =
+      guard === undefined ? "" : `\n            WHERE EXISTS (${guard.sql})`;
+    out.push({
+      sql: `INSERT INTO sync_outbox (device_id, seq, op_id, entity_table, entity_uid, op, base_counter, counter, field_stamps, payload, created_at)
+            SELECT (SELECT device_id FROM sync_state WHERE id = 1),
+                   (SELECT last_seq FROM sync_state WHERE id = 1),
+                   ?, ?, ?, ?, 0, (SELECT lamport FROM sync_state WHERE id = 1), '{}',
+                   ${entry.payloadSql}, ?${where}`,
+      params: [
+        opId,
+        entry.table,
+        entry.uid,
+        entry.kind,
+        ...entry.payloadParams,
+        stamp,
+        ...guardParams,
+      ],
+    });
+    const stampWhere =
+      guard === undefined
+        ? ""
+        : `\n                   WHERE EXISTS (${guard.sql})`;
+    out.push({
+      sql: `INSERT INTO sync_row_stamps (entity_table, entity_uid, counter, device_id, op_id, field_stamps, updated_at)
+            SELECT ?, ?, (SELECT lamport FROM sync_state WHERE id = 1),
+                   (SELECT device_id FROM sync_state WHERE id = 1), ?, '{}', ?${stampWhere}
+            ON CONFLICT(entity_table, entity_uid) DO UPDATE SET
+              counter = excluded.counter,
+              device_id = excluded.device_id,
+              op_id = excluded.op_id,
+              field_stamps = excluded.field_stamps,
+              updated_at = excluded.updated_at`,
+      params: [entry.table, entry.uid, opId, stamp, ...guardParams],
+    });
+  }
+  return out;
+}
+
 /** `outboxStatements` for deletes only, so call sites read as they mean. */
 export function deleteStatements(
   deletions: readonly Omit<OutboxEntry, "kind" | "fields">[],

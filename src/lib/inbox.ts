@@ -21,12 +21,35 @@ import type { BatchStatement, DataDriver } from "../data/driver.ts";
 import { todayLocal } from "./dates.ts";
 import { JOURNAL_BLOCK_SEPARATOR } from "./drafts.ts";
 import { type MessageKey, type MessageParams, translate } from "./i18n.ts";
-import { outboxStatements } from "./sync/store.ts";
+import {
+  deleteStatements,
+  outboxStatements,
+  outboxStatementsWithSqlPayload,
+  readRowId,
+  readRowUid,
+} from "./sync/store.ts";
 import type { InboxRow, InboxStatus, InboxTarget } from "./types.ts";
 import { newUid } from "./uid.ts";
 
 /** What a capture can become. `journal` updates today's entry instead. */
-export const INBOX_TARGETS: InboxTarget[] = ["note", "task", "journal"];
+export const INBOX_TARGETS: InboxTarget[] = [
+  "note",
+  "task",
+  "journal",
+  "expense",
+];
+
+/** What the expense form must supply before a capture's claim can be written. */
+export interface ExpenseConversionInput {
+  amountCents: number;
+  categoryId: number;
+  walletId: number;
+  /** The parent uids the sync op names (§3.4); null when a row has none. */
+  categoryUid: string | null;
+  walletUid: string | null;
+  entryDate: string;
+  note: string;
+}
 
 /**
  * A refused inbox action, carrying a translation key instead of a
@@ -60,6 +83,7 @@ const TARGET_TABLES: Record<InboxTarget, string> = {
   note: "notes",
   task: "tasks",
   journal: "journal_entries",
+  expense: "expense_entries",
 };
 
 /**
@@ -137,11 +161,44 @@ function claimStatement(
  * The batch for one conversion. Exported for tests: the SQL is the guarantee,
  * so it is asserted directly rather than through a mock's call log.
  */
+/**
+ * The capture's own update, recorded for sync in the same batch.
+ *
+ * Its payload names the target by a subselect: the converted row's id exists
+ * only after the insert above it in this batch, and the peer's CHECK requires
+ * a converted row to name its id. Guarded on `status = 'open'`, exactly like
+ * the write, so a lost race records nothing.
+ */
+function inboxConvertedStatements(
+  inboxUid: string | null,
+  target: InboxTarget,
+  idSelect: string,
+  idSelectParams: readonly unknown[],
+  id: number,
+): BatchStatement[] {
+  if (inboxUid === null) return [];
+  return outboxStatementsWithSqlPayload(
+    [
+      {
+        table: "inbox_items",
+        uid: inboxUid,
+        kind: "update",
+        payloadSql: `json_object('status', 'converted', 'converted_type', ?, 'converted_id', ${idSelect})`,
+        payloadParams: [target, ...idSelectParams],
+      },
+    ],
+    undefined,
+    { sql: OPEN_CLAIM, params: [id] },
+  );
+}
+
 export function convertStatements(
   id: number,
   target: InboxTarget,
   body: string,
   entryDate: string = todayLocal(),
+  expense?: ExpenseConversionInput,
+  inboxUid: string | null = null,
 ): BatchStatement[] {
   const today = todayLocal();
   // A converted capture produces an ordinary record, so it carries the same
@@ -179,6 +236,13 @@ export function convertStatements(
         undefined,
         { sql: OPEN_CLAIM, params: [id] },
       ),
+      ...inboxConvertedStatements(
+        inboxUid,
+        "note",
+        "(SELECT id FROM notes WHERE uid = ?)",
+        [uid],
+        id,
+      ),
       claimStatement("note", "(SELECT id FROM notes WHERE uid = ?)", [uid], id),
     ];
   }
@@ -206,6 +270,13 @@ export function convertStatements(
         undefined,
         { sql: OPEN_CLAIM, params: [id] },
       ),
+      ...inboxConvertedStatements(
+        inboxUid,
+        "task",
+        "(SELECT id FROM tasks WHERE uid = ?)",
+        [uid],
+        id,
+      ),
       claimStatement("task", "(SELECT id FROM tasks WHERE uid = ?)", [uid], id),
     ];
   }
@@ -231,10 +302,70 @@ export function convertStatements(
           JOURNAL_BLOCK_SEPARATOR,
         ],
       },
+      ...inboxConvertedStatements(
+        inboxUid,
+        "journal",
+        "(SELECT id FROM journal_entries WHERE entry_date = ?)",
+        [entryDate],
+        id,
+      ),
       claimStatement(
         "journal",
         "(SELECT id FROM journal_entries WHERE entry_date = ?)",
         [entryDate],
+        id,
+      ),
+    ];
+  }
+  if (target === "expense") {
+    // An expense needs an amount, a category and a wallet, so the inbox page
+    // opens a prefilled form and calls `convertExpense` with what was saved.
+    // The row is claimed only by that batch — a capture is never an expense
+    // until the writer has completed the form.
+    if (expense === undefined) {
+      throw new Error("an expense conversion needs its form's values");
+    }
+    const uid = newUid();
+    const fields = {
+      amount_cents: expense.amountCents,
+      category_uid: expense.categoryUid,
+      wallet_uid: expense.walletUid,
+      entry_date: expense.entryDate,
+      note: expense.note,
+      created_at: today,
+    };
+    return [
+      {
+        sql: `INSERT INTO expense_entries (uid, amount_cents, category_id, wallet_id, entry_date, note, created_at)
+              SELECT ?, ?, ?, ?, ?, ?, ?
+              WHERE EXISTS (${OPEN_CLAIM})`,
+        params: [
+          uid,
+          expense.amountCents,
+          expense.categoryId,
+          expense.walletId,
+          expense.entryDate,
+          expense.note,
+          today,
+          id,
+        ],
+      },
+      ...outboxStatements(
+        [{ table: "expense_entries", uid, kind: "create", fields }],
+        undefined,
+        { sql: OPEN_CLAIM, params: [id] },
+      ),
+      ...inboxConvertedStatements(
+        inboxUid,
+        "expense",
+        "(SELECT id FROM expense_entries WHERE uid = ?)",
+        [uid],
+        id,
+      ),
+      claimStatement(
+        "expense",
+        "(SELECT id FROM expense_entries WHERE uid = ?)",
+        [uid],
         id,
       ),
     ];
@@ -249,6 +380,44 @@ export function createInboxRepo(driver: DataDriver) {
       [id],
     );
     return rows[0];
+  }
+
+  /** The one conversion path: every target, one batch, one claim. */
+  async function runConvert(
+    id: number,
+    target: InboxTarget,
+    expense?: ExpenseConversionInput,
+  ): Promise<InboxConversion> {
+    const before = await get(id);
+    if (!before) throw new InboxError("inbox.convertGone");
+    if (before.status === "archived") {
+      throw new InboxError("inbox.convertArchived");
+    }
+    if (before.status === "converted") {
+      return {
+        type: before.converted_type as InboxTarget,
+        id: before.converted_id as number,
+      };
+    }
+    await driver.batch(
+      convertStatements(
+        id,
+        target,
+        before.body,
+        undefined,
+        expense,
+        before.uid ?? null,
+      ),
+    );
+    const after = await get(id);
+    if (
+      after?.status !== "converted" ||
+      after.converted_type === null ||
+      after.converted_id === null
+    ) {
+      throw new InboxError("inbox.convertFailed");
+    }
+    return { type: after.converted_type, id: after.converted_id };
   }
 
   return {
@@ -266,11 +435,32 @@ export function createInboxRepo(driver: DataDriver) {
         // same key, so the two can never drift apart.
         throw new InboxError("capture.empty");
       }
-      const r = await driver.execute(
-        "INSERT INTO inbox_items (body, created_at) VALUES (?, ?)",
-        [trimmed, todayLocal()],
-      );
-      return r.lastInsertRowid;
+      // Schema v18: a capture is a synced record, so its uid and create op
+      // commit with it (§6.1) — a capture is the one thing quick capture is
+      // for, and it used to be invisible to a snapshot.
+      const uid = newUid();
+      const created = todayLocal();
+      await driver.batch([
+        {
+          sql: "INSERT INTO inbox_items (body, created_at, uid) VALUES (?, ?, ?)",
+          params: [trimmed, created, uid],
+        },
+        ...outboxStatements([
+          {
+            table: "inbox_items",
+            uid,
+            kind: "create",
+            fields: {
+              body: trimmed,
+              status: "open",
+              converted_type: null,
+              converted_id: null,
+              created_at: created,
+            },
+          },
+        ]),
+      ]);
+      return readRowId(driver, "inbox_items", uid);
     },
 
     /** Open captures, newest first — the only list the page needs. */
@@ -293,14 +483,39 @@ export function createInboxRepo(driver: DataDriver) {
      * already-converted row is never silently un-linked from its target.
      */
     async archive(id: number): Promise<void> {
-      await driver.execute(
-        "UPDATE inbox_items SET status = 'archived' WHERE id = ? AND status = 'open'",
-        [id],
-      );
+      const uid = await readRowUid(driver, "inbox_items", id);
+      await driver.batch([
+        // The op is written first, under the same condition the UPDATE
+        // carries: a row that is no longer open records nothing.
+        ...outboxStatements(
+          uid
+            ? [
+                {
+                  table: "inbox_items" as const,
+                  uid,
+                  kind: "update" as const,
+                  fields: { status: "archived" },
+                },
+              ]
+            : [],
+          undefined,
+          { sql: OPEN_CLAIM, params: [id] },
+        ),
+        {
+          sql: "UPDATE inbox_items SET status = 'archived' WHERE id = ? AND status = 'open'",
+          params: [id],
+        },
+      ]);
     },
 
     async deleteItem(id: number): Promise<void> {
-      await driver.execute("DELETE FROM inbox_items WHERE id = ?", [id]);
+      const uid = await readRowUid(driver, "inbox_items", id);
+      await driver.batch([
+        { sql: "DELETE FROM inbox_items WHERE id = ?", params: [id] },
+        ...deleteStatements(
+          uid ? [{ table: "inbox_items" as const, uid }] : [],
+        ),
+      ]);
     },
 
     /**
@@ -312,27 +527,36 @@ export function createInboxRepo(driver: DataDriver) {
      * guard and the write disagreed, and is reported rather than swallowed.
      */
     async convert(id: number, target: InboxTarget): Promise<InboxConversion> {
-      const before = await get(id);
-      if (!before) throw new InboxError("inbox.convertGone");
-      if (before.status === "archived") {
-        throw new InboxError("inbox.convertArchived");
+      if (target === "expense") {
+        // An expense needs a form: there is no row to invent from text alone.
+        throw new InboxError("inbox.convertExpenseForm");
       }
-      if (before.status === "converted") {
-        return {
-          type: before.converted_type as InboxTarget,
-          id: before.converted_id as number,
-        };
-      }
-      await driver.batch(convertStatements(id, target, before.body));
-      const after = await get(id);
-      if (
-        after?.status !== "converted" ||
-        after.converted_type === null ||
-        after.converted_id === null
-      ) {
-        throw new InboxError("inbox.convertFailed");
-      }
-      return { type: after.converted_type, id: after.converted_id };
+      return runConvert(id, target);
+    },
+
+    /**
+     * Turn a capture into an expense the form has just completed.
+     *
+     * Same contract as every other target: one batch, the target write and the
+     * `status = 'open'` claim together, a retry answering with the recorded
+     * target. The expense form is what supplies the amount and the two rows;
+     * the capture row is claimed only when that save happens.
+     */
+    async convertExpense(
+      id: number,
+      input: Omit<ExpenseConversionInput, "categoryUid" | "walletUid">,
+    ): Promise<InboxConversion> {
+      const categoryUid = await readRowUid(
+        driver,
+        "expense_categories",
+        input.categoryId,
+      );
+      const walletUid = await readRowUid(driver, "wallets", input.walletId);
+      return runConvert(id, "expense", {
+        ...input,
+        categoryUid: categoryUid ?? null,
+        walletUid: walletUid ?? null,
+      });
     },
 
     /**
@@ -350,6 +574,7 @@ export function createInboxRepo(driver: DataDriver) {
         note: [],
         task: [],
         journal: [],
+        expense: [],
       };
       for (const row of rows) {
         // A `converted_type` this build does not know is ignored here and

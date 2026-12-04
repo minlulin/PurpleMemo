@@ -264,6 +264,7 @@ CREATE TABLE photo_refs (
 );
 CREATE TABLE inbox_items (
   id INTEGER PRIMARY KEY,
+  uid TEXT,
   converted_type TEXT,
   converted_id INTEGER
 );

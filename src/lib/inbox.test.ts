@@ -27,7 +27,6 @@ import { isMessageKeyError } from "./i18n.ts";
 import {
   convertStatements,
   createInboxRepo,
-  INBOX_TARGETS,
   inboxTitle,
   journalBlock,
   targetKey,
@@ -51,10 +50,11 @@ import { isUid } from "./uid.ts";
 const SQLITE_FIXTURE = `
 CREATE TABLE inbox_items (
   id             INTEGER PRIMARY KEY,
+  uid            TEXT,
   body           TEXT NOT NULL CHECK (length(trim(body, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0),
   status         TEXT NOT NULL DEFAULT 'open'
                  CHECK (status IN ('open', 'converted', 'archived')),
-  converted_type TEXT CHECK (converted_type IN ('note', 'task', 'journal')),
+  converted_type TEXT CHECK (converted_type IN ('note', 'task', 'journal', 'expense')),
   converted_id   INTEGER,
   created_at     TEXT NOT NULL,
   CHECK (
@@ -92,6 +92,29 @@ CREATE TABLE journal_entries (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+-- Schema v18: the fourth conversion target.
+CREATE TABLE wallets (
+  id         INTEGER PRIMARY KEY,
+  uid        TEXT,
+  name       TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE expense_categories (
+  id         INTEGER PRIMARY KEY,
+  uid        TEXT,
+  name       TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE expense_entries (
+  id            INTEGER PRIMARY KEY,
+  uid           TEXT,
+  amount_cents  INTEGER NOT NULL,
+  category_id   INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id     INTEGER NOT NULL REFERENCES wallets(id),
+  entry_date    TEXT NOT NULL,
+  note          TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL
+);
 
 -- The sync record a converted note/task also writes (§6.1): its outbox op,
 -- the row stamp, and the one identity row the subselects read from. Same
@@ -122,6 +145,17 @@ CREATE TABLE sync_outbox (
   payload      TEXT NOT NULL DEFAULT '{}',
   created_at   TEXT NOT NULL,
   UNIQUE (device_id, seq)
+);
+
+CREATE TABLE sync_tombstones (
+  id           INTEGER PRIMARY KEY,
+  entity_table TEXT NOT NULL,
+  entity_uid   TEXT NOT NULL,
+  counter      INTEGER NOT NULL CHECK (counter > 0),
+  device_id    TEXT NOT NULL,
+  op_id        TEXT NOT NULL,
+  deleted_at   TEXT NOT NULL,
+  UNIQUE (entity_table, entity_uid)
 );
 
 CREATE TABLE sync_row_stamps (
@@ -253,7 +287,7 @@ test("the inbox and the notes flow share one journal separator", () => {
 // ---------------------------------------------------------------------------
 
 test("a conversion is ONE batch: the target, its sync record and the claim", () => {
-  for (const target of INBOX_TARGETS) {
+  for (const target of ["note", "task", "journal"] as const) {
     const statements = convertStatements(7, target, "a thought", "2026-10-18");
     // note/task: insert + clock bump + outbox + stamp + claim. A journal entry
     // is not a synced record, so it is still the upsert and the claim.
@@ -386,7 +420,7 @@ test("a converted note carries an identity, a create op and a row stamp", async 
     payload: string;
   }>(
     driver.db,
-    "SELECT entity_table, entity_uid, op, payload FROM sync_outbox",
+    "SELECT entity_table, entity_uid, op, payload FROM sync_outbox WHERE entity_table = 'notes'",
   );
   assert.equal(ops.length, 1, "one op for the one create");
   assert.equal(ops[0]?.entity_table, "notes");
@@ -403,7 +437,7 @@ test("a converted note carries an identity, a create op and a row stamp", async 
     field_stamps: string;
   }>(
     driver.db,
-    "SELECT entity_table, entity_uid, field_stamps FROM sync_row_stamps",
+    "SELECT entity_table, entity_uid, field_stamps FROM sync_row_stamps WHERE entity_table = 'notes'",
   );
   assert.equal(stamps.length, 1, "one stamp for the one row");
   assert.equal(stamps[0]?.entity_table, "notes");
@@ -427,7 +461,10 @@ test("a converted task carries an identity, a create op and a row stamp", async 
     entity_table: string;
     entity_uid: string;
     payload: string;
-  }>(driver.db, "SELECT entity_table, entity_uid, payload FROM sync_outbox");
+  }>(
+    driver.db,
+    "SELECT entity_table, entity_uid, payload FROM sync_outbox WHERE entity_table = 'tasks'",
+  );
   assert.equal(ops.length, 1);
   assert.equal(ops[0]?.entity_table, "tasks");
   assert.equal(ops[0]?.entity_uid, task?.uid);
@@ -438,7 +475,7 @@ test("a converted task carries an identity, a create op and a row stamp", async 
   assert.equal(
     rows<{ entity_uid: string }>(
       driver.db,
-      "SELECT entity_uid FROM sync_row_stamps",
+      "SELECT entity_uid FROM sync_row_stamps WHERE entity_table = 'tasks'",
     )[0]?.entity_uid,
     task?.uid,
   );
@@ -734,9 +771,107 @@ test("a batch that did not convert the capture is reported, not swallowed", asyn
   await assert.rejects(() => repo.convert(4, "note"), /not converted/);
 });
 
+test("an expense conversion writes the entry and claims the capture in one batch", async () => {
+  const driver = sqliteDriver();
+  const repo = createInboxRepo(driver);
+  driver.db
+    .prepare(
+      "INSERT INTO wallets (name, created_at) VALUES ('Cash', '2026-12-03')",
+    )
+    .run();
+  driver.db
+    .prepare(
+      "INSERT INTO expense_categories (name, created_at) VALUES ('Food', '2026-12-03')",
+    )
+    .run();
+  const id = await repo.create("tea 5000");
+
+  const first = await repo.convertExpense(id, {
+    amountCents: 5000,
+    categoryId: 1,
+    walletId: 1,
+    entryDate: "2026-12-03",
+    note: "tea",
+  });
+  assert.deepEqual(first, { type: "expense", id: 1 });
+
+  const entry = driver.db
+    .prepare("SELECT amount_cents, note, uid FROM expense_entries")
+    .get() as { amount_cents: number; note: string; uid: string };
+  assert.equal(entry.amount_cents, 5000);
+  assert.equal(entry.note, "tea");
+  assert.ok(entry.uid);
+
+  const capture = driver.db
+    .prepare("SELECT status, converted_type, converted_id FROM inbox_items")
+    .get() as {
+    status: string;
+    converted_type: string;
+    converted_id: number;
+  };
+  assert.equal(capture.status, "converted");
+  assert.equal(capture.converted_type, "expense");
+  assert.equal(capture.converted_id, 1);
+
+  // Retry answers with the recorded row instead of writing a second one.
+  assert.deepEqual(
+    await repo.convertExpense(id, {
+      amountCents: 9999,
+      categoryId: 1,
+      walletId: 1,
+      entryDate: "2026-12-03",
+      note: "again",
+    }),
+    { type: "expense", id: 1 },
+  );
+  const count = driver.db
+    .prepare("SELECT count(*) AS n FROM expense_entries")
+    .get() as { n: number };
+  assert.equal(count.n, 1);
+});
+
+test("the conversion's sync payload names the expense the batch created", async () => {
+  const driver = sqliteDriver();
+  const repo = createInboxRepo(driver);
+  driver.db
+    .prepare(
+      "INSERT INTO wallets (name, created_at) VALUES ('Cash', '2026-12-03')",
+    )
+    .run();
+  driver.db
+    .prepare(
+      "INSERT INTO expense_categories (name, created_at) VALUES ('Food', '2026-12-03')",
+    )
+    .run();
+  const id = await repo.create("tea 5000");
+  await repo.convertExpense(id, {
+    amountCents: 5000,
+    categoryId: 1,
+    walletId: 1,
+    entryDate: "2026-12-03",
+    note: "tea",
+  });
+
+  const ops = driver.db
+    .prepare(
+      "SELECT entity_table, op, payload FROM sync_outbox WHERE entity_table = 'inbox_items'",
+    )
+    .all() as { entity_table: string; op: string; payload: string }[];
+  const converted = ops.filter((op) => op.op === "update");
+  assert.equal(converted.length, 1, "one conversion op, not one per retry");
+  const payload = JSON.parse(converted[0]?.payload ?? "{}") as Record<
+    string,
+    unknown
+  >;
+  assert.equal(payload.status, "converted");
+  assert.equal(payload.converted_type, "expense");
+  assert.equal(payload.converted_id, 1);
+});
+
 function openRow(): InboxRow {
   return {
     id: 4,
+    uid: null,
     body: "a thought",
     status: "open",
     converted_type: null,
@@ -748,6 +883,7 @@ function openRow(): InboxRow {
 function convertedRow(): InboxRow {
   return {
     id: 9,
+    uid: null,
     body: "a thought",
     status: "converted",
     converted_type: "task",

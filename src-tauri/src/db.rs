@@ -784,6 +784,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         14 => Some(schema::MIGRATION_14_15),
         15 => Some(schema::MIGRATION_15_16),
         16 => Some(schema::MIGRATION_16_17),
+        17 => Some(schema::migration_17_18()),
         _ => None,
     }
 }
@@ -2481,7 +2482,11 @@ mod tests {
         let (_fresh_dir, fresh) = open_baseline("structure-fresh");
         let (_v1_dir, migrated) = seeded_v1("structure-migrated");
         init_schema(&migrated).expect("migrate");
-        for name in ["inbox_items", "idx_inbox_items_status"] {
+        for name in [
+            "inbox_items",
+            "idx_inbox_items_status",
+            "idx_inbox_items_uid",
+        ] {
             let a: String = fresh
                 .query_row(
                     "SELECT ifnull(sql, '') FROM sqlite_master WHERE name = ?",
@@ -4132,7 +4137,11 @@ mod tests {
     /// are dropped too: the two copies of this DDL sit under different explanatory
     /// comments, and only the DDL itself has to agree.
     fn normalize_sql(sql: &str) -> String {
-        sql.lines()
+        // A table rebuilt by migration is renamed with a quoted identifier,
+        // so `sqlite_master` keeps the quotes the fresh baseline never had.
+        // The quoting is not the structure under test.
+        sql.replace('"', "")
+            .lines()
             .filter(|line| !line.trim_start().starts_with("--"))
             .flat_map(|line| line.split_whitespace())
             .collect::<Vec<_>>()

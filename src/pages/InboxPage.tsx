@@ -11,13 +11,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { Dialog } from "../components/Dialog.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconInbox, IconSpinner } from "../components/icons.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
-import { inboxRepo, journalRepo, settingsRepo } from "../data/app.ts";
+import {
+  budgetRepo,
+  inboxRepo,
+  journalRepo,
+  settingsRepo,
+} from "../data/app.ts";
 import { todayLocal } from "../lib/dates.ts";
 import {
   appendJournalBlock,
@@ -30,6 +36,8 @@ import { formatDateTime } from "../lib/format.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import { journalBlock, targetKey } from "../lib/inbox.ts";
 import { createLoadGuard } from "../lib/loads.ts";
+import { parseMMK } from "../lib/money.ts";
+import { parseQuickAdd } from "../lib/quickAdd.ts";
 import type { InboxRow, InboxTarget } from "../lib/types.ts";
 
 interface InboxPageProps {
@@ -41,6 +49,7 @@ const TARGET_LABELS: Record<InboxTarget, MessageKey> = {
   note: "inbox.target.note",
   task: "inbox.target.task",
   journal: "inbox.target.journal",
+  expense: "inbox.target.expense",
 };
 
 /** One word on a button is the whole budget here — three targets, three verbs. */
@@ -48,6 +57,7 @@ const TARGET_BUTTONS: { target: InboxTarget; label: MessageKey }[] = [
   { target: "note", label: "inbox.makeNote" },
   { target: "task", label: "inbox.makeTask" },
   { target: "journal", label: "inbox.addToJournal" },
+  { target: "expense", label: "inbox.makeExpense" },
 ];
 
 /**
@@ -100,6 +110,20 @@ export default function InboxPage(p: InboxPageProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
+  /** The capture whose expense form is open, with that form's values. */
+  const [expenseDraft, setExpenseDraft] = useState<{
+    row: InboxRow;
+    amount: string;
+    categoryId: number | "";
+    walletId: number | "";
+    entryDate: string;
+    note: string;
+  } | null>(null);
+  const [expenseChoices, setExpenseChoices] = useState<{
+    wallets: { id: number; name: string }[];
+    categories: { id: number; name: string }[];
+  }>({ wallets: [], categories: [] });
+  const [expenseSaving, setExpenseSaving] = useState(false);
   /**
    * In-flight capture guard. A ref, because the repository cannot tell a retry
    * from a second click, and a `useState` flag would be read as stale inside
@@ -203,7 +227,78 @@ export default function InboxPage(p: InboxPageProps) {
     }
   };
 
+  /**
+   * Open the expense form for one capture: the parsed amount, the last-used
+   * wallet and category, and the title as the note. Nothing is written and the
+   * capture stays open until the form is saved.
+   */
+  const openExpense = async (row: InboxRow) => {
+    if (convertingRef.current !== null || archivingRef.current !== null) return;
+    try {
+      const [wallets, categories, last] = await Promise.all([
+        budgetRepo.listWallets(),
+        budgetRepo.listExpenseCategories(),
+        budgetRepo.lastExpenseDefaults(),
+      ]);
+      const parsed = parseQuickAdd(row.body);
+      setExpenseChoices({ wallets, categories });
+      setExpenseDraft({
+        row,
+        amount: parsed.amount === null ? "" : String(parsed.amount),
+        categoryId: last?.category_id ?? categories[0]?.id ?? "",
+        walletId: last?.wallet_id ?? wallets[0]?.id ?? "",
+        entryDate: todayLocal(),
+        note: parsed.title,
+      });
+    } catch (e) {
+      setError(errMessage(e));
+    }
+  };
+
+  /** The form's save: one batch writes the expense and claims the capture. */
+  const saveExpense = async () => {
+    if (expenseDraft === null || expenseSaving) return;
+    const amountCents = parseMMK(expenseDraft.amount);
+    if (
+      amountCents === null ||
+      amountCents <= 0 ||
+      typeof expenseDraft.categoryId !== "number" ||
+      typeof expenseDraft.walletId !== "number"
+    ) {
+      return;
+    }
+    setExpenseSaving(true);
+    setError(null);
+    try {
+      const result = await inboxRepo.convertExpense(expenseDraft.row.id, {
+        amountCents,
+        categoryId: expenseDraft.categoryId,
+        walletId: expenseDraft.walletId,
+        entryDate: expenseDraft.entryDate,
+        note: expenseDraft.note.trim(),
+      });
+      toast.success(
+        t("inbox.convertedToast", {
+          target: t(TARGET_LABELS[result.type]),
+          id: result.id,
+        }),
+      );
+      setExpenseDraft(null);
+      await reload();
+    } catch (e) {
+      setError(errMessage(e));
+    } finally {
+      setExpenseSaving(false);
+    }
+  };
+
   const convert = async (row: InboxRow, target: InboxTarget) => {
+    if (target === "expense") {
+      // Fire-and-forget: the click opens a form, and the flag raised below is
+      // for the conversions that write. The form's own save holds its guard.
+      void openExpense(row);
+      return;
+    }
     if (convertingRef.current !== null) return;
     // An Archive commits status='archived', which this batch's `status =
     // 'open'` claim then refuses — a Convert landing behind an in-flight
@@ -464,6 +559,122 @@ export default function InboxPage(p: InboxPageProps) {
           </ul>
         ) : null}
       </section>
+
+      {expenseDraft !== null ? (
+        <Dialog
+          labelledBy="inbox-expense-title"
+          className="vault-narrow"
+          onClose={() => setExpenseDraft(null)}
+        >
+          <div className="modal-head">
+            <h2 className="side-heading" id="inbox-expense-title">
+              {t("inbox.expenseTitle")}
+            </h2>
+            <HelpTip text={t("inbox.convertExpenseForm")} />
+          </div>
+          <form
+            className="entry-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveExpense();
+            }}
+          >
+            <label>
+              {t("budget.amount")}
+              <input
+                inputMode="decimal"
+                value={expenseDraft.amount}
+                onChange={(e) =>
+                  setExpenseDraft((d) =>
+                    d === null ? d : { ...d, amount: e.target.value },
+                  )
+                }
+              />
+            </label>
+            <label>
+              {t("budget.category")}
+              <select
+                value={String(expenseDraft.categoryId)}
+                onChange={(e) =>
+                  setExpenseDraft((d) =>
+                    d === null
+                      ? d
+                      : { ...d, categoryId: Number(e.target.value) },
+                  )
+                }
+              >
+                {expenseChoices.categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("budget.wallet")}
+              <select
+                value={String(expenseDraft.walletId)}
+                onChange={(e) =>
+                  setExpenseDraft((d) =>
+                    d === null ? d : { ...d, walletId: Number(e.target.value) },
+                  )
+                }
+              >
+                {expenseChoices.wallets.map((wallet) => (
+                  <option key={wallet.id} value={wallet.id}>
+                    {wallet.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("budget.dateLabel")}
+              <input
+                type="date"
+                value={expenseDraft.entryDate}
+                onChange={(e) =>
+                  setExpenseDraft((d) =>
+                    d === null ? d : { ...d, entryDate: e.target.value },
+                  )
+                }
+              />
+            </label>
+            <label>
+              {t("budget.note")}
+              <input
+                value={expenseDraft.note}
+                onChange={(e) =>
+                  setExpenseDraft((d) =>
+                    d === null ? d : { ...d, note: e.target.value },
+                  )
+                }
+              />
+            </label>
+            <div className="editor-actions">
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={
+                  expenseSaving ||
+                  parseMMK(expenseDraft.amount) === null ||
+                  expenseDraft.categoryId === "" ||
+                  expenseDraft.walletId === ""
+                }
+              >
+                {expenseSaving ? t("inbox.converting") : t("inbox.saveExpense")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={expenseSaving}
+                onClick={() => setExpenseDraft(null)}
+              >
+                {t("common.cancel")}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      ) : null}
     </div>
   );
 }

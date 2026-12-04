@@ -1,6 +1,6 @@
 // Sync protocol v1 — docs/ANDROID_SYNC_PROTOCOL.md (Phase C Session 1).
 //
-// The protocol's *pure* rules: the 18-table allowlist and the write authority
+// The protocol's *pure* rules: the 19-table allowlist and the write authority
 // each table grants, the clock-free version order that decides conflicts, the
 // handshake, tombstone collection and the first-pair adoption plan.
 //
@@ -68,6 +68,10 @@ export const SYNC_TABLES = {
   // Schema v15. The order matches `schema::SYNCED_TABLES` (and, for the first
   // seventeen, `schema::UID_TABLES`); `store.test.ts` pins the two together.
   water_logs: "two-way",
+  // Schema v18: a capture is a record the phone both makes and deletes. Its
+  // conversion is the desktop's answer, so the phone takes `status` updates
+  // but never authors one.
+  inbox_items: "two-way",
 } as const satisfies Record<string, SyncAuthority>;
 
 export type SyncTable = keyof typeof SYNC_TABLES;
@@ -167,7 +171,7 @@ export function writeAllowed(
   if (!isSyncTable(table)) {
     return {
       allowed: false,
-      reason: `${table} is not on the 18-table allowlist and never leaves a device (§2.1, §2.2).`,
+      reason: `${table} is not on the 19-table allowlist and never leaves a device (§2.1, §2.2).`,
     };
   }
   if (origin === "desktop") {

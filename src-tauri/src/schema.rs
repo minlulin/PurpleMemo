@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 17;
+pub const SCHEMA_VERSION: i64 = 18;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -291,7 +291,7 @@ pub const UID_TABLES: [&str; 17] = [
 /// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
 /// not exist yet. Reading a snapshot is a different question from adding a uid
 /// column, so the two answers are two lists.
-pub const SYNCED_TABLES: [&str; 18] = [
+pub const SYNCED_TABLES: [&str; 19] = [
     "collections",
     "notes",
     "tasks",
@@ -310,6 +310,7 @@ pub const SYNCED_TABLES: [&str; 18] = [
     "shopping_items",
     "vault_items",
     "water_logs",
+    "inbox_items",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -722,6 +723,53 @@ ALTER TABLE habit_logs ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE habit_logs ADD COLUMN amount INTEGER NOT NULL DEFAULT 0;
 "#;
 
+/// Schema v17 → v18: quick capture becomes a synced record.
+///
+/// `inbox_items` joins [`SYNCED_TABLES`], so it needs what every synced
+/// record has — a cross-device `uid` with a unique index — and its
+/// `converted_type` CHECK must admit the fourth target, `expense`. SQLite
+/// cannot add a CHECK or a UNIQUE constraint with `ALTER TABLE`, so this is
+/// the 12-step rebuild. It is safe here and only here: no table carries a
+/// foreign key into `inbox_items`, so the `DROP TABLE` cascades nothing.
+///
+/// Existing captures are kept with their ids, and each is given a uid by the
+/// same expression [`migration_6_7`] backfills with. `uid` stays nullable, for
+/// the reason documented on [`UID_V4_SQL`]; the unique index still forbids a
+/// duplicate.
+pub fn migration_17_18() -> &'static str {
+    static SQL: OnceLock<String> = OnceLock::new();
+    SQL.get_or_init(|| {
+        format!(
+            r#"CREATE TABLE inbox_items_v18 (
+  id             INTEGER PRIMARY KEY,
+  uid            TEXT,
+  body           TEXT NOT NULL
+                 CHECK (length(trim(body, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0),
+  status         TEXT NOT NULL DEFAULT 'open'
+                 CHECK (status IN ('open', 'converted', 'archived')),
+  converted_type TEXT CHECK (converted_type IN ('note', 'task', 'journal', 'expense')),
+  converted_id   INTEGER,
+  created_at     TEXT NOT NULL,
+  CHECK (
+    (status = 'converted' AND converted_type IS NOT NULL AND converted_id IS NOT NULL)
+    OR
+    (status <> 'converted' AND converted_type IS NULL AND converted_id IS NULL)
+  )
+);
+
+INSERT INTO inbox_items_v18 (id, uid, body, status, converted_type, converted_id, created_at)
+  SELECT id, {UID_V4_SQL}, body, status, converted_type, converted_id, created_at
+  FROM inbox_items;
+
+DROP TABLE inbox_items;
+ALTER TABLE inbox_items_v18 RENAME TO inbox_items;
+
+CREATE INDEX idx_inbox_items_status ON inbox_items(status, id);
+CREATE UNIQUE INDEX idx_inbox_items_uid ON inbox_items(uid);"#
+        )
+    })
+}
+
 pub const BASELINE_SQL: &str = r#"
 -- ============================================================
 -- Notes & collections
@@ -787,13 +835,14 @@ END;
 -- ============================================================
 CREATE TABLE inbox_items (
   id             INTEGER PRIMARY KEY,
+  uid            TEXT,
   -- Same whitespace rule as MIGRATION_1_2 — one-argument trim() strips spaces
   -- only, so "\n\t" would pass it. A test asserts the two definitions match.
   body           TEXT NOT NULL
                  CHECK (length(trim(body, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0),
   status         TEXT NOT NULL DEFAULT 'open'
                  CHECK (status IN ('open', 'converted', 'archived')),
-  converted_type TEXT CHECK (converted_type IN ('note', 'task', 'journal')),
+  converted_type TEXT CHECK (converted_type IN ('note', 'task', 'journal', 'expense')),
   converted_id   INTEGER,
   created_at     TEXT NOT NULL,
   CHECK (
@@ -804,6 +853,7 @@ CREATE TABLE inbox_items (
 );
 
 CREATE INDEX idx_inbox_items_status ON inbox_items(status, id);
+CREATE UNIQUE INDEX idx_inbox_items_uid ON inbox_items(uid);
 
 -- ============================================================
 -- Relationships — see MIGRATION_2_3 above for the

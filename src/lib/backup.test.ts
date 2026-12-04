@@ -906,6 +906,55 @@ test("a pre-v16 archive's contact rows import without the new columns", async ()
   ]);
 });
 
+test("a pre-v18 archive's captures import without a uid", async () => {
+  // A backup written before schema v18 carries inbox rows with no `uid`. The
+  // importer writes the columns a row names, so the INSERT stays valid and the
+  // new identity column arrives NULL for the rows that predate it — why this
+  // bump did NOT move the backup format.
+  const driver = createMockDriver();
+  const payload: BackupPayload = {
+    ...samplePayload(),
+    data: {
+      ...emptyTables(),
+      inbox_items: [
+        {
+          id: 3,
+          body: "a thought",
+          status: "open",
+          converted_type: null,
+          converted_id: null,
+          created_at: "2026-01-01",
+        },
+      ],
+    },
+  };
+
+  const result = await applyBackup(driver, { payload, photos: [] });
+  assert.equal(result.rows, 1);
+
+  const statements = first(driver.callsTo("batch"), "batch").args[0] as {
+    sql: string;
+    params?: unknown[];
+  }[];
+  const insert = statements.find((s) =>
+    s.sql.startsWith("INSERT INTO inbox_items "),
+  );
+  assert.ok(insert, "the capture row is written");
+  assert.equal(
+    insert.sql,
+    "INSERT INTO inbox_items (id, body, status, converted_type, converted_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    "the archive's own columns, not a fabricated v18 shape",
+  );
+  assert.deepEqual(insert.params, [
+    3,
+    "a thought",
+    "open",
+    null,
+    null,
+    "2026-01-01",
+  ]);
+});
+
 test("malformed Trash snapshot data is rejected before backup apply", () => {
   const payload = {
     ...samplePayload(),
@@ -1899,8 +1948,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    17,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields",
+    18,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 

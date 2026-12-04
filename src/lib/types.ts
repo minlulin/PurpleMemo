@@ -231,7 +231,7 @@ export interface TaskRow extends SyncedRow {
 }
 
 /** What a quick-capture row can become. */
-export type InboxTarget = "note" | "task" | "journal";
+export type InboxTarget = "note" | "task" | "journal" | "expense";
 
 export type InboxStatus = "open" | "converted" | "archived";
 
@@ -246,6 +246,8 @@ export type InboxStatus = "open" | "converted" | "archived";
  */
 export interface InboxRow {
   id: number;
+  /** Schema v18: the record's cross-device identity. */
+  uid: string | null;
   body: string;
   status: InboxStatus;
   converted_type: InboxTarget | null;

@@ -56,8 +56,8 @@ import {
 } from "./store.ts";
 
 /**
- * The tables sync moves: all eighteen of §2.1's core (the original seventeen
- * plus schema v15's `water_logs`).
+ * The tables sync moves: all nineteen of §2.1's core (the original seventeen,
+ * schema v15's `water_logs`, and schema v18's `inbox_items`).
  *
  * This is the ONE place the set lives — the engine's stage gate below and the
  * session's sender filter both read it, so a table can never travel without
@@ -84,6 +84,7 @@ export const UNLOCKED_TABLES = [
   "loans",
   "vault_items",
   "water_logs",
+  "inbox_items",
 ] as const satisfies readonly SyncTable[];
 
 const OP_KINDS: readonly OpKind[] = ["create", "update", "toggle", "delete"];

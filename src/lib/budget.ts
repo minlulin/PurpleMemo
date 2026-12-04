@@ -854,6 +854,24 @@ export function createBudgetRepo(driver: DataDriver) {
     },
 
     /**
+     * The wallet and category the writer used last, for a form that opens
+     * prefilled. `null` when no expense exists yet — the form then chooses the
+     * first available rows rather than inventing one.
+     */
+    async lastExpenseDefaults(): Promise<{
+      wallet_id: number;
+      category_id: number;
+    } | null> {
+      const rows = await driver.query<{
+        wallet_id: number;
+        category_id: number;
+      }>(
+        "SELECT wallet_id, category_id FROM expense_entries ORDER BY id DESC LIMIT 1",
+      );
+      return rows[0] ?? null;
+    },
+
+    /**
      * Partial update: only the provided fields are written (`undefined`
      * leaves the column unchanged; explicit `null` clears a nullable one), and
      * the op records exactly those fields (§6.1).

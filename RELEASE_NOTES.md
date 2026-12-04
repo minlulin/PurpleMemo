@@ -1,8 +1,8 @@
 # Purple Memo — next release (unreleased)
 
 > These notes describe work on `dev` after 0.5.0. The published 0.5.0
-> shipped the previous schema version; the v17 habit columns below are
-> not in it. The heading becomes the new version number at the next
+> shipped the previous schema version; the v17 habit columns and the v18
+> capture sync below are not in it. The heading becomes the new version number at the next
 > release bump.
 
 Purple Memo is a personal offline notebook and life/money manager for one
@@ -13,9 +13,10 @@ This release adds five more themes, fingerprint or face unlock on the phone, a
 pairing that survives the panel closing, a line in Settings that tells you when
 you last backed up, a water tracker with a daily goal and reminders, and habit
 schedules — daily, chosen weekdays, a weekly target or a measurable amount.
-Nothing you already have is rewritten: this build **moves to schema v17**, and
-the migrations only add the new water table, four contact fields and six habit
-columns (see *Scope and compatibility*).
+Nothing you already have is rewritten: this build **moves to schema v18**, and
+the migrations only add the new water table, four contact fields, six habit
+columns and a synced identity for quick captures (see *Scope and
+compatibility*).
 
 ## Install the phone app
 
@@ -174,11 +175,13 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v17.** The migrations add the water ledger
+- **This release moves to schema v18.** The migrations add the water ledger
   (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
-  filled by a vCard import) and six habit columns (`schedule_kind`,
+  filled by a vCard import), six habit columns (`schedule_kind`,
   `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and
-  `amount` on `habit_logs`); they rewrite and remove nothing. A habit check-in
+  `amount` on `habit_logs`) and a cross-device `uid` on quick captures; the
+  capture table is rebuilt so an expense can be its target, and every capture
+  is kept with its id. They rewrite and remove nothing else. A habit check-in
   keeps `done = 1` and a skip is a row with `done = 0, skipped = 1`, so an
   existing check-in reads the same as before. A backup taken by
   the previous release imports unchanged — the new table arrives empty and the

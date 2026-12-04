@@ -20,6 +20,10 @@ export const enInbox = {
     "That capture was archived, so there is nothing to convert.",
   "inbox.convertFailed":
     "The capture was not converted and nothing was written. Try again.",
+  "inbox.convertExpenseForm":
+    "An expense needs an amount, a category and a wallet. Choose them first.",
+  "inbox.expenseTitle": "Turn this capture into an expense",
+  "inbox.saveExpense": "Save expense",
   "inbox.convertedToast": "Converted to {target} #{id}.",
   "inbox.earlier": "Earlier",
   "inbox.earlierBadge": "converted & archived",
@@ -38,6 +42,8 @@ export const enInbox = {
   "inbox.makeNote": "Make a note",
   "inbox.makeTask": "Make a task",
   "inbox.addToJournal": "Add to today's journal",
+  "inbox.makeExpense": "Make an expense",
+  "inbox.target.expense": "expense",
   "inbox.what.capture": "capture",
   "inbox.what.convertedCapture": "converted capture",
   "inbox.what.archivedCapture": "archived capture",
@@ -63,6 +69,10 @@ export const myInbox: Record<keyof typeof enInbox, string> = {
     "အဆိုပါ ဖမ်းယူမှုကို စုစည်းသိမ်းထားပြီးဖြစ်သောကြောင့် ပြောင်းလဲ၍ မရပါ။",
   "inbox.convertFailed":
     "ဖမ်းယူမှုကို ပြောင်းလဲခြင်း မပြုနိုင်ခဲ့ပါ။ ဘာမျှ မရေးသိမ်းထားပါ။ ထပ်မံကြိုးစားပါ။",
+  "inbox.convertExpenseForm":
+    "အသုံးစရိတ်အတွက် ပမာဏ၊ အမျိုးအစားနှင့် ပိုက်ဆံအိတ် လိုအပ်သည်။ ဦးစွာ ရွေးပါ။",
+  "inbox.expenseTitle": "ဤဖမ်းယူမှုကို အသုံးစရိတ်အဖြစ် ပြောင်းမည်",
+  "inbox.saveExpense": "အသုံးစရိတ် သိမ်းမည်",
   "inbox.convertedToast": "{target} #{id} သို့ ပြောင်းလဲပြီးပါပြီ။",
   "inbox.earlier": "ယခင်က",
   "inbox.earlierBadge": "ပြောင်းလဲပြီး စုစည်းထားသည်",
@@ -81,6 +91,8 @@ export const myInbox: Record<keyof typeof enInbox, string> = {
   "inbox.makeNote": "မှတ်စုတစ်ခု ပြုလုပ်မည်",
   "inbox.makeTask": "လုပ်ငန်းတစ်ခု ပြုလုပ်မည်",
   "inbox.addToJournal": "ယနေ့ ဒိုင်ယာရီသို့ ထည့်မည်",
+  "inbox.makeExpense": "အသုံးစရိတ် ပြုလုပ်မည်",
+  "inbox.target.expense": "အသုံးစရိတ်",
   "inbox.what.capture": "ဖမ်းယူမှု",
   "inbox.what.convertedCapture": "ပြောင်းလဲထားသော ဖမ်းယူမှု",
   "inbox.what.archivedCapture": "စုစည်းထားသော ဖမ်းယူမှု",
