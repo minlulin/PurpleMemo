@@ -76,8 +76,8 @@ test("the inbox conversion folds the day's draft, base read first (D1)", () => {
   );
   assert.match(
     fold,
-    /appendJournalBlock\(draft\.content, journalBlock\(body\)\)/,
-    "the draft gains the exact block the row gained — through the same journalBlock helper the batch uses",
+    /appendJournalBlock\(draft\.content, body\)/,
+    "the draft gains the exact block the row gained — the same separator helper the batch uses",
   );
   assert.match(
     fold,

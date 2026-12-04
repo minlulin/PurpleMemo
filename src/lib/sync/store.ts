@@ -136,9 +136,10 @@ function nowIso(now: Date): string {
 }
 
 /**
- * Nothing outside the 18-table allowlist may enter the outbox or a tombstone.
- * §2.2 keeps credentials and the inbox out of sync entirely, and an op that
- * reaches the transport for an excluded table is a leak, not a bug report.
+ * Nothing outside the allowlist may enter the outbox or a tombstone. §2.2
+ * keeps credentials, settings and the sync bookkeeping tables out of sync
+ * entirely, and an op that reaches the transport for an excluded table is a
+ * leak, not a bug report.
  */
 export function assertSyncTable(table: string): asserts table is SyncTable {
   if (!isSyncTable(table)) {
@@ -364,27 +365,30 @@ export interface SqlPayloadOutboxEntry {
 }
 
 /**
- * `outboxStatements` for an entry whose payload is a SQL JSON expression.
+ * `outboxStatements` for ONE entry whose payload is a SQL JSON expression.
  *
  * Deliberately narrow: callers that can name their fields as an object keep
  * using `outboxStatements`. Field stamps are empty — the op still carries the
  * Lamport counter, which is what a peer's last-writer rule reads.
  */
-export function outboxStatementsWithSqlPayload(
-  entries: readonly SqlPayloadOutboxEntry[],
+export function outboxStatementWithSqlPayload(
+  entry: SqlPayloadOutboxEntry,
   now: Date = new Date(),
   guard?: OutboxGuard,
 ): BatchStatement[] {
+  assertSyncTable(entry.table);
   const stamp = nowIso(now);
   const guardParams = guard?.params ?? [];
-  const out: BatchStatement[] = [];
-  for (const entry of entries) {
-    assertSyncTable(entry.table);
-    const opId = crypto.randomUUID();
-    out.push(bumpClock(stamp));
-    const where =
-      guard === undefined ? "" : `\n            WHERE EXISTS (${guard.sql})`;
-    out.push({
+  const opId = crypto.randomUUID();
+  const where =
+    guard === undefined ? "" : `\n            WHERE EXISTS (${guard.sql})`;
+  const stampWhere =
+    guard === undefined
+      ? ""
+      : `\n                   WHERE EXISTS (${guard.sql})`;
+  return [
+    bumpClock(stamp),
+    {
       sql: `INSERT INTO sync_outbox (device_id, seq, op_id, entity_table, entity_uid, op, base_counter, counter, field_stamps, payload, created_at)
             SELECT (SELECT device_id FROM sync_state WHERE id = 1),
                    (SELECT last_seq FROM sync_state WHERE id = 1),
@@ -399,12 +403,8 @@ export function outboxStatementsWithSqlPayload(
         stamp,
         ...guardParams,
       ],
-    });
-    const stampWhere =
-      guard === undefined
-        ? ""
-        : `\n                   WHERE EXISTS (${guard.sql})`;
-    out.push({
+    },
+    {
       sql: `INSERT INTO sync_row_stamps (entity_table, entity_uid, counter, device_id, op_id, field_stamps, updated_at)
             SELECT ?, ?, (SELECT lamport FROM sync_state WHERE id = 1),
                    (SELECT device_id FROM sync_state WHERE id = 1), ?, '{}', ?${stampWhere}
@@ -415,9 +415,8 @@ export function outboxStatementsWithSqlPayload(
               field_stamps = excluded.field_stamps,
               updated_at = excluded.updated_at`,
       params: [entry.table, entry.uid, opId, stamp, ...guardParams],
-    });
-  }
-  return out;
+    },
+  ];
 }
 
 /** `outboxStatements` for deletes only, so call sites read as they mean. */

@@ -34,7 +34,7 @@ import {
 import { errText } from "../lib/errors.ts";
 import { formatDateTime } from "../lib/format.ts";
 import type { MessageKey } from "../lib/i18n.ts";
-import { journalBlock, targetKey } from "../lib/inbox.ts";
+import { targetKey } from "../lib/inbox.ts";
 import { createLoadGuard } from "../lib/loads.ts";
 import { parseMMK } from "../lib/money.ts";
 import { parseQuickAdd } from "../lib/quickAdd.ts";
@@ -89,9 +89,9 @@ async function foldJournalDraft(
       // The batch stamps the row's `updated_at` with today's date.
       baseUpdatedAt: todayLocal(),
       savedAt: Date.now(),
-      // The same helper the batch's `excluded.content` goes through, so the
-      // draft and the row can never disagree on what the block is.
-      content: appendJournalBlock(draft.content, journalBlock(body)),
+      // The same `appendJournalBlock` the batch's `excluded.content` goes
+      // through, so the draft and the row can never disagree on the block.
+      content: appendJournalBlock(draft.content, body),
     });
   } catch {
     // Best-effort: the appended entry is already stored.

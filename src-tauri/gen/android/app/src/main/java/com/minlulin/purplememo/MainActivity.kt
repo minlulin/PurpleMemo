@@ -75,7 +75,7 @@ class MainActivity : TauriActivity() {
       .map { it.trim() }
       .filter { it.isNotEmpty() }
       .joinToString("\n\n")
-    ShareIntake.accept(this, text)
+    ShareIntake.accept(text)
   }
 
   override fun onResume() {

@@ -28,7 +28,6 @@ import {
   convertStatements,
   createInboxRepo,
   inboxTitle,
-  journalBlock,
   targetKey,
 } from "./inbox.ts";
 import type { InboxRow } from "./types.ts";
@@ -265,13 +264,6 @@ test("a derived title never invents more than the body says", () => {
 test("a one-line capture keeps its full text as the title", () => {
   const body = "call the supplier about the 40,000 kyat invoice";
   assert.equal(inboxTitle(body), body);
-});
-
-test("the journal block is the captured text, unmodified", () => {
-  assert.equal(
-    journalBlock("thought one\nthought two"),
-    "thought one\nthought two",
-  );
 });
 
 test("the inbox and the notes flow share one journal separator", () => {

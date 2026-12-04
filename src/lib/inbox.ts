@@ -24,7 +24,7 @@ import { type MessageKey, type MessageParams, translate } from "./i18n.ts";
 import {
   deleteStatements,
   outboxStatements,
-  outboxStatementsWithSqlPayload,
+  outboxStatementWithSqlPayload,
   readRowId,
   readRowUid,
 } from "./sync/store.ts";
@@ -120,11 +120,6 @@ export function inboxTitle(body: string): string {
   return "";
 }
 
-/** The block appended to today's journal entry, exactly as captured. */
-export function journalBlock(body: string): string {
-  return body;
-}
-
 /**
  * Claim guard shared by every conversion.
  *
@@ -133,6 +128,16 @@ export function journalBlock(body: string): string {
  * race writes nothing at all rather than a second target.
  */
 const OPEN_CLAIM = "SELECT 1 FROM inbox_items WHERE id = ? AND status = 'open'";
+
+/**
+ * The one thing in a conversion batch that names the target row without
+ * depending on statement order: a created row's uid, or the journal's date.
+ * The sync op and the claim both resolve `converted_id` through it.
+ */
+interface TargetRef {
+  sql: string;
+  params: readonly unknown[];
+}
 
 /**
  * The claim, and the LAST statement of every conversion.
@@ -145,22 +150,17 @@ const OPEN_CLAIM = "SELECT 1 FROM inbox_items WHERE id = ? AND status = 'open'";
  */
 function claimStatement(
   type: InboxTarget,
-  idSelect: string,
-  idSelectParams: readonly unknown[],
+  ref: TargetRef,
   inboxId: number,
 ): BatchStatement {
   return {
     sql: `UPDATE inbox_items
-          SET status = 'converted', converted_type = ?, converted_id = ${idSelect}
+          SET status = 'converted', converted_type = ?, converted_id = ${ref.sql}
           WHERE id = ? AND status = 'open'`,
-    params: [type, ...idSelectParams, inboxId],
+    params: [type, ...ref.params, inboxId],
   };
 }
 
-/**
- * The batch for one conversion. Exported for tests: the SQL is the guarantee,
- * so it is asserted directly rather than through a mock's call log.
- */
 /**
  * The capture's own update, recorded for sync in the same batch.
  *
@@ -172,26 +172,27 @@ function claimStatement(
 function inboxConvertedStatements(
   inboxUid: string | null,
   target: InboxTarget,
-  idSelect: string,
-  idSelectParams: readonly unknown[],
+  ref: TargetRef,
   id: number,
 ): BatchStatement[] {
   if (inboxUid === null) return [];
-  return outboxStatementsWithSqlPayload(
-    [
-      {
-        table: "inbox_items",
-        uid: inboxUid,
-        kind: "update",
-        payloadSql: `json_object('status', 'converted', 'converted_type', ?, 'converted_id', ${idSelect})`,
-        payloadParams: [target, ...idSelectParams],
-      },
-    ],
+  return outboxStatementWithSqlPayload(
+    {
+      table: "inbox_items",
+      uid: inboxUid,
+      kind: "update",
+      payloadSql: `json_object('status', 'converted', 'converted_type', ?, 'converted_id', ${ref.sql})`,
+      payloadParams: [target, ...ref.params],
+    },
     undefined,
     { sql: OPEN_CLAIM, params: [id] },
   );
 }
 
+/**
+ * The batch for one conversion. Exported for tests: the SQL is the guarantee,
+ * so it is asserted directly rather than through a mock's call log.
+ */
 export function convertStatements(
   id: number,
   target: InboxTarget,
@@ -219,6 +220,10 @@ export function convertStatements(
       created_at: today,
       updated_at: today,
     };
+    const ref: TargetRef = {
+      sql: "(SELECT id FROM notes WHERE uid = ?)",
+      params: [uid],
+    };
     return [
       {
         sql: `INSERT INTO notes (title, content, tags, collection_id, pinned, archived, created_at, updated_at, uid)
@@ -236,14 +241,8 @@ export function convertStatements(
         undefined,
         { sql: OPEN_CLAIM, params: [id] },
       ),
-      ...inboxConvertedStatements(
-        inboxUid,
-        "note",
-        "(SELECT id FROM notes WHERE uid = ?)",
-        [uid],
-        id,
-      ),
-      claimStatement("note", "(SELECT id FROM notes WHERE uid = ?)", [uid], id),
+      ...inboxConvertedStatements(inboxUid, "note", ref, id),
+      claimStatement("note", ref, id),
     ];
   }
   if (target === "task") {
@@ -254,9 +253,13 @@ export function convertStatements(
       title: body,
       due_date: null,
       done: 0,
-      repeat: "none" as const,
+      repeat: "none",
       note: "",
       created_at: today,
+    };
+    const ref: TargetRef = {
+      sql: "(SELECT id FROM tasks WHERE uid = ?)",
+      params: [uid],
     };
     return [
       {
@@ -270,14 +273,8 @@ export function convertStatements(
         undefined,
         { sql: OPEN_CLAIM, params: [id] },
       ),
-      ...inboxConvertedStatements(
-        inboxUid,
-        "task",
-        "(SELECT id FROM tasks WHERE uid = ?)",
-        [uid],
-        id,
-      ),
-      claimStatement("task", "(SELECT id FROM tasks WHERE uid = ?)", [uid], id),
+      ...inboxConvertedStatements(inboxUid, "task", ref, id),
+      claimStatement("task", ref, id),
     ];
   }
   if (target === "journal") {
@@ -285,6 +282,10 @@ export function convertStatements(
     // SHARED: the block is appended to whatever is there, and a day that does
     // not exist yet is created holding just the block. Existing text is never
     // replaced — that is the whole point of the ON CONFLICT clause.
+    const ref: TargetRef = {
+      sql: "(SELECT id FROM journal_entries WHERE entry_date = ?)",
+      params: [entryDate],
+    };
     return [
       {
         sql: `INSERT INTO journal_entries (entry_date, content, created_at, updated_at)
@@ -293,28 +294,10 @@ export function convertStatements(
               ON CONFLICT(entry_date) DO UPDATE SET
                 content = journal_entries.content || ? || excluded.content,
                 updated_at = excluded.updated_at`,
-        params: [
-          entryDate,
-          journalBlock(body),
-          today,
-          today,
-          id,
-          JOURNAL_BLOCK_SEPARATOR,
-        ],
+        params: [entryDate, body, today, today, id, JOURNAL_BLOCK_SEPARATOR],
       },
-      ...inboxConvertedStatements(
-        inboxUid,
-        "journal",
-        "(SELECT id FROM journal_entries WHERE entry_date = ?)",
-        [entryDate],
-        id,
-      ),
-      claimStatement(
-        "journal",
-        "(SELECT id FROM journal_entries WHERE entry_date = ?)",
-        [entryDate],
-        id,
-      ),
+      ...inboxConvertedStatements(inboxUid, "journal", ref, id),
+      claimStatement("journal", ref, id),
     ];
   }
   if (target === "expense") {
@@ -333,6 +316,10 @@ export function convertStatements(
       entry_date: expense.entryDate,
       note: expense.note,
       created_at: today,
+    };
+    const ref: TargetRef = {
+      sql: "(SELECT id FROM expense_entries WHERE uid = ?)",
+      params: [uid],
     };
     return [
       {
@@ -355,19 +342,8 @@ export function convertStatements(
         undefined,
         { sql: OPEN_CLAIM, params: [id] },
       ),
-      ...inboxConvertedStatements(
-        inboxUid,
-        "expense",
-        "(SELECT id FROM expense_entries WHERE uid = ?)",
-        [uid],
-        id,
-      ),
-      claimStatement(
-        "expense",
-        "(SELECT id FROM expense_entries WHERE uid = ?)",
-        [uid],
-        id,
-      ),
+      ...inboxConvertedStatements(inboxUid, "expense", ref, id),
+      claimStatement("expense", ref, id),
     ];
   }
   throw new Error(`Unknown capture target ${target}.`);
@@ -491,9 +467,9 @@ export function createInboxRepo(driver: DataDriver) {
           uid
             ? [
                 {
-                  table: "inbox_items" as const,
+                  table: "inbox_items",
                   uid,
-                  kind: "update" as const,
+                  kind: "update",
                   fields: { status: "archived" },
                 },
               ]
@@ -512,9 +488,7 @@ export function createInboxRepo(driver: DataDriver) {
       const uid = await readRowUid(driver, "inbox_items", id);
       await driver.batch([
         { sql: "DELETE FROM inbox_items WHERE id = ?", params: [id] },
-        ...deleteStatements(
-          uid ? [{ table: "inbox_items" as const, uid }] : [],
-        ),
+        ...deleteStatements(uid ? [{ table: "inbox_items", uid }] : []),
       ]);
     },
 

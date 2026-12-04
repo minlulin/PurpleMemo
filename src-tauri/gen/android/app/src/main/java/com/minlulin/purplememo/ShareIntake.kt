@@ -26,8 +26,14 @@ object ShareIntake {
     appContext = context.applicationContext
   }
 
-  /** Store the newest share, replacing one that was never taken. */
-  fun accept(context: Context, text: String?) {
+  /**
+   * Store the newest share, replacing one that was never taken.
+   *
+   * `install` has run in `onCreate` before any intent is handled, so the
+   * application context is present.
+   */
+  fun accept(text: String?) {
+    val context = appContext ?: return
     val trimmed = text?.trim().orEmpty()
     if (trimmed.isEmpty()) return
     prefs(context).edit().putString(KEY, trimmed).apply()
