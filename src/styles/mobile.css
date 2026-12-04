@@ -394,6 +394,25 @@
   text-decoration: line-through;
 }
 
+/* A habit the schedule does not ask for today: it reads, it does not invite. */
+.mobile-row.is-rest {
+  cursor: default;
+  opacity: 0.85;
+}
+
+/* The measurable check-in's inline amount field, under its own row. */
+.mobile-habit-amount {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-2);
+}
+
+.mobile-habit-amount .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .mobile-chips {
   display: flex;
   flex-wrap: wrap;

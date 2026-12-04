@@ -73,6 +73,22 @@ export function parsePrompts(value: unknown): string[] | null {
 }
 
 /**
+ * The prompts a picker shows for one kind: the writer's saved list when there
+ * is one, else the built-ins in the reader's language.
+ *
+ * Shared so the desktop editor and the phone's compose form resolve the same
+ * stored row the same way — a phone must not fall back to English built-ins
+ * because it read the list itself.
+ */
+export function pickerPrompts(
+  kind: TemplateKind,
+  saved: string[] | null,
+  t: (key: MessageKey) => string,
+): string[] {
+  return saved ?? BUILT_IN_TEMPLATES[kind].map((key) => t(key));
+}
+
+/**
  * `list` with `raw` appended, or `null` when it cannot be added: an empty
  * prompt, one over the ceiling, one already on the list, or a full list.
  * Returning `null` rather than the unchanged list is what lets the Settings

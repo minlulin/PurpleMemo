@@ -2,9 +2,10 @@
 // Dashboard preview opens as its own route, so the Android back gesture
 // closes it instead of leaving the app.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { notesRepo } from "../../data/app.ts";
+import { notesRepo, settingsRepo } from "../../data/app.ts";
+import { pickerPrompts, seedContent } from "../../lib/templates.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import {
   MarkdownDocument,
@@ -62,6 +63,26 @@ export function NoteCompose({ onDone }: { onDone: () => void }) {
   const [content, setContent] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  /**
+   * This phone's own note prompts (`null` = none saved): the list lives in
+   * `settings`, which never syncs, so each device keeps its own. A failure
+   * leaves the built-ins in place — a prompt row is an aid, never a reason to
+   * refuse the editor.
+   */
+  const [savedPrompts, setSavedPrompts] = useState<string[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void settingsRepo
+      .getPrompts("note")
+      .then((list) => {
+        if (!cancelled) setSavedPrompts(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const prompts = pickerPrompts("note", savedPrompts, t);
   const empty = title.trim() === "" && content.trim() === "";
 
   const save = async () => {
@@ -97,6 +118,26 @@ export function NoteCompose({ onDone }: { onDone: () => void }) {
             onChange={(event) => setTitle(event.currentTarget.value)}
           />
         </label>
+        {prompts.length > 0 ? (
+          <div className="mobile-field">
+            <span>{t("templates.pickNote")}</span>
+            <div className="mobile-chips">
+              {prompts.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  className="mobile-chip"
+                  title={prompt}
+                  onClick={() =>
+                    setContent((current) => seedContent(current, prompt))
+                  }
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <label className="mobile-field">
           <span>{t("notes.contentAria")}</span>
           <textarea

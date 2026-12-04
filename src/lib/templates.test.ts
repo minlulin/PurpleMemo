@@ -6,9 +6,11 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import {
+  BUILT_IN_TEMPLATES,
   MAX_PROMPT_CHARS,
   MAX_PROMPTS_PER_KIND,
   parsePrompts,
+  pickerPrompts,
   seedContent,
   withoutPrompt,
   withPrompt,
@@ -54,6 +56,24 @@ test("adding a prompt refuses empty, duplicate, over-long and full lists", () =>
 test("removing a prompt removes exactly that one", () => {
   assert.deepEqual(withoutPrompt(["A", "B", "C"], "B"), ["A", "C"]);
   assert.deepEqual(withoutPrompt(["A"], "missing"), ["A"]);
+});
+
+test("a picker shows the saved list, else built-ins in the reader's language", () => {
+  // The phone reads the same stored row through this helper: a saved list —
+  // including an empty one — is used as stored, and the built-ins are resolved
+  // through `t()` so a Burmese reader is not seeded with English sentences.
+  assert.deepEqual(
+    pickerPrompts("note", ["A", "B"], (key) => `t:${key}`),
+    ["A", "B"],
+  );
+  assert.deepEqual(
+    pickerPrompts("note", [], (key) => `t:${key}`),
+    [],
+  );
+  assert.deepEqual(
+    pickerPrompts("journal", null, (key) => `t:${key}`),
+    BUILT_IN_TEMPLATES.journal.map((key) => `t:${key}`),
+  );
 });
 
 test("a picked prompt seeds an empty editor or follows what is written", () => {

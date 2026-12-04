@@ -13,11 +13,7 @@ import {
 import { onThisDay } from "../../lib/dashboard.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import { recordedBalanceCents } from "../../lib/mobileBudget.ts";
-import {
-  habitDoneToday,
-  pinnedNotes,
-  urgentTasks,
-} from "../../lib/mobileDashboard.ts";
+import { pinnedNotes, urgentTasks } from "../../lib/mobileDashboard.ts";
 import { formatMMK } from "../../lib/money.ts";
 import type { TaskRow } from "../../lib/types.ts";
 import { dailyGoalMl } from "../../lib/water.ts";
@@ -26,6 +22,7 @@ import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { WaterCard } from "../WaterCard.tsx";
 import { LoadMessage, useLoad } from "./common.tsx";
+import { HabitCheckinRow } from "./habits.tsx";
 import { MobileSearch } from "./search.tsx";
 
 export function DashboardScreen({
@@ -104,19 +101,6 @@ export function DashboardScreen({
       reload();
     } catch {
       setWriteFailed(true);
-    }
-  };
-
-  const toggleHabit = async (habitId: number, date: string) => {
-    setBusyKey(`habit:${habitId}`);
-    setWriteFailed(false);
-    try {
-      await habitsRepo.toggleLog(habitId, date);
-      reload();
-    } catch {
-      setWriteFailed(true);
-    } finally {
-      setBusyKey(null);
     }
   };
 
@@ -323,34 +307,16 @@ export function DashboardScreen({
           className="mobile-list"
           aria-label={t("mobile.dashboard.habitsAria")}
         >
-          {habits.map((progress) => {
-            const done = habitDoneToday(progress.week, today);
-            return (
-              <li key={progress.habit.id}>
-                <label className={done ? "mobile-row is-done" : "mobile-row"}>
-                  <input
-                    type="checkbox"
-                    checked={done}
-                    disabled={busyKey === `habit:${progress.habit.id}`}
-                    aria-label={
-                      done
-                        ? t("mobile.markNotDoneOf", {
-                            title: progress.habit.name,
-                          })
-                        : t("mobile.markDoneOf", { title: progress.habit.name })
-                    }
-                    onChange={() => void toggleHabit(progress.habit.id, today)}
-                  />
-                  <span className="mobile-row-text">
-                    {progress.habit.name}
-                    <span className="mobile-row-meta">
-                      {t("habits.strength", { score: progress.score })}
-                    </span>
-                  </span>
-                </label>
-              </li>
-            );
-          })}
+          {habits.map((progress) => (
+            <li key={progress.habit.id}>
+              <HabitCheckinRow
+                progress={progress}
+                today={today}
+                onChanged={reload}
+                onFailed={() => setWriteFailed(true)}
+              />
+            </li>
+          ))}
         </ul>
       </div>
 

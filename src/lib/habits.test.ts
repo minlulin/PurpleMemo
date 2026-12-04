@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
+import type { BatchStatement } from "../data/driver.ts";
 import { createMockDriver } from "../data/mock-driver.ts";
 import { at } from "../test-utils.ts";
 import { addDays } from "./dates.ts";
@@ -315,4 +316,44 @@ test("habitProgressList: a limit caps the habit list, never the dates", async ()
     1,
     "history is not truncated by the cap",
   );
+});
+
+// -- A measurable check-in (the phone's amount field) ------------------------
+
+test("logAmount inserts the amount instead of a zero check-in", async () => {
+  // getLog finds no row, then readRowUid resolves the habit's uid.
+  const driver = createMockDriver({ results: [[], [{ uid: "habit-uid" }]] });
+  const habits = createHabitsRepo(driver);
+  await habits.logAmount(1, "2026-12-03", 12);
+
+  const statements = at(driver.callsTo("batch"), 0, "batch")
+    .args[0] as BatchStatement[];
+  const insert = at(statements, 0, "statements");
+  assert.match(insert.sql, /INSERT INTO habit_logs/);
+  assert.deepEqual(insert.params?.slice(0, 3), [1, "2026-12-03", 12]);
+  // The change travels to the peer with the same amount on it.
+  const fields = statements
+    .flatMap((statement) => statement.params ?? [])
+    .filter(
+      (param): param is string =>
+        typeof param === "string" && param.includes('"amount"'),
+    );
+  assert.ok(
+    fields.some((value) => value.includes('"amount":12')),
+    "the outbox op carries the amount",
+  );
+});
+
+test("logAmount corrects an existing day's amount instead of adding a row", async () => {
+  const driver = createMockDriver({
+    results: [[{ id: 9, uid: "log-uid" }], [{ uid: "habit-uid" }]],
+  });
+  const habits = createHabitsRepo(driver);
+  await habits.logAmount(1, "2026-12-03", 7);
+
+  const statements = at(driver.callsTo("batch"), 0, "batch")
+    .args[0] as BatchStatement[];
+  const update = at(statements, 0, "statements");
+  assert.match(update.sql, /UPDATE habit_logs SET done = 1/);
+  assert.deepEqual(update.params, [7, 9]);
 });

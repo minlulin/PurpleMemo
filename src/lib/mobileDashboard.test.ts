@@ -1,6 +1,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { habitDoneToday, pinnedNotes, urgentTasks } from "./mobileDashboard.ts";
+import {
+  habitDoneToday,
+  phoneHabitState,
+  pinnedNotes,
+  urgentTasks,
+} from "./mobileDashboard.ts";
 import type { NoteListRow, TaskRow } from "./types.ts";
 
 function task(patch: Partial<TaskRow> & { id: number }): TaskRow {
@@ -86,4 +91,52 @@ test("habitDoneToday reads today's entry out of the week", () => {
   assert.equal(habitDoneToday(week, "2026-11-06"), false);
   assert.equal(habitDoneToday(week, "2026-11-05"), true);
   assert.equal(habitDoneToday([], "2026-11-06"), false);
+});
+
+test("phoneHabitState offers a check-in only while the schedule asks", () => {
+  const today = "2026-12-03";
+  const habit = { target_amount: 0 };
+  // Scheduled and unanswered: a live check-in.
+  assert.deepEqual(phoneHabitState({ week: [], due: true, habit }, today), {
+    done: false,
+    due: true,
+    target: 0,
+  });
+  // A weekday the schedule skips (or a weekly habit whose week is answered):
+  // `dueOn` said no, so the phone shows a resting row, not a live box.
+  assert.deepEqual(phoneHabitState({ week: [], due: false, habit }, today), {
+    done: false,
+    due: false,
+    target: 0,
+  });
+  // Already checked in: done wins even though `dueOn` is false — the box must
+  // stay live so the check-in can be undone.
+  const week = [
+    { date: "2026-12-02", done: true },
+    { date: today, done: true },
+  ];
+  assert.deepEqual(phoneHabitState({ week, due: false, habit }, today), {
+    done: true,
+    due: false,
+    target: 0,
+  });
+});
+
+test("phoneHabitState reads a measurable target, else leaves 0", () => {
+  const today = "2026-12-03";
+  const base = { week: [], due: true };
+  assert.equal(
+    phoneHabitState({ ...base, habit: { target_amount: 20 } }, today).target,
+    20,
+  );
+  assert.equal(
+    phoneHabitState({ ...base, habit: { target_amount: 0 } }, today).target,
+    0,
+  );
+  // A hand-edited or older row without the column stays a one-tap habit.
+  assert.equal(phoneHabitState({ ...base, habit: {} }, today).target, 0);
+  assert.equal(
+    phoneHabitState({ ...base, habit: { target_amount: null } }, today).target,
+    0,
+  );
 });

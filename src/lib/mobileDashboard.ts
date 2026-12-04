@@ -37,3 +37,43 @@ export function habitDoneToday(
 ): boolean {
   return week.some((day) => day.date === today && day.done);
 }
+
+/** What the phone shows for one habit today. */
+export interface PhoneHabitState {
+  /** Today's check-in is already logged. */
+  done: boolean;
+  /** The schedule asks for a check-in today and today is unanswered. */
+  due: boolean;
+  /** The check-in's target amount; 0 for a plain one-tap habit. */
+  target: number;
+}
+
+/**
+ * The phone's view of a habit row: done, due, or resting.
+ *
+ * `dueOn` (desktop) already answers "is this day still asked for?" — it is
+ * false for a day the schedule skips, for a weekly habit whose week is
+ * answered, and for a day already checked in. The phone needs to tell those
+ * apart so it can keep the check-in live only when the schedule asks for one
+ * today; a done row stays a checkbox so it can be un-checked.
+ *
+ * A target is read from the habit row itself, so a hand-edited or older row
+ * with no `target_amount` stays a one-tap habit rather than asking for an
+ * amount the habit never had.
+ */
+export function phoneHabitState(
+  progress: {
+    week: { date: string; done: boolean }[];
+    due: boolean;
+    habit: { target_amount?: number | null };
+  },
+  today: string,
+): PhoneHabitState {
+  const done = habitDoneToday(progress.week, today);
+  const target = progress.habit.target_amount;
+  return {
+    done,
+    due: progress.due && !done,
+    target: typeof target === "number" && target > 0 ? target : 0,
+  };
+}

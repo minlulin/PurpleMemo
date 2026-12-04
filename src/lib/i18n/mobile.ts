@@ -149,6 +149,7 @@ export const enMobile = {
     "Habits are created on the desktop — this phone can only check them in.",
   "mobile.habits.streak": "Current streak (days): {count}",
   "mobile.habits.best": "Best (days): {count}",
+  "mobile.habits.notDue": "Not due today",
   "mobile.vault.listAria": "Vault items",
   "mobile.vault.notSetUp":
     "There is no vault on this phone yet. Set up the vault password on the desktop, then come back — this screen never creates one.",
@@ -483,6 +484,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "အလေ့အထများကို ကွန်ပျူတာပေါ်တွင် ဖန်တီးသည် — ဤဖုန်းတွင် အမှတ်အသား လုပ်နိုင်သည် သာ။",
   "mobile.habits.streak": "လက်ရှိ ဆက်တိုက်: {count} ရက်",
   "mobile.habits.best": "အကောင်းဆုံး: {count} ရက်",
+  "mobile.habits.notDue": "ယနေ့ မလုပ်ရန် မဟုတ်ပါ",
   "mobile.vault.listAria": "လျှို့ဝှက်သေတ္တာ အရာများ",
   "mobile.vault.notSetUp":
     "ဤဖုန်းတွင် လျှို့ဝှက်သေတ္တာ မရှိသေးပါ။ ကွန်ပျူတာပေါ်တွင် စကားဝှက် သတ်မှတ်ပြီး ပြန်လာပါ — ဤနေရာတွင် ဖန်တီးမပေးပါ။",
