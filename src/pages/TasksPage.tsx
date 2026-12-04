@@ -10,6 +10,7 @@ import { EmptyState } from "../components/EmptyState.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { IconCalendar, IconTasks, IconUpload } from "../components/icons.tsx";
 import { LinksSection } from "../components/LinksSection.tsx";
+import { QuickAddChips, useQuickAdd } from "../components/QuickAddChips.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
@@ -20,6 +21,7 @@ import { errText } from "../lib/errors.ts";
 import { formatDate, formatDateTime } from "../lib/format.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import { createLoadGuard } from "../lib/loads.ts";
+import { quickAddReminderAt } from "../lib/quickAdd.ts";
 import { mapTaskRows, TASK_CSV_ALIASES } from "../lib/taskImport.ts";
 import type { LinkableEntity, ReminderRow, TaskRow } from "../lib/types.ts";
 
@@ -105,6 +107,8 @@ export default function TasksPage({
   const [dueDate, setDueDate] = useState("");
   const [repeat, setRepeat] = useState<Repeat>("none");
   const [note, setNote] = useState("");
+  /** What the title line reads as; a parsed day/repeat wins over the pickers. */
+  const quick = useQuickAdd(title, "task");
   /**
    * The day the loaded rows belong to (B8). The overdue badge reads this
    * instead of a date read in the render, so badge and rows come from one
@@ -213,22 +217,48 @@ export default function TasksPage({
 
   const addTask = async () => {
     if (savingRef.current) return;
-    const trimmed = title.trim();
-    if (trimmed.length === 0) return;
+    const finalTitle = quick.title.trim();
+    if (finalTitle.length === 0) return;
     savingRef.current = true;
     setSaving(true);
     try {
-      await tasksRepo.createTask({
-        title: trimmed,
-        dueDate: dueDate === "" ? null : dueDate,
-        repeat,
+      const id = await tasksRepo.createTask({
+        title: finalTitle,
+        dueDate: quick.due ?? (dueDate === "" ? null : dueDate),
+        repeat: quick.repeat ?? repeat,
         note: note.trim(),
       });
+      // Tasks have no clock of their own: a parsed time is a reminder at that
+      // moment. The task is already saved, so a reminder failure is reported
+      // without pretending the task was lost.
+      if (quick.time !== null) {
+        const remindAt = quickAddReminderAt(
+          { due: quick.due, time: quick.time },
+          todayLocal(),
+        );
+        if (remindAt !== null) {
+          try {
+            await tasksRepo.createReminder({ title: finalTitle, remindAt });
+          } catch (e) {
+            setError(errText(e));
+          }
+        }
+      }
       setTitle("");
+      quick.reset();
       setDueDate("");
       setNote("");
       setRepeat("none");
       await reload();
+      toast.success(t("tasks.added"), {
+        label: t("common.undo"),
+        run: () => {
+          void tasksRepo
+            .deleteTask(id)
+            .then(() => reload())
+            .catch(() => undefined);
+        },
+      });
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -454,6 +484,7 @@ export default function TasksPage({
               placeholder={t("tasks.titlePlaceholder")}
               onChange={(e) => setTitle(e.target.value)}
             />
+            <QuickAddChips parts={quick.parts} onRemove={quick.dismiss} />
           </label>
           <div className="form-grid">
             <label>

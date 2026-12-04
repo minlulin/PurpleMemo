@@ -44,6 +44,7 @@ import {
   LockScreen,
   SetupScreen,
 } from "./components/LockScreens.tsx";
+import { QuickAddChips, useQuickAdd } from "./components/QuickAddChips.tsx";
 import { ResetResultScreen } from "./components/ResetScreen.tsx";
 import { Skeleton } from "./components/Skeleton.tsx";
 import { ToastProvider, useToast } from "./components/Toast.tsx";
@@ -648,6 +649,8 @@ function AppShell() {
   const capturingRef = useRef(false);
   const [capturing, setCapturing] = useState(false);
   const [capturesMade, setCapturesMade] = useState(0);
+  /** What the line reads as, shown as removable chips under the memo. */
+  const captureQuick = useQuickAdd(captureText, "capture");
 
   const openCapture = useCallback(() => {
     setCaptureError(null);
@@ -664,11 +667,22 @@ function AppShell() {
     setCapturing(true);
     setCaptureError(null);
     try {
-      await inboxRepo.create(captureText);
+      const id = await inboxRepo.create(captureText);
       setCaptureText("");
+      captureQuick.reset();
       setCaptureOpen(false);
       setCapturesMade((n) => n + 1);
-      toast.success(t("capture.saved"));
+      // One tap reverses a reading the writer did not mean: the capture is
+      // deleted, and the inbox re-reads because `capturesMade` moved again.
+      toast.success(t("capture.saved"), {
+        label: t("common.undo"),
+        run: () => {
+          void inboxRepo
+            .deleteItem(id)
+            .then(() => setCapturesMade((n) => n + 1))
+            .catch(() => undefined);
+        },
+      });
     } catch (e) {
       setCaptureError(errText(e));
     } finally {
@@ -1468,6 +1482,10 @@ function AppShell() {
                     void submitCapture();
                   }
                 }}
+              />
+              <QuickAddChips
+                parts={captureQuick.parts}
+                onRemove={captureQuick.dismiss}
               />
             </label>
             {captureError ? (

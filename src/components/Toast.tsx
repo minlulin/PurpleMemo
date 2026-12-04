@@ -20,16 +20,24 @@ import { useT } from "./useTranslation.ts";
 
 export type ToastTone = "success" | "error" | "info";
 
+/** One action a toast can offer — "Undo" after a save it can reverse. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 interface ToastItem {
   id: number;
   tone: ToastTone;
   message: string;
+  /** The optional one-tap reversal the message offers. */
+  action?: ToastAction;
   /** Animating out — the row stays mounted until the exit finishes. */
   leaving: boolean;
 }
 
 interface ToastApi {
-  success: (message: string) => void;
+  success: (message: string, action?: ToastAction) => void;
   error: (message: string) => void;
   info: (message: string) => void;
   dismiss: (id: number) => void;
@@ -84,11 +92,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const push = useCallback(
-    (tone: ToastTone, message: string) => {
+    (tone: ToastTone, message: string, action?: ToastAction) => {
       const id = nextId.current;
       nextId.current += 1;
       setToasts((list) =>
-        [...list, { id, tone, message, leaving: false }].slice(-MAX_TOASTS),
+        [
+          ...list,
+          { id, tone, message, ...(action ? { action } : {}), leaving: false },
+        ].slice(-MAX_TOASTS),
       );
       schedule(() => dismiss(id), TOAST_MS);
     },
@@ -105,7 +116,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<ToastApi>(
     () => ({
-      success: (message: string) => push("success", message),
+      success: (message: string, action?: ToastAction) =>
+        push("success", message, action),
       error: (message: string) => push("error", message),
       info: (message: string) => push("info", message),
       dismiss,
@@ -130,6 +142,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <IconInfo className="icon" />
             )}
             <span className="toast-message">{item.message}</span>
+            {item.action ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  item.action?.run();
+                  dismiss(item.id);
+                }}
+              >
+                {item.action.label}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn-ghost btn-icon"

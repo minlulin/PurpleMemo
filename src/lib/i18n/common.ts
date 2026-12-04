@@ -1,5 +1,6 @@
 export const enCommon = {
   "common.cancel": "Cancel",
+  "common.undo": "Undo",
   "common.delete": "Delete",
   "common.edit": "Edit",
   "common.save": "Save",
@@ -23,6 +24,7 @@ export const enCommon = {
 
 export const myCommon: Record<keyof typeof enCommon, string> = {
   "common.cancel": "ပယ်ဖျက်",
+  "common.undo": "ပြန်လုပ်မည်",
   "common.delete": "ဖျက်မည်",
   "common.edit": "ပြင်မည်",
   "common.save": "သိမ်းမည်",

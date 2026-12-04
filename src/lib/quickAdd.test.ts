@@ -5,7 +5,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { parseQuickAdd, restoreParsedPart } from "./quickAdd.ts";
+import {
+  parseQuickAdd,
+  quickAddReminderAt,
+  restoreParsedPart,
+} from "./quickAdd.ts";
 
 /** Thursday 3 December 2026, 10:00 local — the fixed "now" for the rules. */
 const NOW = new Date(2026, 11, 3, 10, 0);
@@ -185,6 +189,24 @@ test("an unparseable line survives verbatim", () => {
   }
   // Whitespace is kept exactly when nothing was taken out.
   assert.equal(parseQuickAdd("Buy    milk", NOW).title, "Buy    milk");
+});
+
+test("a parsed time maps to a reminder datetime; a date alone maps to none", () => {
+  const withTime = parseQuickAdd("Dentist tomorrow 3pm", NOW);
+  assert.equal(quickAddReminderAt(withTime, "2026-12-03"), "2026-12-04T15:00");
+  // A time with no day is today's — the parser already moved a passed time on.
+  assert.equal(
+    quickAddReminderAt(parseQuickAdd("Dentist 9pm", NOW), "2026-12-03"),
+    "2026-12-03T21:00",
+  );
+  assert.equal(
+    quickAddReminderAt(parseQuickAdd("Dentist tomorrow", NOW), "2026-12-03"),
+    null,
+  );
+  assert.equal(
+    quickAddReminderAt(parseQuickAdd("Dentist", NOW), "2026-12-03"),
+    null,
+  );
 });
 
 test("removing a chip puts its text back in the title verbatim", () => {

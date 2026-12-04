@@ -11,6 +11,11 @@ export const enCapture = {
   "capture.empty": "Type something before capturing.",
   "capture.saved": "Captured. It will wait in the inbox.",
   "capture.close": "Close new memo",
+  "capture.part.due": "Date",
+  "capture.part.time": "Time",
+  "capture.part.repeat": "Repeats",
+  "capture.part.amount": "Amount",
+  "capture.part.remove": "Remove {value} from the line",
 } as const;
 
 export const myCapture: Record<keyof typeof enCapture, string> = {
@@ -26,4 +31,9 @@ export const myCapture: Record<keyof typeof enCapture, string> = {
   "capture.empty": "မဖမ်းယူမီ တစ်ခုခု ရိုက်ထည့်ပါ။",
   "capture.saved": "ဖမ်းယူပြီးပါပြီ။ ဝင်စာထဲတွင် စောင့်နေပါမည်။",
   "capture.close": "မှတ်စုအသစ်ကို ပိတ်မည်",
+  "capture.part.due": "ရက်စွဲ",
+  "capture.part.time": "အချိန်",
+  "capture.part.repeat": "ထပ်ခါ",
+  "capture.part.amount": "ပမာဏ",
+  "capture.part.remove": "{value} ကို စာကြောင်းမှ ဖယ်မည်",
 };

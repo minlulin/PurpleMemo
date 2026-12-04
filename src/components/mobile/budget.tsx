@@ -9,6 +9,8 @@ import { entryFormReady } from "../../lib/mobileBudget.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
+import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
+import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 
@@ -217,6 +219,18 @@ export function EntryCompose({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const toast = useToast();
+  /** Only an amount is taken from the note line on this side of the form. */
+  const quick = useQuickAdd(note, "expense");
+
+  // A parsed amount prefills the field while it is still empty — never over
+  // something already typed.
+  useEffect(() => {
+    if (kind !== "expense" || quick.amount === null) return;
+    setAmount((current) =>
+      current.trim() === "" ? String(quick.amount) : current,
+    );
+  }, [kind, quick.amount]);
 
   const wallets = data?.wallets ?? [];
   const categories =
@@ -245,10 +259,20 @@ export function EntryCompose({
         categoryId: targetCategory,
         walletId: targetWallet,
         entryDate: entryDate === "" ? todayLocal() : entryDate,
-        note: note.trim(),
+        note: kind === "expense" ? quick.title.trim() : note.trim(),
       };
-      if (kind === "income") await budgetRepo.createIncomeEntry(input);
-      else await budgetRepo.createExpenseEntry(input);
+      if (kind === "income") {
+        await budgetRepo.createIncomeEntry(input);
+      } else {
+        const id = await budgetRepo.createExpenseEntry(input);
+        toast.success(t("budget.added"), {
+          label: t("common.undo"),
+          run: () => {
+            void budgetRepo.deleteExpenseEntry(id).catch(() => undefined);
+          },
+        });
+      }
+      quick.reset();
       onDone();
     } catch {
       setSaveFailed(true);
@@ -355,6 +379,7 @@ export function EntryCompose({
             placeholder={t("mobile.entry.notePlaceholder")}
             onChange={(event) => setNote(event.currentTarget.value)}
           />
+          <QuickAddChips parts={quick.parts} onRemove={quick.dismiss} />
         </label>
         <LoadMessage failed={saveFailed} />
         <div className="mobile-actions">

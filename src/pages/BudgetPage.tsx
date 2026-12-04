@@ -12,7 +12,9 @@ import {
   IconChevronRight,
   IconWallet,
 } from "../components/icons.tsx";
+import { QuickAddChips, useQuickAdd } from "../components/QuickAddChips.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
+import { useToast } from "../components/Toast.tsx";
 import { type Translate, useT } from "../components/useTranslation.ts";
 import { budgetRepo } from "../data/app.ts";
 import {
@@ -539,6 +541,9 @@ function EntriesView() {
   const [categoryId, setCategoryId] = useState<number | "">("");
   const [walletId, setWalletId] = useState<number | "">("");
   const [note, setNote] = useState("");
+  const toast = useToast();
+  /** What the note line reads as; only an amount is taken for an entry. */
+  const quick = useQuickAdd(note, "expense");
   const [editing, setEditing] = useState<{
     kind: "income" | "expense";
     id: number;
@@ -594,6 +599,16 @@ function EntriesView() {
     void refreshDay(date);
   }, [date, refreshDay]);
 
+  // A parsed amount prefills the field while it is still empty and this is a
+  // new entry. An edit keeps its stored amount, and typing is never
+  // overwritten: the parser offers a number, it does not own the field.
+  useEffect(() => {
+    if (kind !== "expense" || editing !== null || quick.amount === null) return;
+    setAmountRaw((current) =>
+      current.trim() === "" ? String(quick.amount) : current,
+    );
+  }, [kind, editing, quick.amount]);
+
   // Prospective limit warning for the expense being drafted (warn at
   // 80%, warn again when exceeded — never blocks the entry).
   useEffect(() => {
@@ -636,6 +651,7 @@ function EntriesView() {
     setCategoryId("");
     setNote("");
     setEditing(null);
+    quick.reset();
   };
 
   const submit = async () => {
@@ -656,7 +672,10 @@ function EntriesView() {
         categoryId,
         walletId,
         entryDate,
-        note: note.trim(),
+        note:
+          editing === null && kind === "expense"
+            ? quick.title.trim()
+            : note.trim(),
       };
       if (editing) {
         if (editing.kind !== kind) {
@@ -674,7 +693,16 @@ function EntriesView() {
       } else if (kind === "income") {
         await budgetRepo.createIncomeEntry(input);
       } else {
-        await budgetRepo.createExpenseEntry(input);
+        const id = await budgetRepo.createExpenseEntry(input);
+        toast.success(t("budget.added"), {
+          label: t("common.undo"),
+          run: () => {
+            void budgetRepo
+              .deleteExpenseEntry(id)
+              .then(() => refreshDay(entryDate))
+              .catch(() => undefined);
+          },
+        });
       }
       resetForm();
       if (date === entryDate) {
@@ -953,6 +981,7 @@ function EntriesView() {
               placeholder={t("budget.notePlaceholder")}
               onChange={(e) => setNote(e.target.value)}
             />
+            <QuickAddChips parts={quick.parts} onRemove={quick.dismiss} />
           </label>
           {limitInfo &&
           limitInfo.status !== "ok" &&

@@ -3,8 +3,11 @@
 import { useCallback, useState } from "react";
 import { tasksRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
+import { quickAddReminderAt } from "../../lib/quickAdd.ts";
 import type { TaskRow } from "../../lib/types.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
+import { useToast } from "../Toast.tsx";
 import { useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 import { RemindersPanel } from "./reminders.tsx";
@@ -96,20 +99,45 @@ export function TasksScreen({ onCompose }: { onCompose: () => void }) {
 
 export function TaskCompose({ onDone }: { onDone: () => void }) {
   const t = useT();
+  const toast = useToast();
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const quick = useQuickAdd(title, "task");
 
   const save = async () => {
-    if (title.trim() === "" || busy) return;
+    const finalTitle = quick.title.trim();
+    if (finalTitle === "" || busy) return;
     setBusy(true);
     setFailed(false);
     try {
-      await tasksRepo.createTask({
-        title: title.trim(),
-        dueDate: dueDate === "" ? null : dueDate,
+      const id = await tasksRepo.createTask({
+        title: finalTitle,
+        dueDate: quick.due ?? (dueDate === "" ? null : dueDate),
+        repeat: quick.repeat ?? undefined,
       });
+      if (quick.time !== null) {
+        const remindAt = quickAddReminderAt(
+          { due: quick.due, time: quick.time },
+          todayLocal(),
+        );
+        if (remindAt !== null) {
+          try {
+            await tasksRepo.createReminder({ title: finalTitle, remindAt });
+          } catch {
+            // The task is saved; a reminder that could not be armed is not a
+            // reason to claim the task failed.
+          }
+        }
+      }
+      toast.success(t("tasks.added"), {
+        label: t("common.undo"),
+        run: () => {
+          void tasksRepo.deleteTask(id).catch(() => undefined);
+        },
+      });
+      quick.reset();
       onDone();
     } catch {
       setFailed(true);
@@ -136,6 +164,7 @@ export function TaskCompose({ onDone }: { onDone: () => void }) {
             placeholder={t("tasks.titlePlaceholder")}
             onChange={(event) => setTitle(event.currentTarget.value)}
           />
+          <QuickAddChips parts={quick.parts} onRemove={quick.dismiss} />
         </label>
         <label className="mobile-field">
           <span>{t("tasks.dueLabel")}</span>

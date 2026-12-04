@@ -1,4 +1,5 @@
 export const enBudget = {
+  "budget.added": "Entry added.",
   // Budget — the first page moved off the English-only list (F6). One
   // namespace per page: the view tabs, the six sub-views, and the confirmation
   // nouns all read from here, so the language switch reaches the whole page.
@@ -151,6 +152,7 @@ export const myBudget: Record<keyof typeof enBudget, string> = {
   // included ({amount}, {spent}, {limit}, {percent}, {kind}, {name}, {id},
   // {date}, {title}, {view}, {year}). Numbers stay in their stored form; only
   // the words around them are translated.
+  "budget.added": "မှတ်တမ်း ထည့်ပြီးပါပြီ။",
   "budget.title": "ဘတ်ဂျက် ခြေရာခံစနစ်",
   "budget.subtitle":
     "ငွေသားအခြေခံ ကိုယ်ရေးကိုယ်တာ ဘဏ္ဍာရေး၊ ပိုက်ဆံအိတ် လက်ကျန်နှင့် လစဉ် အမျိုးအစား ကန့်သတ်ချက်များ",

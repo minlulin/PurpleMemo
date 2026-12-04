@@ -678,6 +678,22 @@ export function parseQuickAdd(
 }
 
 /**
+ * The reminder a parsed time asks for, or null when the line named no time.
+ *
+ * Tasks have no clock of their own, so a time becomes a reminder at that
+ * moment. A day the line named is kept; a time with no day is today's — the
+ * parser has already moved a time that passed to tomorrow, so "today" here is
+ * always still ahead.
+ */
+export function quickAddReminderAt(
+  parsed: Pick<QuickAddParse, "due" | "time">,
+  today: string,
+): string | null {
+  if (parsed.time === null) return null;
+  return `${parsed.due ?? today}T${parsed.time}`;
+}
+
+/**
  * Put a removed chip's text back at the end of the title. The chip is the only
  * record of what was taken out, so this is exact rather than a re-parse.
  */
