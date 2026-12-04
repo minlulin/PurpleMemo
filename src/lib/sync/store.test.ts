@@ -678,7 +678,7 @@ test("a restore bumps the generation, forces re-pair and drops the pre-restore o
   );
 });
 
-test("nothing outside the 17-table allowlist can enter the outbox or a tombstone", () => {
+test("nothing outside the 19-table allowlist can enter the outbox or a tombstone", () => {
   assert.throws(
     () =>
       outboxStatements([{ table: "contacts", uid: UID_NOTE, kind: "create" }]),

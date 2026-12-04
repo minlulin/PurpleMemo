@@ -303,7 +303,7 @@ pub(super) mod tests {
                            '2026-01-01', '2026-01-01');"
             ));
         }
-        conn.execute_batch(&sql).expect("seed the 17 tables");
+        conn.execute_batch(&sql).expect("seed the fixture tables");
     }
 
     pub(crate) fn snapshot_source(conn: Arc<Mutex<Connection>>) -> SnapshotSource {

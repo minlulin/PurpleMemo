@@ -37,10 +37,11 @@ export type SyncAuthority =
   | "desktop-owned"
   | "desktop-to-mobile";
 
-/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Eighteen
- * tables: the original seventeen plus `water_logs`, added with schema v15.
- * A drink is a create/delete row like a habit check-in, so it earns the same
- * two-way authority.
+/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Nineteen
+ * tables: the original seventeen, `water_logs` (schema v15) and `inbox_items`
+ * (schema v18). A drink is a create/delete row like a habit check-in, so it
+ * earns the same two-way authority; a capture is the same shape, and its
+ * conversion stays the desktop's write.
  *
  * F-3 (2026-11-16, owner's call): `shops` is create-only, not desktop-owned.
  * A new shop walking in is exactly the quick-capture case — the phone could

@@ -391,7 +391,7 @@ test("an op for a table outside the allowlist refuses the whole batch and writes
   assert.equal(valid.length, 1);
 
   // §2.2: a row that never leaves its device. Since Stage 3 every one of the
-  // seventeen synced tables moves, so the refusal has to be aimed at a table
+  // nineteen synced tables moves, so the refusal has to be aimed at a table
   // that is not on the allowlist at all.
   const leaky = syntheticOp(
     await deviceOf(pair.a),

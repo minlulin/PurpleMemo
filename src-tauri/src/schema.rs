@@ -1,7 +1,7 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 42 tables at `PRAGMA user_version = 17`: 41 regular tables + the
+//! 42 tables at `PRAGMA user_version = 18`: 41 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
 //! shadow tables are FTS internals, not part of the 41).
 //!
@@ -441,7 +441,7 @@ pub const SYNC_STORAGE_TABLES: [&str; 9] = [
 /// `db::init_schema`, which then stamps `user_version`.
 /// Schema v8 → v9: `sync_row_stamps`, the stamp of the value each row holds.
 ///
-/// §8.4's snapshot must be a read of the 18 tables "plus their tombstones", and
+/// §8.4's snapshot must be a read of the 19 tables "plus their tombstones", and
 /// §9.5 merges a shared UID by comparing stamps — but the entity tables never
 /// carried one: `sync_outbox` holds the stamps of *operations* and is pruned
 /// once every live peer acks (§6.5), so a row delivered months ago has no

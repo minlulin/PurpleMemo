@@ -274,15 +274,16 @@ The position, decided by the owner on 2026-11-16:
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v16**: 41 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v18**: 41 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
   do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Nine
-  of the 40 are device-local sync storage — `sync_state`, `sync_outbox`,
+  of the 41 are device-local sync storage — `sync_state`, `sync_outbox`,
   `sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`,
   `sync_peers`, `sync_row_stamps`, `sync_uid_aliases`,
-  `sync_tombstone_gc_log`. The v9–v16 steps are all device-local except v10,
-  v13, v14, v15 and v16 (v15's `water_logs` syncs, and v16 adds columns to
-  `contacts`, which a backup carries). v9 adds `sync_row_stamps` (the §4.2 stamp
+  `sync_tombstone_gc_log`. The v9–v18 steps are all device-local except v10,
+  v13, v14, v15, v16, v17 and v18 (v15's `water_logs` syncs, v16 adds columns
+  to `contacts`, v17 columns to `habits` and `habit_logs`, and v18 rebuilds
+  `inbox_items` — all data a backup carries). v9 adds `sync_row_stamps` (the §4.2 stamp
   of the value each row currently holds, backfilled at `migration-8-9` with
   whatever counter the database has, since before v9 there is no per-row
   history); v10 **rebuilds** `trash_items`
@@ -300,7 +301,17 @@ The position, decided by the owner on 2026-11-16:
   adds the four contact fields a vCard import fills — `contacts.org`, `title`,
   `nickname` and `photo`, each `TEXT NOT NULL DEFAULT ''` — as four
   `ALTER TABLE … ADD COLUMN` steps (`MIGRATION_15_16`), so a contact that
-  arrived from a phone keeps its employer, job title, nickname and image.
+  arrived from a phone keeps its employer, job title, nickname and image. v17
+  adds the four habit-schedule columns (`habits.schedule_kind`, `schedule_days`,
+  `weekly_target`, `target_amount`) and the two check-in columns a scheduled day
+  needs (`habit_logs.skipped`, `amount`) — additive with defaults, so no row is
+  rewritten (`MIGRATION_16_17`); v18 **rebuilds** `inbox_items` as the 12-step
+  rebuild, because SQLite can neither add a `UNIQUE` constraint nor widen a
+  CHECK: the capture gains a cross-device `uid` with its unique index and its
+  `converted_type` CHECK admits `expense` as the fourth target, existing
+  captures kept with their ids and given a uid by the same expression v7 used
+  (`migration_17_18`). Neither step adds a table, so the table count is
+  unchanged from v15's `water_logs`.
   Earlier steps:
   v8 the six original `sync_*` tables of docs/ANDROID_SYNC_PROTOCOL.md —
   outbox, tombstones, peers, cursors/device identity — plus a nullable
@@ -309,9 +320,11 @@ The position, decided by the owner on 2026-11-16:
   `inbox_items`, `links`, `trash_items`. An older binary opens a migrated
   database only to refuse it, by design. Every table added after v8 is one of
   the nine `sync_*` tables except v15's `water_logs`, which is why the backup
-  payload is **v5** and not v4. The v16 contact columns changed no payload: the
-  importer writes the columns a row names, so a pre-v16 archive's contact rows
-  still insert and the new columns take their `''` default. The `sync_*` tables are
+  payload is **v5** and not v4. The v16 contact columns, v17's habit columns and v18's rebuilt inbox changed
+  no payload: the importer writes the columns a row names, so a pre-v16
+  archive's contact rows still insert, v17's columns take their defaults, and
+  v18 leaves `inbox_items`' own archive columns as they were (its new `uid` is
+  simply absent from an older archive). The `sync_*` tables are
   device-local and deliberately absent from `BACKUP_TABLES` (§10.3), so a
   schema bump there changes no backup payload version. Release notes must say so, and
   must not imply that reinstalling an older version rolls the data back — the
