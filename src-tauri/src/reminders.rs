@@ -164,7 +164,7 @@ pub fn clipboard_probe_read() -> Result<String, String> {
 }
 
 #[cfg(target_os = "android")]
-mod android {
+pub(crate) mod android {
     use jni::objects::{JClass, JString, JValue};
     use jni::{JNIEnv, JavaVM};
 

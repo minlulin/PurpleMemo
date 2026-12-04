@@ -73,6 +73,7 @@ import {
   syncAndroidReminders,
   waterAlarmArmed,
 } from "./lib/android-reminders.ts";
+import { takeSharedText } from "./lib/android-share.ts";
 import {
   classifyPin,
   DEFAULT_AUTO_LOCK_MINUTES,
@@ -649,6 +650,8 @@ function AppShell() {
   const capturingRef = useRef(false);
   const [capturing, setCapturing] = useState(false);
   const [capturesMade, setCapturesMade] = useState(0);
+  /** Bumped when the phone may hold a newly shared line. */
+  const [shareTick, setShareTick] = useState(0);
   /** What the line reads as, shown as removable chips under the memo. */
   const captureQuick = useQuickAdd(captureText, "capture");
 
@@ -690,6 +693,50 @@ function AppShell() {
       setCapturing(false);
     }
   };
+
+  /**
+   * Shared text becomes a capture — but only once the workspace is unlocked.
+   *
+   * The native side drops the share in `ShareIntake` and never writes it: the
+   * pull happens here, behind the lock-screen check, so a share delivered while
+   * the notebook is locked waits instead of bypassing the PIN.
+   */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: shareTick is a signal, not data
+  useEffect(() => {
+    if (!isAndroidPlatform() || !unlocked) return;
+    let cancelled = false;
+    void takeSharedText().then(async (text) => {
+      if (text === null || cancelled) return;
+      try {
+        await inboxRepo.create(text);
+        if (cancelled) return;
+        setCapturesMade((n) => n + 1);
+        toast.success(t("capture.shared"));
+      } catch {
+        // Best-effort: the text was taken, and there is nowhere to put it back.
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [unlocked, shareTick, toast, t]);
+
+  // A share can arrive while the app is open: the activity stores it and the
+  // webview has no event to hear it. Coming back to the foreground is the
+  // common case (the writer left the other app), so check then; the slow poll
+  // covers a share that arrives with Purple Memo already on screen.
+  useEffect(() => {
+    if (!isAndroidPlatform()) return;
+    const check = () => {
+      if (document.visibilityState === "visible") setShareTick((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", check);
+    const timer = setInterval(check, 15_000);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      clearInterval(timer);
+    };
+  }, []);
 
   const loadSecurity = useCallback(async (): Promise<SecurityReload> => {
     try {

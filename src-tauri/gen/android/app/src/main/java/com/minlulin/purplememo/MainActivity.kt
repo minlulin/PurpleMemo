@@ -1,5 +1,6 @@
 package com.minlulin.purplememo
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
@@ -45,6 +46,36 @@ class MainActivity : TauriActivity() {
     // a configuration change hands it the current Activity without keeping a
     // finished one alive.
     BiometricBridge.attach(this)
+    // Another app's "Share" arrives as an intent on the activity, not in the
+    // webview. Store it before the webview can ask, and only on a real cold
+    // start: a configuration change re-delivers the original intent, and the
+    // share is one capture, not one per rotation.
+    ShareIntake.install(applicationContext)
+    if (savedInstanceState == null) acceptShare(intent)
+  }
+
+  /**
+   * A warm start: singleTask routes a second share here instead of a new
+   * activity. The text waits in ShareIntake until the unlocked webview takes
+   * it — a share never writes past the lock screen.
+   */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    acceptShare(intent)
+  }
+
+  /** Subject and body, each kept whole; either may be absent. */
+  private fun acceptShare(intent: Intent?) {
+    if (intent?.action != Intent.ACTION_SEND) return
+    if (intent.type?.startsWith("text/") != true) return
+    val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+    val body = intent.getStringExtra(Intent.EXTRA_TEXT)
+    val text = listOfNotNull(subject, body)
+      .map { it.trim() }
+      .filter { it.isNotEmpty() }
+      .joinToString("\n\n")
+    ShareIntake.accept(this, text)
   }
 
   override fun onResume() {

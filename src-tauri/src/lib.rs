@@ -31,6 +31,7 @@ mod reminders;
 mod reset;
 mod safety_copy;
 mod schema;
+mod share_intake;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -235,6 +236,7 @@ pub fn run() {
             reminders::clipboard_copy_sensitive,
             reminders::clipboard_probe_read,
             reminders::keystore_backing,
+            share_intake::take_shared_text,
             biometric::biometric_status,
             biometric::biometric_authenticate,
         ])

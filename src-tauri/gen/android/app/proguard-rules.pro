@@ -31,3 +31,6 @@
 -keep class com.minlulin.purplememo.ReminderBridge { public static *; }
 -keep class com.minlulin.purplememo.SensitiveClipboard { public static *; }
 -keep class com.minlulin.purplememo.BiometricBridge { public static *; }
+# src-tauri/src/share_intake.rs: ShareIntake.take, pulled over JNI by the
+# `take_shared_text` command.
+-keep class com.minlulin.purplememo.ShareIntake { public static *; }

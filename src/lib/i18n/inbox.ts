@@ -23,6 +23,7 @@ export const enInbox = {
   "inbox.convertExpenseForm":
     "An expense needs an amount, a category and a wallet. Choose them first.",
   "inbox.expenseTitle": "Turn this capture into an expense",
+  "capture.shared": "Saved to your inbox.",
   "inbox.saveExpense": "Save expense",
   "inbox.convertedToast": "Converted to {target} #{id}.",
   "inbox.earlier": "Earlier",
@@ -72,6 +73,7 @@ export const myInbox: Record<keyof typeof enInbox, string> = {
   "inbox.convertExpenseForm":
     "အသုံးစရိတ်အတွက် ပမာဏ၊ အမျိုးအစားနှင့် ပိုက်ဆံအိတ် လိုအပ်သည်။ ဦးစွာ ရွေးပါ။",
   "inbox.expenseTitle": "ဤဖမ်းယူမှုကို အသုံးစရိတ်အဖြစ် ပြောင်းမည်",
+  "capture.shared": "သင့်ဝင်စာ စာရင်းထဲ သိမ်းထားပြီးပါပြီ။",
   "inbox.saveExpense": "အသုံးစရိတ် သိမ်းမည်",
   "inbox.convertedToast": "{target} #{id} သို့ ပြောင်းလဲပြီးပါပြီ။",
   "inbox.earlier": "ယခင်က",
