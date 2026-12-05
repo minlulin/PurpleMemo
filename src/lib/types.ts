@@ -76,9 +76,37 @@ export interface JournalEntryRow {
   updated_at: string;
 }
 
+/** Where the money sits, in the plain words a person uses (schema v20). */
+export type WalletKind = "cash" | "mobile" | "bank" | "other";
+
 export interface WalletRow {
   id: number;
   name: string;
+  /** Schema v20: cash, mobile money, bank or other. */
+  kind: WalletKind;
+  /** Schema v20: what the wallet held the day it was counted. */
+  opening_balance_cents: number;
+  created_at: string;
+}
+
+/**
+ * One `transfers` row (schema v20): money out of one wallet and into another.
+ *
+ * `fee_cents` is what the cash-out cost; the fee itself is written as an
+ * ordinary expense row in the sending wallet (that is what keeps the month's
+ * expense total honest), and `fee_category_id` is the category that row names.
+ */
+export interface TransferRow {
+  id: number;
+  /** The record's cross-device identity, minted at creation. */
+  uid: string | null;
+  from_wallet_id: number;
+  to_wallet_id: number;
+  amount_cents: number;
+  fee_cents: number;
+  fee_category_id: number | null;
+  transfer_date: string; // yyyy-mm-dd
+  note: string;
   created_at: string;
 }
 

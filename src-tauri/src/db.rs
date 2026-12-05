@@ -786,6 +786,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         16 => Some(schema::MIGRATION_16_17),
         17 => Some(schema::migration_17_18()),
         18 => Some(schema::MIGRATION_18_19),
+        19 => Some(schema::MIGRATION_19_20),
         _ => None,
     }
 }
@@ -2192,10 +2193,10 @@ mod tests {
         }
     }
 
-    // -- Baseline schema: 43 tables, user_version = SCHEMA_VERSION, seeds, FK on
+    // -- Baseline schema: 44 tables, user_version = SCHEMA_VERSION, seeds, FK on
 
     #[test]
-    fn baseline_schema_has_43_tables_and_the_declared_user_version() {
+    fn baseline_schema_has_44_tables_and_the_declared_user_version() {
         // The number lives in schema::SCHEMA_VERSION; the old name hard-coded
         // `user_version 4` and went stale when v5 landed.
         let (_dir, conn) = open_baseline("schema");
@@ -2203,7 +2204,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
     }
 
     /// The index the search reads: `unicode61` with the mark class included.
@@ -2293,13 +2294,16 @@ mod tests {
               WHERE rowid = new.id;
             END;
             DROP TABLE saved_filters;
-            PRAGMA user_version = 18;
-            INSERT INTO notes (id, title, content, created_at, updated_at) VALUES
-              (2, 'မြို့ ဈေး', '', '2026-01-01', '2026-01-01'),
-              (3, 'မန္တလေးမြို့', '', '2026-01-01', '2026-01-01');
-            "#,
+            PRAGMA user_version = 18;"#,
         )
         .expect("build a v18 fixture with the old tokenizer");
+        strip_v20_schema_additions(&conn);
+        conn.execute_batch(
+            "INSERT INTO notes (id, title, content, created_at, updated_at) VALUES
+               (2, 'မြို့ ဈေး', '', '2026-01-01', '2026-01-01'),
+               (3, 'မန္တလေးမြို့', '', '2026-01-01', '2026-01-01');",
+        )
+        .expect("seed the v18 notes");
 
         let old_hits: Vec<i64> = {
             let mut statement = conn
@@ -2341,6 +2345,113 @@ mod tests {
             )
             .expect("saved_filters lookup");
         assert_eq!(saved, 1, "v19 adds the saved_filters table");
+    }
+
+    #[test]
+    fn migration_19_20_gives_every_wallet_a_kind_and_keeps_its_money() {
+        // A v19 database really lacks the v20 columns: the fixture is the
+        // current baseline stepped back, so this exercises the migration rather
+        // than the baseline. The rows are the point — a migration test against
+        // an empty table proves nothing about the money it preserved.
+        let dir = TempDir::new("migrate-19-20");
+        let key = mint_key_hex().expect("mint key");
+        let conn = open_encrypted_db(&dir.db_path(), &key).expect("open encrypted db");
+        conn.execute_batch(schema::BASELINE_SQL)
+            .expect("apply baseline");
+        conn.execute_batch(
+            "DROP INDEX IF EXISTS idx_transfers_from;
+             DROP INDEX IF EXISTS idx_transfers_to;
+             DROP INDEX IF EXISTS idx_transfers_uid;
+             DROP TABLE IF EXISTS transfers;",
+        )
+        .expect("strip the v20 transfer table");
+        strip_v20_wallet_columns(&conn);
+        conn.pragma_update(None, "user_version", 19i64)
+            .expect("stamp v19");
+        conn.execute_batch(
+            "INSERT INTO expense_entries (uid, amount_cents, category_id, wallet_id, entry_date, note, created_at)
+             VALUES ('pre-v20-entry', 12500, 1, 1, '2026-12-01', 'lunch', '2026-12-01');",
+        )
+        .expect("seed a pre-v20 expense");
+        let columns: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM pragma_table_info('wallets') WHERE name IN ('kind', 'opening_balance_cents')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("probe the wallet columns");
+        assert_eq!(columns, 0, "the fixture must start without v20");
+
+        init_schema(&conn).expect("migrate 19 -> 20");
+
+        // Every wallet gained the defaults, and the money is untouched.
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM wallets WHERE opening_balance_cents = 0"
+            ),
+            5,
+            "an existing wallet opens at zero"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM wallets WHERE kind = 'cash'"),
+            1,
+            "only Cash (and no seeded name it does not know) stays cash"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM wallets WHERE kind = 'mobile'"),
+            3,
+            "Kpay, Wave Money and CB Pay are mobile-money wallets"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM wallets WHERE kind = 'bank'"),
+            1,
+            "Banking is the bank"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM expense_entries"),
+            1,
+            "the pre-v20 row survives"
+        );
+
+        // The transfer table and its indexes are there, empty and quiet.
+        for name in [
+            "transfers",
+            "idx_transfers_uid",
+            "idx_transfers_from",
+            "idx_transfers_to",
+        ] {
+            assert_eq!(
+                scalar_i64(
+                    &conn,
+                    &format!("SELECT count(*) FROM sqlite_master WHERE name = '{name}'")
+                ),
+                1,
+                "{name} must exist after v20"
+            );
+        }
+        assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM transfers"), 0);
+
+        // A transfer out of the wallet and a fee expense are what the two
+        // halves of the CHECK are for: one wallet is never both ends.
+        assert!(
+            conn.execute(
+                "INSERT INTO transfers (uid, from_wallet_id, to_wallet_id, amount_cents, transfer_date, created_at)
+                 VALUES ('self-transfer', 1, 1, 1000, '2026-12-02', '2026-12-02')",
+                []
+            )
+            .is_err(),
+            "a transfer to the same wallet must be refused"
+        );
+        assert!(
+            conn.execute(
+                "INSERT INTO transfers (uid, from_wallet_id, to_wallet_id, amount_cents, fee_cents, transfer_date, created_at)
+                 VALUES ('fee-without-category', 1, 2, 1000, 500, '2026-12-02', '2026-12-02')",
+                []
+            )
+            .is_err(),
+            "a fee needs the category that explains it"
+        );
     }
 
     // -- Hot foreign-key columns are indexed ---------------------
@@ -2441,7 +2552,7 @@ mod tests {
     fn init_schema_is_idempotent_and_fresh_only() {
         let (_dir, conn) = open_baseline("idempotent");
         init_schema(&conn).expect("second init is a no-op");
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
     }
 
     // -- Sequential, forward-only migrations --------
@@ -2574,7 +2685,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
         // Data, FTS content, settings and foreign-key rows all survived.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 1);
         let collection: i64 = conn
@@ -2984,7 +3095,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
 
         // Exactly one state row, minted with the SAME uuid expression as every
         // synced row (one expression, two callers — as for v7).
@@ -3259,8 +3370,8 @@ mod tests {
         }
         assert_eq!(
             table_count(&conn),
-            43,
-            "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs and v19's saved_filters add four"
+            44,
+            "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs, v19's saved_filters and v20's transfers add five"
         );
     }
 
@@ -3290,7 +3401,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3361,7 +3472,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43, "adding columns adds no table");
+        assert_eq!(table_count(&conn), 44, "adding columns adds no table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3457,7 +3568,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43, "adding columns adds no table");
+        assert_eq!(table_count(&conn), 44, "adding columns adds no table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3547,6 +3658,7 @@ mod tests {
             .expect("strip the v17 columns");
         strip_v17_columns(&migrated);
         strip_v19_table(&migrated);
+        strip_v20_schema_additions(&migrated);
         migrated
             .pragma_update(None, "user_version", 16i64)
             .expect("stamp v16");
@@ -3595,6 +3707,7 @@ mod tests {
             .expect("strip the v16 columns");
         strip_v17_columns(&migrated);
         strip_v19_table(&migrated);
+        strip_v20_schema_additions(&migrated);
         migrated
             .pragma_update(None, "user_version", 15i64)
             .expect("stamp v15");
@@ -3756,10 +3869,13 @@ mod tests {
     ///
     /// `saved_filters` is the only table the baseline carries that no pre-v19
     /// database did, and the v19 step creates it — so a fixture that presents
-    /// itself as older must not still hold it.
+    /// itself as older must not still hold it. Anything older than v19 is also
+    /// older than v20, so the newer additions go with it: a database stepped
+    /// back must not still hold a table or column a later step creates.
     fn strip_v19_table(conn: &Connection) {
         conn.execute_batch("DROP TABLE IF EXISTS saved_filters;")
             .expect("strip the v19 saved-filter table");
+        strip_v20_schema_additions(conn);
     }
 
     fn strip_newest_schema_additions(conn: &Connection) {
@@ -3774,7 +3890,78 @@ mod tests {
              ALTER TABLE contacts DROP COLUMN org;",
         )
         .expect("strip the v14 index, the v15 water ledger, v16 contact columns and the v19 saved filters");
+        strip_v20_schema_additions(conn);
         strip_v17_columns(conn);
+    }
+
+    /// Remove what v20 added: the transfer table and the two wallet columns.
+    ///
+    /// Idempotent, so a fixture that already stepped past an older version can
+    /// call it beside `strip_v19_table` and only the first call finds anything.
+    fn strip_v20_schema_additions(conn: &Connection) {
+        conn.execute_batch(
+            "DROP INDEX IF EXISTS idx_transfers_from;
+             DROP INDEX IF EXISTS idx_transfers_to;
+             DROP INDEX IF EXISTS idx_transfers_uid;
+             DROP TABLE IF EXISTS transfers;",
+        )
+        .expect("strip the v20 transfer table");
+        strip_v20_wallet_columns(conn);
+    }
+
+    /// Remove the v20 wallet columns from a fixture stepped back to v19 or
+    /// earlier, by rebuilding the table at its v19 shape.
+    ///
+    /// A rebuild rather than two `DROP COLUMN` steps: SQLCipher's build
+    /// refuses the second drop with "incomplete input", and the fixture's job
+    /// is to look like an older install, not to exercise a SQLite edge. The
+    /// children (`income_entries`, `expense_entries`, `transfers`, …) name
+    /// `wallets` throughout, so the table is recreated under a temporary
+    /// name and renamed back while foreign keys are unenforced — which is
+    /// what keeps their rows and their keys intact.
+    ///
+    /// Idempotent like [`strip_v17_columns`] for the same reason: two
+    /// fixture helpers may both call it and only the first may find a column.
+    fn strip_v20_wallet_columns(conn: &Connection) {
+        let present: i64 = conn
+            .prepare("SELECT count(*) FROM pragma_table_info('wallets') WHERE name = 'kind'")
+            .expect("prepare the wallet column probe")
+            .query_row([], |row| row.get(0))
+            .expect("probe the wallet column");
+        if present == 0 {
+            return;
+        }
+        // A pre-v7 fixture has already lost `uid` (`strip_uid_columns`), so
+        // the rebuild names only the columns the fixture still holds.
+        let has_uid: i64 = conn
+            .prepare("SELECT count(*) FROM pragma_table_info('wallets') WHERE name = 'uid'")
+            .expect("prepare the uid probe")
+            .query_row([], |row| row.get(0))
+            .expect("probe the uid column");
+        let (column, columns, index) = if has_uid == 1 {
+            (
+                "uid        TEXT,",
+                "id, uid, name, created_at",
+                "CREATE UNIQUE INDEX idx_wallets_uid ON wallets(uid);",
+            )
+        } else {
+            ("", "id, name, created_at", "")
+        };
+        conn.execute_batch(&format!(
+            "PRAGMA foreign_keys = OFF;
+             CREATE TABLE wallets_v19 (
+               id         INTEGER PRIMARY KEY,
+               {column}
+               name       TEXT NOT NULL UNIQUE,
+               created_at TEXT NOT NULL
+             );
+             INSERT INTO wallets_v19 ({columns}) SELECT {columns} FROM wallets;
+             DROP TABLE wallets;
+             ALTER TABLE wallets_v19 RENAME TO wallets;
+             {index}
+             PRAGMA foreign_keys = ON;"
+        ))
+        .expect("strip the v20 wallet columns");
     }
 
     /// `EXPLAIN QUERY PLAN` for `sql`, one `detail` line per node, joined.
@@ -3856,7 +4043,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43, "an index is not a table");
+        assert_eq!(table_count(&conn), 44, "an index is not a table");
         for name in ["idx_income_wallet_date", "idx_expense_wallet_date"] {
             assert_eq!(
                 scalar_i64(
@@ -3908,7 +4095,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43, "an index is not a table");
+        assert_eq!(table_count(&conn), 44, "an index is not a table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -4091,7 +4278,7 @@ mod tests {
         assert_eq!(version, schema::SCHEMA_VERSION);
         // The fixture is v10, so this walks the v11 and v12 steps as well —
         // everything the fixture held has to survive both.
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
 
         // The new table starts empty — nothing before v11 ever folded — and is
         // usable, with the self-alias a CHECK refusal rather than a row.
@@ -4215,7 +4402,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
 
         // The new table starts empty — nothing before v12 ever pruned a
         // tombstone — and is usable, with one row per record.
@@ -4345,7 +4532,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
     }
 
     #[test]
@@ -4657,7 +4844,7 @@ mod tests {
         let (_dir, migrated) = seeded_v3("trash-migration");
         let (_fresh_dir, fresh) = open_baseline("trash-baseline");
         init_schema(&migrated).expect("migrate 3 -> 4");
-        assert_eq!(table_count(&migrated), 43);
+        assert_eq!(table_count(&migrated), 44);
         for name in [
             "trash_items",
             "idx_trash_items_entity",
@@ -4833,7 +5020,7 @@ mod tests {
         conn.execute_batch("DROP TABLE trash_items")
             .expect("remove migration obstacle");
         init_schema(&conn).expect("retry succeeds");
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
     }
 
     #[test]
@@ -4854,7 +5041,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
         // Everything version 2 held is still there, including what the v2
         // migration added — a v2 database is one that already had the capture inbox.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 2);
@@ -4879,7 +5066,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -4903,7 +5090,7 @@ mod tests {
         );
         // A second run changes nothing.
         init_schema(&conn).expect("second run is a no-op");
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
     }
 
     #[test]
@@ -4924,7 +5111,7 @@ mod tests {
         );
         conn.execute_batch("DROP TABLE links").expect("clear it");
         init_schema(&conn).expect("the retry succeeds");
-        assert_eq!(table_count(&conn), 43);
+        assert_eq!(table_count(&conn), 44);
     }
 
     #[test]
@@ -6065,7 +6252,7 @@ mod tests {
             schema::SCHEMA_VERSION,
             "{file} did not reach the current schema version"
         );
-        assert_eq!(table_count(conn), 43);
+        assert_eq!(table_count(conn), 44);
 
         let note: (String, String, String, i64) = conn
             .query_row(

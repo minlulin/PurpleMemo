@@ -125,11 +125,15 @@ CREATE TABLE water_logs (
   logged_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+-- Schema v20: the wallet's kind and opening balance, and transfers between
+-- wallets. Declared so the recording and engine tests can write them.
 CREATE TABLE wallets (
   id INTEGER PRIMARY KEY,
   uid TEXT,
   name TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'cash',
+  opening_balance_cents INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE expense_categories (
   id INTEGER PRIMARY KEY,
@@ -160,6 +164,18 @@ CREATE TABLE expense_entries (
   category_id INTEGER NOT NULL REFERENCES expense_categories(id),
   wallet_id INTEGER NOT NULL REFERENCES wallets(id),
   entry_date TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE transfers (
+  id INTEGER PRIMARY KEY,
+  uid TEXT,
+  from_wallet_id INTEGER NOT NULL REFERENCES wallets(id),
+  to_wallet_id INTEGER NOT NULL REFERENCES wallets(id),
+  amount_cents INTEGER NOT NULL,
+  fee_cents INTEGER NOT NULL DEFAULT 0,
+  fee_category_id INTEGER REFERENCES expense_categories(id),
+  transfer_date TEXT NOT NULL,
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );

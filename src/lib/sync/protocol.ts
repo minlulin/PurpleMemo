@@ -37,9 +37,10 @@ export type SyncAuthority =
   | "desktop-owned"
   | "desktop-to-mobile";
 
-/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Twenty
+/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Twenty-one
  * tables: the original seventeen, `water_logs` (schema v15), `inbox_items`
- * (schema v18) and `saved_filters` (schema v19). A drink is a create/delete
+ * (schema v18), `saved_filters` (schema v19) and `transfers` (schema v20).
+ * A drink is a create/delete
  * row like a habit check-in, so it earns the same two-way authority; a capture
  * is the same shape, and its conversion stays the desktop's write. A saved
  * filter is a small named query either device may keep, rename or drop.
@@ -77,6 +78,10 @@ export const SYNC_TABLES = {
   // Schema v19 (D1): a saved search is a small named query the person keeps.
   // Both devices may create, rename and delete one.
   saved_filters: "two-way",
+  // Schema v20: a transfer is a money record like a ledger row, so the phone
+  // appends one and never edits or deletes it — the same authority the two
+  // ledger tables carry (§2.3, §12.2).
+  transfers: "append-only",
 } as const satisfies Record<string, SyncAuthority>;
 
 export type SyncTable = keyof typeof SYNC_TABLES;
@@ -184,7 +189,7 @@ export function writeAllowed(
   if (!isSyncTable(table)) {
     return {
       allowed: false,
-      reason: `${table} is not on the 20-table allowlist and never leaves a device (§2.1, §2.2).`,
+      reason: `${table} is not on the 21-table allowlist and never leaves a device (§2.1, §2.2).`,
     };
   }
   if (origin === "desktop") {

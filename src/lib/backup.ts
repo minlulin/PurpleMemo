@@ -137,7 +137,7 @@ function mib(bytes: number): number {
 }
 
 /**
- * The 33 data tables (the 34th, notes_fts, is trigger-maintained).
+ * The 34 data tables (the 35th, notes_fts, is trigger-maintained).
  *
  * The nine device-local sync-storage tables (`sync_*`, schema v8-v12) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
@@ -153,6 +153,9 @@ export const BACKUP_TABLES = [
   "expense_categories",
   "income_entries",
   "expense_entries",
+  // Schema v20: money moving between wallets. Carried so a restore brings
+  // the transfers back with the balances they explain.
+  "transfers",
   "expense_limits",
   "recurring_payments",
   "shops",
@@ -501,16 +504,17 @@ export async function buildBackupZip(
 function upgradeBackupData(payload: BackupPayload): BackupPayload {
   switch (payload.version) {
     case BACKUP_FORMAT_VERSION:
-      // The format number stays 5 for schema v19 (D1): `saved_filters` is an
-      // additive table, and a v5 archive written before v19 simply lacks the
-      // key. Filling it here keeps the old archive importable without
-      // inventing a new format number; every other missing table is still
-      // refused by the completeness check.
+      // The format number stays 5 for schema v19 and v20: `saved_filters` and
+      // `transfers` are additive tables, and a v5 archive written before them
+      // simply lacks the key. Filling them here keeps the old archive
+      // importable without inventing a new format number; every other missing
+      // table is still refused by the completeness check.
       return {
         ...payload,
         data: {
           ...payload.data,
           saved_filters: payload.data.saved_filters ?? [],
+          transfers: payload.data.transfers ?? [],
         },
       };
     case 1:
@@ -806,6 +810,12 @@ function validateVaultVerifier(payload: BackupPayload): void {
   }
 }
 
+/**
+ * The tables whose absence a current-format archive may not be refused for
+ * (schema v19 and v20, format still v5). The upgrade fills each one in.
+ */
+const ADDITIVE_TABLES = new Set(["saved_filters", "transfers"]);
+
 function parseBackupJson(text: string): BackupPayload {
   let raw: unknown;
   try {
@@ -849,12 +859,16 @@ function parseBackupJson(text: string): BackupPayload {
       // fills those in. A current-format manifest must name every one, or
       // importing it would delete the live table it omits.
       //
-      // `saved_filters` is the one exception (schema v19, format still v5):
-      // the format number did not move, so a genuine pre-v19 v5 archive and a
-      // truncated current one look the same. It arrives empty rather than
-      // wiping anything, and a saved search is cheap to recreate — the other
-      // 32 tables stay strict, so a truncated file is still refused.
-      if (obj.version === BACKUP_FORMAT_VERSION && table !== "saved_filters") {
+      // `saved_filters` (schema v19) and `transfers` (schema v20) are the
+      // exceptions (format still v5): the format number did not move, so a
+      // genuine older v5 archive and a truncated current one look the same.
+      // Each arrives empty rather than wiping anything, and both are cheap to
+      // recreate — the other 32 tables stay strict, so a truncated file is
+      // still refused.
+      if (
+        obj.version === BACKUP_FORMAT_VERSION &&
+        !ADDITIVE_TABLES.has(table)
+      ) {
         missing.push(table);
       }
       continue;

@@ -8,11 +8,13 @@
 /**
  * The recorded balance: the sum of the wallet balances the records produce.
  *
- * Deliberately a plain sum with no opening-balance column and no fallback —
- * the F9 decision says the Dashboard may only show what the records say. No
- * wallets at all sums to 0, and the screen then shows its guided empty state
- * instead of a figure, because a wallet list that does not exist is not a
- * balance of zero.
+ * Each wallet's own figure is the repo's: schema v20 made it the opening
+ * balance the wallet was counted at, plus entries and transfers. This is only
+ * the sum across wallets, and still a plain sum with no fallback — the F9
+ * decision says the Dashboard may only show what the records say. No wallets
+ * at all sums to 0, and the screen then shows its guided empty state instead
+ * of a figure, because a wallet list that does not exist is not a balance of
+ * zero.
  */
 export function recordedBalanceCents(
   balances: { balanceCents: number }[],

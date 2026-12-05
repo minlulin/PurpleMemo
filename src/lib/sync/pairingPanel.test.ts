@@ -103,7 +103,9 @@ CREATE TABLE notes (
 );
 CREATE TABLE wallets (
   id INTEGER PRIMARY KEY, uid TEXT, name TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'cash',
+  opening_balance_cents INTEGER NOT NULL DEFAULT 0
 );`;
 
 const DESKTOP_DEVICE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

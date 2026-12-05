@@ -115,7 +115,9 @@ CREATE TABLE shopping_items (
 );
 CREATE TABLE wallets (
   id INTEGER PRIMARY KEY, uid TEXT, name TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'cash',
+  opening_balance_cents INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE income_categories (
   id INTEGER PRIMARY KEY, uid TEXT, name TEXT NOT NULL UNIQUE,
@@ -137,6 +139,15 @@ CREATE TABLE expense_entries (
   category_id INTEGER NOT NULL REFERENCES expense_categories(id),
   wallet_id INTEGER NOT NULL REFERENCES wallets(id),
   entry_date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE transfers (
+  id INTEGER PRIMARY KEY, uid TEXT,
+  from_wallet_id INTEGER NOT NULL REFERENCES wallets(id),
+  to_wallet_id INTEGER NOT NULL REFERENCES wallets(id),
+  amount_cents INTEGER NOT NULL, fee_cents INTEGER NOT NULL DEFAULT 0,
+  fee_category_id INTEGER REFERENCES expense_categories(id),
+  transfer_date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 `;
@@ -934,7 +945,7 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
   // could be written before its parent and the subselect would resolve to NULL
   // — so the two lists are pinned together.
   const declared =
-    /pub const SYNCED_TABLES: \[&str; 20\] = \[([\s\S]*?)\];/.exec(
+    /pub const SYNCED_TABLES: \[&str; 21\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
     )?.[1] ?? "";
   const rustTables = [...declared.matchAll(/"([a-z_]+)"/g)].map(

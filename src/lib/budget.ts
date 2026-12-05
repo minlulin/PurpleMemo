@@ -1,6 +1,8 @@
 // Budget Tracker repository. Money is integer cents end to end; wallet
-// balance = sum of income entries − sum of expense entries naming it. Expense
-// limits warn at 80% and again when exceeded — they never block an entry.
+// balance = its opening balance + income entries − expense entries + transfers
+// into it − transfers out of it. A transfer's fee is written as its own
+// expense row, so it is counted once, by the ledger itself. Expense limits
+// warn at 80% and again when exceeded — they never block an entry.
 // Recurring payments catch up to a date with a hard cap (never an unbounded
 // loop).
 
@@ -21,6 +23,8 @@ import type {
   IncomeCategoryRow,
   RecurringFrequency,
   RecurringPaymentRow,
+  TransferRow,
+  WalletKind,
   WalletRow,
 } from "./types.ts";
 import { newUid } from "./uid.ts";
@@ -182,6 +186,54 @@ export interface WalletEntryRow extends ExpenseEntryRow {
 export interface DayTotals {
   incomeCents: number;
   expenseCents: number;
+}
+
+/**
+ * One transfer's input: money out of one wallet, into another, on a day.
+ *
+ * `feeCents` is the cash-out cost; when it is above zero `feeCategoryId` is
+ * required, because the fee is written as an ordinary expense row and that row
+ * has to name a category.
+ */
+export interface TransferInput {
+  fromWalletId: number;
+  toWalletId: number;
+  amountCents: number;
+  feeCents?: number;
+  feeCategoryId?: number | null;
+  transferDate: string;
+  note?: string;
+}
+
+/**
+ * The balance of every wallet, in one statement, in one shape.
+ *
+ * `openingBalanceCents` and `balanceCents` travel together on purpose: the
+ * Manage view shows what the wallet was counted at and what it holds now, and
+ * a caller cannot show the second without the first.
+ */
+export interface WalletBalanceRow {
+  id: number;
+  name: string;
+  kind: WalletKind;
+  openingBalanceCents: number;
+  balanceCents: number;
+}
+
+/**
+ * The one balance sum: opening + income − expense + transfers in − transfers
+ * out, for the wallet whose id is bound to every parameter.
+ *
+ * Kept as one fragment because three callers spell the same five terms
+ * (`walletBalanceCents`, `listWalletBalances`, and their tests). A term added
+ * to one copy and not the others is a balance that disagrees with itself.
+ */
+function balanceFor(opening: string, wallet: string): string {
+  return `(${opening})
+        + (SELECT COALESCE(SUM(amount_cents), 0) FROM income_entries  WHERE wallet_id = ${wallet})
+        - (SELECT COALESCE(SUM(amount_cents), 0) FROM expense_entries WHERE wallet_id = ${wallet})
+        + (SELECT COALESCE(SUM(amount_cents), 0) FROM transfers       WHERE to_wallet_id = ${wallet})
+        - (SELECT COALESCE(SUM(amount_cents), 0) FROM transfers       WHERE from_wallet_id = ${wallet})`;
 }
 
 export interface CategoryTotal {
@@ -549,21 +601,37 @@ export function createBudgetRepo(driver: DataDriver) {
      * are desktop-owned (§2.3): the row flows down to the phone, which reads it
      * and never writes it, so a wallet the phone could not hold by uid must
      * still carry one here.
+     *
+     * Schema v20's `kind` and `opening_balance_cents` are written here rather
+     * than defaulted: a wallet counted today is counted at what it actually
+     * holds, and its type is the label the person chose for it.
      */
-    async createWallet(name: string): Promise<number> {
+    async createWallet(
+      name: string,
+      kind: WalletKind = "cash",
+      openingBalanceCents = 0,
+    ): Promise<number> {
+      if (!Number.isSafeInteger(openingBalanceCents)) {
+        throw new Error("An opening balance must be a whole amount of kyat.");
+      }
       const created = todayLocal();
       const uid = newUid();
       await driver.batch([
         {
-          sql: "INSERT INTO wallets (name, created_at, uid) VALUES (?, ?, ?)",
-          params: [name, created, uid],
+          sql: "INSERT INTO wallets (name, kind, opening_balance_cents, created_at, uid) VALUES (?, ?, ?, ?, ?)",
+          params: [name, kind, openingBalanceCents, created, uid],
         },
         ...outboxStatements([
           {
             table: "wallets",
             uid,
             kind: "create",
-            fields: { name, created_at: created },
+            fields: {
+              name,
+              kind,
+              opening_balance_cents: openingBalanceCents,
+              created_at: created,
+            },
           },
         ]),
       ]);
@@ -636,14 +704,17 @@ export function createBudgetRepo(driver: DataDriver) {
       ]);
     },
 
-    /** Balance = income − expense entries naming the wallet. */
+    /**
+     * Balance = opening balance + income − expense + transfers in − out.
+     *
+     * The transfer fee needs no term of its own: it is an ordinary expense
+     * row in the sending wallet (see `createTransfer`), so the ledger already
+     * counts it once.
+     */
     async walletBalanceCents(walletId: number): Promise<number> {
       const rows = await driver.query<{ balance_cents: number }>(
-        `SELECT
-           (SELECT COALESCE(SUM(amount_cents), 0) FROM income_entries  WHERE wallet_id = ?)
-         - (SELECT COALESCE(SUM(amount_cents), 0) FROM expense_entries WHERE wallet_id = ?)
-           AS balance_cents`,
-        [walletId, walletId],
+        `SELECT ${balanceFor("(SELECT opening_balance_cents FROM wallets WHERE id = ?)", "?")} AS balance_cents`,
+        [walletId, walletId, walletId, walletId, walletId],
       );
       return rows[0]?.balance_cents ?? 0;
     },
@@ -656,18 +727,16 @@ export function createBudgetRepo(driver: DataDriver) {
      * ticker, which wanted a list of 20 and paid 20 calls for it. Same
      * arithmetic, one statement.
      */
-    async listWalletBalances(
-      limit?: number,
-    ): Promise<{ id: number; name: string; balanceCents: number }[]> {
+    async listWalletBalances(limit?: number): Promise<WalletBalanceRow[]> {
       const rows = await driver.query<{
         id: number;
         name: string;
+        kind: WalletKind;
+        opening_balance_cents: number;
         balance_cents: number;
       }>(
-        `SELECT w.id, w.name,
-                (SELECT COALESCE(SUM(amount_cents), 0) FROM income_entries  WHERE wallet_id = w.id)
-              - (SELECT COALESCE(SUM(amount_cents), 0) FROM expense_entries WHERE wallet_id = w.id)
-                AS balance_cents
+        `SELECT w.id, w.name, w.kind, w.opening_balance_cents,
+                ${balanceFor("w.opening_balance_cents", "w.id")} AS balance_cents
            FROM wallets w
           ORDER BY w.id${limit !== undefined ? " LIMIT ?" : ""}`,
         limit !== undefined ? [limit] : [],
@@ -675,8 +744,120 @@ export function createBudgetRepo(driver: DataDriver) {
       return rows.map((r) => ({
         id: r.id,
         name: r.name,
+        kind: r.kind,
+        openingBalanceCents: r.opening_balance_cents,
         balanceCents: r.balance_cents,
       }));
+    },
+
+    // -- Transfers -------------------------------------------------------
+    /**
+     * Move money between two wallets, with an optional cash-out fee.
+     *
+     * One batch writes the transfer, the fee's own expense row, and both
+     * creates' ops (§6.1), so the two halves of the money can never land
+     * without each other — a transfer that left A and never reached B would
+     * be a total that is simply wrong.
+     *
+     * The fee is an `expense_entries` row in the sending wallet, which is
+     * exactly what the cash-basis month adds up: the transfer itself is not
+     * spending, but the fee is, and writing it through the one ledger insert
+     * shape (`ledgerInsertStatement`) is what keeps it counted once.
+     */
+    async createTransfer(input: TransferInput): Promise<number> {
+      if (input.fromWalletId === input.toWalletId) {
+        throw new Error(
+          "A transfer needs two different wallets — pick another wallet to move the money into.",
+        );
+      }
+      if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+        throw new Error("A transfer must be a whole amount greater than zero.");
+      }
+      const fee = input.feeCents ?? 0;
+      if (!Number.isSafeInteger(fee) || fee < 0) {
+        throw new Error("A transfer fee must be a whole amount, zero or more.");
+      }
+      if (fee > 0 && (input.feeCategoryId ?? null) === null) {
+        throw new Error(
+          "A transfer with a fee needs the expense category the fee belongs to — that is what keeps the month's spending right.",
+        );
+      }
+      if (fee === 0 && (input.feeCategoryId ?? null) !== null) {
+        throw new Error(
+          "A transfer with no fee cannot name a fee category — remove it or enter the fee.",
+        );
+      }
+      const uid = newUid();
+      const created = todayLocal();
+      const feeCategoryId = input.feeCategoryId ?? null;
+      const statement: BatchStatement = {
+        sql: `INSERT INTO transfers
+                (uid, from_wallet_id, to_wallet_id, amount_cents, fee_cents,
+                 fee_category_id, transfer_date, note, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: [
+          uid,
+          input.fromWalletId,
+          input.toWalletId,
+          input.amountCents,
+          fee,
+          feeCategoryId,
+          input.transferDate,
+          input.note ?? "",
+          created,
+        ],
+      };
+      const op: OutboxEntry = {
+        table: "transfers",
+        uid,
+        kind: "create",
+        fields: {
+          from_wallet_uid: await parentUid(
+            driver,
+            "wallets",
+            input.fromWalletId,
+          ),
+          to_wallet_uid: await parentUid(driver, "wallets", input.toWalletId),
+          amount_cents: input.amountCents,
+          fee_cents: fee,
+          fee_category_uid:
+            feeCategoryId === null
+              ? null
+              : await parentUid(driver, "expense_categories", feeCategoryId),
+          transfer_date: input.transferDate,
+          note: input.note ?? "",
+          created_at: created,
+        },
+      };
+      const statements: BatchStatement[] = [statement];
+      const ops: OutboxEntry[] = [op];
+      if (fee > 0 && feeCategoryId !== null) {
+        const feeUid = newUid();
+        const feeEntry = {
+          amountCents: fee,
+          categoryId: feeCategoryId,
+          walletId: input.fromWalletId,
+          entryDate: input.transferDate,
+          note:
+            input.note === undefined || input.note === ""
+              ? "Transfer fee"
+              : `Transfer fee — ${input.note}`,
+          uid: feeUid,
+          createdAt: created,
+        };
+        statements.push(ledgerInsertStatement("expense", feeEntry));
+        ops.push(await ledgerCreateEntry(driver, "expense", feeEntry));
+      }
+      await driver.batch([...statements, ...outboxStatements(ops)]);
+      return readRowId(driver, "transfers", uid);
+    },
+
+    /** The most recent transfers, newest first — the wallet card's history. */
+    async listTransfers(limit = 20): Promise<TransferRow[]> {
+      return driver.query<TransferRow>(
+        "SELECT * FROM transfers ORDER BY transfer_date DESC, id DESC LIMIT ?",
+        [limit],
+      );
     },
 
     // -- Categories ---------------------------------------------------

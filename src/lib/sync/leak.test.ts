@@ -207,7 +207,7 @@ test("the sweep plants a row in every table §2.2 names", () => {
   );
 });
 
-test("this device's upload carries its 20 tables, the vault envelope, and no §2.2 row", async () => {
+test("this device's upload carries its 21 tables, the vault envelope, and no §2.2 row", async () => {
   const store = openBaselineStore();
   plantPoison(store, "phone");
 

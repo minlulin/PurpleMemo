@@ -1097,6 +1097,13 @@ export const FOREIGN_KEYS: Partial<
   jobs: { shop_uid: "shops" },
   shopping_items: { list_uid: "shopping_lists" },
   habit_logs: { habit_uid: "habits" },
+  // Schema v20: a transfer names both of its wallets and, when it carries a
+  // fee, the expense category that explains it.
+  transfers: {
+    from_wallet_uid: "wallets",
+    to_wallet_uid: "wallets",
+    fee_category_uid: "expense_categories",
+  },
 };
 
 /**
@@ -1117,6 +1124,11 @@ export const LOCAL_FOREIGN_KEYS: Partial<
   jobs: { shop_id: "shops" },
   shopping_items: { list_id: "shopping_lists" },
   habit_logs: { habit_id: "habits" },
+  transfers: {
+    from_wallet_id: "wallets",
+    to_wallet_id: "wallets",
+    fee_category_id: "expense_categories",
+  },
 };
 
 /**

@@ -16,10 +16,12 @@ schedules — daily, chosen weekdays, a weekly target or a measurable amount —
 a search you can narrow with plain words and keep for later, text shared into
 the app from any other app, a Today list that opens the Dashboard with what the
 day asks, and a Calendar that gathers a month at a glance. Nothing you already
-have is rewritten: this build **moves to schema v19**, and the
+have is rewritten: this build **moves to schema v20**, and the
 migrations add the new water table, four contact fields, six habit columns, a
-synced identity for quick captures, a table for saved searches, and a rebuilt
-notes index that keeps Burmese words whole (see *Scope and compatibility*).
+synced identity for quick captures, a table for saved searches, a rebuilt
+notes index that keeps Burmese words whole, and a wallet model — a kind and an
+opening balance for every wallet, plus money moved between wallets (see *Scope
+and compatibility*).
 
 ## Install the phone app
 
@@ -211,7 +213,7 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v19.** The migrations add the water ledger
+- **This release moves to schema v20.** The migrations add the water ledger
   (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
   filled by a vCard import), six habit columns (`schedule_kind`,
   `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and
@@ -219,7 +221,17 @@ fails if the committed fixtures are ever modified instead of copied.
   `saved_filters` table for saved searches; the capture table is rebuilt so an
   expense can be its target, and every capture is kept with its id. The notes
   search index is also rebuilt once so Burmese words stay whole — it holds only
-  a copy of your notes, so the rebuild loses nothing. They rewrite and remove
+  a copy of your notes, so the rebuild loses nothing. The wallet model adds
+  `wallets.kind` (cash, mobile money, bank or other),
+  `wallets.opening_balance_cents` (what each wallet held when you counted it,
+  `0` for every wallet that existed before) and a `transfers` table: money out
+  of one wallet and into another, with an optional cash-out fee. A fee is
+  written as an ordinary expense row in the sending wallet, so the month's
+  spending still adds up, and a wallet's balance is its opening balance plus
+  income minus expense plus transfers in minus transfers out. The four seeded
+  wallets take their real kinds (Kpay, Wave Money and CB Pay are mobile
+  money; Banking is a bank) and every existing wallet opens at `0`, so no
+  balance moves until you set one. They rewrite and remove
   nothing else. A habit check-in
   keeps `done = 1` and a skip is a row with `done = 0, skipped = 1`, so an
   existing check-in reads the same as before. A backup taken by

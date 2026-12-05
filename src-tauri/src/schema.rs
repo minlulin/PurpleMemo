@@ -1,11 +1,11 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 43 tables at `PRAGMA user_version = 19`: 42 regular tables + the
+//! 44 tables at `PRAGMA user_version = 20`: 43 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
-//! shadow tables are FTS internals, not part of the 42).
+//! shadow tables are FTS internals, not part of the 43).
 //!
-//! Nine of the 42 are device-local sync storage (`sync_*`): the six from
+//! Nine of the 43 are device-local sync storage (`sync_*`): the six from
 //! [`MIGRATION_7_8`] that hold the durable outbox, tombstones, peer cursors and
 //! the device identity of docs/ANDROID_SYNC_PROTOCOL.md §1.2/§5/§6/§10;
 //! [`migration_8_9`]'s `sync_row_stamps` — the §4.2 stamp of the value each row
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 19;
+pub const SCHEMA_VERSION: i64 = 20;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -286,13 +286,14 @@ pub const UID_TABLES: [&str; 17] = [
 /// the sync core after v7. `water_logs` (v15) is the first of those — it has no
 /// parent, so its position is free, and it sits last so the v7 list keeps its
 /// own meaning. `inbox_items` (v18) and `saved_filters` (v19) follow the same
-/// rule: neither has a parent, so both are appended.
+/// rule: neither has a parent, so both are appended. `transfers` (v20) is
+/// appended too — it names wallets, which are already written before it.
 ///
 /// Deliberately separate from [`UID_TABLES`]: that list is also the DDL of
 /// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
 /// not exist yet. Reading a snapshot is a different question from adding a uid
 /// column, so the two answers are two lists.
-pub const SYNCED_TABLES: [&str; 20] = [
+pub const SYNCED_TABLES: [&str; 21] = [
     "collections",
     "notes",
     "tasks",
@@ -313,6 +314,7 @@ pub const SYNCED_TABLES: [&str; 20] = [
     "water_logs",
     "inbox_items",
     "saved_filters",
+    "transfers",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -852,6 +854,74 @@ CREATE TABLE saved_filters (
 );
 "#;
 
+/// Schema v19 → v20: what a wallet is, and money moving between wallets.
+///
+/// **The wallet model (Batch 4 session 1).** Two additive columns:
+///
+/// * `kind` — `cash`, `mobile`, `bank` or `other`: the plain label a person
+///   would use for where the money sits ("Cash", "KBZPay", "Bank"). The
+///   default `cash` is what every wallet was before this version, so a missing
+///   value reads as the wallet it always was. There is no CHECK on it, in the
+///   baseline or here, for the reason [`MIGRATION_16_17`] gives for
+///   `schedule_kind`: SQLite refuses a CHECK on `ADD COLUMN`, and the
+///   repository is what keeps the list to four.
+/// * `opening_balance_cents` — what the wallet held on the day it was counted,
+///   so a balance can match reality from day one instead of only moving with
+///   entries. Default `0`, which is what every entry-only balance assumed.
+///
+/// The seeded wallets take their real kinds (the four mobile-money and bank
+/// names are labelled as such) and keep an opening balance of 0, because the
+/// baseline has never claimed what anyone holds.
+///
+/// **Transfers.** `transfers` is a new synced table: money out of one wallet,
+/// into another, on a date. A cash-out fee is a real cost in Myanmar, so it is
+/// written as its own `expense_entries` row in the sending wallet — which is
+/// what keeps the month's expense total honest — and `fee_cents` /
+/// `fee_category_id` on the transfer only explain that row. The balance of a
+/// wallet is therefore `opening + income − expense + transfers in − transfers
+/// out`, and the fee needs no special case because it is already an expense.
+/// Both fee columns are `NULL`/`0` together or set together, per the CHECK.
+///
+/// A negative opening balance is allowed on purpose: a wallet can be overdrawn
+/// the day it is first counted, and refusing that would make the balance lie.
+///
+/// Every column is additive and carries a default, so a pre-v20 backup row
+/// still imports and SQLite fills the defaults; that is why this bump does NOT
+/// move `BACKUP_FORMAT_VERSION`. `transfers` is a backed-up and synced table,
+/// so an archive written before v20 imports with an empty transfer list.
+/// Nothing is rewritten and no row is lost; a fresh install gets the same
+/// columns, in this order, from the baseline.
+pub const MIGRATION_19_20: &str = r#"
+ALTER TABLE wallets ADD COLUMN kind TEXT NOT NULL DEFAULT 'cash';
+ALTER TABLE wallets ADD COLUMN opening_balance_cents INTEGER NOT NULL DEFAULT 0;
+
+-- The seeded names that are not cash: mobile-money wallets and the bank.
+UPDATE wallets SET kind = 'mobile' WHERE name IN ('Kpay', 'Wave Money', 'CB Pay');
+UPDATE wallets SET kind = 'bank'   WHERE name = 'Banking';
+
+CREATE TABLE transfers (
+  id              INTEGER PRIMARY KEY,
+  uid             TEXT,
+  from_wallet_id  INTEGER NOT NULL REFERENCES wallets(id),
+  to_wallet_id    INTEGER NOT NULL REFERENCES wallets(id),
+  amount_cents    INTEGER NOT NULL CHECK (amount_cents > 0),
+  fee_cents       INTEGER NOT NULL DEFAULT 0 CHECK (fee_cents >= 0),
+  fee_category_id INTEGER REFERENCES expense_categories(id),
+  transfer_date   TEXT NOT NULL,
+  note            TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL,
+  CHECK (from_wallet_id <> to_wallet_id),
+  CHECK ((fee_cents = 0 AND fee_category_id IS NULL)
+         OR (fee_cents > 0 AND fee_category_id IS NOT NULL))
+);
+
+CREATE UNIQUE INDEX idx_transfers_uid ON transfers(uid);
+
+-- A balance sums a transfer by the wallet it moves money out of and into.
+CREATE INDEX idx_transfers_from ON transfers(from_wallet_id, amount_cents);
+CREATE INDEX idx_transfers_to ON transfers(to_wallet_id, amount_cents);
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -988,10 +1058,17 @@ CREATE TABLE journal_entries (
 -- Budget tracker — money is integer cents everywhere
 -- ============================================================
 CREATE TABLE wallets (
-  id         INTEGER PRIMARY KEY,
-  uid        TEXT,
-  name       TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
+  id                    INTEGER PRIMARY KEY,
+  uid                   TEXT,
+  name                  TEXT NOT NULL UNIQUE,
+  created_at            TEXT NOT NULL,
+  -- Schema v20 (see MIGRATION_19_20): the plain label for where the money
+  -- sits, and what the wallet held the day it was counted. No CHECK on the
+  -- four kinds, for the reason MIGRATION_16_17 gives: a fixture that steps the
+  -- schema back has to DROP this column, and SQLite refuses that while a CHECK
+  -- still names it. The repositories are what keep it to the four.
+  kind                  TEXT NOT NULL DEFAULT 'cash',
+  opening_balance_cents INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE income_categories (
@@ -1028,6 +1105,25 @@ CREATE TABLE expense_entries (
   entry_date   TEXT NOT NULL,
   note         TEXT NOT NULL DEFAULT '',
   created_at   TEXT NOT NULL
+);
+
+-- Wallet-to-wallet transfers — Schema v20 (see MIGRATION_19_20). Money out
+-- of one wallet and into another; a cash-out fee is written as its own expense
+-- row in the sending wallet, and these two columns only explain it.
+CREATE TABLE transfers (
+  id              INTEGER PRIMARY KEY,
+  uid             TEXT,
+  from_wallet_id  INTEGER NOT NULL REFERENCES wallets(id),
+  to_wallet_id    INTEGER NOT NULL REFERENCES wallets(id),
+  amount_cents    INTEGER NOT NULL CHECK (amount_cents > 0),
+  fee_cents       INTEGER NOT NULL DEFAULT 0 CHECK (fee_cents >= 0),
+  fee_category_id INTEGER REFERENCES expense_categories(id),
+  transfer_date   TEXT NOT NULL,
+  note            TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL,
+  CHECK (from_wallet_id <> to_wallet_id),
+  CHECK ((fee_cents = 0 AND fee_category_id IS NULL)
+         OR (fee_cents > 0 AND fee_category_id IS NOT NULL))
 );
 
 -- Per-category monthly cap ; warnings at 80% / over, never blocks.
@@ -1350,6 +1446,11 @@ CREATE INDEX idx_shopping_order ON shopping_items(list_id, sort_order);
 CREATE INDEX idx_income_wallet_date ON income_entries(wallet_id, entry_date, id, amount_cents);
 CREATE INDEX idx_expense_wallet_date ON expense_entries(wallet_id, entry_date, id, amount_cents);
 
+-- Schema v20 (see MIGRATION_19_20): a balance sums a transfer by the wallet
+-- it moves money out of and into, on a covering column.
+CREATE INDEX idx_transfers_from ON transfers(from_wallet_id, amount_cents);
+CREATE INDEX idx_transfers_to ON transfers(to_wallet_id, amount_cents);
+
 
 -- Cross-device identity (docs/ANDROID_DESIGN.md, UID contract). One UUID v4
 -- per synced row, minted by the client that creates it; NULL only for rows a
@@ -1361,6 +1462,7 @@ CREATE UNIQUE INDEX idx_notes_uid ON notes(uid);
 CREATE UNIQUE INDEX idx_tasks_uid ON tasks(uid);
 CREATE UNIQUE INDEX idx_reminders_uid ON reminders(uid);
 CREATE UNIQUE INDEX idx_wallets_uid ON wallets(uid);
+CREATE UNIQUE INDEX idx_transfers_uid ON transfers(uid);
 CREATE UNIQUE INDEX idx_income_categories_uid ON income_categories(uid);
 CREATE UNIQUE INDEX idx_expense_categories_uid ON expense_categories(uid);
 CREATE UNIQUE INDEX idx_income_entries_uid ON income_entries(uid);
@@ -1502,12 +1604,12 @@ WHERE NOT EXISTS (SELECT 1 FROM sync_state);
 -- Seed data : default wallets + seeded categories. One-time
 -- baseline seeds only — user deletions stick, nothing re-seeds later.
 -- ============================================================
-INSERT INTO wallets (name, created_at) VALUES
-  ('Cash',       strftime('%Y-%m-%d', 'now', 'localtime')),
-  ('Kpay',       strftime('%Y-%m-%d', 'now', 'localtime')),
-  ('Wave Money', strftime('%Y-%m-%d', 'now', 'localtime')),
-  ('CB Pay',     strftime('%Y-%m-%d', 'now', 'localtime')),
-  ('Banking',    strftime('%Y-%m-%d', 'now', 'localtime'));
+INSERT INTO wallets (name, kind, created_at) VALUES
+  ('Cash',       'cash',   strftime('%Y-%m-%d', 'now', 'localtime')),
+  ('Kpay',       'mobile', strftime('%Y-%m-%d', 'now', 'localtime')),
+  ('Wave Money', 'mobile', strftime('%Y-%m-%d', 'now', 'localtime')),
+  ('CB Pay',     'mobile', strftime('%Y-%m-%d', 'now', 'localtime')),
+  ('Banking',    'bank',   strftime('%Y-%m-%d', 'now', 'localtime'));
 
 INSERT INTO expense_categories (name, created_at) VALUES
   ('Food',      strftime('%Y-%m-%d', 'now', 'localtime')),

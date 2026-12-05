@@ -26,6 +26,7 @@ import {
   prospectiveStatus,
   recurringDisplay,
   resolveEntryDate,
+  type WalletBalanceRow,
   yearDisplay,
 } from "../lib/budget.ts";
 import {
@@ -48,6 +49,8 @@ import type {
   IncomeCategoryRow,
   RecurringFrequency,
   RecurringPaymentRow,
+  TransferRow,
+  WalletKind,
   WalletRow,
 } from "../lib/types.ts";
 
@@ -146,12 +149,26 @@ export default function BudgetPage() {
 function ManageView() {
   const t = useT();
   const [wallets, setWallets] = useState<WalletRow[]>([]);
-  const [balances, setBalances] = useState<Map<number, number>>(new Map());
+  const [balances, setBalances] = useState<WalletBalanceRow[]>([]);
+  const [transfers, setTransfers] = useState<TransferRow[]>([]);
   const [expenseCats, setExpenseCats] = useState<ExpenseCategoryRow[]>([]);
   const [incomeCats, setIncomeCats] = useState<IncomeCategoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [walletDraft, setWalletDraft] = useState("");
+  const [walletKind, setWalletKind] = useState<WalletKind>("cash");
+  const [walletOpening, setWalletOpening] = useState("");
+  const [transferFrom, setTransferFrom] = useState<number | "">("");
+  const [transferTo, setTransferTo] = useState<number | "">("");
+  const [transferAmount, setTransferAmount] = useState("");
+  const [transferFee, setTransferFee] = useState("");
+  const [transferFeeCategory, setTransferFeeCategory] = useState<number | "">(
+    "",
+  );
+  const [transferDate, setTransferDate] = useState(() => todayLocal());
+  const [transferNote, setTransferNote] = useState("");
+  const [moving, setMoving] = useState(false);
+  const moveRef = useRef(false);
   const [expenseDraft, setExpenseDraft] = useState("");
   const [incomeDraft, setIncomeDraft] = useState("");
   const addWalletRef = useRef(false);
@@ -163,7 +180,7 @@ function ManageView() {
 
   const refresh = useCallback(async () => {
     try {
-      const [ws, ec, ic, balances] = await Promise.all([
+      const [ws, ec, ic, walletBalances, transferRows] = await Promise.all([
         budgetRepo.listWallets(),
         budgetRepo.listExpenseCategories(),
         budgetRepo.listIncomeCategories(),
@@ -171,14 +188,11 @@ function ManageView() {
         // shape issued `walletBalanceCents` once per wallet on first paint —
         // N IPC round trips through the single SQL mutex to draw one list.
         budgetRepo.listWalletBalances(),
+        budgetRepo.listTransfers(),
       ]);
-      const balanceById = new Map(balances.map((b) => [b.id, b.balanceCents]));
       setWallets(ws);
-      setBalances(
-        new Map<number, number>(
-          ws.map((w): [number, number] => [w.id, balanceById.get(w.id) ?? 0]),
-        ),
-      );
+      setBalances(walletBalances);
+      setTransfers(transferRows);
       setExpenseCats(ec);
       setIncomeCats(ic);
       setError(null);
@@ -197,11 +211,18 @@ function ManageView() {
     if (addWalletRef.current) return;
     const name = cleanName(walletDraft);
     if (!name) return;
+    const opening = parseMMK(walletOpening);
+    if (walletOpening.trim() !== "" && opening === null) {
+      setError(t("budget.invalidAmount"));
+      return;
+    }
     addWalletRef.current = true;
     setAddingWallet(true);
     try {
-      await budgetRepo.createWallet(name);
+      await budgetRepo.createWallet(name, walletKind, opening ?? 0);
       setWalletDraft("");
+      setWalletOpening("");
+      setWalletKind("cash");
       await refresh();
     } catch (e) {
       // A duplicate name is a UNIQUE failure — without this the rejection was
@@ -316,6 +337,68 @@ function ManageView() {
     }
   };
 
+  /**
+   * Move money between two wallets.
+   *
+   * A fee is written as an expense row in the sending wallet (see
+   * `budgetRepo.createTransfer`), which is why typing a fee asks for the
+   * category that row belongs to.
+   */
+  const addTransfer = async () => {
+    if (moveRef.current) return;
+    const from = transferFrom === "" ? null : transferFrom;
+    const to = transferTo === "" ? null : transferTo;
+    const amount = parseMMK(transferAmount);
+    const fee = transferFee.trim() === "" ? 0 : parseMMK(transferFee);
+    if (from === null || to === null || amount === null || amount <= 0) {
+      setError(t("budget.transferIncomplete"));
+      return;
+    }
+    if (fee === null) {
+      setError(t("budget.invalidAmount"));
+      return;
+    }
+    if (fee > 0 && transferFeeCategory === "") {
+      setError(t("budget.transferFeeNeedsCategory"));
+      return;
+    }
+    moveRef.current = true;
+    setMoving(true);
+    try {
+      await budgetRepo.createTransfer({
+        fromWalletId: from,
+        toWalletId: to,
+        amountCents: amount,
+        feeCents: fee,
+        feeCategoryId: fee > 0 ? (transferFeeCategory as number) : null,
+        transferDate: resolveEntryDate(transferDate, todayLocal()),
+        note: transferNote.trim(),
+      });
+      setTransferAmount("");
+      setTransferFee("");
+      setTransferFeeCategory("");
+      setTransferNote("");
+      await refresh();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      moveRef.current = false;
+      setMoving(false);
+    }
+  };
+
+  /** The plain label for a wallet's kind, in the active locale. */
+  const kindLabel = (kind: WalletKind): string =>
+    t(
+      kind === "cash"
+        ? "budget.kind.cash"
+        : kind === "mobile"
+          ? "budget.kind.mobile"
+          : kind === "bank"
+            ? "budget.kind.bank"
+            : "budget.kind.other",
+    );
+
   /** The rename input + its controls, shared by all three lists. */
   const renameControls = (kind: "wallet" | "expense" | "income", id: number) =>
     editing?.kind === kind && editing.id === id ? (
@@ -396,21 +479,42 @@ function ManageView() {
         {wallets.length === 0 ? (
           <p className="muted">{t("budget.noWallets")}</p>
         ) : (
-          <div className="wallet-grid">
-            {wallets.map((w) => (
-              <div key={w.id} className="wallet-card wallet-card-gradient">
-                <div className="wallet-card-head">
-                  <span>{w.name}</span>
-                  <IconWallet className="icon" />
-                </div>
-                <IconWallet className="icon wallet-card-icon" />
-                <span className="wallet-card-balance figure amount-large">
-                  {formatMMK(balances.get(w.id) ?? 0)}
-                </span>
-                {renameControls("wallet", w.id)}
-              </div>
-            ))}
-          </div>
+          <>
+            <div className="wallet-grid">
+              {wallets.map((w) => {
+                const row = balances.find((b) => b.id === w.id);
+                return (
+                  <div key={w.id} className="wallet-card wallet-card-gradient">
+                    <div className="wallet-card-head">
+                      <span>{w.name}</span>
+                      <IconWallet className="icon" />
+                    </div>
+                    <IconWallet className="icon wallet-card-icon" />
+                    <span className="wallet-card-balance figure amount-large">
+                      {formatMMK(row?.balanceCents ?? 0)}
+                    </span>
+                    <span className="muted">
+                      {t("budget.walletMeta", {
+                        kind: kindLabel(row?.kind ?? w.kind),
+                        amount: formatMMK(
+                          row?.openingBalanceCents ?? w.opening_balance_cents,
+                        ),
+                      })}
+                    </span>
+                    {renameControls("wallet", w.id)}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="wallet-total">
+              <span className="muted">{t("budget.balanceTotal")}</span>{" "}
+              <span className="figure amount-large">
+                {formatMMK(
+                  balances.reduce((sum, row) => sum + row.balanceCents, 0),
+                )}
+              </span>
+            </p>
+          </>
         )}
         <form
           className="inline-form"
@@ -425,12 +529,161 @@ function ManageView() {
             value={walletDraft}
             onChange={(e) => setWalletDraft(e.target.value)}
           />
+          <select
+            aria-label={t("budget.walletKindAria")}
+            value={walletKind}
+            onChange={(e) => setWalletKind(e.target.value as WalletKind)}
+          >
+            <option value="cash">{t("budget.kind.cash")}</option>
+            <option value="mobile">{t("budget.kind.mobile")}</option>
+            <option value="bank">{t("budget.kind.bank")}</option>
+            <option value="other">{t("budget.kind.other")}</option>
+          </select>
+          <input
+            aria-label={t("budget.openingBalanceAria")}
+            inputMode="decimal"
+            placeholder={t("budget.openingBalance")}
+            value={walletOpening}
+            onChange={(e) => setWalletOpening(e.target.value)}
+          />
           <button
             type="submit"
             className="btn btn-primary"
             disabled={!cleanName(walletDraft) || addingWallet}
           >
             {t("budget.addWallet")}
+          </button>
+        </form>
+      </section>
+
+      <section
+        aria-label={t("budget.transfersHeading")}
+        className="surface-card"
+      >
+        <div className="dash-card-head">
+          <div className="dash-card-title">
+            <IconWallet className="icon" />
+            <h2 className="side-heading">{t("budget.transfersHeading")}</h2>
+          </div>
+          <span className="badge">{transfers.length}</span>
+        </div>
+        {transfers.length === 0 ? (
+          <p className="muted">{t("budget.noTransfers")}</p>
+        ) : (
+          <ul className="budget-list">
+            {transfers.map((row) => (
+              <li key={row.id} className="budget-row">
+                <span>
+                  {wallets.find((w) => w.id === row.from_wallet_id)?.name ??
+                    "—"}{" "}
+                  →{" "}
+                  {wallets.find((w) => w.id === row.to_wallet_id)?.name ?? "—"}
+                </span>
+                <span className="muted">{row.transfer_date}</span>
+                {row.fee_cents > 0 ? (
+                  <span className="badge">
+                    {t("budget.transferFeeLine", {
+                      amount: formatMMK(row.fee_cents),
+                    })}
+                  </span>
+                ) : null}
+                <span className="figure">{formatMMK(row.amount_cents)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addTransfer();
+          }}
+        >
+          <select
+            aria-label={t("budget.transferFromAria")}
+            value={transferFrom}
+            onChange={(e) =>
+              setTransferFrom(
+                e.target.value === "" ? "" : Number(e.target.value),
+              )
+            }
+          >
+            <option value="">{t("budget.transferFrom")}</option>
+            {wallets.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("budget.transferToAria")}
+            value={transferTo}
+            onChange={(e) =>
+              setTransferTo(e.target.value === "" ? "" : Number(e.target.value))
+            }
+          >
+            <option value="">{t("budget.transferTo")}</option>
+            {wallets.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("budget.transferAmountAria")}
+            inputMode="decimal"
+            placeholder={t("budget.transferAmount")}
+            value={transferAmount}
+            onChange={(e) => setTransferAmount(e.target.value)}
+          />
+          <input
+            aria-label={t("budget.transferFeeAria")}
+            inputMode="decimal"
+            placeholder={t("budget.transferFee")}
+            value={transferFee}
+            onChange={(e) => setTransferFee(e.target.value)}
+          />
+          {(parseMMK(transferFee) ?? 0) > 0 ? (
+            <select
+              aria-label={t("budget.transferFeeCategoryAria")}
+              value={transferFeeCategory}
+              onChange={(e) =>
+                setTransferFeeCategory(
+                  e.target.value === "" ? "" : Number(e.target.value),
+                )
+              }
+            >
+              <option value="">{t("budget.transferFeeCategory")}</option>
+              {expenseCats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <input
+            type="date"
+            aria-label={t("budget.transferDateAria")}
+            value={transferDate}
+            onChange={(e) => setTransferDate(e.target.value)}
+          />
+          <input
+            aria-label={t("budget.note")}
+            placeholder={t("budget.notePlaceholder")}
+            value={transferNote}
+            onChange={(e) => setTransferNote(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={
+              moving ||
+              transferFrom === "" ||
+              transferTo === "" ||
+              parseMMK(transferAmount) === null
+            }
+          >
+            {t("budget.addTransfer")}
           </button>
         </form>
       </section>

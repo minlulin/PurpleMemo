@@ -35,15 +35,171 @@ test("limitStatus: ok under 80%, warn at 80%, exceeded at 100%", () => {
   assert.equal(limitStatus(5_000, 0), "ok", "zero limit -> ok");
 });
 
-test("walletBalanceCents sums income minus expense for the wallet", async () => {
+test("walletBalanceCents sums opening, entries and transfers for the wallet", async () => {
+  // Schema v20's whole arithmetic in one statement: what the wallet was
+  // counted at, money in, money out, transfers in, transfers out. A transfer's
+  // fee needs no term here — it is an ordinary expense row.
   const driver = createMockDriver({ results: [[{ balance_cents: 23_500 }]] });
   const budget = createBudgetRepo(driver);
   assert.equal(await budget.walletBalanceCents(1), 23_500);
   const [sql, params] = argsOf(driver, "query") as [string, unknown[]];
+  assert.match(sql, /opening_balance_cents/);
   assert.match(sql, /SUM\(amount_cents\)/);
   assert.match(sql, /income_entries/);
   assert.match(sql, /expense_entries/);
-  assert.deepEqual(params, [1, 1]);
+  assert.match(sql, /FROM transfers\s+WHERE to_wallet_id = \?/);
+  assert.match(sql, /FROM transfers\s+WHERE from_wallet_id = \?/);
+  assert.deepEqual(params, [1, 1, 1, 1, 1], "one wallet, bound five times");
+});
+
+test("a transfer writes its fee as an expense row, beside the transfer", async () => {
+  // Five uid lookups — the transfer names three parents, the fee's expense
+  // row names its category and its wallet again — then the id read back.
+  const driver = createMockDriver({
+    results: [
+      [{ uid: "wallet-a" }],
+      [{ uid: "wallet-b" }],
+      [{ uid: "fee-category" }],
+      [{ uid: "fee-category" }],
+      [{ uid: "wallet-a" }],
+      [{ id: 9 }],
+    ],
+  });
+  const budget = createBudgetRepo(driver);
+  const id = await budget.createTransfer({
+    fromWalletId: 1,
+    toWalletId: 2,
+    amountCents: 100_000,
+    feeCents: 2_000,
+    feeCategoryId: 7,
+    transferDate: "2026-12-05",
+    note: "to cash",
+  });
+  assert.equal(id, 9);
+  const batch = argsOf(driver, "batch")[0] as {
+    sql: string;
+    params: unknown[];
+  }[];
+  const transfer = at(batch, 0, "batch");
+  assert.match(transfer.sql, /INSERT INTO transfers/);
+  assert.deepEqual(transfer.params.slice(1, 7), [
+    1,
+    2,
+    100_000,
+    2_000,
+    7,
+    "2026-12-05",
+  ]);
+  const fee = at(batch, 1, "batch");
+  assert.match(
+    fee.sql,
+    /INSERT INTO expense_entries/,
+    "the fee is an ordinary expense row in the sending wallet",
+  );
+  assert.equal(fee.params[1], 2_000, "the fee's own amount");
+  assert.equal(fee.params[2], 7, "the fee's category");
+  assert.equal(fee.params[3], 1, "the sending wallet");
+  const ops = batch.filter((statement) =>
+    /INSERT INTO sync_outbox/.test(statement.sql),
+  );
+  assert.equal(
+    ops.length,
+    2,
+    "the transfer and the fee each record their create (§6.1)",
+  );
+});
+
+test("a transfer with no fee writes only the transfer row", async () => {
+  const driver = createMockDriver({
+    results: [[{ uid: "wallet-a" }], [{ uid: "wallet-b" }], [{ id: 4 }]],
+  });
+  const budget = createBudgetRepo(driver);
+  await budget.createTransfer({
+    fromWalletId: 1,
+    toWalletId: 2,
+    amountCents: 5_000,
+    transferDate: "2026-12-05",
+  });
+  const batch = argsOf(driver, "batch")[0] as { sql: string }[];
+  assert.equal(
+    batch.filter((statement) =>
+      /INSERT INTO expense_entries/.test(statement.sql),
+    ).length,
+    0,
+    "no fee means no expense row",
+  );
+});
+
+test("a transfer the ledger could not explain is refused before a write", async () => {
+  const cases: {
+    what: string;
+    input: Parameters<ReturnType<typeof createBudgetRepo>["createTransfer"]>[0];
+    message: RegExp;
+  }[] = [
+    {
+      what: "the same wallet twice",
+      input: {
+        fromWalletId: 1,
+        toWalletId: 1,
+        amountCents: 5_000,
+        transferDate: "2026-12-05",
+      },
+      message: /two different wallets/,
+    },
+    {
+      what: "a zero amount",
+      input: {
+        fromWalletId: 1,
+        toWalletId: 2,
+        amountCents: 0,
+        transferDate: "2026-12-05",
+      },
+      message: /greater than zero/,
+    },
+    {
+      what: "a negative fee",
+      input: {
+        fromWalletId: 1,
+        toWalletId: 2,
+        amountCents: 5_000,
+        feeCents: -1,
+        transferDate: "2026-12-05",
+      },
+      message: /zero or more/,
+    },
+    {
+      what: "a fee with no category",
+      input: {
+        fromWalletId: 1,
+        toWalletId: 2,
+        amountCents: 5_000,
+        feeCents: 500,
+        transferDate: "2026-12-05",
+      },
+      message: /needs the expense category/,
+    },
+    {
+      what: "a fee category with no fee",
+      input: {
+        fromWalletId: 1,
+        toWalletId: 2,
+        amountCents: 5_000,
+        feeCategoryId: 7,
+        transferDate: "2026-12-05",
+      },
+      message: /no fee cannot name/,
+    },
+  ];
+  for (const { what, input, message } of cases) {
+    const driver = createMockDriver({ results: [] });
+    const budget = createBudgetRepo(driver);
+    await assert.rejects(() => budget.createTransfer(input), message, what);
+    assert.deepEqual(
+      driver.callsTo("batch"),
+      [],
+      `${what}: nothing may be written`,
+    );
+  }
 });
 
 test("listWalletBalances: every wallet in ONE query, capped only on request", async () => {
@@ -53,16 +209,40 @@ test("listWalletBalances: every wallet in ONE query, capped only on request", as
   const driver = createMockDriver({
     results: [
       [
-        { id: 1, name: "Cash", balance_cents: 5_000 },
-        { id: 2, name: "Bank", balance_cents: -1_200 },
+        {
+          id: 1,
+          name: "Cash",
+          kind: "cash",
+          opening_balance_cents: 10_000,
+          balance_cents: 5_000,
+        },
+        {
+          id: 2,
+          name: "Bank",
+          kind: "bank",
+          opening_balance_cents: 0,
+          balance_cents: -1_200,
+        },
       ],
     ],
   });
   const budget = createBudgetRepo(driver);
   const rows = await budget.listWalletBalances();
   assert.deepEqual(rows, [
-    { id: 1, name: "Cash", balanceCents: 5_000 },
-    { id: 2, name: "Bank", balanceCents: -1_200 },
+    {
+      id: 1,
+      name: "Cash",
+      kind: "cash",
+      openingBalanceCents: 10_000,
+      balanceCents: 5_000,
+    },
+    {
+      id: 2,
+      name: "Bank",
+      kind: "bank",
+      openingBalanceCents: 0,
+      balanceCents: -1_200,
+    },
   ]);
   assert.equal(
     driver.callsTo("query").length,
@@ -71,6 +251,12 @@ test("listWalletBalances: every wallet in ONE query, capped only on request", as
   );
   const [sql, params] = argsOf(driver, "query") as [string, unknown[]];
   assert.match(sql, /SUM\(amount_cents\)/);
+  assert.match(
+    sql,
+    /opening_balance_cents/,
+    "the balance starts at the opening",
+  );
+  assert.match(sql, /FROM transfers/, "transfers move the balance too");
   assert.doesNotMatch(sql, /LIMIT/, "uncapped means no LIMIT clause");
   assert.deepEqual(params, [], "no cap -> no bound parameter");
 });
