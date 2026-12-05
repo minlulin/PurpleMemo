@@ -46,6 +46,7 @@ import {
 import {
   BudgetScreen,
   BusinessScreen,
+  CalendarScreen,
   DashboardScreen,
   EntryCompose,
   HabitsScreen,
@@ -414,6 +415,7 @@ function SectionBody({
   if (page === "loans")
     return <LoansScreen onCompose={() => onCompose("loan")} />;
   if (page === "habits") return <HabitsScreen />;
+  if (page === "calendar") return <CalendarScreen />;
   if (page === "vault") return <VaultScreen />;
   if (page === "settings")
     return (

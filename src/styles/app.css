@@ -4519,3 +4519,78 @@ tbody .week-row {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
+
+/* The calendar's per-module marks (Batch 3 S4). The holiday and full-moon
+   marks are the Journal grid's own, reused so one day cannot wear two
+   different symbols on two pages. */
+.cal-marks {
+  position: absolute;
+  bottom: var(--space-1);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 0;
+}
+
+.cal-mark {
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+}
+
+.cal-mark.is-tasks {
+  background: var(--color-warn);
+}
+
+.cal-mark.is-journal {
+  background: var(--color-accent);
+}
+
+.cal-mark.is-habits {
+  background: var(--color-success);
+}
+
+.cal-mark.is-money {
+  background: var(--color-text-muted);
+}
+
+/* A goal met is drawn as a ring, so it reads apart from the solid dots even
+   for a reader who cannot tell the hues apart. */
+.cal-mark.is-water {
+  background: transparent;
+  border: var(--border-width) solid var(--color-accent);
+}
+
+/* The selected day inverts its number, so the dots follow it. */
+.day-cell.is-active .cal-mark {
+  background: var(--color-text-inverse);
+}
+
+.day-cell.is-active .cal-mark.is-water {
+  background: transparent;
+  border-color: var(--color-text-inverse);
+}
+
+.cal-day {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.cal-day-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* The phone's grid is narrower than the desktop side panel's, so the cell
+   keeps its tap target and gives up padding instead. */
+.mobile-cal-grid .day-cell {
+  font-size: var(--text-sm);
+}
+
+.mobile-cal-grid .day-td {
+  padding: 0;
+}

@@ -544,6 +544,30 @@ export function createHabitsRepo(driver: DataDriver) {
     },
 
     /**
+     * Done check-ins in `[from, to)` with their habit's name — the calendar's
+     * marks. A skip is not a check-in (`skipped = 1`), and an older row that
+     * predates the skip column reads as a check-in, exactly as the progress
+     * read treats it.
+     *
+     * The month is one query with a join, not one query per habit or per day.
+     */
+    async checkInsInRange(
+      from: string,
+      to: string,
+    ): Promise<{ date: string; habitName: string }[]> {
+      const rows = await driver.query<{ log_date: string; name: string }>(
+        `SELECT l.log_date, h.name
+           FROM habit_logs l
+           JOIN habits h ON h.id = l.habit_id
+          WHERE l.log_date >= ? AND l.log_date < ?
+            AND COALESCE(l.done, 1) = 1 AND COALESCE(l.skipped, 0) = 0
+          ORDER BY l.log_date, h.name, h.id`,
+        [from, to],
+      );
+      return rows.map((row) => ({ date: row.log_date, habitName: row.name }));
+    },
+
+    /**
      * Progress for a bounded list of habits in two queries — the ONLY progress
      * entry point (D12): the per-habit variant this replaced cost two queries
      * per habit (forty IPC round-trips for the share ticker's twenty habits,

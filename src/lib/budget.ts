@@ -1059,6 +1059,44 @@ export function createBudgetRepo(driver: DataDriver) {
       };
     },
 
+    /**
+     * Money in and out per day over `[from, to)` — the calendar's day marks.
+     *
+     * One grouped read per ledger rather than one read per day: a month is 31
+     * cells and asking 62 questions to paint them would be the fan-out this
+     * codebase already removed from habits.
+     */
+    async dailyMoneyTotals(
+      from: string,
+      to: string,
+    ): Promise<{ date: string; incomeCents: number; expenseCents: number }[]> {
+      const [incomeRows, expenseRows] = await Promise.all([
+        driver.query<{ day: string; total: number }>(
+          "SELECT entry_date AS day, COALESCE(SUM(amount_cents), 0) AS total FROM income_entries WHERE entry_date >= ? AND entry_date < ? GROUP BY entry_date",
+          [from, to],
+        ),
+        driver.query<{ day: string; total: number }>(
+          "SELECT entry_date AS day, COALESCE(SUM(amount_cents), 0) AS total FROM expense_entries WHERE entry_date >= ? AND entry_date < ? GROUP BY entry_date",
+          [from, to],
+        ),
+      ]);
+      const byDate = new Map<
+        string,
+        { incomeCents: number; expenseCents: number }
+      >();
+      for (const row of incomeRows) {
+        byDate.set(row.day, { incomeCents: row.total, expenseCents: 0 });
+      }
+      for (const row of expenseRows) {
+        const day = byDate.get(row.day);
+        if (day) day.expenseCents = row.total;
+        else byDate.set(row.day, { incomeCents: 0, expenseCents: row.total });
+      }
+      return [...byDate.entries()]
+        .map(([date, totals]) => ({ date, ...totals }))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    },
+
     // -- Summaries (monthly / yearly / per-category) --------------------
     // Range predicates (`entry_date >= from AND entry_date < to`) rather than
     // `substr(entry_date, 1, 7) = ?`: a function of the column cannot use the

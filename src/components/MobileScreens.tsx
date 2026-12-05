@@ -15,6 +15,7 @@
 
 export { BudgetScreen, EntryCompose } from "./mobile/budget.tsx";
 export { BusinessScreen, JobCompose, ShopCompose } from "./mobile/business.tsx";
+export { CalendarScreen } from "./mobile/calendar.tsx";
 export { DashboardScreen } from "./mobile/dashboard.tsx";
 export { HabitsScreen } from "./mobile/habits.tsx";
 export { LoanCompose, LoansScreen } from "./mobile/loans.tsx";

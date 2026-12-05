@@ -31,12 +31,13 @@ export const MOBILE_TABS: readonly MobileTab[] = [
 ];
 
 /**
- * The sections behind the "More" sheet. Six items, in reading order — the eight
- * modules plus Settings, minus the four that already have a tab or are the
- * sheet itself.
+ * The sections behind the "More" sheet. Seven items, in reading order — the
+ * modules behind More plus Settings, minus the five that already have a tab or
+ * are the sheet itself.
  */
 export const MORE_SHEET_ITEMS: readonly { page: PageKey; label: MessageKey }[] =
   [
+    { page: "calendar", label: "nav.calendar" },
     { page: "notes", label: "nav.notes" },
     { page: "business", label: "nav.business" },
     { page: "loans", label: "nav.loans" },
@@ -46,7 +47,7 @@ export const MORE_SHEET_ITEMS: readonly { page: PageKey; label: MessageKey }[] =
   ];
 
 /**
- * The sections the phone is allowed to show: 8 modules + Dashboard + Settings
+ * The sections the phone is allowed to show: 9 modules + Dashboard + Settings
  * (design §2), plus the phone-only water setup page opened from Settings and
  * from the Dashboard card's setup invitation. Gallery, Contacts, Journal,
  * Memories, Inbox, Exports and Trash are desktop-only and are *not* reachable
@@ -56,6 +57,7 @@ export const MORE_SHEET_ITEMS: readonly { page: PageKey; label: MessageKey }[] =
 export const MOBILE_SECTIONS: readonly PageKey[] = [
   "dashboard",
   "tasks",
+  "calendar",
   "budget",
   "shopping",
   "notes",
@@ -71,6 +73,7 @@ export const MOBILE_SECTIONS: readonly PageKey[] = [
 export const SECTION_LABELS: Record<string, MessageKey> = {
   dashboard: "nav.dashboard",
   tasks: "nav.tasks",
+  calendar: "nav.calendar",
   budget: "nav.budget",
   shopping: "nav.shopping",
   notes: "nav.notes",

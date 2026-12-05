@@ -104,6 +104,10 @@ test("the Gallery namespace is translated, not copied from English", () => {
   assertNamespaceTranslated("gallery.", 24);
 });
 
+test("the Calendar namespace is translated, not copied from English", () => {
+  assertNamespaceTranslated("calendar.", 20);
+});
+
 test("the Journal namespace is translated, not copied from English", () => {
   assertNamespaceTranslated("journal.", 18);
 });

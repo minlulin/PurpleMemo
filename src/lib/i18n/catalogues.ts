@@ -7,6 +7,7 @@
 
 import { enBudget, myBudget } from "./budget.ts";
 import { enBusiness, myBusiness } from "./business.ts";
+import { enCalendar, myCalendar } from "./calendar.ts";
 import { enCapture, myCapture } from "./capture.ts";
 import { enCommon, myCommon } from "./common.ts";
 import { enContacts, myContacts } from "./contacts.ts";
@@ -76,6 +77,7 @@ export const en = {
   ...enOnboarding,
   ...enVault,
   ...enBudget,
+  ...enCalendar,
   ...enWater,
   ...enTemplates,
   ...enMyanmar,
@@ -117,6 +119,7 @@ export const my: Record<MessageKey, string> = {
   ...myOnboarding,
   ...myVault,
   ...myBudget,
+  ...myCalendar,
   ...myWater,
   ...myTemplates,
   ...myMyanmar,

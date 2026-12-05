@@ -18,6 +18,7 @@ import { HelpTip } from "./components/HelpTip.tsx";
 import {
   IconBudget,
   IconBusiness,
+  IconCalendar,
   IconClose,
   IconContacts,
   IconDashboard,
@@ -126,6 +127,7 @@ const MobileShell = lazy(() =>
 );
 
 const BudgetPage = lazy(() => import("./pages/BudgetPage"));
+const CalendarPage = lazy(() => import("./pages/CalendarPage"));
 const BusinessPage = lazy(() => import("./pages/BusinessPage"));
 const ContactsPage = lazy(() => import("./pages/ContactsPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
@@ -159,6 +161,7 @@ const NAV_GROUPS: { label: MessageKey; items: NavItem[] }[] = [
       { key: "inbox", label: "nav.inbox", Icon: IconInbox },
       { key: "notes", label: "nav.notes", Icon: IconNotes },
       { key: "journal", label: "nav.journal", Icon: IconJournal },
+      { key: "calendar", label: "nav.calendar", Icon: IconCalendar },
     ],
   },
   {
@@ -1407,6 +1410,8 @@ function AppShell() {
                 searchTarget?.type === "journal" ? searchTarget.dateKey : null
               }
             />
+          ) : page === "calendar" ? (
+            <CalendarPage />
           ) : page === "budget" ? (
             <BudgetPage />
           ) : page === "business" ? (

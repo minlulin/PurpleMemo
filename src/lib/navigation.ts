@@ -19,6 +19,7 @@ export type PageKey =
   | "inbox"
   | "notes"
   | "journal"
+  | "calendar"
   | "budget"
   | "business"
   | "loans"
