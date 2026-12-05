@@ -3280,6 +3280,7 @@ mod tests {
         )
         .expect("strip the v15 and v16 additions");
         strip_v17_columns(&conn);
+        strip_v19_table(&conn);
         conn.pragma_update(None, "user_version", 14i64)
             .expect("stamp v14");
 
@@ -3350,6 +3351,7 @@ mod tests {
         )
         .expect("strip the v16 additions");
         strip_v17_columns(&conn);
+        strip_v19_table(&conn);
         conn.pragma_update(None, "user_version", 15i64)
             .expect("stamp v15");
 
@@ -3445,6 +3447,7 @@ mod tests {
         )
         .expect("strip the v17 additions");
         strip_v17_columns(&conn);
+        strip_v19_table(&conn);
         conn.pragma_update(None, "user_version", 16i64)
             .expect("stamp v16");
 
@@ -3543,6 +3546,7 @@ mod tests {
             )
             .expect("strip the v17 columns");
         strip_v17_columns(&migrated);
+        strip_v19_table(&migrated);
         migrated
             .pragma_update(None, "user_version", 16i64)
             .expect("stamp v16");
@@ -3590,6 +3594,7 @@ mod tests {
             )
             .expect("strip the v16 columns");
         strip_v17_columns(&migrated);
+        strip_v19_table(&migrated);
         migrated
             .pragma_update(None, "user_version", 15i64)
             .expect("stamp v15");
@@ -3702,8 +3707,8 @@ mod tests {
     }
 
     /// Remove what the current baseline carries but an older install did not:
-    /// the v14 month-day index, the v15 water ledger and the v16 contact
-    /// columns. The fixtures below all start from the current baseline and step
+    /// the v14 month-day index, the v15 water ledger, the v16 contact
+    /// columns and the v19 saved-filter table. The fixtures below all start from the current baseline and step
     /// the schema backwards, so every fresh-install-only addition has to be
     /// undone explicitly — otherwise the migration that introduces it collides
     /// with what is already there.
@@ -3745,6 +3750,16 @@ mod tests {
                     .expect("strip a v17 column");
             }
         }
+    }
+
+    /// Remove the v19 table from a fixture stepped back to v18 or earlier.
+    ///
+    /// `saved_filters` is the only table the baseline carries that no pre-v19
+    /// database did, and the v19 step creates it — so a fixture that presents
+    /// itself as older must not still hold it.
+    fn strip_v19_table(conn: &Connection) {
+        conn.execute_batch("DROP TABLE IF EXISTS saved_filters;")
+            .expect("strip the v19 saved-filter table");
     }
 
     fn strip_newest_schema_additions(conn: &Connection) {

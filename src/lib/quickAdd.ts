@@ -212,6 +212,33 @@ function pushRepeat(
 }
 
 /**
+ * Add a Burmese repeat word, only where it stands on its own.
+ *
+ * Burmese is written without spaces, so `နေ့တိုင်း` is a substring of longer
+ * words. The neighbouring Burmese patterns already require a word boundary;
+ * repeats do too, or a word that merely contains one loses its middle to the
+ * repeat and leaves a broken title behind.
+ */
+function pushBurmeseRepeat(
+  text: string,
+  word: string,
+  spans: Span[],
+  value: QuickAddRepeat,
+): void {
+  eachMatch(text, new RegExp(word, "g"), (match) => {
+    if (!burmeseBoundary(text, match.index, match.index + match[0].length)) {
+      return;
+    }
+    addSpan(spans, {
+      start: match.index,
+      end: match.index + match[0].length,
+      kind: "repeat",
+      value,
+    });
+  });
+}
+
+/**
  * Parse one captured line.
  *
  * `now` decides what "today" and "tomorrow" mean and resolves a time that has
@@ -246,9 +273,9 @@ export function parseQuickAdd(
   pushRepeat(ascii, /\b(?:every\s+day|everyday|daily)\b/i, spans, "daily");
   pushRepeat(ascii, /\b(?:every\s+week|weekly)\b/i, spans, "weekly");
   pushRepeat(ascii, /\b(?:every\s+month|monthly)\b/i, spans, "monthly");
-  pushRepeat(ascii, /နေ့တိုင်း/g, spans, "daily");
-  pushRepeat(ascii, /အပတ်တိုင်း/g, spans, "weekly");
-  pushRepeat(ascii, /လတိုင်း/g, spans, "monthly");
+  pushBurmeseRepeat(ascii, "နေ့တိုင်း", spans, "daily");
+  pushBurmeseRepeat(ascii, "အပတ်တိုင်း", spans, "weekly");
+  pushBurmeseRepeat(ascii, "လတိုင်း", spans, "monthly");
 
   // "every Monday" / "တနင်္လာတိုင်း": the weekday names the repeat's day.
   eachMatch(

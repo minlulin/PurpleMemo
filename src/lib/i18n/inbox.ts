@@ -24,6 +24,10 @@ export const enInbox = {
     "An expense needs an amount, a category and a wallet. Choose them first.",
   "inbox.expenseTitle": "Turn this capture into an expense",
   "capture.shared": "Saved to your inbox.",
+  // A share over ShareIntake's 32 KiB bound: the beginning is kept and the
+  // capture itself says so, rather than the tail disappearing silently.
+  "capture.shareTruncated":
+    "The shared text was too long to keep whole, so only its beginning is in this capture.",
   "inbox.saveExpense": "Save expense",
   "inbox.convertedToast": "Converted to {target} #{id}.",
   "inbox.earlier": "Earlier",
@@ -74,6 +78,8 @@ export const myInbox: Record<keyof typeof enInbox, string> = {
     "အသုံးစရိတ်အတွက် ပမာဏ၊ အမျိုးအစားနှင့် ပိုက်ဆံအိတ် လိုအပ်သည်။ ဦးစွာ ရွေးပါ။",
   "inbox.expenseTitle": "ဤဖမ်းယူမှုကို အသုံးစရိတ်အဖြစ် ပြောင်းမည်",
   "capture.shared": "သင့်ဝင်စာ စာရင်းထဲ သိမ်းထားပြီးပါပြီ။",
+  "capture.shareTruncated":
+    "မျှဝေထားသော စာသား ရှည်လွန်းသဖြင့် ဤဖမ်းယူမှုတွင် ၎င်း၏ အစပိုင်းကိုသာ သိမ်းထားပါသည်။",
   "inbox.saveExpense": "အသုံးစရိတ် သိမ်းမည်",
   "inbox.convertedToast": "{target} #{id} သို့ ပြောင်းလဲပြီးပါပြီ။",
   "inbox.earlier": "ယခင်က",

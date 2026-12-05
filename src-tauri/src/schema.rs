@@ -839,8 +839,6 @@ CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, content, tags, collection_id 
   WHERE rowid = new.id;
 END;
 
-DROP TABLE IF EXISTS saved_filters;
-
 CREATE TABLE saved_filters (
   uid              TEXT PRIMARY KEY,
   name             TEXT NOT NULL

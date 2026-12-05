@@ -711,10 +711,15 @@ function AppShell() {
     if (!isAndroidPlatform() || !unlocked) return;
     let cancelled = false;
     const pull = () => {
-      void takeSharedText().then(async (text) => {
-        if (text === null || cancelled) return;
+      void takeSharedText().then(async (shared) => {
+        if (shared === null || cancelled) return;
         try {
-          await inboxRepo.create(text);
+          // A share over the size bound is kept, not dropped: the capture says
+          // in the active locale that only its beginning arrived.
+          const body = shared.truncated
+            ? `${shared.text}\n\n${t("capture.shareTruncated")}`
+            : shared.text;
+          await inboxRepo.create(body);
           if (cancelled) return;
           setCapturesMade((n) => n + 1);
           toast.success(t("capture.shared"));

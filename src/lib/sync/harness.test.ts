@@ -485,6 +485,18 @@ test("the phone cannot write what the allowlist does not grant it", () => {
     false,
     "the phone may rename a saved search, not rewrite what it searches for",
   );
+  // Schema v18: a capture travels both ways, but a conversion is the
+  // desktop's answer. The phone creates and deletes captures and reads what
+  // became of one; it never writes the conversion triple that records it.
+  assert.equal(writeAllowed("inbox_items", "create", "mobile").allowed, true);
+  assert.equal(writeAllowed("inbox_items", "delete", "mobile").allowed, true);
+  for (const field of ["status", "converted_type", "converted_id"]) {
+    assert.equal(
+      updateFieldsAllowed("inbox_items", [field], "mobile").allowed,
+      false,
+      `the phone never writes ${field} on a capture`,
+    );
+  }
 });
 
 // ---------------------------------------------------------------------------

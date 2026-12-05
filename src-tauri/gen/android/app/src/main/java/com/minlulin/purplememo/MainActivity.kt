@@ -68,7 +68,10 @@ class MainActivity : TauriActivity() {
   /** Subject and body, each kept whole; either may be absent. */
   private fun acceptShare(intent: Intent?) {
     if (intent?.action != Intent.ACTION_SEND) return
-    if (intent.type?.startsWith("text/") != true) return
+    // Exactly the type the manifest advertises. A broader "text/*" guard would
+    // also accept markup a sender addresses to us directly, and the inbox
+    // stores a plain string.
+    if (intent.type != "text/plain") return
     val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
     val body = intent.getStringExtra(Intent.EXTRA_TEXT)
     val text = listOfNotNull(subject, body)

@@ -74,6 +74,16 @@ test("repeat words parse in both languages", () => {
   assert.equal(parseQuickAdd("ဖတ်ရန် နေ့တိုင်း", NOW).title, "ဖတ်ရန်");
 });
 
+test("a Burmese repeat word inside a longer word is not a repeat", () => {
+  // Burmese has no spaces between words, so this line contains `နေ့တိုင်း`
+  // in the middle of a longer word; cutting it out would leave a broken title.
+  const line = "ဒီနေ့တိုင်းလုပ်မယ်";
+  const parsed = parseQuickAdd(line, NOW);
+  assert.equal(parsed.repeat, null);
+  assert.equal(parsed.title, line, "an unparsed line survives verbatim");
+  assert.deepEqual(parsed.parts, []);
+});
+
 test("times parse from am/pm, colons and နာရီ", () => {
   const evening = parseQuickAdd("Dinner 7pm", NOW);
   assert.equal(evening.time, "19:00");
