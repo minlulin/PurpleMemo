@@ -79,6 +79,23 @@ export const enDashboard = {
   "dashboard.receivableNote":
     "Unpaid balance across open customer repair & service jobs.",
   "dashboard.openReceivable": "Open Receivable",
+  "dashboard.nowHeading": "Today's list",
+  "dashboard.nowHint":
+    "What the day is asking for, in one place: late and due tasks, today's reminders, habit check-ins still owed, today's money, your water and anything waiting in the inbox. Ticking something off here updates the cards below.",
+  "dashboard.nowEmpty": "Nothing is waiting for you today.",
+  "dashboard.nowTaskChip": "Tasks",
+  "dashboard.nowHabitChip": "Habits",
+  "dashboard.nowReminderChip": "Reminders",
+  "dashboard.nowWaterChip": "Water",
+  "dashboard.nowMoneyChip": "Money today",
+  "dashboard.nowInboxChip": "Inbox",
+  "dashboard.nowOnThisDayChip": "On this day",
+  "dashboard.nowOverdue": "Late · due {date}",
+  "dashboard.nowWaterValue": "{total} / {goal} ml",
+  "dashboard.nowWaterNoGoal": "{total} ml",
+  "dashboard.nowMoneyValue": "+{income} · −{expense}",
+  "dashboard.nowCheckIn": "Check in",
+  "dashboard.openInbox": "Open Inbox",
 } as const;
 
 export const myDashboard: Record<keyof typeof enDashboard, string> = {
@@ -162,4 +179,21 @@ export const myDashboard: Record<keyof typeof enDashboard, string> = {
   "dashboard.receivableNote":
     "ဖွင့်ထားသော ဖောက်သည် ပြုပြင်ရေးနှင့် ဝန်ဆောင်မှု အလုပ်များ၏ မဆပ်ရသေးသော လက်ကျန်။",
   "dashboard.openReceivable": "ရရန်ကျန် ဖွင့်မည်",
+  "dashboard.nowHeading": "ယနေ့ လုပ်စရာ",
+  "dashboard.nowHint":
+    "ယနေ့ လုပ်ရန် ရှိသမျှကို တစ်နေရာတည်းတွင် — ရက်လွန်/ရက်ချိန်းရှိ လုပ်ငန်းများ၊ ယနေ့ သတိပေးချက်များ၊ မှတ်တမ်းမတင်ရသေးသော အလေ့အထများ၊ ယနေ့ ငွေကြေး၊ ရေသောက်ရည်နှင့် ဝင်စာတွင် စောင့်နေသော အရာများ။ ဤနေရာတွင် အမှန်ခြစ်လိုက်ပါက အောက်ရှိ ကတ်များလည်း ပြောင်းလဲသွားမည်။",
+  "dashboard.nowEmpty": "ယနေ့ သင့်ကို စောင့်နေသည့် အရာ မရှိပါ။",
+  "dashboard.nowTaskChip": "လုပ်ငန်းများ",
+  "dashboard.nowHabitChip": "အလေ့အထများ",
+  "dashboard.nowReminderChip": "သတိပေးချက်များ",
+  "dashboard.nowWaterChip": "ရေသောက်ရည်",
+  "dashboard.nowMoneyChip": "ယနေ့ ငွေကြေး",
+  "dashboard.nowInboxChip": "ဝင်စာ",
+  "dashboard.nowOnThisDayChip": "ဤနေ့ လွန်ခဲ့သော",
+  "dashboard.nowOverdue": "ရက်လွန် · ရက်ချိန်း {date}",
+  "dashboard.nowWaterValue": "{total} / {goal} မီလီလီတာ",
+  "dashboard.nowWaterNoGoal": "{total} မီလီလီတာ",
+  "dashboard.nowMoneyValue": "+{income} · −{expense}",
+  "dashboard.nowCheckIn": "မှတ်တမ်းတင်မည်",
+  "dashboard.openInbox": "ဝင်စာ ဖွင့်မည်",
 };

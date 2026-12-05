@@ -10,11 +10,12 @@ import {
   tasksRepo,
   waterRepo,
 } from "../../data/app.ts";
-import { onThisDay } from "../../lib/dashboard.ts";
-import { todayLocal } from "../../lib/dates.ts";
+import { dayMoneyTotals, onThisDay } from "../../lib/dashboard.ts";
+import { localISODateTime, todayLocal } from "../../lib/dates.ts";
 import { recordedBalanceCents } from "../../lib/mobileBudget.ts";
 import { pinnedNotes, urgentTasks } from "../../lib/mobileDashboard.ts";
 import { formatMMK } from "../../lib/money.ts";
+import { buildTodayPlan, todayWaitingCount } from "../../lib/today.ts";
 import type { TaskRow } from "../../lib/types.ts";
 import { dailyGoalMl } from "../../lib/water.ts";
 import { EmptyState } from "../EmptyState.tsx";
@@ -51,6 +52,8 @@ export function DashboardScreen({
       waterSettings,
       waterLogs,
       waterWeek,
+      reminders,
+      dayEntries,
     ] = await Promise.all([
       budgetRepo.listWalletBalances(),
       tasksRepo.dueTasks(today),
@@ -61,6 +64,8 @@ export function DashboardScreen({
       waterRepo.settings(),
       waterRepo.logsForDay(today),
       waterRepo.dailyTotals(7, today),
+      tasksRepo.dueReminders(localISODateTime(new Date())),
+      budgetRepo.listDayEntries(today),
     ]);
     return {
       today,
@@ -68,6 +73,8 @@ export function DashboardScreen({
       tasks,
       notes,
       habits,
+      reminders,
+      money: dayMoneyTotals(dayEntries),
       onThisDay: onThisDay(onDayJournal, onDayNotes, today),
       waterGoalMl: dailyGoalMl(waterSettings),
       waterTotalMl: waterLogs.reduce((sum, log) => sum + log.amount_ml, 0),
@@ -110,6 +117,30 @@ export function DashboardScreen({
   const pinned = data === null ? [] : pinnedNotes(data.notes);
   const habits = data?.habits ?? [];
 
+  // The day's asks, from the load above (Batch 3 S3). The phone shows the
+  // summary only: the lists below it already carry the check-off controls,
+  // and a second copy of every row would be a second thing to keep in step.
+  const plan = buildTodayPlan(
+    {
+      tasks: data?.tasks ?? [],
+      reminders: data?.reminders ?? [],
+      habits: habits.map((progress) => ({
+        id: progress.habit.id,
+        name: progress.habit.name,
+        targetAmount: progress.habit.target_amount ?? 0,
+        due: progress.due,
+      })),
+      waterTotalMl: data?.waterTotalMl ?? 0,
+      waterGoalMl: data?.waterGoalMl ?? null,
+      incomeCents: data?.money.incomeCents ?? 0,
+      expenseCents: data?.money.expenseCents ?? 0,
+      onThisDayCount: data?.onThisDay.length ?? 0,
+      inboxWaiting: 0,
+    },
+    today,
+  );
+  const waiting = todayWaitingCount(plan);
+
   const capture = async () => {
     const body = text.trim();
     if (body === "") return;
@@ -127,6 +158,72 @@ export function DashboardScreen({
     <section className="mobile-page">
       <p className="mobile-section-kicker">{t("nav.dashboard")}</p>
       <LoadMessage failed={failed || writeFailed} />
+
+      <div className="mobile-quick">
+        <div className="mobile-section-head">
+          <p className="mobile-section-kicker">{t("dashboard.nowHeading")}</p>
+          <span className={waiting > 0 ? "badge badge-warn" : "badge"}>
+            {waiting}
+          </span>
+          <HelpTip text={t("dashboard.nowHint")} />
+        </div>
+        {plan.empty ? (
+          <p className="muted">{t("dashboard.nowEmpty")}</p>
+        ) : (
+          <ul className="today-chips">
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowTaskChip")}
+              </span>
+              <span className="figure">{plan.tasks.length}</span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowHabitChip")}
+              </span>
+              <span className="figure">{plan.habits.length}</span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowReminderChip")}
+              </span>
+              <span className="figure">{plan.reminders.length}</span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowWaterChip")}
+              </span>
+              <span className="figure">
+                {plan.water.goalMl !== null
+                  ? t("dashboard.nowWaterValue", {
+                      total: plan.water.totalMl,
+                      goal: plan.water.goalMl,
+                    })
+                  : t("dashboard.nowWaterNoGoal", {
+                      total: plan.water.totalMl,
+                    })}
+              </span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowMoneyChip")}
+              </span>
+              <span className="figure">
+                {t("dashboard.nowMoneyValue", {
+                  income: formatMMK(plan.money.incomeCents),
+                  expense: formatMMK(plan.money.expenseCents),
+                })}
+              </span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowOnThisDayChip")}
+              </span>
+              <span className="figure">{plan.onThisDayCount}</span>
+            </li>
+          </ul>
+        )}
+      </div>
 
       <div className="mobile-quick">
         <WaterCard

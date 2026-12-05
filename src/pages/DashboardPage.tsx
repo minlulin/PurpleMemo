@@ -31,6 +31,7 @@ import {
   businessRepo,
   contactsRepo,
   habitsRepo,
+  inboxRepo,
   journalRepo,
   memoriesRepo,
   notesRepo,
@@ -62,6 +63,7 @@ import {
 } from "../lib/format.ts";
 import { formatMMK } from "../lib/money.ts";
 import type { PageKey } from "../lib/navigation.ts";
+import { buildTodayPlan, todayWaitingCount } from "../lib/today.ts";
 import type {
   ContactRow,
   JobRow,
@@ -85,8 +87,21 @@ interface DashboardPageProps {
   onNavigate: (key: PageKey) => void;
 }
 
+/**
+ * What a per-row action needs from a task: the id. Both a `TaskRow` and the
+ * Today list's row fit it, so one handler serves the card and the list.
+ */
+interface TaskRef {
+  id: number;
+}
+
 interface HabitWeek {
+  id: number;
   name: string;
+  /** Its measurable target when it has one; 0 for a plain check-in. */
+  targetAmount: number;
+  /** Batch 1's due rule for today — a habit not due rests, and is not asked. */
+  due: boolean;
   /** A skipped day reads as answered, so the strip never shows it as a miss. */
   week: { date: string; done: boolean; skipped?: boolean }[];
 }
@@ -161,6 +176,8 @@ export default function DashboardPage(p: DashboardPageProps) {
     { date: string; totalMl: number }[]
   >([]);
   const [cupSizeMl, setCupSizeMl] = useState(250);
+  /** Captures still waiting for triage — the Today list's inbox line. */
+  const [inboxWaiting, setInboxWaiting] = useState(0);
   /** Fired one-shots awaiting acknowledge/snooze. */
   const [fired, setFired] = useState<ReminderRow[]>([]);
   /** Active recurring payments due within the horizon. */
@@ -217,6 +234,7 @@ export default function DashboardPage(p: DashboardPageProps) {
         weekEntries,
         weekTasksDone,
         weekMoney,
+        openCaptures,
       ] = await Promise.all([
         tasksRepo.openTasks(),
         tasksRepo.dueReminders(localISODateTime(new Date())),
@@ -233,6 +251,7 @@ export default function DashboardPage(p: DashboardPageProps) {
         journalRepo.countInRange(window.from, window.to),
         tasksRepo.doneInRange(window.from, window.to),
         budgetRepo.rangeMoneyTotals(window.from, window.to),
+        inboxRepo.listOpen(),
       ]);
       setOpenTasks(tasks);
       setReminders(rems);
@@ -242,8 +261,15 @@ export default function DashboardPage(p: DashboardPageProps) {
       // habit; the list read moved into the same call.
       const habitProg = await habitsRepo.habitProgressList(day);
       setHabitWeeks(
-        habitProg.map((p) => ({ name: p.habit.name, week: p.week })),
+        habitProg.map((p) => ({
+          id: p.habit.id,
+          name: p.habit.name,
+          targetAmount: p.habit.target_amount ?? 0,
+          due: p.due,
+          week: p.week,
+        })),
       );
+      setInboxWaiting(openCaptures.length);
       setMemories(upcoming);
       setBirthdays(birthdayContacts);
       setFired(firedRows);
@@ -353,7 +379,7 @@ export default function DashboardPage(p: DashboardPageProps) {
     await reload();
   };
 
-  const completeTask = async (task: TaskRow) => {
+  const completeTask = async (task: TaskRef) => {
     if (busyRow !== null) return;
     setBusyRow(`task:${task.id}`);
     try {
@@ -361,6 +387,24 @@ export default function DashboardPage(p: DashboardPageProps) {
       // the LIST was loaded for, while this write must book the real day —
       // `completeTask` re-anchors a repeating task off this date.
       await tasksRepo.completeTask(task.id, todayLocal());
+      await reload();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusyRow(null);
+    }
+  };
+
+  /**
+   * The Today list's habit check-in: the Habits page's own `toggleLog`, on
+   * today's real date. It shares `busyRow` with the task action, so a second
+   * click cannot toggle a check-in straight back off.
+   */
+  const checkInHabit = async (habitId: number) => {
+    if (busyRow !== null) return;
+    setBusyRow(`habit:${habitId}`);
+    try {
+      await habitsRepo.toggleLog(habitId, todayLocal());
       await reload();
     } catch (e) {
       setError(errText(e));
@@ -423,6 +467,32 @@ export default function DashboardPage(p: DashboardPageProps) {
       setBusyRow(null);
     }
   };
+
+  // The day's asks, from the same load the cards below read (Batch 3 S3):
+  // no extra query, no new write path — the two actions are the Dashboard's
+  // own task completion and the Habits page's check-in.
+  const plan = buildTodayPlan(
+    {
+      tasks: openTasks,
+      reminders,
+      habits: habitWeeks,
+      waterTotalMl,
+      waterGoalMl,
+      incomeCents: money.incomeCents,
+      expenseCents: money.expenseCents,
+      onThisDayCount: onThisDayItems.length,
+      inboxWaiting,
+    },
+    today,
+  );
+  const waiting = todayWaitingCount(plan);
+  const waterValue =
+    plan.water.goalMl !== null
+      ? t("dashboard.nowWaterValue", {
+          total: plan.water.totalMl,
+          goal: plan.water.goalMl,
+        })
+      : t("dashboard.nowWaterNoGoal", { total: plan.water.totalMl });
 
   const dateLabel = formatLongDate(locale, today);
 
@@ -546,6 +616,186 @@ export default function DashboardPage(p: DashboardPageProps) {
           </button>
         </div>
       ) : null}
+
+      {/* Today's list: the day's asks in one place, aggregated from the load
+          above. Ticking a task or a habit here reloads every card below. */}
+      <section
+        className="settings-section today-plan reveal-on-scroll"
+        aria-label={t("dashboard.nowHeading")}
+      >
+        <div className="dash-card-top">
+          <div className="dash-card-head">
+            <div className="dash-card-title">
+              <IconCalendar className="icon" />
+              <h3 className="settings-heading">{t("dashboard.nowHeading")}</h3>
+            </div>
+            <div className="dash-card-head-actions">
+              <span className={waiting > 0 ? "badge badge-warn" : "badge"}>
+                {waiting}
+              </span>
+              <HelpTip text={t("dashboard.nowHint")} />
+            </div>
+          </div>
+
+          <ul className="today-chips">
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowTaskChip")}
+              </span>
+              <span className="figure">{plan.tasks.length}</span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowHabitChip")}
+              </span>
+              <span className="figure">{plan.habits.length}</span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowReminderChip")}
+              </span>
+              <span className="figure">{plan.reminders.length}</span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowWaterChip")}
+              </span>
+              <span className="figure">{waterValue}</span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowMoneyChip")}
+              </span>
+              <span className="figure">
+                {t("dashboard.nowMoneyValue", {
+                  income: formatMMK(plan.money.incomeCents),
+                  expense: formatMMK(plan.money.expenseCents),
+                })}
+              </span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowOnThisDayChip")}
+              </span>
+              <span className="figure">{plan.onThisDayCount}</span>
+            </li>
+            <li className="today-chip">
+              <span className="today-chip-label">
+                {t("dashboard.nowInboxChip")}
+              </span>
+              <span className="figure">{plan.inboxWaiting}</span>
+            </li>
+          </ul>
+
+          {plan.empty ? (
+            <EmptyState>{t("dashboard.nowEmpty")}</EmptyState>
+          ) : (
+            <ul className="budget-list">
+              {plan.tasks.map((task) => (
+                <li key={`now-task-${task.id}`} className="budget-row">
+                  <div className="row-main">
+                    <span className="row-title">
+                      <b>{task.title}</b>
+                    </span>
+                    <span className="row-sub">
+                      {task.overdue
+                        ? t("dashboard.nowOverdue", {
+                            date: formatDate(locale, task.dueDate),
+                          })
+                        : t("dashboard.taskDue", {
+                            date: formatDate(locale, task.dueDate),
+                          })}
+                    </span>
+                    <span className="row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={busyRow !== null}
+                        onClick={() => void completeTask(task)}
+                      >
+                        {t("dashboard.complete")}
+                      </button>
+                    </span>
+                  </div>
+                  <span
+                    className={
+                      task.overdue ? "badge badge-warn" : "badge badge-accent"
+                    }
+                  >
+                    {task.overdue
+                      ? t("dashboard.nowOverdue", {
+                          date: formatDate(locale, task.dueDate),
+                        })
+                      : t("dashboard.task")}
+                  </span>
+                </li>
+              ))}
+              {plan.habits.map((habit) => (
+                <li key={`now-habit-${habit.id}`} className="budget-row">
+                  <div className="row-main">
+                    <span className="row-title">
+                      <b>{habit.name}</b>
+                    </span>
+                    <span className="row-sub">
+                      {habit.targetAmount > 0
+                        ? t("habits.target", {
+                            target: habit.targetAmount,
+                          })
+                        : t("dashboard.nowHabitChip")}
+                    </span>
+                    <span className="row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={busyRow !== null}
+                        onClick={() => void checkInHabit(habit.id)}
+                      >
+                        {t("dashboard.nowCheckIn")}
+                      </button>
+                    </span>
+                  </div>
+                  <span className="badge">{t("dashboard.nowHabitChip")}</span>
+                </li>
+              ))}
+              {plan.reminders.map((reminder) => (
+                <li key={`now-rem-${reminder.id}`} className="budget-row">
+                  <div className="row-main">
+                    <span className="row-title">
+                      <b>{reminder.title}</b>
+                    </span>
+                    <span className="row-sub">
+                      {t("dashboard.reminderAt", {
+                        date: formatDateTime(locale, reminder.remindAt),
+                      })}
+                    </span>
+                  </div>
+                  <span className="badge badge-accent">
+                    {t("dashboard.reminder")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="dash-card-foot">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => p.onNavigate("tasks")}
+          >
+            {t("dashboard.openTasks")} <IconArrowRight className="icon" />
+          </button>
+          {plan.inboxWaiting > 0 ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => p.onNavigate("inbox")}
+            >
+              {t("dashboard.openInbox")} <IconArrowRight className="icon" />
+            </button>
+          ) : null}
+        </div>
+      </section>
 
       {/* Executive KPI Strip */}
       <h2 className="dashboard-section-title">{t("dashboard.overview")}</h2>
