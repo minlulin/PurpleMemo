@@ -29,6 +29,19 @@ export const enSearch = {
   "search.type.loan": "Loan",
   "search.type.shoppingItem": "Shopping item",
 
+  "search.savedFilters": "Saved searches",
+  "search.savedHint":
+    "Save a search you use often. It keeps the words and the filters you set, and one tap runs it again.",
+  "search.saveCurrent": "Save this search",
+  "search.saveName": "Name",
+  "search.savedNamePlaceholder": "Name this search",
+  "search.save": "Save",
+  "search.saveFailed": "Could not save the search: {error}",
+  "search.rename": "Rename",
+  "search.renameSaved": "Rename {name}",
+  "search.deleteSaved": "Delete {name}",
+  "search.savedFilter": "Run {name}",
+
   "search.state.archived": "Archived",
   "search.state.done": "Done",
 } as const;
@@ -63,6 +76,18 @@ export const mySearch: Record<keyof typeof enSearch, string> = {
   "search.type.payable": "ပေးချေရန်",
   "search.type.loan": "ချေးငွေ",
   "search.type.shoppingItem": "ဈေးဝယ်ပစ္စည်း",
+  "search.savedFilters": "သိမ်းထားသော ရှာဖွေမှုများ",
+  "search.savedHint":
+    "မကြာခဏ သုံးသော ရှာဖွေမှုကို သိမ်းထားပါ။ ရိုက်ထားသည့် စကားလုံးများနှင့် စစ်ထုတ်ချက်များကို မှတ်ထားပြီး တစ်ချက်နှိပ်ရုံဖြင့် ပြန်ရှာနိုင်သည်။",
+  "search.saveCurrent": "ဤရှာဖွေမှုကို သိမ်းမည်",
+  "search.saveName": "အမည်",
+  "search.savedNamePlaceholder": "ဤရှာဖွေမှုကို အမည်ပေးပါ",
+  "search.save": "သိမ်းမည်",
+  "search.saveFailed": "ရှာဖွေမှုကို သိမ်း၍ မရပါ — {error}",
+  "search.rename": "အမည်ပြောင်းမည်",
+  "search.renameSaved": "{name} ကို အမည်ပြောင်းမည်",
+  "search.deleteSaved": "{name} ကို ဖျက်မည်",
+  "search.savedFilter": "{name} ကို ရှာမည်",
   "search.state.archived": "မော်ကွန်းတင်ထားသည်",
   "search.state.done": "ပြီးစီးပြီ",
 };

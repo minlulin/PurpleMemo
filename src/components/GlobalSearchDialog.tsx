@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { searchWorkspace } from "../data/app.ts";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { savedFiltersRepo, searchWorkspace } from "../data/app.ts";
 import { errText } from "../lib/errors.ts";
 import { formatBirthday, formatDate } from "../lib/format.ts";
 import {
@@ -9,6 +9,7 @@ import {
   type TotalCapReport,
 } from "../lib/globalSearch.ts";
 import type { MessageKey } from "../lib/i18n.ts";
+import type { SavedFilter } from "../lib/savedFilters.ts";
 import {
   isSearchable,
   SEARCH_CONTRACT,
@@ -16,9 +17,12 @@ import {
   SEARCH_TOTAL_CAP,
   type SearchEntitySpec,
 } from "../lib/searchContract.ts";
+import { parseSearchInput } from "../lib/searchOperators.ts";
 import { Dialog } from "./Dialog.tsx";
 import { HelpTip } from "./HelpTip.tsx";
+import { HighlightedText } from "./HighlightedText.tsx";
 import { IconClose, IconSearch } from "./icons.tsx";
+import { SavedFiltersBar } from "./SavedFiltersBar.tsx";
 import { useLocale, usePlural, useT } from "./useTranslation.ts";
 
 type SearchType = SearchEntitySpec["type"];
@@ -63,12 +67,31 @@ export function GlobalSearchDialog({
   // no trace at all.
   const [totalCapped, setTotalCapped] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [savedFilters, setSavedFilters] = useState<SavedFilter[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, []);
+
+  const reloadSavedFilters = useCallback(async () => {
+    try {
+      setSavedFilters(await savedFiltersRepo.list());
+    } catch {
+      // A failed read leaves the bar hidden rather than blocking the search.
+      setSavedFilters([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reloadSavedFilters();
+  }, [reloadSavedFilters]);
+
+  const terms = useMemo(
+    () => parseSearchInput(query).text.split(/\s+/).filter(Boolean),
+    [query],
+  );
 
   const results = groups.flatMap((group) => group.results);
   const count = resultCount(groups);
@@ -161,6 +184,26 @@ export function GlobalSearchDialog({
     if (selected) onOpen(selected);
   };
 
+  const applySaved = (filter: SavedFilter) => {
+    setQuery(filter.query);
+    setType(filter.entityType);
+    setSince(filter.since);
+    setUntil(filter.until);
+    setIncludeInactive(filter.includeInactive);
+  };
+
+  const saveCurrent = async (name: string) => {
+    await savedFiltersRepo.create({
+      name,
+      query,
+      entityType: type,
+      since,
+      until,
+      includeInactive,
+    });
+    await reloadSavedFilters();
+  };
+
   return (
     <Dialog
       labelledBy="global-search-title"
@@ -220,6 +263,21 @@ export function GlobalSearchDialog({
           }}
         />
       </label>
+
+      <SavedFiltersBar
+        filters={savedFilters}
+        canSave={query.trim() !== ""}
+        onApply={applySaved}
+        onSave={saveCurrent}
+        onRename={async (uid, name) => {
+          await savedFiltersRepo.rename(uid, name);
+          await reloadSavedFilters();
+        }}
+        onDelete={async (uid) => {
+          await savedFiltersRepo.remove(uid);
+          await reloadSavedFilters();
+        }}
+      />
 
       <fieldset className="global-search-filters">
         <legend className="visually-hidden">{t("search.filters")}</legend>
@@ -348,8 +406,17 @@ export function GlobalSearchDialog({
                       onClick={() => onOpen(result)}
                     >
                       <span className="global-search-result-main">
-                        <strong>{result.title}</strong>
-                        {result.excerpt ? <span>{result.excerpt}</span> : null}
+                        <strong>
+                          <HighlightedText text={result.title} terms={terms} />
+                        </strong>
+                        {result.excerpt ? (
+                          <span>
+                            <HighlightedText
+                              text={result.excerpt}
+                              terms={terms}
+                            />
+                          </span>
+                        ) : null}
                       </span>
                       {details ? (
                         <span className="global-search-result-meta">

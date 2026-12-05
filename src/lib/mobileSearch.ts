@@ -34,16 +34,26 @@ export function isMobileSearchType(
 /**
  * Search, scoped to the phone's allowlist.
  *
- * `types` is not accepted from the caller: letting a caller pass its own list
- * would make the allowlist advisory. Callers may pass every other option.
+ * A caller may narrow the set to one or two allowlisted types (a saved filter
+ * that says `note` should search notes only), but it can never widen it: the
+ * requested types are intersected with {@link MOBILE_SEARCH_TYPES}. An
+ * unrecognised type therefore searches nothing rather than reading a table the
+ * phone may not see.
  */
 export function mobileSearch(
   driver: DataDriver,
   input: string,
-  options: Omit<SearchOptions, "types"> = {},
+  options: Omit<SearchOptions, "types"> & { types?: readonly string[] } = {},
 ): Promise<SearchGroup[]> {
+  const allowed =
+    options.types === undefined
+      ? [...MOBILE_SEARCH_TYPES]
+      : options.types.filter(isMobileSearchType);
+  // An empty list means "every type" to `globalSearch`, which would widen the
+  // allowlist. A caller asking only for desktop types gets no rows at all.
+  if (allowed.length === 0) return Promise.resolve([]);
   return globalSearch(driver, input, {
     ...options,
-    types: [...MOBILE_SEARCH_TYPES],
+    types: [...allowed],
   });
 }

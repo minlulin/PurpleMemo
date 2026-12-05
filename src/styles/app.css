@@ -3790,6 +3790,81 @@ tbody .week-row {
   flex: 0 0 auto;
 }
 
+/* Saved searches: the same row on the desktop dialog and the phone. */
+.saved-filters {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.saved-filters-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.saved-filters-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.saved-filters-save {
+  margin-inline-start: auto;
+}
+
+.saved-filters-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+}
+
+.saved-filter-run {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.saved-filter-run:hover,
+.saved-filter-run:focus-visible {
+  color: var(--color-accent);
+}
+
+.saved-filters-form,
+.saved-filter-rename {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.saved-filter-rename {
+  flex-wrap: wrap;
+}
+
+/* The matched word. `accent-soft` is a surface tint in every theme, so the
+   text keeps its own contrast and the mark reads as a highlight, not a chip. */
+.search-highlight {
+  padding: 0 0.1em;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: inherit;
+}
+
 .is-search-target {
   outline: var(--focus-outline-width) solid var(--color-accent-ring);
   outline-offset: var(--focus-outline-offset);

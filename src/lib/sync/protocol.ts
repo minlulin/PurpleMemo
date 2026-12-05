@@ -1,6 +1,6 @@
 // Sync protocol v1 — docs/ANDROID_SYNC_PROTOCOL.md (Phase C Session 1).
 //
-// The protocol's *pure* rules: the 19-table allowlist and the write authority
+// The protocol's *pure* rules: the 20-table allowlist and the write authority
 // each table grants, the clock-free version order that decides conflicts, the
 // handshake, tombstone collection and the first-pair adoption plan.
 //
@@ -37,11 +37,12 @@ export type SyncAuthority =
   | "desktop-owned"
   | "desktop-to-mobile";
 
-/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Nineteen
- * tables: the original seventeen, `water_logs` (schema v15) and `inbox_items`
- * (schema v18). A drink is a create/delete row like a habit check-in, so it
- * earns the same two-way authority; a capture is the same shape, and its
- * conversion stays the desktop's write.
+/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Twenty
+ * tables: the original seventeen, `water_logs` (schema v15), `inbox_items`
+ * (schema v18) and `saved_filters` (schema v19). A drink is a create/delete
+ * row like a habit check-in, so it earns the same two-way authority; a capture
+ * is the same shape, and its conversion stays the desktop's write. A saved
+ * filter is a small named query either device may keep, rename or drop.
  *
  * F-3 (2026-11-16, owner's call): `shops` is create-only, not desktop-owned.
  * A new shop walking in is exactly the quick-capture case — the phone could
@@ -73,6 +74,9 @@ export const SYNC_TABLES = {
   // conversion is the desktop's answer, so the phone takes `status` updates
   // but never authors one.
   inbox_items: "two-way",
+  // Schema v19 (D1): a saved search is a small named query the person keeps.
+  // Both devices may create, rename and delete one.
+  saved_filters: "two-way",
 } as const satisfies Record<string, SyncAuthority>;
 
 export type SyncTable = keyof typeof SYNC_TABLES;
@@ -133,17 +137,25 @@ export interface WriteVerdict {
  *  - `tasks` carries `due_date` beside `done` because completing a repeating
  *    task rolls it (§2.1's note): the roll is the completion, and §2.1 records
  *    completion as an action both surfaces take. No other task field opens up.
- *  - `reminders` carries `fired` and `remind_at` — a settle and a re-arm —
+ *  - `reminders` carries `fired` and `remind_at` - a settle and a re-arm -
  *    because §13.1 makes the creating device the one that arms and settles its
  *    own reminders. The field list cannot express "its own": this matrix has
  *    no row context, so it admits the settle fields and the per-row check
  *    (`reminderUpdateOwnedBy`) runs where the row is read during apply
  *    (`composeOp`). Every other mobile reminder update is still refused here.
+ *
+ * Schema v19 adds `saved_filters`, which is not a toggle either: D1 makes a
+ * saved search two-way, so the phone may rename one (the name and its
+ * timestamp; the query and bounds are set when the filter is created).
  */
 const MOBILE_TOGGLE_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
   tasks: ["done", "due_date"],
   shopping_items: ["done"],
   reminders: ["fired", "remind_at"],
+  // Schema v19 (D1): both devices may keep a saved search, so the phone may
+  // rename one. `updated_at` travels with the name so the receiving row says
+  // when its value changed, exactly as a desktop rename does.
+  saved_filters: ["name", "updated_at"],
 };
 
 /**
@@ -172,7 +184,7 @@ export function writeAllowed(
   if (!isSyncTable(table)) {
     return {
       allowed: false,
-      reason: `${table} is not on the 19-table allowlist and never leaves a device (§2.1, §2.2).`,
+      reason: `${table} is not on the 20-table allowlist and never leaves a device (§2.1, §2.2).`,
     };
   }
   if (origin === "desktop") {

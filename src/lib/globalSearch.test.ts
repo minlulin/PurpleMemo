@@ -43,7 +43,7 @@ CREATE TABLE notes (
   tags TEXT NOT NULL DEFAULT '', collection_id INTEGER, pinned INTEGER NOT NULL DEFAULT 0,
   archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
-CREATE VIRTUAL TABLE notes_fts USING fts5(title, content, tags, folder);
+CREATE VIRTUAL TABLE notes_fts USING fts5(title, content, tags, folder, tokenize="unicode61 categories 'L* N* Co M*'");
 CREATE TABLE tasks (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, due_date TEXT, done INTEGER NOT NULL DEFAULT 0,
   uid       TEXT,
@@ -687,6 +687,48 @@ test("a composed and a decomposed spelling of the same word both match", async (
     1,
     "NFC makes both spellings the same term",
   );
+});
+
+test("Burmese words are indexed whole, so a short word cannot match unrelated notes", async () => {
+  const driver = sqliteDriver();
+  const rows: [number, string][] = [
+    [1, "ရန်ကုန်မြို့"],
+    [2, "မြို့ ဈေး"],
+    [3, "မြန်မာနိုင်ငံ"],
+    [4, "မြန်မာ စာ"],
+    [5, "ကျွန်တော်မြန်မာစကားပြောတယ်"],
+    [6, "၂၀၂၆ ခုနှစ်"],
+  ];
+  const note = driver.db.prepare(
+    "INSERT INTO notes (id, title, content, tags, collection_id, pinned, archived, created_at, updated_at) VALUES (?, ?, '', '', NULL, 0, 0, 'x', 'x')",
+  );
+  const fts = driver.db.prepare(
+    "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (?, ?, '', '', '')",
+  );
+  for (const [id, title] of rows) {
+    note.run(id, title);
+    fts.run(id, title);
+  }
+
+  const ids = async (input: string): Promise<number[]> => {
+    const groups = await globalSearch(driver, input);
+    const found = groups.find((group) => group.type === "note");
+    return (found?.results.map((result) => result.id) ?? [])
+      .filter((id): id is number => id !== null)
+      .sort((a, b) => a - b);
+  };
+
+  // The whole word only: `ရန်ကုန်မြို့` does not answer for `မြို့`.
+  assert.deepEqual(await ids("မြို့"), [2]);
+  // A standalone word and the prefix of a longer word, never a syllable
+  // buried mid-compound.
+  assert.deepEqual(await ids("မြန်မာ"), [3, 4]);
+  assert.deepEqual(await ids("မြန်မာ စာ"), [4]);
+  assert.deepEqual(await ids("ရန်ကုန်မြို့"), [1]);
+  assert.deepEqual(await ids("စကား"), []);
+  // Myanmar numerals and an operator composed with Burmese text.
+  assert.deepEqual(await ids("၂၀၂၆"), [6]);
+  assert.deepEqual(await ids("type:note မြို့"), [2]);
 });
 
 // ---------------------------------------------------------------------------

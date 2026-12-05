@@ -137,7 +137,7 @@ function mib(bytes: number): number {
 }
 
 /**
- * The 32 data tables (the 33rd, notes_fts, is trigger-maintained).
+ * The 33 data tables (the 34th, notes_fts, is trigger-maintained).
  *
  * The six device-local sync-storage tables (`sync_*`, schema v8) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
@@ -177,6 +177,7 @@ export const BACKUP_TABLES = [
   "inbox_items",
   "links",
   "trash_items",
+  "saved_filters",
 ];
 
 /**
@@ -500,7 +501,18 @@ export async function buildBackupZip(
 function upgradeBackupData(payload: BackupPayload): BackupPayload {
   switch (payload.version) {
     case BACKUP_FORMAT_VERSION:
-      return payload;
+      // The format number stays 5 for schema v19 (D1): `saved_filters` is an
+      // additive table, and a v5 archive written before v19 simply lacks the
+      // key. Filling it here keeps the old archive importable without
+      // inventing a new format number; every other missing table is still
+      // refused by the completeness check.
+      return {
+        ...payload,
+        data: {
+          ...payload.data,
+          saved_filters: payload.data.saved_filters ?? [],
+        },
+      };
     case 1:
       return {
         ...payload,
@@ -836,7 +848,15 @@ function parseBackupJson(text: string): BackupPayload {
       // D1(a): only an *older* format may leave a table out — the upgrade
       // fills those in. A current-format manifest must name every one, or
       // importing it would delete the live table it omits.
-      if (obj.version === BACKUP_FORMAT_VERSION) missing.push(table);
+      //
+      // `saved_filters` is the one exception (schema v19, format still v5):
+      // the format number did not move, so a genuine pre-v19 v5 archive and a
+      // truncated current one look the same. It arrives empty rather than
+      // wiping anything, and a saved search is cheap to recreate — the other
+      // 32 tables stay strict, so a truncated file is still refused.
+      if (obj.version === BACKUP_FORMAT_VERSION && table !== "saved_filters") {
+        missing.push(table);
+      }
       continue;
     }
     if (!Array.isArray(rows)) {

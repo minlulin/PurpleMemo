@@ -11,12 +11,13 @@ contacts, and a photo library, in a single encrypted local database.
 
 This release adds five more themes, fingerprint or face unlock on the phone, a
 pairing that survives the panel closing, a line in Settings that tells you when
-you last backed up, a water tracker with a daily goal and reminders, and habit
-schedules — daily, chosen weekdays, a weekly target or a measurable amount.
-Nothing you already have is rewritten: this build **moves to schema v18**, and
-the migrations only add the new water table, four contact fields, six habit
-columns and a synced identity for quick captures (see *Scope and
-compatibility*).
+you last backed up, a water tracker with a daily goal and reminders, habit
+schedules — daily, chosen weekdays, a weekly target or a measurable amount —
+and a search you can narrow with plain words and keep for later. Nothing you
+already have is rewritten: this build **moves to schema v19**, and the
+migrations add the new water table, four contact fields, six habit columns, a
+synced identity for quick captures, a table for saved searches, and a rebuilt
+notes index that keeps Burmese words whole (see *Scope and compatibility*).
 
 ## Install the phone app
 
@@ -148,6 +149,24 @@ showing a number that means nothing.
   machine you set them on, like the theme: they do not sync to the other
   device, though they are carried in that machine's own backups.
 
+## Search: narrow with words, keep what you find
+
+The search box now understands a few plain words that narrow a search without
+any special syntax to learn: `tag:` for a note's tag, `has:photo`, `is:overdue`
+for a task past its due date, `before:` and `after:` for a date, and `type:` for
+one kind of record. They compose with ordinary text, and a word the search does
+not recognise stays ordinary text instead of causing an error.
+
+- A search you use often can be **saved by name** and appears beside the search
+  box on both the desktop and the phone. Renaming or removing one travels
+  between the two devices with the rest of your sync.
+- Matches are **highlighted** in the results, whole words at a time, and a
+  Burmese word is never split mid-syllable.
+- Burmese search itself is fixed: the notes index used to break a word into
+  bare consonant fragments, so a short word matched unrelated notes. It now
+  keeps a Burmese syllable together, with no change to the index size and no
+  special case for English accents (`cafe` still finds `café`).
+
 ## Upgrades tested against real old databases
 
 The test suite now carries three databases written by released versions —
@@ -175,16 +194,19 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v18.** The migrations add the water ledger
+- **This release moves to schema v19.** The migrations add the water ledger
   (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
   filled by a vCard import), six habit columns (`schedule_kind`,
   `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and
-  `amount` on `habit_logs`) and a cross-device `uid` on quick captures; the
-  capture table is rebuilt so an expense can be its target, and every capture
-  is kept with its id. They rewrite and remove nothing else. A habit check-in
+  `amount` on `habit_logs`), a cross-device `uid` on quick captures, and a
+  `saved_filters` table for saved searches; the capture table is rebuilt so an
+  expense can be its target, and every capture is kept with its id. The notes
+  search index is also rebuilt once so Burmese words stay whole — it holds only
+  a copy of your notes, so the rebuild loses nothing. They rewrite and remove
+  nothing else. A habit check-in
   keeps `done = 1` and a skip is a row with `done = 0, skipped = 1`, so an
   existing check-in reads the same as before. A backup taken by
-  the previous release imports unchanged — the new table arrives empty and the
+  the previous release imports unchanged — the new tables arrive empty and the
   new contact fields empty, without a backup-format bump. Migrations remain
   forward-only: a build older than the database's version refuses to open it,
   and reinstalling an older version does not roll your data back. To go back,

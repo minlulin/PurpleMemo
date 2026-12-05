@@ -785,6 +785,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         15 => Some(schema::MIGRATION_15_16),
         16 => Some(schema::MIGRATION_16_17),
         17 => Some(schema::migration_17_18()),
+        18 => Some(schema::MIGRATION_18_19),
         _ => None,
     }
 }
@@ -2191,10 +2192,10 @@ mod tests {
         }
     }
 
-    // -- Baseline schema: 42 tables, user_version = SCHEMA_VERSION, seeds, FK on
+    // -- Baseline schema: 43 tables, user_version = SCHEMA_VERSION, seeds, FK on
 
     #[test]
-    fn baseline_schema_has_42_tables_and_the_declared_user_version() {
+    fn baseline_schema_has_43_tables_and_the_declared_user_version() {
         // The number lives in schema::SCHEMA_VERSION; the old name hard-coded
         // `user_version 4` and went stale when v5 landed.
         let (_dir, conn) = open_baseline("schema");
@@ -2202,7 +2203,144 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
+    }
+
+    /// The index the search reads: `unicode61` with the mark class included.
+    ///
+    /// The failure this pins is not cosmetic. With the default classes the
+    /// tokenizer split `မြို့` into `မ`/`ရ`/…, so a search for a short Burmese
+    /// word matched unrelated notes. Adding `M*` makes the syllable one token;
+    /// prefix MATCH then behaves like it does for English.
+    #[test]
+    fn the_notes_index_keeps_burmese_words_whole() {
+        let (_dir, conn) = open_baseline("burmese-fts");
+        let ddl: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='notes_fts'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("notes_fts DDL");
+        assert!(
+            ddl.contains("categories 'L* N* Co M*'"),
+            "the notes index must include the combining-mark class: {ddl}"
+        );
+
+        conn.execute_batch(
+            "INSERT INTO notes (id, title, content, created_at, updated_at) VALUES
+               (1, 'ရန်ကုန်မြို့', '', '2026-01-01', '2026-01-01'),
+               (2, 'မြို့ ဈေး', '', '2026-01-01', '2026-01-01'),
+               (3, 'မြန်မာနိုင်ငံ', '', '2026-01-01', '2026-01-01'),
+               (4, 'မြန်မာ စာ', '', '2026-01-01', '2026-01-01'),
+               (5, 'ကျွန်တော်မြန်မာစကားပြောတယ်', '', '2026-01-01', '2026-01-01');",
+        )
+        .expect("seed Burmese notes");
+
+        let hits = |term: &str| -> Vec<i64> {
+            let mut statement = conn
+                .prepare("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? ORDER BY rowid")
+                .expect("prepare FTS query");
+            statement
+                .query_map([format!("\"{term}\"*")], |row| row.get(0))
+                .expect("run FTS query")
+                .collect::<Result<Vec<_>, _>>()
+                .expect("read FTS hits")
+        };
+
+        // A whole word, not a suffix inside `ရန်ကုန်မြို့`.
+        assert_eq!(hits("မြို့"), vec![2]);
+        // A standalone word and the prefix of a longer word, but never the
+        // same syllable buried mid-compound.
+        assert_eq!(hits("မြန်မာ"), vec![3, 4]);
+        assert_eq!(hits("မြန်မာ စာ"), vec![4]);
+        assert_eq!(hits("ရန်ကုန်မြို့"), vec![1]);
+        assert!(hits("စကား").is_empty(), "mid-compound words must not match");
+        // Numerals and Latin text keep working.
+        conn.execute(
+            "INSERT INTO notes (id, title, content, created_at, updated_at)
+             VALUES (6, '၂၀၂၆ ခုနှစ်', 'Café', '2026-01-01', '2026-01-01')",
+            [],
+        )
+        .expect("seed numerals");
+        assert_eq!(hits("၂၀၂၆"), vec![6]);
+        assert_eq!(hits("cafe"), vec![6]);
+    }
+
+    #[test]
+    fn migration_18_19_reindexes_existing_notes_for_burmese() {
+        // Build a real v18 shape: the baseline's tables, but the notes index
+        // still uses the default character classes, and no saved_filters yet.
+        let (_dir, conn) = open_baseline("migrate-18-19");
+        conn.execute_batch(
+            r#"
+            DROP TRIGGER IF EXISTS notes_fts_ai;
+            DROP TRIGGER IF EXISTS notes_fts_ad;
+            DROP TRIGGER IF EXISTS notes_fts_au;
+            DROP TABLE notes_fts;
+            CREATE VIRTUAL TABLE notes_fts USING fts5(title, content, tags, folder);
+            CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes BEGIN
+              INSERT INTO notes_fts(rowid, title, content, tags, folder)
+              VALUES (new.id, new.title, new.content, new.tags,
+                      COALESCE((SELECT name FROM collections WHERE id = new.collection_id), ''));
+            END;
+            CREATE TRIGGER notes_fts_ad AFTER DELETE ON notes BEGIN
+              DELETE FROM notes_fts WHERE rowid = old.id;
+            END;
+            CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, content, tags, collection_id ON notes BEGIN
+              UPDATE notes_fts SET title = new.title, content = new.content, tags = new.tags,
+                folder = COALESCE((SELECT name FROM collections WHERE id = new.collection_id), '')
+              WHERE rowid = new.id;
+            END;
+            DROP TABLE saved_filters;
+            PRAGMA user_version = 18;
+            INSERT INTO notes (id, title, content, created_at, updated_at) VALUES
+              (2, 'မြို့ ဈေး', '', '2026-01-01', '2026-01-01'),
+              (3, 'မန္တလေးမြို့', '', '2026-01-01', '2026-01-01');
+            "#,
+        )
+        .expect("build a v18 fixture with the old tokenizer");
+
+        let old_hits: Vec<i64> = {
+            let mut statement = conn
+                .prepare("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? ORDER BY rowid")
+                .expect("prepare FTS query");
+            statement
+                .query_map([r#""မြို့"*"#], |row| row.get(0))
+                .expect("run FTS query")
+                .collect::<Result<Vec<_>, _>>()
+                .expect("read FTS hits")
+        };
+        assert_eq!(
+            old_hits,
+            vec![2, 3],
+            "the fixture must start broken: the fragment matches both notes"
+        );
+
+        init_schema(&conn).expect("migrate 18 -> 19");
+
+        let mut statement = conn
+            .prepare("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? ORDER BY rowid")
+            .expect("prepare FTS query");
+        let hits: Vec<i64> = statement
+            .query_map([r#""မြို့"*"#], |row| row.get(0))
+            .expect("run FTS query")
+            .collect::<Result<Vec<_>, _>>()
+            .expect("read FTS hits");
+        assert_eq!(
+            hits,
+            vec![2],
+            "the rebuild must re-index rows the old tokenizer split"
+        );
+
+        let saved: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='saved_filters'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("saved_filters lookup");
+        assert_eq!(saved, 1, "v19 adds the saved_filters table");
     }
 
     // -- Hot foreign-key columns are indexed ---------------------
@@ -2303,7 +2441,7 @@ mod tests {
     fn init_schema_is_idempotent_and_fresh_only() {
         let (_dir, conn) = open_baseline("idempotent");
         init_schema(&conn).expect("second init is a no-op");
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
     }
 
     // -- Sequential, forward-only migrations --------
@@ -2436,7 +2574,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
         // Data, FTS content, settings and foreign-key rows all survived.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 1);
         let collection: i64 = conn
@@ -2846,7 +2984,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
 
         // Exactly one state row, minted with the SAME uuid expression as every
         // synced row (one expression, two callers — as for v7).
@@ -3121,8 +3259,8 @@ mod tests {
         }
         assert_eq!(
             table_count(&conn),
-            42,
-            "v10 adds no table; v11's alias table and v12's GC log add two, v15's water_logs one"
+            43,
+            "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs and v19's saved_filters add four"
         );
     }
 
@@ -3151,7 +3289,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3221,7 +3359,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42, "adding columns adds no table");
+        assert_eq!(table_count(&conn), 43, "adding columns adds no table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3316,7 +3454,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42, "adding columns adds no table");
+        assert_eq!(table_count(&conn), 43, "adding columns adds no table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3614,12 +3752,13 @@ mod tests {
             "DROP INDEX IF EXISTS idx_memories_month_day;
              DROP INDEX IF EXISTS idx_water_logs_logged_at;
              DROP TABLE IF EXISTS water_logs;
+             DROP TABLE IF EXISTS saved_filters;
              ALTER TABLE contacts DROP COLUMN photo;
              ALTER TABLE contacts DROP COLUMN nickname;
              ALTER TABLE contacts DROP COLUMN title;
              ALTER TABLE contacts DROP COLUMN org;",
         )
-        .expect("strip the v14 index, the v15 water ledger and the v16 contact columns");
+        .expect("strip the v14 index, the v15 water ledger, v16 contact columns and the v19 saved filters");
         strip_v17_columns(conn);
     }
 
@@ -3702,7 +3841,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42, "an index is not a table");
+        assert_eq!(table_count(&conn), 43, "an index is not a table");
         for name in ["idx_income_wallet_date", "idx_expense_wallet_date"] {
             assert_eq!(
                 scalar_i64(
@@ -3754,7 +3893,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42, "an index is not a table");
+        assert_eq!(table_count(&conn), 43, "an index is not a table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3937,7 +4076,7 @@ mod tests {
         assert_eq!(version, schema::SCHEMA_VERSION);
         // The fixture is v10, so this walks the v11 and v12 steps as well —
         // everything the fixture held has to survive both.
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
 
         // The new table starts empty — nothing before v11 ever folded — and is
         // usable, with the self-alias a CHECK refusal rather than a row.
@@ -4061,7 +4200,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
 
         // The new table starts empty — nothing before v12 ever pruned a
         // tombstone — and is usable, with one row per record.
@@ -4191,7 +4330,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
     }
 
     #[test]
@@ -4503,7 +4642,7 @@ mod tests {
         let (_dir, migrated) = seeded_v3("trash-migration");
         let (_fresh_dir, fresh) = open_baseline("trash-baseline");
         init_schema(&migrated).expect("migrate 3 -> 4");
-        assert_eq!(table_count(&migrated), 42);
+        assert_eq!(table_count(&migrated), 43);
         for name in [
             "trash_items",
             "idx_trash_items_entity",
@@ -4679,7 +4818,7 @@ mod tests {
         conn.execute_batch("DROP TABLE trash_items")
             .expect("remove migration obstacle");
         init_schema(&conn).expect("retry succeeds");
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
     }
 
     #[test]
@@ -4700,7 +4839,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
         // Everything version 2 held is still there, including what the v2
         // migration added — a v2 database is one that already had the capture inbox.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 2);
@@ -4725,7 +4864,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -4749,7 +4888,7 @@ mod tests {
         );
         // A second run changes nothing.
         init_schema(&conn).expect("second run is a no-op");
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
     }
 
     #[test]
@@ -4770,7 +4909,7 @@ mod tests {
         );
         conn.execute_batch("DROP TABLE links").expect("clear it");
         init_schema(&conn).expect("the retry succeeds");
-        assert_eq!(table_count(&conn), 42);
+        assert_eq!(table_count(&conn), 43);
     }
 
     #[test]
@@ -5911,7 +6050,7 @@ mod tests {
             schema::SCHEMA_VERSION,
             "{file} did not reach the current schema version"
         );
-        assert_eq!(table_count(conn), 42);
+        assert_eq!(table_count(conn), 43);
 
         let note: (String, String, String, i64) = conn
             .query_row(

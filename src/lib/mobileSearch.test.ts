@@ -77,11 +77,20 @@ test("mobileSearch: queries notes and tasks only, never an excluded module", asy
 
 test("mobileSearch: the caller cannot widen the allowlist", async () => {
   const driver = recordingDriver();
-  // @ts-expect-error — `types` is deliberately not part of the caller's options.
   await mobileSearch(driver, "market", { types: ["journal", "contact"] });
+  assert.deepEqual(
+    driver.statements,
+    [],
+    "a desktop-only type searches nothing rather than falling back to every type",
+  );
+});
+
+test("mobileSearch: a caller may narrow the allowlist to one mobile type", async () => {
+  const driver = recordingDriver();
+  await mobileSearch(driver, "market", { types: ["note"] });
   const sql = driver.statements.join("\n");
-  assert.ok(!sql.includes("journal_entries"));
-  assert.ok(!sql.includes("contacts"));
+  assert.ok(sql.includes("FROM notes"), "notes are searched");
+  assert.ok(!sql.includes("FROM tasks"), "tasks were not asked for");
 });
 
 test("isMobileSearchType: only the allowlisted entities pass", () => {

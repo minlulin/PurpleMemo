@@ -22,6 +22,7 @@ import { createMemoriesRepo } from "../lib/memories.ts";
 import { mobileSearch } from "../lib/mobileSearch.ts";
 import { databaseBytes } from "../lib/mobileSettings.ts";
 import { createNotesRepo } from "../lib/notes.ts";
+import { createSavedFiltersRepo } from "../lib/savedFilters.ts";
 import { createSettingsRepo } from "../lib/settings.ts";
 import { createShoppingRepo } from "../lib/shopping.ts";
 import {
@@ -133,6 +134,7 @@ export const loansRepo = createLoansRepo(driver);
 export const habitsRepo = createHabitsRepo(driver);
 export const waterRepo = createWaterRepo(driver);
 export const tasksRepo = createTasksRepo(driver, trashRepo);
+export const savedFiltersRepo = createSavedFiltersRepo(driver);
 
 /**
  * The tasks CSV import's batch write, bound to the one driver here.
@@ -298,8 +300,11 @@ export function searchWorkspace(input: string, options?: SearchOptions) {
  * the same one driver here so no component ever holds the driver itself; the
  * allowlist is applied inside the query, not to its results.
  */
-export function searchMobileWorkspace(input: string) {
-  return mobileSearch(driver, input);
+export function searchMobileWorkspace(
+  input: string,
+  options?: Omit<SearchOptions, "types"> & { types?: readonly string[] },
+) {
+  return mobileSearch(driver, input, options);
 }
 
 /**

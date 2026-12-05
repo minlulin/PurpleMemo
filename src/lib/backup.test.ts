@@ -124,8 +124,8 @@ function expectBytes(value: unknown, expected: number[]): void {
   assert.deepEqual(Array.from(value), expected);
 }
 
-test("BACKUP_TABLES covers the 32 data tables and excludes the derived notes_fts index", () => {
-  assert.equal(BACKUP_TABLES.length, 32);
+test("BACKUP_TABLES covers the 33 data tables and excludes the derived notes_fts index", () => {
+  assert.equal(BACKUP_TABLES.length, 33);
   assert.ok(
     BACKUP_TABLES.includes("inbox_items"),
     "the capture inbox is backed up",
@@ -138,6 +138,10 @@ test("BACKUP_TABLES covers the 32 data tables and excludes the derived notes_fts
     BACKUP_TABLES.includes("trash_items"),
     "the capture trash is backed up",
   );
+  assert.ok(
+    BACKUP_TABLES.includes("saved_filters"),
+    "saved searches are user data and travel",
+  );
   // Sync storage is device-local: a restored database is a new data line, and
   // carrying the outbox/cursors/generation along would fork it (§10.3).
   assert.ok(
@@ -147,7 +151,7 @@ test("BACKUP_TABLES covers the 32 data tables and excludes the derived notes_fts
 });
 
 test("readBackupData queries each table once, reads photo bytes, stamps the manifest", async () => {
-  // One canned result per query, in call order: 32 table reads, then the
+  // One canned result per query, in call order: 33 table reads, then the
   // photos path lookup. (Hand-counting this list is how you get off-by-one.)
   const tableResults: Queryable[][] = BACKUP_TABLES.map((t) =>
     t === "collections" ? [{ id: 2, name: "Work" }] : [],
@@ -163,7 +167,7 @@ test("readBackupData queries each table once, reads photo bytes, stamps the mani
   assert.equal(photos[0]?.path, "photos/2026/10/aaa.jpg");
   expectBytes(photos[0]?.bytes, [1, 2, 3]); // mock readPhoto bytes
   const queries = driver.callsTo("query").map((c) => c.args[0] as string);
-  assert.equal(queries.length, 33); // 32 tables + the photo-size lookup
+  assert.equal(queries.length, 34); // 33 tables + the photo-size lookup
   // The export cap needs each photo's stored size, so the lookup reads it in
   // the same pass as the path (no second query, no bytes).
   assert.ok(
@@ -624,7 +628,7 @@ test("parseBackupZip rejects payloads whose data is not a table map", () => {
 });
 
 test("a current-format manifest must name every table (D1)", () => {
-  // The exporter writes all 32 keys, so a current-format manifest missing one is
+  // The exporter writes all 33 keys, so a current-format manifest missing one is
   // not "an empty table" — it is a file this app did not write. `applyBackup`
   // deletes every table and then inserts `data[table] ?? []`, so accepting it
   // would wipe the live rows of the table it leaves out.
@@ -636,7 +640,7 @@ test("a current-format manifest must name every table (D1)", () => {
       assert.ok(e instanceof Error);
       assert.match(e.message, /is incomplete/);
       assert.match(e.message, /table notes/);
-      assert.match(e.message, /all 32 tables/);
+      assert.match(e.message, /all 33 tables/);
       assert.match(e.message, /would empty the tables it leaves out/);
       return true;
     },
@@ -650,9 +654,10 @@ test("a current-format manifest must name every table (D1)", () => {
 });
 
 test("a manifest missing most tables names the count, not thirty errors (D1)", () => {
-  // One present table, thirty absent: the refusal has to be readable in a
+  // One present table, thirty-one absent: the refusal has to be readable in a
   // single sentence, so it counts and samples the tables instead of listing
-  // every one of them.
+  // every one of them. (`saved_filters` is the pre-v19 exception and does not
+  // count as missing.)
   assert.throws(
     () =>
       parseBackupZip(
@@ -856,6 +861,18 @@ test("a v4 payload upgrades to the current format with an empty water ledger", (
   assert.deepEqual(parsed.payload.data.notes, [NOTE_ROW]);
 });
 
+test("a pre-v19 v5 archive imports with an empty saved-filter list", () => {
+  // The format number did not move for schema v19 (D1), so the witness is a
+  // v5 archive written before the table existed. Its rows must survive and
+  // the new table must arrive empty rather than be refused as incomplete.
+  const old = { ...samplePayload(), version: BACKUP_FORMAT_VERSION };
+  delete old.data.saved_filters;
+  const parsed = parseBackupZip(zipWithPayload(old));
+  assert.equal(parsed.payload.version, BACKUP_FORMAT_VERSION);
+  assert.deepEqual(parsed.payload.data.saved_filters, []);
+  assert.deepEqual(parsed.payload.data.notes, [NOTE_ROW]);
+});
+
 test("a pre-v16 archive's contact rows import without the new columns", async () => {
   // A backup written before schema v16 carries contacts rows with no org,
   // title, nickname or photo. The importer writes the columns a row names, so
@@ -1055,7 +1072,7 @@ test("applyBackup writes photo files first, then replaces all data in one batch"
   // D1-1 content-addressed like Rust) from the bytes — different from the
   // zip path — so the row is re-pointed at the real location instead of
   // trusting the zip path.
-  assert.deepEqual(result, { tables: 32, rows: 2, photos: 1 });
+  assert.deepEqual(result, { tables: 33, rows: 2, photos: 1 });
 
   // Photo files go through savePhoto BEFORE any DB write — a photo failure
   // must leave the current data untouched.
@@ -1079,7 +1096,7 @@ test("applyBackup writes photo files first, then replaces all data in one batch"
     params?: unknown[];
   }[];
   const deletes = statements.filter((s) => s.sql.startsWith("DELETE FROM "));
-  // 32 table replacements, then the sync-storage deletions §10.1 adds
+  // 33 table replacements, then the sync-storage deletions §10.1 adds
   // (delivery rows and acks before their parents, then the stamps, v11's
   // aliases and v12's GC log).
   assert.deepEqual(
@@ -1421,7 +1438,7 @@ test("summarizeBackup counts rows and photos for the import summary", () => {
     payload: samplePayload(),
     photos: samplePhotos(),
   });
-  assert.equal(summary.tableCount, 32);
+  assert.equal(summary.tableCount, 33);
   assert.equal(summary.rowCount, 2);
   assert.equal(summary.photoCount, 1);
   assert.equal(summary.exportedAt, "2026-10-12T03:00:00.000Z");
@@ -1948,8 +1965,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    18,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity",
+    19,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 

@@ -268,6 +268,19 @@ CREATE TABLE inbox_items (
   converted_type TEXT,
   converted_id INTEGER
 );
+-- Schema v19 (D1): a saved search is a row with no children; uid is its
+-- primary key in production, which is what the snapshot's ON CONFLICT targets.
+CREATE TABLE saved_filters (
+  uid TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  query TEXT NOT NULL DEFAULT '',
+  entity_type TEXT NOT NULL DEFAULT 'all',
+  since TEXT NOT NULL DEFAULT '',
+  until TEXT NOT NULL DEFAULT '',
+  include_inactive INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE trash_items (
   id INTEGER PRIMARY KEY,
   entity_type TEXT NOT NULL,

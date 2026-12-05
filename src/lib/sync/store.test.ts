@@ -678,7 +678,7 @@ test("a restore bumps the generation, forces re-pair and drops the pre-restore o
   );
 });
 
-test("nothing outside the 19-table allowlist can enter the outbox or a tombstone", () => {
+test("nothing outside the 20-table allowlist can enter the outbox or a tombstone", () => {
   assert.throws(
     () =>
       outboxStatements([{ table: "contacts", uid: UID_NOTE, kind: "create" }]),
@@ -934,7 +934,7 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
   // could be written before its parent and the subselect would resolve to NULL
   // — so the two lists are pinned together.
   const declared =
-    /pub const SYNCED_TABLES: \[&str; 19\] = \[([\s\S]*?)\];/.exec(
+    /pub const SYNCED_TABLES: \[&str; 20\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
     )?.[1] ?? "";
   const rustTables = [...declared.matchAll(/"([a-z_]+)"/g)].map(

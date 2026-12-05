@@ -1,11 +1,11 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 42 tables at `PRAGMA user_version = 18`: 41 regular tables + the
+//! 43 tables at `PRAGMA user_version = 19`: 42 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
-//! shadow tables are FTS internals, not part of the 41).
+//! shadow tables are FTS internals, not part of the 42).
 //!
-//! Nine of the 41 are device-local sync storage (`sync_*`): the six from
+//! Nine of the 42 are device-local sync storage (`sync_*`): the six from
 //! [`MIGRATION_7_8`] that hold the durable outbox, tombstones, peer cursors and
 //! the device identity of docs/ANDROID_SYNC_PROTOCOL.md §1.2/§5/§6/§10;
 //! [`migration_8_9`]'s `sync_row_stamps` — the §4.2 stamp of the value each row
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 18;
+pub const SCHEMA_VERSION: i64 = 19;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -285,13 +285,14 @@ pub const UID_TABLES: [&str; 17] = [
 /// seventeen [`UID_TABLES`] parents-first order, then the tables that joined
 /// the sync core after v7. `water_logs` (v15) is the first of those — it has no
 /// parent, so its position is free, and it sits last so the v7 list keeps its
-/// own meaning.
+/// own meaning. `inbox_items` (v18) and `saved_filters` (v19) follow the same
+/// rule: neither has a parent, so both are appended.
 ///
 /// Deliberately separate from [`UID_TABLES`]: that list is also the DDL of
 /// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
 /// not exist yet. Reading a snapshot is a different question from adding a uid
 /// column, so the two answers are two lists.
-pub const SYNCED_TABLES: [&str; 19] = [
+pub const SYNCED_TABLES: [&str; 20] = [
     "collections",
     "notes",
     "tasks",
@@ -311,6 +312,7 @@ pub const SYNCED_TABLES: [&str; 19] = [
     "vault_items",
     "water_logs",
     "inbox_items",
+    "saved_filters",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -770,6 +772,90 @@ CREATE UNIQUE INDEX idx_inbox_items_uid ON inbox_items(uid);"#
     })
 }
 
+/// Schema v18 → v19: saved filters, and a notes index that keeps Burmese
+/// words whole.
+///
+/// **Saved filters.** D1 (owner, 2026-12-04): saved searches are a small
+/// synced table, not device-local JSON. `uid` is the primary key, the shape
+/// `water_logs` chose, because a filter has no children and no other table
+/// refers to it by row number. `entity_type` is `all` or one contract type;
+/// the empty date strings mean "no bound", matching the dialog's own state.
+///
+/// **The notes index.** `unicode61` treats combining marks as word
+/// separators, so Burmese words were indexed as bare consonant fragments
+/// (`မ`, `ရန`, `စက` …) and prefix searches returned unrelated notes. The
+/// `categories` option adds the mark class back (`M*`), which makes a Burmese
+/// syllable one token without changing the tokenizer or the index size.
+/// `remove_diacritics` keeps its default so English `cafe` still folds to
+/// `café`. A virtual table cannot be altered in place, so the index and its
+/// three triggers are rebuilt and every note re-indexed here.
+///
+/// The rebuild is idempotent in effect: `notes_fts` is derived, so dropping
+/// and repopulating it loses nothing that `notes` does not already hold.
+pub const MIGRATION_18_19: &str = r#"
+DROP TRIGGER IF EXISTS notes_fts_ai;
+DROP TRIGGER IF EXISTS notes_fts_ad;
+DROP TRIGGER IF EXISTS notes_fts_au;
+
+DROP TABLE IF EXISTS notes_fts;
+
+CREATE VIRTUAL TABLE notes_fts USING fts5(
+  title,
+  content,
+  tags,
+  folder,
+  tokenize="unicode61 categories 'L* N* Co M*'"
+);
+
+INSERT INTO notes_fts(rowid, title, content, tags, folder)
+  SELECT n.id,
+         n.title,
+         n.content,
+         n.tags,
+         COALESCE((SELECT name FROM collections WHERE id = n.collection_id), '')
+  FROM notes n;
+
+CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes BEGIN
+  INSERT INTO notes_fts(rowid, title, content, tags, folder)
+  VALUES (
+    new.id,
+    new.title,
+    new.content,
+    new.tags,
+    COALESCE((SELECT name FROM collections WHERE id = new.collection_id), '')
+  );
+END;
+
+CREATE TRIGGER notes_fts_ad AFTER DELETE ON notes BEGIN
+  DELETE FROM notes_fts WHERE rowid = old.id;
+END;
+
+CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, content, tags, collection_id ON notes BEGIN
+  UPDATE notes_fts
+  SET title = new.title,
+      content = new.content,
+      tags = new.tags,
+      folder = COALESCE((SELECT name FROM collections WHERE id = new.collection_id), '')
+  WHERE rowid = new.id;
+END;
+
+DROP TABLE IF EXISTS saved_filters;
+
+CREATE TABLE saved_filters (
+  uid              TEXT PRIMARY KEY,
+  name             TEXT NOT NULL
+                   CHECK (length(trim(name, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0),
+  query            TEXT NOT NULL DEFAULT '',
+  entity_type      TEXT NOT NULL DEFAULT 'all'
+                   CHECK (entity_type IN ('all', 'note', 'task', 'contact', 'journal', 'memory', 'job', 'payable', 'loan', 'shopping_item')),
+  since            TEXT NOT NULL DEFAULT '',
+  until            TEXT NOT NULL DEFAULT '',
+  include_inactive INTEGER NOT NULL DEFAULT 0 CHECK (include_inactive IN (0, 1)),
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+"#;
+
 pub const BASELINE_SQL: &str = r#"
 -- ============================================================
 -- Notes & collections
@@ -799,7 +885,19 @@ CREATE TABLE notes (
 -- index time. SQLite 3.51 supports plain INSERT/UPDATE/DELETE statements
 -- directly on fts5 tables, so the triggers use those instead of the legacy
 -- special 'delete' INSERT command (which errors on this SQLCipher build).
-CREATE VIRTUAL TABLE notes_fts USING fts5(title, content, tags, folder);
+--
+-- Schema v19 (see MIGRATION_18_19): `unicode61` must index a Burmese word as
+-- one token. Its default character classes exclude combining marks, which
+-- split `မြို့` into `မ` + `ရ` + …; adding the mark class (`M*`) keeps the
+-- syllable whole. `remove_diacritics` stays at its default so Latin
+-- `cafe` still folds to `café`.
+CREATE VIRTUAL TABLE notes_fts USING fts5(
+  title,
+  content,
+  tags,
+  folder,
+  tokenize="unicode61 categories 'L* N* Co M*'"
+);
 
 CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes BEGIN
   INSERT INTO notes_fts(rowid, title, content, tags, folder)
@@ -1194,6 +1292,26 @@ CREATE INDEX idx_trash_items_deleted ON trash_items(deleted_at);
 CREATE TABLE settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+-- ============================================================
+-- Saved searches — see MIGRATION_18_19 and D1. A saved filter is one
+-- synced record, so `uid` is its identity; the search text keeps its
+-- operators verbatim and the three controls beside it are stored as the
+-- dialog holds them ('' = no bound, 'all' = every entity type).
+-- ============================================================
+CREATE TABLE saved_filters (
+  uid              TEXT PRIMARY KEY,
+  name             TEXT NOT NULL
+                   CHECK (length(trim(name, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0),
+  query            TEXT NOT NULL DEFAULT '',
+  entity_type      TEXT NOT NULL DEFAULT 'all'
+                   CHECK (entity_type IN ('all', 'note', 'task', 'contact', 'journal', 'memory', 'job', 'payable', 'loan', 'shopping_item')),
+  since            TEXT NOT NULL DEFAULT '',
+  until            TEXT NOT NULL DEFAULT '',
+  include_inactive INTEGER NOT NULL DEFAULT 0 CHECK (include_inactive IN (0, 1)),
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
 );
 
 -- ============================================================

@@ -52,6 +52,7 @@ import {
   planAdoption,
   SETTLED_DECISIONS,
   tombstoneGcEligible,
+  updateFieldsAllowed,
   writeAllowed,
 } from "./protocol.ts";
 import { readOutbox } from "./store.ts";
@@ -471,6 +472,19 @@ test("the phone cannot write what the allowlist does not grant it", () => {
   assert.equal(writeAllowed("tasks", "toggle", "mobile").allowed, true);
   assert.equal(writeAllowed("wallets", "update", "desktop").allowed, true);
   assert.equal(writeAllowed("trash_items", "create", "desktop").allowed, false);
+  // Schema v19: a saved search is two-way, but only its name is a mobile edit.
+  assert.equal(writeAllowed("saved_filters", "create", "mobile").allowed, true);
+  assert.equal(writeAllowed("saved_filters", "delete", "mobile").allowed, true);
+  assert.equal(
+    updateFieldsAllowed("saved_filters", ["name", "updated_at"], "mobile")
+      .allowed,
+    true,
+  );
+  assert.equal(
+    updateFieldsAllowed("saved_filters", ["query"], "mobile").allowed,
+    false,
+    "the phone may rename a saved search, not rewrite what it searches for",
+  );
 });
 
 // ---------------------------------------------------------------------------

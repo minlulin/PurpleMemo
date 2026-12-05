@@ -41,7 +41,7 @@ its effects are durable.
 | per-side "last successful sync" watermark | §6.4 per-peer cursors advanced in the same transaction as effects | — |
 | "same field → LWW, no prompt" | §4.2/§4.3: LWW only as the last component of a deterministic total order, never by wall clock | "no prompt" survives: the user is never asked to resolve a conflict |
 | losing version to trash before overwrite | §5.5/§13.2: a conflict loser copy is device-local, for Notes/Tasks/Shopping only, and `trash_items` never syncs | the user can recover a losing copy |
-| manual sync, QR + numeric pairing, same network, no relay, 19-table allowlist | — | unchanged (design decisions 1–4, 8) |
+| manual sync, QR + numeric pairing, same network, no relay, 20-table allowlist | — | unchanged (design decisions 1–4, 8) |
 
 #### §0.3 Out of scope for this session
 
@@ -107,12 +107,12 @@ Not a cursor, not an ordering key, not an auth token, not a merge weight
 
 ---
 
-## 2. Scope boundary: the 19-table allowlist
+## 2. Scope boundary: the 20-table allowlist
 
-#### §2.1 The 19 tables and their authority
+#### §2.1 The 20 tables and their authority
 
 Design decision 1 (narrow sync core), with per-operation authority from
-decisions 3, 4 and the interaction-model refinement. Nineteen tables: the
+decisions 3, 4 and the interaction-model refinement. Twenty tables: the
 original seventeen, schema v15's `water_logs`, and schema v18's `inbox_items`.
 The phone's authority only:
 
@@ -131,6 +131,7 @@ The phone's authority only:
 | Vault | `vault_items` | read only (one-way desktop→mobile) |
 | Water | `water_logs` | create, delete (a drink is a row, like a habit check-in) |
 | Capture | `inbox_items` | create, delete (a capture is a row); a conversion is the desktop's answer, so the phone never writes `status` or the target it records |
+| Search | `saved_filters` | create, rename, delete (a saved search is a small named query either device may keep) |
 
 `src/lib/sync/protocol.ts` encodes this table as data (`SYNC_TABLES`,
 `writeAllowed`, `updateFieldsAllowed`); the harness asserts the boundary.
@@ -160,6 +161,15 @@ and archiving or deleting one there removes it here. The conversion is not a
 mobile write — `status`, `converted_type` and `converted_id` are the desktop's
 answer, and the matrix gives this table no mobile update at all, so a phone may
 create and delete a capture and read what became of it, never convert it.
+
+**Saved searches (schema v19).** `saved_filters` is two-way (D1, owner,
+2026-12-04): a search saved on either device appears on the other, and a
+rename or delete travels. A filter's `query` keeps the operators the person
+typed, but they are only ever parsed by the receiving device's search layer —
+the row is data, never SQL. The desktop's own `entity_type` values include
+entities the phone may not search; the phone stores the row unchanged and its
+search applies its allowlist, so a contact-only filter simply finds nothing
+there rather than reading a table it may not see.
 
 #### §2.2 Desktop-only rows never leave the desktop
 
@@ -195,7 +205,7 @@ from the matrix on purpose (§2.1), so a capture has no mobile update either.
 The desktop is the authority for every table (`§2.1` read-only rows); the phone
 is the authority only for the rows it created, until the desktop edits them, at
 which point §4 decides. "Both devices hold identical data" was true of the
-Oct 26 design; with a subset app it means **identical over the 19 tables**, and
+Oct 26 design; with a subset app it means **identical over the 20 tables**, and
 nothing else.
 
 ---
@@ -302,7 +312,7 @@ answer as one that can. This is what makes "apply the same batch again" and
   nothing at this write matrix, where the phone does not edit existing rows
   except single toggles.
 - **Rejected — vector clocks per record.** Correct, but costs per-peer state on
-  every row of 19 tables, and its value (detecting concurrency) is exactly what
+  every row of 20 tables, and its value (detecting concurrency) is exactly what
   this design does not need: conflicts are resolved deterministically with no
   prompt, so concurrency only has to be *ordered*, not *detected*.
 - **Rejected — a timestamp column** (design §5). See §4.1.
@@ -533,7 +543,7 @@ pinned key (§11.2).
 - `protocol_version` must match exactly in v1 (both apps ship together). A peer
   that speaks another version is refused with an actionable message, never
   silently down-merged.
-- `schema_version` must match: the two builds hold the same 19 tables with the
+- `schema_version` must match: the two builds hold the same 20 tables with the
   same columns.
 - `generation` must match, else re-pair (§10.2).
 - A future bump keeps the same major only while the older side can still refuse
@@ -567,7 +577,7 @@ pairing frame.
 
 #### §8.4 Initial snapshot
 
-The snapshot is a consistent point-in-time read of the 19 tables **plus** their
+The snapshot is a consistent point-in-time read of the 20 tables **plus** their
 tombstones, taken in one transaction on the desktop, applied in one transaction
 on the phone, and then acknowledged as a whole. A snapshot is not a cursor and
 carries no `seq`, and it moves no cursor: the **adopted row stamps are the merge
@@ -623,7 +633,7 @@ leaves the desktop.
    §11.6 and the phone's receipt cap are unchanged: the fix is to stop promising
    what the frame cannot carry, not to widen the frame.
 3. phone validates the batch (op count, plaintext budget, every `uid`
-   well-formed, every table in §2.1's 19, every stamp well-formed) and stages it
+   well-formed, every table in §2.1's 20, every stamp well-formed) and stages it
    **unapplied**.
 4. phone → sealed `{kind:"applied", pairingId, batch}`. The desktop records it;
    asking for the same batch again re-serves it, and acknowledging it twice in
@@ -641,7 +651,7 @@ leaves the desktop.
    `shops` before `jobs`, `shopping_lists` before `shopping_items`, `habits`
    before `habit_logs`), so one ordered pass suffices.
 7. refusals, named and effectless: `not-allowed` (a kind this route does not
-   serve, a table outside the 19), `pairing-mismatch`, `malformed`,
+   serve, a table outside the 20), `pairing-mismatch`, `malformed`,
    `needs-re-pair` (canonical, never `generation-mismatch`), `unauthenticated`,
    `schema-mismatch`, `replayed` (an envelope counter already accepted, a batch
    already acknowledged in this pull), `revoked`, `snapshot-busy` (a second
@@ -1176,7 +1186,7 @@ phone would arm them too and both devices would fire.
 
 | Option | What it means | Cost |
 |---|---|---|
-| **A (recommended)** | Definitions are two-way. Both devices hold every reminder; a device arms and notifies **only** the reminders whose `created_by_device_id` is its own. | A `created_by_device_id` column on `reminders`; a delivery filter on both sides. Keeps decision 9 literally true and keeps `reminders` inside the 19-table core. |
+| **A (recommended)** | Definitions are two-way. Both devices hold every reminder; a device arms and notifies **only** the reminders whose `created_by_device_id` is its own. | A `created_by_device_id` column on `reminders`; a delivery filter on both sides. Keeps decision 9 literally true and keeps `reminders` inside the 20-table core. |
 | B | Definitions stay desktop-owned (desktop→phone read-only). A phone-created reminder never syncs; it lives and notifies on the phone only. | The phone shows desktop reminders but must not arm them — the same column or an equivalent marker is still needed. A reminder set on the phone is invisible on the desktop, which the user may not expect. |
 
 **Decided: A (2026-11-10, MinLulin's call — "2 way လုပ်လို့ရရင် လုပ်မယ်").** Definitions are two-way: both devices hold every reminder, and a device arms and notifies only the reminders whose `created_by_device_id` is its own.
@@ -1246,7 +1256,7 @@ For the two peers, after quiescence:
    including whose stamp won;
 3. the same tombstone set, minus tombstones every known peer has acknowledged
    and collected (§5.4);
-4. no record outside the 19-table allowlist anywhere (§2.2).
+4. no record outside the 20-table allowlist anywhere (§2.2).
 
 Local row ids, cursors, trash contents and wall-clock columns are **not**
 compared: they are device-local by design (§10.3), and comparing them would fail
