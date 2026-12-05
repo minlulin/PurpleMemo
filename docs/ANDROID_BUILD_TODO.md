@@ -987,15 +987,19 @@ gate item, so it never held the phase open.
   aggregate-atomic and archive no conflict copies.
 - [x] Backup payload rules: device-local state excluded; restore bumps
   generation and forces re-pair — **written 2026-11-14** (§10.3). The app PIN
-  is named once, in `src/lib/backup.ts`: `DEVICE_LOCAL_SETTING_KEYS` =
-  `pin_hash`, `security_question`, `security_answer_hash` — the only keys
-  `settings.ts` marks device-local. The export drops them; the import skips
-  them on BOTH sides of the replacement, because the `settings` DELETE now
-  carries `WHERE key NOT IN (?, ?, ?)`: a restore keeps this device's PIN
-  instead of destroying the lock, and an older archive that still carries a PIN
-  cannot write one back. Everything else in `settings` travels (theme, locale,
-  and the vault's `vault_verifier` / `vault_generation`, §12.3).
-  `BACKUP_FORMAT_VERSION` stays 4 — an old archive imports, filtered. RESTORE
+  is named once, in `src/lib/backup.ts`: `DEVICE_LOCAL_SETTING_KEYS` lists the
+  eight device-local keys (`pin_hash`, `security_question`,
+  `security_answer_hash`, `last_backup_at`, `biometric_unlock`,
+  `sync_endpoints`, `paired_phone_reachable`, `water_reminder_last_slot`) and
+  `DEVICE_LOCAL_SETTING_PREFIXES` adds `pairing_counter.` and
+  `gallery.pendingPhotoFile.`. The export drops them; the import skips them on
+  BOTH sides of the replacement, because the `settings` DELETE excludes every
+  key and prefix on those lists: a restore keeps this device's PIN instead of
+  destroying the lock, and an older archive that still carries a PIN cannot
+  write one back. Everything else in `settings` travels (theme, locale, and the
+  vault's `vault_verifier` / `vault_generation`, §12.3).
+  `BACKUP_FORMAT_VERSION` is 5 — it moved with v15's `water_logs`, and an old
+  archive still imports, filtered. RESTORE
   DISCIPLINE (§10.1), statements of `applyBackup`'s own batch and so atomic
   with the rows: `data_generation` + 1, `re_pair_required` set, both peer
   cursors zeroed, and the old line's outbox, delivery rows, tombstone acks,

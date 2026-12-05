@@ -139,7 +139,7 @@ function mib(bytes: number): number {
 /**
  * The 33 data tables (the 34th, notes_fts, is trigger-maintained).
  *
- * The six device-local sync-storage tables (`sync_*`, schema v8) are NOT here:
+ * The nine device-local sync-storage tables (`sync_*`, schema v8-v12) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
  * cursors and device identity from travelling in a backup — a restored
  * database is a new data line, not a copy of the old one's sync state.

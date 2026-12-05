@@ -478,9 +478,10 @@ export function globExpression(spec: SearchEntitySpec): string {
  * What this function is left doing is the text side of that: NFC + lower case
  * for the `instr()` excerpt anchor in `globalSearch.ts`, which pairs with
  * SQL's `lower(col)`. What still differs between the paths is tokenization
- * rather than folding — unicode61 cuts a word at a combining mark and at `_`,
- * where a character class matches the text as written — and that is stated
- * here rather than presented as handled.
+ * rather than folding: unicode61 (with the v19 combining-mark class) indexes
+ * words, so a Burmese syllable stays whole and punctuation separates, while a
+ * GLOB character class matches the text as written — including inside a longer
+ * word — and that is stated here rather than presented as handled.
  */
 export function normalizeTerm(input: string): string {
   return input.normalize("NFC").toLowerCase().trim();

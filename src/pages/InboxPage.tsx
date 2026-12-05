@@ -231,6 +231,13 @@ export default function InboxPage(p: InboxPageProps) {
    * Open the expense form for one capture: the parsed amount, the last-used
    * wallet and category, and the title as the note. Nothing is written and the
    * capture stays open until the form is saved.
+   *
+   * The category and wallet pre-fill is DELIBERATE (audit finding 12, owner's
+   * call): a capture carries no category or wallet of its own, so the form
+   * starts from the pair the last expense used, exactly as the expense form
+   * itself opens. It is a visible, editable pre-fill rather than a guess
+   * written on the writer's behalf — `convertExpense` writes nothing until this
+   * form is saved.
    */
   const openExpense = async (row: InboxRow) => {
     if (convertingRef.current !== null || archivingRef.current !== null) return;

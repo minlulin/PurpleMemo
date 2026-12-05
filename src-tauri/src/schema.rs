@@ -320,7 +320,7 @@ pub const SYNCED_TABLES: [&str; 20] = [
 /// cursors and acks, §10 generation).
 ///
 /// Every table here is DEVICE-LOCAL: it never enters a backup payload and is
-/// never replicated (§10.3). That is why the six tables are absent from
+/// never replicated (§10.3). That is why the nine tables are absent from
 /// `BACKUP_TABLES` while still being real tables of this schema.
 ///
 /// The shape follows the clauses rather than the screens:
@@ -420,7 +420,7 @@ SELECT 1, lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || subst
 WHERE NOT EXISTS (SELECT 1 FROM sync_state);
 "#;
 
-/// The six device-local sync tables, in dependency order (parents first).
+/// The nine device-local sync tables, in dependency order (parents first).
 ///
 /// One list for the database tests: the fixtures that build a pre-v8 database
 /// strip exactly these, and the migrated-structure test compares exactly these.
@@ -439,11 +439,9 @@ pub const SYNC_STORAGE_TABLES: [&str; 9] = [
     "sync_tombstone_gc_log",
 ];
 
-/// The full baseline DDL + seed data. Applied inside a single transaction by
-/// `db::init_schema`, which then stamps `user_version`.
 /// Schema v8 → v9: `sync_row_stamps`, the stamp of the value each row holds.
 ///
-/// §8.4's snapshot must be a read of the 19 tables "plus their tombstones", and
+/// §8.4's snapshot must be a read of the synced tables "plus their tombstones", and
 /// §9.5 merges a shared UID by comparing stamps — but the entity tables never
 /// carried one: `sync_outbox` holds the stamps of *operations* and is pruned
 /// once every live peer acks (§6.5), so a row delivered months ago has no
@@ -854,6 +852,8 @@ CREATE TABLE saved_filters (
 );
 "#;
 
+/// The full baseline DDL + seed data. Applied inside a single transaction by
+/// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
 -- ============================================================
 -- Notes & collections

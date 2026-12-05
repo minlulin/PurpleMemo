@@ -113,8 +113,8 @@ Not a cursor, not an ordering key, not an auth token, not a merge weight
 
 Design decision 1 (narrow sync core), with per-operation authority from
 decisions 3, 4 and the interaction-model refinement. Twenty tables: the
-original seventeen, schema v15's `water_logs`, and schema v18's `inbox_items`.
-The phone's authority only:
+original seventeen, schema v15's `water_logs`, schema v18's `inbox_items` and
+schema v19's `saved_filters`. The phone's authority only:
 
 | Module | Tables | Phone may |
 |---|---|---|

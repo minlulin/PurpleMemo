@@ -274,16 +274,18 @@ The position, decided by the owner on 2026-11-16:
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v18**: 41 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v19**: 42 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
-  do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Nine
-  of the 41 are device-local sync storage — `sync_state`, `sync_outbox`,
+  do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Of
+  the 42, 33 are carried in a backup and nine are device-local sync storage —
+  `sync_state`, `sync_outbox`,
   `sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`,
   `sync_peers`, `sync_row_stamps`, `sync_uid_aliases`,
-  `sync_tombstone_gc_log`. The v9–v18 steps are all device-local except v10,
-  v13, v14, v15, v16, v17 and v18 (v15's `water_logs` syncs, v16 adds columns
-  to `contacts`, v17 columns to `habits` and `habit_logs`, and v18 rebuilds
-  `inbox_items` — all data a backup carries). v9 adds `sync_row_stamps` (the §4.2 stamp
+  `sync_tombstone_gc_log`. Only v9, v11 and v12 are device-local; v10's
+  `trash_items` rebuild, v13's wallet indexes, v14's month-day index, v15's
+  `water_logs`, v16's contact columns, v17's habit columns, v18's `inbox_items`
+  rebuild and v19's `saved_filters` all concern data a backup carries. v9 adds
+  `sync_row_stamps` (the §4.2 stamp
   of the value each row currently holds, backfilled at `migration-8-9` with
   whatever counter the database has, since before v9 there is no per-row
   history); v10 **rebuilds** `trash_items`
@@ -310,8 +312,11 @@ The position, decided by the owner on 2026-11-16:
   CHECK: the capture gains a cross-device `uid` with its unique index and its
   `converted_type` CHECK admits `expense` as the fourth target, existing
   captures kept with their ids and given a uid by the same expression v7 used
-  (`migration_17_18`). Neither step adds a table, so the table count is
-  unchanged from v15's `water_logs`.
+  (`migration_17_18`); v19 adds `saved_filters` — the small named query either
+  device may keep — and rebuilds the notes index with the combining-mark class
+  so a Burmese syllable is one token (`MIGRATION_18_19`), the index being
+  derived from `notes` and repopulated. v18 adds no table and v19 adds one, so
+  the count is 42.
   Earlier steps:
   v8 the six original `sync_*` tables of docs/ANDROID_SYNC_PROTOCOL.md —
   outbox, tombstones, peers, cursors/device identity — plus a nullable
@@ -319,12 +324,15 @@ The position, decided by the owner on 2026-11-16:
   hot-path index set; v5 the `photo_refs`/`reminders` indexes; v4
   `inbox_items`, `links`, `trash_items`. An older binary opens a migrated
   database only to refuse it, by design. Every table added after v8 is one of
-  the nine `sync_*` tables except v15's `water_logs`, which is why the backup
-  payload is **v5** and not v4. The v16 contact columns, v17's habit columns and v18's rebuilt inbox changed
-  no payload: the importer writes the columns a row names, so a pre-v16
-  archive's contact rows still insert, v17's columns take their defaults, and
-  v18 leaves `inbox_items`' own archive columns as they were (its new `uid` is
-  simply absent from an older archive). The `sync_*` tables are
+  the nine `sync_*` tables except v15's `water_logs` and v19's `saved_filters`;
+  those two are why the backup payload is **v5** and not v4. The v16 contact
+  columns, v17's habit columns and v18's rebuilt inbox changed no payload: the
+  importer writes the columns a row names, so a pre-v16 archive's contact rows
+  still insert, v17's columns take their defaults, and v18 leaves
+  `inbox_items`' own archive columns as they were (its new `uid` is simply
+  absent from an older archive). v19's `saved_filters` is itself a backed-up
+  table and is why the payload is v5; an archive written before it imports
+  with the list empty. The `sync_*` tables are
   device-local and deliberately absent from `BACKUP_TABLES` (§10.3), so a
   schema bump there changes no backup payload version. Release notes must say so, and
   must not imply that reinstalling an older version rolls the data back — the
@@ -336,9 +344,10 @@ The position, decided by the owner on 2026-11-16:
   version in one step), then map it in `migration_step`. The step list is
   asserted to cover every gap, so a forgotten entry fails `cargo test`.
 - **A new backed-up table is also a backup payload bump.** The current payload
-  is v4; `BACKUP_FORMAT_VERSION` and `BACKUP_TABLES` in `src/lib/backup.ts` move
+  is v5; `BACKUP_FORMAT_VERSION` and `BACKUP_TABLES` in `src/lib/backup.ts` move
   together, and older formats normalize later tables to empty arrays. A v1–v3
-  archive imported by v4 gains `trash_items: []` where it did not exist.
+  archive imported by v5 gains `trash_items: []`, `water_logs: []` and
+  `saved_filters: []` where they did not exist.
   Encryption is *not* a payload bump: that is the container version.
 - **Trash is recoverable deletion, not forensic erasure.** Notes, tasks,
   contacts, memories, and journal entries move to Trash. Permanent deletion

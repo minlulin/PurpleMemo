@@ -13,8 +13,10 @@ This release adds five more themes, fingerprint or face unlock on the phone, a
 pairing that survives the panel closing, a line in Settings that tells you when
 you last backed up, a water tracker with a daily goal and reminders, habit
 schedules — daily, chosen weekdays, a weekly target or a measurable amount —
-and a search you can narrow with plain words and keep for later. Nothing you
-already have is rewritten: this build **moves to schema v19**, and the
+a search you can narrow with plain words and keep for later, text shared into
+the app from any other app, a Today list that opens the Dashboard with what the
+day asks, and a Calendar that gathers a month at a glance. Nothing you already
+have is rewritten: this build **moves to schema v19**, and the
 migrations add the new water table, four contact fields, six habit columns, a
 synced identity for quick captures, a table for saved searches, and a rebuilt
 notes index that keeps Burmese words whole (see *Scope and compatibility*).
@@ -166,6 +168,21 @@ not recognise stays ordinary text instead of causing an error.
   bare consonant fragments, so a short word matched unrelated notes. It now
   keeps a Burmese syllable together, with no change to the index size and no
   special case for English accents (`cafe` still finds `café`).
+
+## Share into Purple Memo, Today, and the Calendar
+
+- **Share → Purple Memo.** Text shared from another app arrives in the inbox as
+  an ordinary capture. The phone offers Purple Memo in its share sheet for
+  plain text, and the share waits until the notebook is unlocked, so nothing is
+  written behind the lock screen. A share longer than 32 KiB keeps its
+  beginning, and the capture says so.
+- **Today's list.** The top of the Dashboard now answers "what does today ask?"
+  in one place — tasks due, habits still due, reminders for the day and
+  captures waiting to be sorted — and the phone shows the same as a row of
+  counts.
+- **The Calendar.** A month at a glance, with that day's records listed beneath
+  it, today ringed, and holidays and full moons marked. It is on the desktop
+  and on the phone.
 
 ## Upgrades tested against real old databases
 
