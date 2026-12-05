@@ -63,7 +63,7 @@ import {
 } from "../lib/format.ts";
 import { formatMMK } from "../lib/money.ts";
 import type { PageKey } from "../lib/navigation.ts";
-import { buildTodayPlan, todayWaitingCount } from "../lib/today.ts";
+import { buildTodayPlan } from "../lib/today.ts";
 import type {
   ContactRow,
   JobRow,
@@ -485,14 +485,14 @@ export default function DashboardPage(p: DashboardPageProps) {
     },
     today,
   );
-  const waiting = todayWaitingCount(plan);
+  const { waiting } = plan;
   const waterValue =
-    plan.water.goalMl !== null
+    waterGoalMl !== null
       ? t("dashboard.nowWaterValue", {
-          total: plan.water.totalMl,
-          goal: plan.water.goalMl,
+          total: waterTotalMl,
+          goal: waterGoalMl,
         })
-      : t("dashboard.nowWaterNoGoal", { total: plan.water.totalMl });
+      : t("dashboard.nowWaterNoGoal", { total: waterTotalMl });
 
   const dateLabel = formatLongDate(locale, today);
 
@@ -668,8 +668,8 @@ export default function DashboardPage(p: DashboardPageProps) {
               </span>
               <span className="figure">
                 {t("dashboard.nowMoneyValue", {
-                  income: formatMMK(plan.money.incomeCents),
-                  expense: formatMMK(plan.money.expenseCents),
+                  income: formatMMK(money.incomeCents),
+                  expense: formatMMK(money.expenseCents),
                 })}
               </span>
             </li>
@@ -677,13 +677,13 @@ export default function DashboardPage(p: DashboardPageProps) {
               <span className="today-chip-label">
                 {t("dashboard.nowOnThisDayChip")}
               </span>
-              <span className="figure">{plan.onThisDayCount}</span>
+              <span className="figure">{onThisDayItems.length}</span>
             </li>
             <li className="today-chip">
               <span className="today-chip-label">
                 {t("dashboard.nowInboxChip")}
               </span>
-              <span className="figure">{plan.inboxWaiting}</span>
+              <span className="figure">{inboxWaiting}</span>
             </li>
           </ul>
 
@@ -785,7 +785,7 @@ export default function DashboardPage(p: DashboardPageProps) {
           >
             {t("dashboard.openTasks")} <IconArrowRight className="icon" />
           </button>
-          {plan.inboxWaiting > 0 ? (
+          {inboxWaiting > 0 ? (
             <button
               type="button"
               className="btn btn-ghost"

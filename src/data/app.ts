@@ -6,9 +6,11 @@ import { isAndroidPlatform } from "../lib/android-reminders.ts";
 import { createBackupRepo } from "../lib/backup.ts";
 import { createBudgetRepo } from "../lib/budget.ts";
 import { createBusinessRepo } from "../lib/business.ts";
+import type { CalendarSource } from "../lib/calendar.ts";
 import { type ContactInsert, insertContacts } from "../lib/contactImport.ts";
 import { createContactsRepo } from "../lib/contacts.ts";
 import { encodeCsvTemplate } from "../lib/csv.ts";
+import { addDays, monthRange } from "../lib/dates.ts";
 import { createEntityLinksRepo } from "../lib/entityLinks.ts";
 import { createExportsRepo } from "../lib/exports.ts";
 import { createGalleryRepo } from "../lib/gallery.ts";
@@ -41,7 +43,7 @@ import { insertTasks, type TaskInsert } from "../lib/taskImport.ts";
 import { createTasksRepo } from "../lib/tasks.ts";
 import { createTrashRepo } from "../lib/trash.ts";
 import { createVaultRepo } from "../lib/vault.ts";
-import { createWaterRepo } from "../lib/water.ts";
+import { createWaterRepo, dailyGoalMl } from "../lib/water.ts";
 import { type BootStatus, createTauriDriver } from "./driver.ts";
 
 const driver = createTauriDriver();
@@ -319,6 +321,39 @@ export function searchMobileWorkspace(
 export interface MobileDiagnostics {
   schemaVersion: number;
   databaseBytes: number;
+}
+
+/**
+ * One month's calendar rows, read together: open tasks, the month's journal
+ * days, its check-ins, money by day, water and the goal in force.
+ *
+ * Both the desktop calendar and the phone's paint from this, so the two
+ * surfaces cannot load a different range or compute a different total.
+ * `monthRange`'s `to` is exclusive; its last day ends the water window.
+ */
+export async function calendarMonthSource(
+  yearMonth: string,
+): Promise<CalendarSource> {
+  const { from, to } = monthRange(yearMonth);
+  const lastDay = addDays(to, -1);
+  const dayCount = Number(lastDay.slice(8, 10));
+  const [tasks, journalDates, habitCheckIns, money, water, settings] =
+    await Promise.all([
+      tasksRepo.listTasks(),
+      journalRepo.datesInMonth(yearMonth),
+      habitsRepo.checkInsInRange(from, to),
+      budgetRepo.dailyMoneyTotals(from, to),
+      waterRepo.dailyTotals(dayCount, lastDay),
+      waterRepo.settings(),
+    ]);
+  return {
+    tasks,
+    journalDates,
+    habitCheckIns,
+    money,
+    water,
+    waterGoalMl: dailyGoalMl(settings),
+  };
 }
 
 export async function readMobileDiagnostics(): Promise<MobileDiagnostics> {

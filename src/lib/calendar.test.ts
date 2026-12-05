@@ -11,7 +11,6 @@ import {
   calendarDayHabits,
   calendarDaySummary,
   calendarDayTasks,
-  isCalendarMonth,
 } from "./calendar.ts";
 
 function source(overrides: Partial<CalendarSource> = {}): CalendarSource {
@@ -79,8 +78,6 @@ test("an invalid month builds no grid instead of a wrong one", () => {
   assert.deepEqual(buildCalendarMonth("2026-13", source()), []);
   assert.deepEqual(buildCalendarMonth("2026-1", source()), []);
   assert.deepEqual(buildCalendarMonth("", source()), []);
-  assert.equal(isCalendarMonth("2026-12"), true);
-  assert.equal(isCalendarMonth("2026-13"), false);
 });
 
 test("the Myanmar overlay is looked up through the built-in list", () => {

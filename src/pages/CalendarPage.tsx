@@ -17,56 +17,23 @@ import {
 } from "../components/icons.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
-import {
-  budgetRepo,
-  habitsRepo,
-  journalRepo,
-  tasksRepo,
-  waterRepo,
-} from "../data/app.ts";
+import { calendarMonthSource } from "../data/app.ts";
 import {
   buildCalendarMonth,
-  type CalendarCell,
   type CalendarSource,
   calendarDayHabits,
+  calendarDayRecordedCount,
   calendarDaySummary,
   calendarDayTasks,
+  calendarMonthMarks,
+  EMPTY_CALENDAR_SOURCE,
 } from "../lib/calendar.ts";
-import {
-  addDays,
-  monthRange,
-  shiftYearMonth,
-  todayLocal,
-  yearMonthOf,
-} from "../lib/dates.ts";
+import { shiftYearMonth, todayLocal, yearMonthOf } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import { formatLongDate } from "../lib/format.ts";
 import { DAY_LABEL_KEYS, monthLabel } from "../lib/journal.ts";
 import { formatMMK } from "../lib/money.ts";
 import { useDayRollover } from "../lib/useDayRollover.ts";
-import { dailyGoalMl } from "../lib/water.ts";
-
-/** A month with nothing in it yet, so the first paint is a real empty grid. */
-const EMPTY_SOURCE: CalendarSource = {
-  tasks: [],
-  journalDates: [],
-  habitCheckIns: [],
-  money: [],
-  water: [],
-  waterGoalMl: null,
-};
-
-/** How many things a day recorded — the cell's accessible label. */
-function recordedCount(cell: Extract<CalendarCell, { date: string }>): number {
-  const summary = cell.summary;
-  return (
-    summary.taskCount +
-    (summary.hasJournal ? 1 : 0) +
-    summary.habitCount +
-    (summary.incomeCents > 0 || summary.expenseCents > 0 ? 1 : 0) +
-    (summary.waterGoalMet ? 1 : 0)
-  );
-}
 
 export default function CalendarPage() {
   const t = useT();
@@ -74,7 +41,7 @@ export default function CalendarPage() {
   const [month, setMonth] = useState(() => yearMonthOf(todayLocal()));
   const [today, setToday] = useState(() => todayLocal());
   const [activeDate, setActiveDate] = useState(() => todayLocal());
-  const [source, setSource] = useState<CalendarSource>(EMPTY_SOURCE);
+  const [source, setSource] = useState<CalendarSource>(EMPTY_CALENDAR_SOURCE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -85,29 +52,10 @@ export default function CalendarPage() {
 
   const load = useCallback(async (yearMonth: string) => {
     const seq = ++loadSeq.current;
-    const { from, to } = monthRange(yearMonth);
-    // `to` is exclusive; the last day is what the water window ends on.
-    const lastDay = addDays(to, -1);
-    const dayCount = Number(lastDay.slice(8, 10));
     try {
-      const [tasks, journalDates, habitCheckIns, money, water, settings] =
-        await Promise.all([
-          tasksRepo.listTasks(),
-          journalRepo.datesInMonth(yearMonth),
-          habitsRepo.checkInsInRange(from, to),
-          budgetRepo.dailyMoneyTotals(from, to),
-          waterRepo.dailyTotals(dayCount, lastDay),
-          waterRepo.settings(),
-        ]);
+      const month = await calendarMonthSource(yearMonth);
       if (seq !== loadSeq.current) return;
-      setSource({
-        tasks,
-        journalDates,
-        habitCheckIns,
-        money,
-        water,
-        waterGoalMl: dailyGoalMl(settings),
-      });
+      setSource(month);
       setError(null);
     } catch (e) {
       if (seq === loadSeq.current) setError(errText(e));
@@ -146,28 +94,7 @@ export default function CalendarPage() {
     day.holidays.length === 0;
 
   // The legend explains only marks that are on screen.
-  const monthMarks = useMemo(() => {
-    const marks = {
-      tasks: false,
-      journal: false,
-      habits: false,
-      money: false,
-      water: false,
-      holidays: false,
-    };
-    for (const cell of weeks.flat()) {
-      if (cell === null) continue;
-      if (cell.summary.taskCount > 0) marks.tasks = true;
-      if (cell.summary.hasJournal) marks.journal = true;
-      if (cell.summary.habitCount > 0) marks.habits = true;
-      if (cell.summary.incomeCents > 0 || cell.summary.expenseCents > 0) {
-        marks.money = true;
-      }
-      if (cell.summary.waterGoalMet) marks.water = true;
-      if (cell.summary.holidays.length > 0) marks.holidays = true;
-    }
-    return marks;
-  }, [weeks]);
+  const monthMarks = calendarMonthMarks(weeks);
 
   if (loading) {
     return (
@@ -278,7 +205,7 @@ export default function CalendarPage() {
                           />
                         );
                       }
-                      const count = recordedCount(cell);
+                      const count = calendarDayRecordedCount(cell.summary);
                       const summary = cell.summary;
                       const observed = summary.holidays
                         .map((entry) => t(entry.nameKey))
@@ -545,10 +472,10 @@ export default function CalendarPage() {
                   <h3 className="settings-heading">{t("calendar.dayWater")}</h3>
                   <p className="cal-day-line">
                     <span className="figure">
-                      {day.waterGoalMl !== null
+                      {source.waterGoalMl !== null
                         ? t("calendar.dayWaterGoal", {
                             total: day.waterTotalMl,
-                            goal: day.waterGoalMl,
+                            goal: source.waterGoalMl,
                           })
                         : t("calendar.dayWaterNoGoal", {
                             total: day.waterTotalMl,

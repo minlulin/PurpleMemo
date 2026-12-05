@@ -15,7 +15,7 @@ import { localISODateTime, todayLocal } from "../../lib/dates.ts";
 import { recordedBalanceCents } from "../../lib/mobileBudget.ts";
 import { pinnedNotes, urgentTasks } from "../../lib/mobileDashboard.ts";
 import { formatMMK } from "../../lib/money.ts";
-import { buildTodayPlan, todayWaitingCount } from "../../lib/today.ts";
+import { buildTodayPlan } from "../../lib/today.ts";
 import type { TaskRow } from "../../lib/types.ts";
 import { dailyGoalMl } from "../../lib/water.ts";
 import { EmptyState } from "../EmptyState.tsx";
@@ -139,7 +139,7 @@ export function DashboardScreen({
     },
     today,
   );
-  const waiting = todayWaitingCount(plan);
+  const { waiting } = plan;
 
   const capture = async () => {
     const body = text.trim();
@@ -194,13 +194,13 @@ export function DashboardScreen({
                 {t("dashboard.nowWaterChip")}
               </span>
               <span className="figure">
-                {plan.water.goalMl !== null
+                {(data?.waterGoalMl ?? null) !== null
                   ? t("dashboard.nowWaterValue", {
-                      total: plan.water.totalMl,
-                      goal: plan.water.goalMl,
+                      total: data?.waterTotalMl ?? 0,
+                      goal: data?.waterGoalMl ?? 0,
                     })
                   : t("dashboard.nowWaterNoGoal", {
-                      total: plan.water.totalMl,
+                      total: data?.waterTotalMl ?? 0,
                     })}
               </span>
             </li>
@@ -210,8 +210,8 @@ export function DashboardScreen({
               </span>
               <span className="figure">
                 {t("dashboard.nowMoneyValue", {
-                  income: formatMMK(plan.money.incomeCents),
-                  expense: formatMMK(plan.money.expenseCents),
+                  income: formatMMK(data?.money.incomeCents ?? 0),
+                  expense: formatMMK(data?.money.expenseCents ?? 0),
                 })}
               </span>
             </li>
@@ -219,7 +219,7 @@ export function DashboardScreen({
               <span className="today-chip-label">
                 {t("dashboard.nowOnThisDayChip")}
               </span>
-              <span className="figure">{plan.onThisDayCount}</span>
+              <span className="figure">{data?.onThisDay.length ?? 0}</span>
             </li>
           </ul>
         )}

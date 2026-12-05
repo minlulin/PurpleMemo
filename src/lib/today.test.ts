@@ -4,11 +4,7 @@
 
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import {
-  buildTodayPlan,
-  type TodayPlanInput,
-  todayWaitingCount,
-} from "./today.ts";
+import { buildTodayPlan, type TodayPlanInput } from "./today.ts";
 
 const TODAY = "2026-12-05";
 
@@ -27,7 +23,7 @@ function input(overrides: Partial<TodayPlanInput> = {}): TodayPlanInput {
   };
 }
 
-test("an overdue task is today's work; tomorrow's is not", () => {
+test("an overdue task is today's work; tomorrow's and undated are not", () => {
   const plan = buildTodayPlan(
     input({
       tasks: [
@@ -43,8 +39,6 @@ test("an overdue task is today's work; tomorrow's is not", () => {
     plan.tasks.map((task) => task.title),
     ["Pay rent", "Call bank"],
   );
-  assert.equal(plan.overdueCount, 1);
-  assert.equal(plan.dueTodayCount, 1);
   assert.equal(plan.tasks[0]?.overdue, true);
   assert.equal(plan.tasks[1]?.overdue, false);
 });
@@ -101,55 +95,18 @@ test("only habits that are due are asked for", () => {
   assert.equal(plan.habits[1]?.targetAmount, 0);
 });
 
-test("water reports a goal it reached, and never claims one it lacks", () => {
-  const met = buildTodayPlan(
-    input({ waterTotalMl: 2000, waterGoalMl: 1800 }),
-    TODAY,
-  );
-  assert.equal(met.water.met, true);
-  assert.equal(met.water.percent, 100);
-
-  const partway = buildTodayPlan(
-    input({ waterTotalMl: 450, waterGoalMl: 1800 }),
-    TODAY,
-  );
-  assert.equal(partway.water.met, false);
-  assert.equal(partway.water.percent, 25);
-
-  const noGoal = buildTodayPlan(input({ waterTotalMl: 450 }), TODAY);
-  assert.equal(noGoal.water.met, false);
-  assert.equal(noGoal.water.percent, null);
-
-  // A zero goal is no goal: dividing by it would read as "met" at 0 ml.
-  const zeroGoal = buildTodayPlan(
-    input({ waterTotalMl: 0, waterGoalMl: 0 }),
-    TODAY,
-  );
-  assert.equal(zeroGoal.water.met, false);
-  assert.equal(zeroGoal.water.percent, null);
-});
-
-test("money is the day's in and out, with its net", () => {
-  const plan = buildTodayPlan(
-    input({ incomeCents: 50_000, expenseCents: 12_000 }),
-    TODAY,
-  );
-  assert.deepEqual(plan.money, {
-    incomeCents: 50_000,
-    expenseCents: 12_000,
-    netCents: 38_000,
-  });
-});
-
-test("an empty day is empty, once every chip is zero", () => {
+test("an empty day is empty, and any recorded fact makes it a day", () => {
   assert.equal(buildTodayPlan(input(), TODAY).empty, true);
-  assert.equal(todayWaitingCount(buildTodayPlan(input(), TODAY)), 0);
-  // An entry written earlier on today's month-day is still something to read.
-  assert.equal(
-    buildTodayPlan(input({ onThisDayCount: 1 }), TODAY).empty,
-    false,
-  );
-  assert.equal(buildTodayPlan(input({ inboxWaiting: 2 }), TODAY).empty, false);
+  // Water, money and On This Day are not work — but they are something.
+  for (const overrides of [
+    { waterTotalMl: 250 },
+    { incomeCents: 1000 },
+    { expenseCents: 1000 },
+    { onThisDayCount: 1 },
+    { inboxWaiting: 2 },
+  ]) {
+    assert.equal(buildTodayPlan(input(overrides), TODAY).empty, false);
+  }
 });
 
 test("the waiting count is work, not information: water and money do not add", () => {
@@ -165,6 +122,13 @@ test("the waiting count is work, not information: water and money do not add", (
     }),
     TODAY,
   );
-  assert.equal(todayWaitingCount(plan), 7);
-  assert.equal(plan.empty, false);
+  assert.equal(plan.waiting, 7);
+});
+
+test("a goal is not a record: only a logged drink fills the day", () => {
+  assert.equal(buildTodayPlan(input({ waterGoalMl: 1800 }), TODAY).empty, true);
+  assert.equal(
+    buildTodayPlan(input({ waterTotalMl: 1, waterGoalMl: null }), TODAY).empty,
+    false,
+  );
 });

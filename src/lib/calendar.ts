@@ -1,24 +1,18 @@
 // The calendar's month grid, across every module.
 //
-// One pure builder over rows the pages already read: tasks by due date,
-// journal entries, habit check-ins, money by day, water totals and the
-// built-in Myanmar observances. Nothing is stored; a month is one read of
-// each kind, grouped here.
+// One pure builder over rows a month's read already carries: tasks by due
+// date, journal entries, habit check-ins, money by day, water totals and the
+// built-in Myanmar observances. Nothing is stored.
 //
 // The grid follows the Journal calendar's shape (leading blanks to the first
-// weekday, whole weeks), and the rules that used to be implicit in that page
-// are pinned by tests: the offset, February in a leap year, and a month that
-// ends on a Saturday. Dates are local `yyyy-mm-dd` strings throughout — the
-// codebase's date rule — and the weekday is read from local midnight, never
-// from UTC, or a month could start a day early west of Greenwich.
+// weekday, whole weeks), and its rules are pinned by tests: the offset,
+// February in a leap year, a month ending mid-week and a year boundary. Dates
+// are local `yyyy-mm-dd` strings throughout — the codebase's date rule — and
+// the weekday is read from local midnight, never UTC, or a month could start
+// a day early west of Greenwich.
 
 import { datesInMonth } from "./dates.ts";
 import { type MyanmarCalendarDay, myanmarDaysOn } from "./myanmarCalendar.ts";
-
-/** A month is `yyyy-mm`; anything else builds no grid rather than guessing. */
-export function isCalendarMonth(yearMonth: string): boolean {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(yearMonth);
-}
 
 /** The rows the grid reads, all already scoped to the month by their query. */
 export interface CalendarSource {
@@ -44,6 +38,16 @@ export interface CalendarSource {
   waterGoalMl: number | null;
 }
 
+/** A month with nothing in it: the first paint, before the read lands. */
+export const EMPTY_CALENDAR_SOURCE: CalendarSource = {
+  tasks: [],
+  journalDates: [],
+  habitCheckIns: [],
+  money: [],
+  water: [],
+  waterGoalMl: null,
+};
+
 /** What one day holds. Counts, not rows: the cell is a square, the day list is not. */
 export interface CalendarDaySummary {
   date: string;
@@ -53,8 +57,6 @@ export interface CalendarDaySummary {
   incomeCents: number;
   expenseCents: number;
   waterTotalMl: number;
-  /** The goal in force, so the day list can print "1,200 of 1,800 ml". */
-  waterGoalMl: number | null;
   /** True only when a goal exists and the day reached it. */
   waterGoalMet: boolean;
   /** Public holidays and full-moon days on the date; empty on most days. */
@@ -63,6 +65,21 @@ export interface CalendarDaySummary {
 
 /** One grid cell: a dated day, or the blank that pads the first/last week. */
 export type CalendarCell = { date: string; summary: CalendarDaySummary } | null;
+
+/** The month's marks: what the legend may explain. */
+export interface CalendarMonthMarks {
+  tasks: boolean;
+  journal: boolean;
+  habits: boolean;
+  money: boolean;
+  water: boolean;
+  holidays: boolean;
+}
+
+/** A month is `yyyy-mm`; anything else builds no grid rather than guessing. */
+function isMonth(yearMonth: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(yearMonth);
+}
 
 /**
  * One day's summary. Every collection is filtered by the date itself, so a
@@ -85,7 +102,6 @@ export function calendarDaySummary(
     incomeCents: money.reduce((sum, row) => sum + row.incomeCents, 0),
     expenseCents: money.reduce((sum, row) => sum + row.expenseCents, 0),
     waterTotalMl,
-    waterGoalMl: goalMl !== null && goalMl > 0 ? goalMl : null,
     waterGoalMet: goalMl !== null && goalMl > 0 && waterTotalMl >= goalMl,
     holidays: myanmarDaysOn(date),
   };
@@ -95,15 +111,15 @@ export function calendarDaySummary(
  * The month as weeks of seven cells, Sunday first (the Journal grid's order).
  *
  * February 29th needs no special case: `datesInMonth` asks the calendar, so a
- * leap year simply produces 29 days and a common year 28. The offset comes
- * from the first day's local weekday, and the final week is padded to seven,
+ * leap year produces 29 days and a common year 28. The first day's local
+ * weekday decides the leading blanks, and the final week is padded to seven,
  * so every row can be rendered without a length check.
  */
 export function buildCalendarMonth(
   yearMonth: string,
   source: CalendarSource,
 ): CalendarCell[][] {
-  if (!isCalendarMonth(yearMonth)) return [];
+  if (!isMonth(yearMonth)) return [];
   const days = datesInMonth(yearMonth);
   const first = days[0];
   if (first === undefined) return [];
@@ -116,6 +132,48 @@ export function buildCalendarMonth(
   const weeks: CalendarCell[][] = [];
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
   return weeks;
+}
+
+/**
+ * How many things a day recorded — the cell's spoken label. A day with money
+ * recorded counts once however many entries it holds, because the cell marks
+ * the kind, not the rows.
+ */
+export function calendarDayRecordedCount(summary: CalendarDaySummary): number {
+  return (
+    summary.taskCount +
+    (summary.hasJournal ? 1 : 0) +
+    summary.habitCount +
+    (summary.incomeCents > 0 || summary.expenseCents > 0 ? 1 : 0) +
+    (summary.waterGoalMet ? 1 : 0)
+  );
+}
+
+/** Which marks the month actually shows, so the legend explains only those. */
+export function calendarMonthMarks(
+  weeks: readonly (readonly CalendarCell[])[],
+): CalendarMonthMarks {
+  const marks: CalendarMonthMarks = {
+    tasks: false,
+    journal: false,
+    habits: false,
+    money: false,
+    water: false,
+    holidays: false,
+  };
+  for (const cell of weeks.flat()) {
+    if (cell === null) continue;
+    const summary = cell.summary;
+    if (summary.taskCount > 0) marks.tasks = true;
+    if (summary.hasJournal) marks.journal = true;
+    if (summary.habitCount > 0) marks.habits = true;
+    if (summary.incomeCents > 0 || summary.expenseCents > 0) {
+      marks.money = true;
+    }
+    if (summary.waterGoalMet) marks.water = true;
+    if (summary.holidays.length > 0) marks.holidays = true;
+  }
+  return marks;
 }
 
 /** The tasks due on one day, in id order — the day list's task rows. */

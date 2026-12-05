@@ -8,90 +8,46 @@
 // day's list is what reads at that size.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  budgetRepo,
-  habitsRepo,
-  journalRepo,
-  tasksRepo,
-  waterRepo,
-} from "../../data/app.ts";
+import { calendarMonthSource } from "../../data/app.ts";
 import {
   buildCalendarMonth,
-  type CalendarCell,
   type CalendarSource,
   calendarDayHabits,
+  calendarDayRecordedCount,
   calendarDaySummary,
   calendarDayTasks,
+  calendarMonthMarks,
+  EMPTY_CALENDAR_SOURCE,
 } from "../../lib/calendar.ts";
-import {
-  addDays,
-  monthRange,
-  shiftYearMonth,
-  todayLocal,
-  yearMonthOf,
-} from "../../lib/dates.ts";
+import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
+import { formatLongDate } from "../../lib/format.ts";
 import { DAY_LABEL_KEYS, monthLabel } from "../../lib/journal.ts";
 import { formatMMK } from "../../lib/money.ts";
-import { dailyGoalMl } from "../../lib/water.ts";
+import { useDayRollover } from "../../lib/useDayRollover.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { IconCalendar, IconChevronLeft, IconChevronRight } from "../icons.tsx";
-import { useT } from "../useTranslation.ts";
+import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
-
-const EMPTY_SOURCE: CalendarSource = {
-  tasks: [],
-  journalDates: [],
-  habitCheckIns: [],
-  money: [],
-  water: [],
-  waterGoalMl: null,
-};
-
-/** How many things a day recorded — the cell's accessible label. */
-function recordedCount(cell: Extract<CalendarCell, { date: string }>): number {
-  const s = cell.summary;
-  return (
-    s.taskCount +
-    (s.hasJournal ? 1 : 0) +
-    s.habitCount +
-    (s.incomeCents > 0 || s.expenseCents > 0 ? 1 : 0) +
-    (s.waterGoalMet ? 1 : 0)
-  );
-}
 
 export function CalendarScreen() {
   const t = useT();
+  const locale = useLocale();
   const [month, setMonth] = useState(() => yearMonthOf(todayLocal()));
   const [activeDate, setActiveDate] = useState(() => todayLocal());
-  const [source, setSource] = useState<CalendarSource>(EMPTY_SOURCE);
+  // The day the grid rings, kept in step with the clock like the desktop's:
+  // the phone shell can stay mounted across midnight.
+  const [today, setToday] = useState(() => todayLocal());
+  const [source, setSource] = useState<CalendarSource>(EMPTY_CALENDAR_SOURCE);
   const [failed, setFailed] = useState(false);
   const loadSeq = useRef(0);
 
   const load = useCallback(async (yearMonth: string) => {
     const seq = ++loadSeq.current;
-    const { from, to } = monthRange(yearMonth);
-    const lastDay = addDays(to, -1);
-    const dayCount = Number(lastDay.slice(8, 10));
     try {
-      const [tasks, journalDates, habitCheckIns, money, water, settings] =
-        await Promise.all([
-          tasksRepo.listTasks(),
-          journalRepo.datesInMonth(yearMonth),
-          habitsRepo.checkInsInRange(from, to),
-          budgetRepo.dailyMoneyTotals(from, to),
-          waterRepo.dailyTotals(dayCount, lastDay),
-          waterRepo.settings(),
-        ]);
+      const month = await calendarMonthSource(yearMonth);
       if (seq !== loadSeq.current) return;
-      setSource({
-        tasks,
-        journalDates,
-        habitCheckIns,
-        money,
-        water,
-        waterGoalMl: dailyGoalMl(settings),
-      });
+      setSource(month);
       setFailed(false);
     } catch {
       if (seq === loadSeq.current) setFailed(true);
@@ -102,6 +58,12 @@ export function CalendarScreen() {
     void load(month);
   }, [month, load]);
 
+  useDayRollover((day) => {
+    setToday(day);
+    setActiveDate(day);
+    setMonth(yearMonthOf(day));
+  });
+
   const weeks = useMemo(
     () => buildCalendarMonth(month, source),
     [month, source],
@@ -111,6 +73,7 @@ export function CalendarScreen() {
   const dayTasks = calendarDayTasks(activeDate, source);
   const dayHabits = calendarDayHabits(activeDate, source);
   const hasMoney = day.incomeCents > 0 || day.expenseCents > 0;
+  const marks = calendarMonthMarks(weeks);
   const dayIsEmpty =
     day.taskCount === 0 &&
     !day.hasJournal &&
@@ -178,7 +141,7 @@ export function CalendarScreen() {
                         />
                       );
                     }
-                    const count = recordedCount(cell);
+                    const count = calendarDayRecordedCount(cell.summary);
                     const summary = cell.summary;
                     const observed = summary.holidays
                       .map((entry) => t(entry.nameKey))
@@ -200,6 +163,7 @@ export function CalendarScreen() {
                           className={[
                             "day-cell",
                             cell.date === activeDate ? "is-active" : "",
+                            cell.date === today ? "is-today" : "",
                           ]
                             .filter((c) => c.length > 0)
                             .join(" ")}
@@ -227,6 +191,25 @@ export function CalendarScreen() {
                               <span className="cal-mark is-water" />
                             ) : null}
                           </span>
+                          {/* The holiday and full-moon marks are the desktop
+                              calendar's own, so one day wears one symbol on
+                              both surfaces. */}
+                          {summary.holidays.some(
+                            (entry) => entry.kind === "holiday",
+                          ) ? (
+                            <span
+                              className="day-mark is-holiday"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          {summary.holidays.some(
+                            (entry) => entry.kind === "fullMoon",
+                          ) ? (
+                            <span
+                              className="day-mark is-full-moon"
+                              aria-hidden="true"
+                            />
+                          ) : null}
                         </button>
                       </td>
                     );
@@ -236,6 +219,50 @@ export function CalendarScreen() {
             })}
           </tbody>
         </table>
+        {/* The same legend the desktop paints, and only for marks actually
+            on screen: explaining a dot that is nowhere is noise. */}
+        {Object.values(marks).some(Boolean) ? (
+          <p className="day-marks-legend muted">
+            {marks.tasks ? (
+              <>
+                <span className="cal-mark is-tasks" aria-hidden="true" />
+                {t("calendar.legendTasks")}
+              </>
+            ) : null}
+            {marks.journal ? (
+              <>
+                <span className="cal-mark is-journal" aria-hidden="true" />
+                {t("calendar.legendJournal")}
+              </>
+            ) : null}
+            {marks.habits ? (
+              <>
+                <span className="cal-mark is-habits" aria-hidden="true" />
+                {t("calendar.legendHabits")}
+              </>
+            ) : null}
+            {marks.money ? (
+              <>
+                <span className="cal-mark is-money" aria-hidden="true" />
+                {t("calendar.legendMoney")}
+              </>
+            ) : null}
+            {marks.water ? (
+              <>
+                <span className="cal-mark is-water" aria-hidden="true" />
+                {t("calendar.legendWater")}
+              </>
+            ) : null}
+            {marks.holidays ? (
+              <>
+                <span className="day-mark is-holiday" aria-hidden="true" />
+                {t("journal.holidayLegend")}
+                <span className="day-mark is-full-moon" aria-hidden="true" />
+                {t("journal.fullMoonLegend")}
+              </>
+            ) : null}
+          </p>
+        ) : null}
         <button
           type="button"
           className="btn"
@@ -251,21 +278,36 @@ export function CalendarScreen() {
 
       <div className="mobile-quick">
         <p className="mobile-section-kicker figure">{activeDate}</p>
+        <p className="mobile-row-meta">{formatLongDate(locale, activeDate)}</p>
         {dayIsEmpty ? (
           <EmptyState>{t("calendar.dayEmpty")}</EmptyState>
         ) : (
           <>
             {day.holidays.length > 0 ? (
-              <ul className="mobile-list">
-                {day.holidays.map((entry) => (
-                  <li
-                    key={`${entry.date}-${entry.kind}`}
-                    className="mobile-row"
-                  >
-                    <span className="mobile-row-text">{t(entry.nameKey)}</span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <p className="mobile-section-kicker">
+                  {t("calendar.holidaysHeading")}
+                </p>
+                <ul className="mobile-list">
+                  {day.holidays.map((entry) => (
+                    <li
+                      key={`${entry.date}-${entry.kind}`}
+                      className="mobile-row"
+                    >
+                      <span className="mobile-row-text">
+                        {t(entry.nameKey)}
+                        <span className="mobile-row-meta">
+                          {t(
+                            entry.kind === "holiday"
+                              ? "journal.holidayLegend"
+                              : "journal.fullMoonLegend",
+                          )}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
             ) : null}
             {dayTasks.length > 0 ? (
               <>
@@ -312,7 +354,20 @@ export function CalendarScreen() {
                 <span className="mobile-row-text">
                   {t("calendar.dayMoney")}
                   <span className="mobile-row-meta">
-                    {formatMMK(day.incomeCents)} · {formatMMK(day.expenseCents)}
+                    {[
+                      day.incomeCents > 0
+                        ? t("calendar.dayMoneyIn", {
+                            amount: formatMMK(day.incomeCents),
+                          })
+                        : null,
+                      day.expenseCents > 0
+                        ? t("calendar.dayMoneyOut", {
+                            amount: formatMMK(day.expenseCents),
+                          })
+                        : null,
+                    ]
+                      .filter((line) => line !== null)
+                      .join(" · ")}
                   </span>
                 </span>
               </p>
@@ -322,10 +377,10 @@ export function CalendarScreen() {
                 <span className="mobile-row-text">
                   {t("calendar.dayWater")}
                   <span className="mobile-row-meta">
-                    {day.waterGoalMl !== null
+                    {source.waterGoalMl !== null
                       ? t("calendar.dayWaterGoal", {
                           total: day.waterTotalMl,
-                          goal: day.waterGoalMl,
+                          goal: source.waterGoalMl,
                         })
                       : t("calendar.dayWaterNoGoal", {
                           total: day.waterTotalMl,

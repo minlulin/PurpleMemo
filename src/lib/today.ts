@@ -1,15 +1,18 @@
-// The Today plan: one list of what the day is actually asking for.
+// The Today plan: the day's asks, derived from rows the Dashboard already read.
 //
-// Everything here is DERIVED from rows the Dashboard already reads — no new
-// table, no new write path. The page turns this into a checklist and reuses
-// its existing one-tap actions, so the summary and the cards below it are
-// always two views of one load and cannot disagree.
+// Nothing here is stored and nothing here writes. The page turns this into a
+// checklist and reuses its own one-tap actions, so the list and the cards
+// below it are two views of one load and cannot disagree.
 //
-// The window rules are the point of the module, so they live here with tests:
-// an overdue task belongs to today (it is late NOW), a task due tomorrow does
-// not, and a reminder belongs to today by its local date, never by "due before
-// now" — that query is what the notification loop asks, and it still carries
-// yesterday's missed rows.
+// The output carries only what a page cannot already see: the three filtered
+// lists and two derived facts. Water, money, On This Day and the inbox count
+// stay on the page's own state — this module only needs them to decide whether
+// the day is empty.
+//
+// The window rules are the tested part: an overdue task belongs to today (it
+// is late NOW), a task due tomorrow does not, and a reminder belongs to today
+// by its local date, never by "due before now" — that is the notification
+// query, and it still carries yesterday's missed rows.
 
 /** One task that asks for today: due today, or already late. */
 export interface TodayTask {
@@ -58,55 +61,30 @@ export interface TodayPlanInput {
     targetAmount: number;
     due: boolean;
   }[];
-  /** Today's water rows already summed by the caller. */
+  /** Read only to answer "is anything at all here today": never returned. */
   waterTotalMl: number;
-  /** The daily goal, or null when none is set. */
   waterGoalMl: number | null;
   incomeCents: number;
   expenseCents: number;
   onThisDayCount: number;
-  /** Captures still waiting for triage (`inboxRepo.listOpen()` length). */
   inboxWaiting: number;
 }
 
 export interface TodayPlan {
-  /** The day the plan is for, `yyyy-mm-dd`. */
-  date: string;
   tasks: TodayTask[];
-  overdueCount: number;
-  dueTodayCount: number;
   reminders: TodayReminder[];
   habits: TodayHabit[];
-  water: {
-    totalMl: number;
-    goalMl: number | null;
-    /** True only when a goal exists AND it is reached — never for "no goal". */
-    met: boolean;
-    /** 0–100, or null when no goal is set (a percentage of nothing is a lie). */
-    percent: number | null;
-  };
-  money: { incomeCents: number; expenseCents: number; netCents: number };
-  onThisDayCount: number;
-  inboxWaiting: number;
+  /** Things asking for a tap: the three lists plus captures awaiting triage. */
+  waiting: number;
   /** Nothing asks for the user today: the page shows one calm line instead. */
   empty: boolean;
-}
-
-/** How many separate things are asking for action (not the informational chips). */
-export function todayWaitingCount(plan: TodayPlan): number {
-  return (
-    plan.tasks.length +
-    plan.reminders.length +
-    plan.habits.length +
-    plan.inboxWaiting
-  );
 }
 
 /**
  * Assemble the day's plan.
  *
- * `today` is passed in rather than read here so the page's load and the
- * render it produces describe the same day (the Dashboard's own C2 rule).
+ * `today` is passed in rather than read here so the page's load and the render
+ * it produces describe the same day (the Dashboard's own C2 rule).
  */
 export function buildTodayPlan(
   input: TodayPlanInput,
@@ -153,37 +131,18 @@ export function buildTodayPlan(
       targetAmount: habit.targetAmount,
     }));
 
-  const goalMl = input.waterGoalMl;
-  const hasGoal = goalMl !== null && goalMl > 0;
-  const totalMl = Math.max(0, input.waterTotalMl);
-  const met = hasGoal && totalMl >= goalMl;
-  const percent = hasGoal
-    ? Math.min(100, Math.floor((totalMl / goalMl) * 100))
-    : null;
-
-  const overdueCount = tasks.filter((task) => task.overdue).length;
-
   return {
-    date: today,
     tasks,
-    overdueCount,
-    dueTodayCount: tasks.length - overdueCount,
     reminders,
     habits,
-    water: { totalMl, goalMl, met, percent },
-    money: {
-      incomeCents: input.incomeCents,
-      expenseCents: input.expenseCents,
-      netCents: input.incomeCents - input.expenseCents,
-    },
-    onThisDayCount: input.onThisDayCount,
-    inboxWaiting: input.inboxWaiting,
+    waiting:
+      tasks.length + reminders.length + habits.length + input.inboxWaiting,
     empty:
       tasks.length === 0 &&
       reminders.length === 0 &&
       habits.length === 0 &&
       input.inboxWaiting === 0 &&
-      totalMl === 0 &&
+      input.waterTotalMl <= 0 &&
       input.incomeCents === 0 &&
       input.expenseCents === 0 &&
       input.onThisDayCount === 0,
