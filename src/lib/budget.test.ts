@@ -8,26 +8,24 @@ import {
   bestRule,
   cleanName,
   createBudgetRepo,
-  goalMonthlyCents,
   ledgerInsertStatement,
   limitDisplayRows,
   limitStatus,
   monthSummaryDisplay,
-  monthsBetween,
   moveTargets,
-  neededCents,
   nextDueOnOrAfter,
   prospectiveStatus,
   recurringDisplay,
   resolveEntryDate,
-  rolloverPlanCents,
   ruleMatches,
   splitProblem,
   splitsTotalCents,
+  targetStatuses,
   walkDueCycles,
   yearDisplay,
 } from "./budget.ts";
 import { openSyncStore } from "./sync/testSchema.ts";
+import type { CategoryTargetRow } from "./types.ts";
 
 /** Args of the first recorded call to `method` (tests always call it once). */
 function argsOf(driver: MockDriver, method: keyof DataDriver): unknown[] {
@@ -1543,21 +1541,74 @@ test("a rule is stored lowercased and deleted without touching any entry", async
 
 // -- Schema v23: monthly plans, rollover, save-by dates, move money ---------
 
+/** A plans row as the repo reads it, with only the fields a test cares about. */
+function targetRow(over: Partial<CategoryTargetRow>): CategoryTargetRow {
+  return {
+    id: 1,
+    uid: "target-1",
+    category_id: 1,
+    target_cents: null,
+    rollover: 0,
+    goal_cents: null,
+    goal_date: null,
+    created_at: "2026-12-01",
+    ...over,
+  };
+}
+
+/** One plan as the month measures it, from the two months' category totals. */
+function planOf(
+  row: CategoryTargetRow,
+  spentCents = 0,
+  lastMonthSpentCents = 0,
+  todayMonth = "2026-12",
+) {
+  const status = targetStatuses(
+    [row],
+    spentCents ? [{ category_id: 1, total_cents: spentCents }] : [],
+    lastMonthSpentCents
+      ? [{ category_id: 1, total_cents: lastMonthSpentCents }]
+      : [],
+    todayMonth,
+  )[0];
+  assert.ok(status);
+  return status;
+}
+
 test("a plan with rollover carries last month's difference once, never below zero", () => {
+  const plan = (target: number, last: number, rollover: boolean) =>
+    planOf(
+      targetRow({ target_cents: target, rollover: rollover ? 1 : 0 }),
+      0,
+      last,
+    ).planCents;
   // November: plan 1,000, spent 800, so 200 is unspent and carries.
-  assert.equal(rolloverPlanCents(100_000, 80_000, true), 120_000);
+  assert.equal(plan(100_000, 80_000, true), 120_000);
   // November: plan 1,000, spent 1,300, so the 300 overspend reduces December.
-  assert.equal(rolloverPlanCents(100_000, 130_000, true), 70_000);
+  assert.equal(plan(100_000, 130_000, true), 70_000);
   // An overspend never makes the next plan negative.
-  assert.equal(rolloverPlanCents(100_000, 400_000, true), 0);
+  assert.equal(plan(100_000, 400_000, true), 0);
   // Rollover off: the plan is the target itself.
-  assert.equal(rolloverPlanCents(100_000, 80_000, false), 100_000);
-  // Only the month before carries: a difference from two months ago stays
-  // out, because the plan is the target plus (or minus) last month alone.
-  assert.equal(rolloverPlanCents(100_000, 100_000, true), 100_000);
+  assert.equal(plan(100_000, 80_000, false), 100_000);
+  // Only the month before carries: the difference is added once, not
+  // compounded through the plan.
+  assert.equal(plan(100_000, 100_000, true), 100_000);
   // What is still needed is measured against the carried plan.
-  assert.equal(neededCents(120_000, 45_000), 75_000);
-  assert.equal(neededCents(120_000, 150_000), -30_000);
+  assert.equal(
+    planOf(targetRow({ target_cents: 100_000, rollover: 1 }), 45_000, 80_000)
+      .neededCents,
+    75_000,
+  );
+  assert.equal(
+    planOf(targetRow({ target_cents: 100_000, rollover: 1 }), 150_000, 80_000)
+      .neededCents,
+    -30_000,
+  );
+  // A monthly row has no goal amount to report.
+  assert.equal(
+    planOf(targetRow({ target_cents: 100_000 })).goalMonthlyCents,
+    null,
+  );
 });
 
 test("rollover across the month boundary reads last month's entries", async () => {
@@ -1571,7 +1622,6 @@ test("rollover across the month boundary reads last month's entries", async () =
   const [target] = await budget.listTargets();
   assert.ok(target);
   assert.equal(target.rollover, 1, "rollover is stored as the 0/1 flag");
-  assert.equal(target.target_cents, 100_000);
   // November's spending overshoots the plan, so December's plan shrinks.
   await budget.createExpenseEntry({
     amountCents: 130_000,
@@ -1580,12 +1630,15 @@ test("rollover across the month boundary reads last month's entries", async () =
     entryDate: "2026-11-20",
   });
   const nov = await budget.monthlySummary("2026-11");
-  const decPlan = rolloverPlanCents(
-    target.target_cents ?? 0,
-    nov.expenseCents,
-    target.rollover === 1,
-  );
-  assert.equal(decPlan, 70_000);
+  const dec = await budget.monthlySummary("2026-12");
+  const plan = targetStatuses(
+    await budget.listTargets(),
+    dec.expenseByCategory,
+    nov.expenseByCategory,
+    "2026-12",
+  )[0];
+  assert.ok(plan);
+  assert.equal(plan.planCents, 70_000);
   // December still needs the rest of the carried plan.
   await budget.createExpenseEntry({
     amountCents: 30_000,
@@ -1593,23 +1646,31 @@ test("rollover across the month boundary reads last month's entries", async () =
     walletId: 1,
     entryDate: "2026-12-03",
   });
-  const dec = await budget.monthlySummary("2026-12");
-  assert.equal(neededCents(decPlan, dec.expenseCents), 40_000);
+  const after = await budget.monthlySummary("2026-12");
+  const needed = targetStatuses(
+    await budget.listTargets(),
+    after.expenseByCategory,
+    nov.expenseByCategory,
+    "2026-12",
+  )[0];
+  assert.ok(needed);
+  assert.equal(needed.neededCents, 40_000);
 });
 
 test("a save-by date spreads its amount over the months left, rounded up", () => {
+  const goal = (cents: number, date: string, todayMonth: string) =>
+    planOf(targetRow({ goal_cents: cents, goal_date: date }), 0, 0, todayMonth);
   // Both months count: December through March is four months of saving.
-  assert.equal(monthsBetween("2026-12", "2027-03"), 4);
-  assert.equal(goalMonthlyCents(300_000, "2027-03", "2026-12"), 75_000);
-  // Rounding up: 25,001 a month is not enough, so 25,002 is asked.
-  assert.equal(goalMonthlyCents(100_000, "2027-03", "2026-12"), 25_000);
-  assert.equal(goalMonthlyCents(100_003, "2027-03", "2026-12"), 25_001);
+  assert.equal(goal(300_000, "2027-03-31", "2026-12").planCents, 75_000);
+  assert.equal(goal(300_000, "2027-03-31", "2026-12").goalMonthlyCents, 75_000);
+  // Rounding up: 25,000.75 a month is not enough, so 25,001 is asked.
+  assert.equal(goal(100_003, "2027-03-31", "2026-12").planCents, 25_001);
   // A date this month: the whole amount is due this month.
-  assert.equal(goalMonthlyCents(50_000, "2026-12", "2026-12"), 50_000);
+  assert.equal(goal(50_000, "2026-12-15", "2026-12").planCents, 50_000);
   // A past date: the whole amount is still due now, never fewer months.
-  assert.equal(goalMonthlyCents(50_000, "2026-11", "2026-12"), 50_000);
+  assert.equal(goal(50_000, "2026-11-30", "2026-12").planCents, 50_000);
   // Partial months count whole: November to January is three months.
-  assert.equal(goalMonthlyCents(99_000, "2027-01", "2026-11"), 33_000);
+  assert.equal(goal(99_000, "2027-01-28", "2026-11").planCents, 33_000);
 });
 
 test("saving a save-by date replaces the monthly target on one row", async () => {
@@ -1632,12 +1693,15 @@ test("saving a save-by date replaces the monthly target on one row", async () =>
   assert.equal(row.goal_cents, 300_000);
   assert.equal(row.goal_date, "2027-03-31");
   const summary = await budget.monthlySummary("2026-12");
-  const plan = goalMonthlyCents(row.goal_cents ?? 0, "2027-03", "2026-12");
-  const spent =
-    summary.expenseByCategory.find((row) => row.category_id === 1)
-      ?.total_cents ?? 0;
-  assert.equal(plan, 75_000);
-  assert.equal(neededCents(plan, spent), 75_000);
+  const plan = targetStatuses(
+    [row],
+    summary.expenseByCategory,
+    [],
+    "2026-12",
+  )[0];
+  assert.ok(plan);
+  assert.equal(plan.planCents, 75_000);
+  assert.equal(plan.neededCents, 75_000);
   await budget.deleteTarget(1);
   assert.equal(
     countRows(store.db, "SELECT COUNT(*) AS n FROM category_targets"),

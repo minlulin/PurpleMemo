@@ -675,51 +675,91 @@ export function splitProblem(
   return null;
 }
 
-/** One category's plan for the month (schema v23). */
 /**
- * The plan this month actually measures against.
+ * A category's plan as the month measures it (schema v23), and what is still
+ * needed — negative means already over.
  *
- * With rollover on, only the month BEFORE carries: unspent money adds to the
- * plan and an overspend reduces it — subtracted once, never below zero, and
+ * With rollover on, only the month BEFORE carries: an unspent difference
+ * adds to the plan and an overspend reduces it — once, never below zero, and
  * never compounded (last month's plan is last month's target, not last
- * month's rolled plan). With rollover off, the plan is the target itself.
+ * month's rolled plan). A save-by date spreads its amount over the whole
+ * months left and rounds UP, so the date is reached rather than nearly
+ * reached; a date this month or already past is one month, never a division
+ * by zero.
  */
-export function rolloverPlanCents(
-  targetCents: number,
-  lastMonthSpentCents: number,
-  rollover: boolean,
-): number {
-  if (!rollover) return targetCents;
-  const leftover = Math.max(0, targetCents - lastMonthSpentCents);
-  const overspend = Math.max(0, lastMonthSpentCents - targetCents);
-  return Math.max(0, targetCents + leftover - overspend);
-}
-
-/** What is still needed this month; negative means already over. */
-export function neededCents(planCents: number, spentCents: number): number {
-  return planCents - spentCents;
+export interface TargetStatus {
+  categoryId: number;
+  planCents: number;
+  /** The save-by date's monthly amount, when the row is a goal; else null. */
+  goalMonthlyCents: number | null;
+  /** Plan minus this month's spending. */
+  neededCents: number;
+  /** The stored rollover switch (`0` | `1`): does the plan carry? */
+  rollover: number;
 }
 
 /** Whole months from `fromMonth` through `toMonth` (`yyyy-mm`), at least 1. */
-export function monthsBetween(fromMonth: string, toMonth: string): number {
+function monthsBetween(fromMonth: string, toMonth: string): number {
   const from =
     Number(fromMonth.slice(0, 4)) * 12 + Number(fromMonth.slice(5, 7));
   const to = Number(toMonth.slice(0, 4)) * 12 + Number(toMonth.slice(5, 7));
   return Math.max(1, to - from + 1);
 }
 
-/**
- * A goal-by-date's monthly amount: the goal spread over the months left and
- * rounded UP, so the date is reached rather than nearly reached. A goal in the
- * current month is needed in full this month, and a date already past that
- * month is still one month (never a division by zero).
- */
-export function goalMonthlyCents(
-  goalCents: number,
-  goalMonth: string,
+/** One row's plan, and the goal's monthly amount when the row is a goal. */
+function monthPlan(
+  row: CategoryTargetRow,
+  lastMonthSpentCents: number,
   todayMonth: string,
-): number {
-  return Math.ceil(goalCents / monthsBetween(todayMonth, goalMonth));
+): { planCents: number; goalMonthlyCents: number | null } {
+  if (row.target_cents !== null) {
+    // Rollover carries one month's difference: target + (target - spent).
+    const planCents =
+      row.rollover === 1
+        ? Math.max(0, row.target_cents * 2 - lastMonthSpentCents)
+        : row.target_cents;
+    return { planCents, goalMonthlyCents: null };
+  }
+  const goalMonth = row.goal_date ? row.goal_date.slice(0, 7) : null;
+  if (row.goal_cents === null || goalMonth === null) {
+    return { planCents: 0, goalMonthlyCents: null };
+  }
+  const planCents = Math.ceil(
+    row.goal_cents / monthsBetween(todayMonth, goalMonth),
+  );
+  return { planCents, goalMonthlyCents: planCents };
+}
+
+/**
+ * Every plan this month, one per category, from the month's own totals and
+ * the totals of the month before (which rollover reads).
+ */
+export function targetStatuses(
+  rows: CategoryTargetRow[],
+  thisMonth: CategoryTotal[],
+  lastMonth: CategoryTotal[],
+  todayMonth: string,
+): TargetStatus[] {
+  const spentByCategory = new Map(
+    thisMonth.map((row) => [row.category_id, row.total_cents]),
+  );
+  const lastSpentByCategory = new Map(
+    lastMonth.map((row) => [row.category_id, row.total_cents]),
+  );
+  return rows.map((row) => {
+    const plan = monthPlan(
+      row,
+      lastSpentByCategory.get(row.category_id) ?? 0,
+      todayMonth,
+    );
+    return {
+      categoryId: row.category_id,
+      planCents: plan.planCents,
+      goalMonthlyCents: plan.goalMonthlyCents,
+      neededCents: plan.planCents - (spentByCategory.get(row.category_id) ?? 0),
+      rollover: row.rollover,
+    };
+  });
 }
 
 /**

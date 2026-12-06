@@ -160,7 +160,7 @@ export interface CategoryTargetRow {
   goal_cents: number | null;
   /** yyyy-mm-dd, NULL unless this row is a goal-by-date. */
   goal_date: string | null;
-  /** The month the plan began — where a goal's progress starts. */
+  /** yyyy-mm-dd the plan was written. */
   created_at: string;
 }
 

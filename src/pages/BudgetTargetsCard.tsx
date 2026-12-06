@@ -12,11 +12,7 @@ import { HelpTip } from "../components/HelpTip.tsx";
 import { IconBudget } from "../components/icons.tsx";
 import { useT } from "../components/useTranslation.ts";
 import { budgetRepo } from "../data/app.ts";
-import {
-  goalMonthlyCents,
-  neededCents,
-  rolloverPlanCents,
-} from "../lib/budget.ts";
+import { type TargetStatus, targetStatuses } from "../lib/budget.ts";
 import { isValidISODate, shiftYearMonth } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import { formatMMK, parseMMK } from "../lib/money.ts";
@@ -26,8 +22,7 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
   const t = useT();
   const [targets, setTargets] = useState<CategoryTargetRow[]>([]);
   const [cats, setCats] = useState<ExpenseCategoryRow[]>([]);
-  const [spend, setSpend] = useState<Map<number, number>>(new Map());
-  const [lastSpend, setLastSpend] = useState<Map<number, number>>(new Map());
+  const [statuses, setStatuses] = useState<TargetStatus[]>([]);
   const [drafts, setDrafts] = useState<Map<number, string>>(new Map());
   const [rolloverOn, setRolloverOn] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -46,14 +41,16 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
         budgetRepo.monthlySummary(ym),
         budgetRepo.monthlySummary(shiftYearMonth(ym, -1)),
       ]);
-      const byCategory = (
-        totals: { category_id: number; total_cents: number }[],
-      ): Map<number, number> =>
-        new Map(totals.map((row) => [row.category_id, row.total_cents]));
       setTargets(rows);
       setCats(list);
-      setSpend(byCategory(thisMonth.expenseByCategory));
-      setLastSpend(byCategory(prevMonth.expenseByCategory));
+      setStatuses(
+        targetStatuses(
+          rows,
+          thisMonth.expenseByCategory,
+          prevMonth.expenseByCategory,
+          ym,
+        ),
+      );
       setRolloverOn(
         new Set(
           rows
@@ -73,6 +70,8 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
 
   const catName = (id: number): string =>
     cats.find((c) => c.id === id)?.name ?? "—";
+  /** Only a monthly plan has a stored amount to move money out of. */
+  const moveOptions = targets.filter((row) => row.target_cents !== null);
 
   const setPlan = async (categoryId: number) => {
     const cents = parseMMK(drafts.get(categoryId) ?? "");
@@ -144,41 +143,30 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
           <h2 className="side-heading">{t("budget.targets.title")}</h2>
           <HelpTip text={t("budget.targets.hint")} />
         </div>
-        <span className="badge">{targets.length}</span>
+        <span className="badge">{statuses.length}</span>
       </div>
       {error ? (
         <p className="alert alert-error" role="alert">
           {error}
         </p>
       ) : null}
-      {targets.length === 0 ? (
+      {statuses.length === 0 ? (
         <p className="muted">{t("budget.targets.empty")}</p>
       ) : (
         <ul className="budget-list">
-          {targets.map((row) => {
-            const spent = spend.get(row.category_id) ?? 0;
-            const lastSpent = lastSpend.get(row.category_id) ?? 0;
-            const goalMonth = row.goal_date ? row.goal_date.slice(0, 7) : null;
-            const goal =
-              row.goal_cents !== null && goalMonth !== null
-                ? goalMonthlyCents(row.goal_cents, goalMonth, yearMonth)
-                : null;
-            const plan =
-              row.target_cents !== null
-                ? rolloverPlanCents(
-                    row.target_cents,
-                    lastSpent,
-                    row.rollover === 1,
+          {statuses.map((row) => {
+            const percent =
+              row.planCents > 0
+                ? Math.round(
+                    ((row.planCents - row.neededCents) / row.planCents) * 100,
                   )
-                : (goal ?? 0);
-            const needed = neededCents(plan, spent);
-            const percent = plan > 0 ? Math.round((spent / plan) * 100) : 100;
+                : 100;
             return (
-              <li key={row.category_id} className="limit-row">
+              <li key={row.categoryId} className="limit-row">
                 <div className="row-main">
                   <span className="limit-name">
-                    {catName(row.category_id)}
-                    {row.rollover === 1 ? (
+                    {catName(row.categoryId)}
+                    {row.rollover ? (
                       <span className="badge">
                         {t("budget.targets.rolloverBadge")}
                       </span>
@@ -186,14 +174,14 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
                   </span>
                   <span className="muted figure">
                     {t("budget.targets.spentOfPlan", {
-                      spent: formatMMK(spent),
-                      plan: formatMMK(plan),
+                      spent: formatMMK(row.planCents - row.neededCents),
+                      plan: formatMMK(row.planCents),
                     })}
                   </span>
                   <div className="progress-track" aria-hidden="true">
                     <div
                       className={
-                        needed < 0
+                        row.neededCents < 0
                           ? "progress-fill is-danger"
                           : percent >= 80
                             ? "progress-fill is-warn"
@@ -205,16 +193,16 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
                     />
                   </div>
                   <span className="row-sub">
-                    {needed >= 0
+                    {row.neededCents >= 0
                       ? t("budget.targets.needed", {
-                          amount: formatMMK(needed),
+                          amount: formatMMK(row.neededCents),
                         })
                       : t("budget.targets.over", {
-                          amount: formatMMK(-needed),
+                          amount: formatMMK(-row.neededCents),
                         })}
-                    {goal !== null
+                    {row.goalMonthlyCents !== null
                       ? ` · ${t("budget.targets.goalMonthly", {
-                          amount: formatMMK(goal),
+                          amount: formatMMK(row.goalMonthlyCents),
                         })}`
                       : ""}
                   </span>
@@ -222,25 +210,25 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
                 <span className="inline-form">
                   <input
                     aria-label={t("budget.targets.planAria", {
-                      name: catName(row.category_id),
+                      name: catName(row.categoryId),
                     })}
                     inputMode="decimal"
                     placeholder={t("budget.targets.planPlaceholder")}
-                    value={drafts.get(row.category_id) ?? ""}
+                    value={drafts.get(row.categoryId) ?? ""}
                     onChange={(e) => {
                       const next = new Map(drafts);
-                      next.set(row.category_id, e.target.value);
+                      next.set(row.categoryId, e.target.value);
                       setDrafts(next);
                     }}
                   />
                   <label className="check-label">
                     <input
                       type="checkbox"
-                      checked={rolloverOn.has(row.category_id)}
+                      checked={rolloverOn.has(row.categoryId)}
                       onChange={(e) => {
                         const next = new Set(rolloverOn);
-                        if (e.target.checked) next.add(row.category_id);
-                        else next.delete(row.category_id);
+                        if (e.target.checked) next.add(row.categoryId);
+                        else next.delete(row.categoryId);
                         setRolloverOn(next);
                       }}
                     />{" "}
@@ -250,18 +238,18 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
                     type="button"
                     className="btn btn-primary"
                     disabled={
-                      parseMMK(drafts.get(row.category_id) ?? "") === null
+                      parseMMK(drafts.get(row.categoryId) ?? "") === null
                     }
-                    onClick={() => void setPlan(row.category_id)}
+                    onClick={() => void setPlan(row.categoryId)}
                   >
                     {t("budget.targets.setPlan")}
                   </button>
                   <ConfirmButton
                     className="btn btn-ghost"
                     what={t("budget.targets.removeWhat", {
-                      name: catName(row.category_id),
+                      name: catName(row.categoryId),
                     })}
-                    onConfirm={() => remove(row.category_id)}
+                    onConfirm={() => remove(row.categoryId)}
                   >
                     {t("budget.limits.remove")}
                   </ConfirmButton>
@@ -303,7 +291,7 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
         <button
           type="button"
           className="btn btn-primary"
-          disabled={goalCategory === "" || parseMMK(goalAmount) === null}
+          disabled={goalCategory === "" || (parseMMK(goalAmount) ?? 0) <= 0}
           onClick={() => void saveGoal()}
         >
           {t("budget.targets.saveGoal")}
@@ -319,13 +307,11 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
           }
         >
           <option value="">{t("budget.targets.moveFrom")}</option>
-          {targets
-            .filter((row) => row.target_cents !== null)
-            .map((row) => (
-              <option key={row.category_id} value={row.category_id}>
-                {catName(row.category_id)}
-              </option>
-            ))}
+          {moveOptions.map((row) => (
+            <option key={row.category_id} value={row.category_id}>
+              {catName(row.category_id)}
+            </option>
+          ))}
         </select>
         <select
           aria-label={t("budget.targets.moveToAria")}
@@ -335,13 +321,11 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
           }
         >
           <option value="">{t("budget.targets.moveTo")}</option>
-          {targets
-            .filter((row) => row.target_cents !== null)
-            .map((row) => (
-              <option key={row.category_id} value={row.category_id}>
-                {catName(row.category_id)}
-              </option>
-            ))}
+          {moveOptions.map((row) => (
+            <option key={row.category_id} value={row.category_id}>
+              {catName(row.category_id)}
+            </option>
+          ))}
         </select>
         <input
           aria-label={t("budget.targets.moveAmountAria")}
@@ -354,7 +338,7 @@ export function TargetsCard({ yearMonth }: { yearMonth: string }) {
           type="button"
           className="btn btn-primary"
           disabled={
-            moveFrom === "" || moveTo === "" || parseMMK(moveAmount) === null
+            moveFrom === "" || moveTo === "" || (parseMMK(moveAmount) ?? 0) <= 0
           }
           onClick={() => void move()}
         >

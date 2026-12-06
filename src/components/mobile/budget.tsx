@@ -3,12 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { budgetRepo } from "../../data/app.ts";
-import {
-  goalMonthlyCents,
-  neededCents,
-  rolloverPlanCents,
-  type WalletEntryRow,
-} from "../../lib/budget.ts";
+import { targetStatuses, type WalletEntryRow } from "../../lib/budget.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
 import { entryFormReady } from "../../lib/mobileBudget.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
@@ -62,7 +57,6 @@ export function BudgetScreen({
       incomeCategories,
       expenseCategories,
       targets,
-      month,
       thisMonth,
       prevMonth,
     };
@@ -87,38 +81,12 @@ export function BudgetScreen({
   const selected = wallets.find((wallet) => wallet.id === selectedId) ?? null;
   // Each plan as the month measures it: the plan (with rollover) and what is
   // still needed. Read-only on the phone — editing a plan is the desktop's.
-  const spentByCategory = new Map(
-    (data?.thisMonth.expenseByCategory ?? []).map((row) => [
-      row.category_id,
-      row.total_cents,
-    ]),
+  const plans = targetStatuses(
+    data?.targets ?? [],
+    data?.thisMonth.expenseByCategory ?? [],
+    data?.prevMonth.expenseByCategory ?? [],
+    yearMonthOf(todayLocal()),
   );
-  const lastSpentByCategory = new Map(
-    (data?.prevMonth.expenseByCategory ?? []).map((row) => [
-      row.category_id,
-      row.total_cents,
-    ]),
-  );
-  const plans = (data?.targets ?? []).map((row) => {
-    const goalMonth = row.goal_date ? row.goal_date.slice(0, 7) : null;
-    const goal =
-      row.goal_cents !== null && goalMonth !== null
-        ? goalMonthlyCents(row.goal_cents, goalMonth, data?.month ?? "")
-        : null;
-    const plan =
-      row.target_cents !== null
-        ? rolloverPlanCents(
-            row.target_cents,
-            lastSpentByCategory.get(row.category_id) ?? 0,
-            row.rollover === 1,
-          )
-        : (goal ?? 0);
-    return {
-      categoryId: row.category_id,
-      planCents: plan,
-      neededCents: neededCents(plan, spentByCategory.get(row.category_id) ?? 0),
-    };
-  });
 
   useEffect(() => {
     if (selectedId === null) {
