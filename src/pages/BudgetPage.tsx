@@ -19,6 +19,7 @@ import { useToast } from "../components/Toast.tsx";
 import { type Translate, useT } from "../components/useTranslation.ts";
 import { budgetRepo } from "../data/app.ts";
 import {
+  bestRule,
   cleanName,
   type DayEntry,
   type LimitStatus,
@@ -27,6 +28,8 @@ import {
   prospectiveStatus,
   recurringDisplay,
   resolveEntryDate,
+  type SplitPart,
+  splitProblem,
   type WalletBalanceRow,
   yearDisplay,
 } from "../lib/budget.ts";
@@ -46,6 +49,8 @@ import {
   parseMMK,
 } from "../lib/money.ts";
 import type {
+  EntryRuleRow,
+  EntrySplitRow,
   ExpenseCategoryRow,
   IncomeCategoryRow,
   RecurringFrequency,
@@ -204,10 +209,17 @@ function ManageView() {
   const [scheduleStart, setScheduleStart] = useState(() => todayLocal());
   const addScheduleRef = useRef(false);
   const [addingSchedule, setAddingSchedule] = useState(false);
+  // Schema v22: rules that prefill the entry form, and never rewrite one.
+  const [rules, setRules] = useState<EntryRuleRow[]>([]);
+  const [ruleMatch, setRuleMatch] = useState("");
+  const [ruleCategory, setRuleCategory] = useState<number | "">("");
+  const [ruleWallet, setRuleWallet] = useState<number | "">("");
+  const addRuleRef = useRef(false);
+  const [addingRule, setAddingRule] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [ws, ec, ic, walletBalances, transferRows, scheduleRows] =
+      const [ws, ec, ic, walletBalances, transferRows, scheduleRows, ruleRows] =
         await Promise.all([
           budgetRepo.listWallets(),
           budgetRepo.listExpenseCategories(),
@@ -218,11 +230,13 @@ function ManageView() {
           budgetRepo.listWalletBalances(),
           budgetRepo.listTransfers(),
           budgetRepo.listSchedules(true),
+          budgetRepo.listRules(),
         ]);
       setWallets(ws);
       setBalances(walletBalances);
       setTransfers(transferRows);
       setSchedules(scheduleRows);
+      setRules(ruleRows);
       setExpenseCats(ec);
       setIncomeCats(ic);
       setError(null);
@@ -346,6 +360,46 @@ function ManageView() {
   const toggleSchedule = async (id: number, active: boolean) => {
     try {
       await budgetRepo.setScheduleActive(id, active);
+      await refresh();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
+  /**
+   * Add a rule: a phrase and the category (and wallet) the entry form starts
+   * at. It changes no entry — it only prefeeds a new one.
+   */
+  const addRule = async () => {
+    if (addRuleRef.current) return;
+    const matchText = ruleMatch.trim().toLowerCase();
+    if (matchText === "" || ruleCategory === "") {
+      setError(t("budget.ruleIncomplete"));
+      return;
+    }
+    addRuleRef.current = true;
+    setAddingRule(true);
+    try {
+      await budgetRepo.createRule({
+        matchText,
+        categoryId: ruleCategory,
+        walletId: ruleWallet === "" ? null : ruleWallet,
+      });
+      setRuleMatch("");
+      setRuleCategory("");
+      setRuleWallet("");
+      await refresh();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      addRuleRef.current = false;
+      setAddingRule(false);
+    }
+  };
+
+  const removeRule = async (id: number) => {
+    try {
+      await budgetRepo.deleteRule(id);
       await refresh();
     } catch (e) {
       setError(errText(e));
@@ -946,6 +1000,104 @@ function ManageView() {
         </form>
       </section>
 
+      <section aria-label={t("budget.rulesHeading")} className="surface-card">
+        <div className="dash-card-head">
+          <div className="dash-card-title">
+            <IconBudget className="icon" />
+            <h2 className="side-heading">{t("budget.rulesHeading")}</h2>
+            <HelpTip text={t("budget.rulesHint")} />
+          </div>
+          <span className="badge">{rules.length}</span>
+        </div>
+        {rules.length === 0 ? (
+          <p className="muted">{t("budget.noRules")}</p>
+        ) : (
+          <ul className="budget-list">
+            {rules.map((rule) => (
+              <li key={rule.id} className="budget-row">
+                <div className="row-main">
+                  <span className="row-title">
+                    <b>“{rule.match_text}”</b>
+                  </span>
+                  <span className="row-sub">
+                    {expenseCats.find((c) => c.id === rule.category_id)?.name ??
+                      "—"}
+                    {rule.wallet_id !== null
+                      ? ` · ${wallets.find((w) => w.id === rule.wallet_id)?.name ?? "—"}`
+                      : ""}
+                  </span>
+                </div>
+                <div className="row-actions">
+                  <ConfirmButton
+                    className="btn btn-ghost"
+                    what={t("budget.deleteWhat", {
+                      kind: t("budget.ruleNoun"),
+                      name: rule.match_text,
+                    })}
+                    onConfirm={() => removeRule(rule.id)}
+                  >
+                    {t("common.delete")}
+                  </ConfirmButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addRule();
+          }}
+        >
+          <input
+            aria-label={t("budget.ruleMatchAria")}
+            placeholder={t("budget.ruleMatch")}
+            value={ruleMatch}
+            onChange={(e) => setRuleMatch(e.target.value)}
+          />
+          <select
+            aria-label={t("budget.ruleCategoryAria")}
+            value={ruleCategory}
+            onChange={(e) =>
+              setRuleCategory(
+                e.target.value === "" ? "" : Number(e.target.value),
+              )
+            }
+          >
+            <option value="">{t("budget.scheduleCategory")}</option>
+            {expenseCats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("budget.ruleWalletAria")}
+            value={ruleWallet}
+            onChange={(e) =>
+              setRuleWallet(e.target.value === "" ? "" : Number(e.target.value))
+            }
+          >
+            <option value="">{t("budget.ruleWallet")}</option>
+            {wallets.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={
+              addingRule || ruleMatch.trim() === "" || ruleCategory === ""
+            }
+          >
+            {t("budget.addRule")}
+          </button>
+        </form>
+      </section>
+
       <div className="summary-breakdowns">
         <section aria-label={t("budget.expenseCategories")}>
           <div className="dash-card-head">
@@ -1052,6 +1204,22 @@ function EntriesView() {
   const [categoryId, setCategoryId] = useState<number | "">("");
   const [walletId, setWalletId] = useState<number | "">("");
   const [note, setNote] = useState("");
+  // Schema v22: rules prefill the form, and one payment may be split across
+  // categories. A part is written with its entry, never beside it.
+  const [rules, setRules] = useState<EntryRuleRow[]>([]);
+  const [daySplits, setDaySplits] = useState<EntrySplitRow[]>([]);
+  const [splitOn, setSplitOn] = useState(false);
+  // A part's `key` is its client-side identity (its row may move or be
+  // removed), never a stored id: a new part has none until it is written.
+  const [parts, setParts] = useState<
+    { key: number; categoryId: number | ""; amount: string }[]
+  >([]);
+  const partSeq = useRef(0);
+  const newPart = (categoryId: number | "", amount: string) => ({
+    key: partSeq.current++,
+    categoryId,
+    amount,
+  });
   const toast = useToast();
   /** What the note line reads as; only an amount is taken for an entry. */
   const quick = useQuickAdd(note, "expense");
@@ -1077,15 +1245,17 @@ function EntriesView() {
     let cancelled = false;
     (async () => {
       try {
-        const [ws, ec, ic] = await Promise.all([
+        const [ws, ec, ic, ruleRows] = await Promise.all([
           budgetRepo.listWallets(),
           budgetRepo.listExpenseCategories(),
           budgetRepo.listIncomeCategories(),
+          budgetRepo.listRules(),
         ]);
         if (cancelled) return;
         setWallets(ws);
         setExpenseCats(ec);
         setIncomeCats(ic);
+        setRules(ruleRows);
       } catch (e) {
         if (!cancelled) setError(errText(e));
       } finally {
@@ -1099,7 +1269,12 @@ function EntriesView() {
 
   const refreshDay = useCallback(async (d: string) => {
     try {
-      setEntries(await budgetRepo.listDayEntries(d));
+      const [rows, splitRows] = await Promise.all([
+        budgetRepo.listDayEntries(d),
+        budgetRepo.listDaySplits(d),
+      ]);
+      setEntries(rows);
+      setDaySplits(splitRows);
       setError(null);
     } catch (e) {
       setError(errText(e));
@@ -1157,12 +1332,54 @@ function EntriesView() {
     };
   }, [kind, categoryId, amountCents, date, editingExpenseCents]);
 
+  // A rule prefills the form while nothing has been chosen yet — it never
+  // overwrites a category or wallet the person picked, and it never runs
+  // while an entry is being edited (a rule rewrites no history).
+  useEffect(() => {
+    if (editing !== null || kind !== "expense") return;
+    const text = quick.title.trim() !== "" ? quick.title : note;
+    if (text.trim() === "") return;
+    const rule = bestRule(text, rules);
+    if (!rule) return;
+    setCategoryId((current) => (current === "" ? rule.category_id : current));
+    if (rule.wallet_id !== null) {
+      const wallet = rule.wallet_id;
+      setWalletId((current) => (current === "" ? wallet : current));
+    }
+  }, [kind, editing, note, quick.title, rules]);
+
   const resetForm = () => {
     setAmountRaw("");
     setCategoryId("");
     setNote("");
     setEditing(null);
+    setSplitOn(false);
+    setParts([]);
     quick.reset();
+  };
+
+  /** The split rows as amounts, keeping only the ones that were filled in. */
+  const splitParts = (): SplitPart[] =>
+    parts
+      .map((part) => ({
+        categoryId: part.categoryId === "" ? NaN : part.categoryId,
+        amountCents: parseMMK(part.amount) ?? -1,
+      }))
+      .filter(
+        (part) => Number.isSafeInteger(part.categoryId) && part.categoryId > 0,
+      );
+
+  /** What the form says about its split, in the active locale. */
+  const splitMessage = (): string | null => {
+    if (!splitOn) return null;
+    const problem = splitProblem(amountCents ?? 0, splitParts());
+    if (problem === null) return null;
+    if (problem.kind === "tooFew") return t("budget.splitTooFew");
+    if (problem.kind === "part") return t("budget.splitPartInvalid");
+    return t("budget.splitSum", {
+      sum: formatMMK(problem.sumCents),
+      total: formatMMK(amountCents ?? 0),
+    });
   };
 
   const submit = async () => {
@@ -1175,9 +1392,15 @@ function EntriesView() {
     ) {
       return;
     }
+    if (splitMessage() !== null) {
+      setError(splitMessage());
+      return;
+    }
     setSaving(true);
     try {
       const entryDate = resolveEntryDate(date, todayLocal());
+      const writeSplits =
+        kind === "expense" && splitOn ? splitParts() : undefined;
       const input = {
         amountCents,
         categoryId,
@@ -1199,12 +1422,12 @@ function EntriesView() {
         } else if (editing.kind === "income") {
           await budgetRepo.updateIncomeEntry(editing.id, input);
         } else {
-          await budgetRepo.updateExpenseEntry(editing.id, input);
+          await budgetRepo.updateExpenseEntry(editing.id, input, writeSplits);
         }
       } else if (kind === "income") {
         await budgetRepo.createIncomeEntry(input);
       } else {
-        const id = await budgetRepo.createExpenseEntry(input);
+        const id = await budgetRepo.createExpenseEntry(input, writeSplits);
         toast.success(t("budget.added"), {
           label: t("common.undo"),
           run: () => {
@@ -1248,8 +1471,20 @@ function EntriesView() {
     setCategoryId(entry.category_id);
     setWalletId(entry.wallet_id);
     setNote(entry.note);
+    // An entry that already has parts opens with its split unfolded, so
+    // editing it corrects the parts rather than flattening them.
+    const own = daySplits.filter((s) => s.entry_id === entry.id);
+    setSplitOn(own.length > 0);
+    setParts(
+      own.map((s) =>
+        newPart(s.category_id, fromCents(s.amount_cents).toFixed(2)),
+      ),
+    );
     setEditing({ kind: entry.kind, id: entry.id });
   };
+
+  const splitsFor = (entryId: number): EntrySplitRow[] =>
+    daySplits.filter((part) => part.entry_id === entryId);
 
   const catName = (id: number, of: "income" | "expense"): string => {
     const list = of === "income" ? incomeCats : expenseCats;
@@ -1341,6 +1576,27 @@ function EntriesView() {
                       <span className="chip">{walletName(e.wallet_id)}</span>
                     </span>
                     {e.note ? <span className="row-sub">{e.note}</span> : null}
+                    {splitsFor(e.id).length > 0 ? (
+                      <details className="split-parts">
+                        <summary>
+                          {t("budget.splitPartsCount", {
+                            count: splitsFor(e.id).length,
+                          })}
+                        </summary>
+                        <ul className="budget-list">
+                          {splitsFor(e.id).map((part) => (
+                            <li key={part.id} className="budget-row">
+                              <span>
+                                {catName(part.category_id, "expense")}
+                              </span>
+                              <span className="figure">
+                                {formatMMK(part.amount_cents)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
                   </div>
                   <div className="row-end">
                     <span
@@ -1494,6 +1750,103 @@ function EntriesView() {
             />
             <QuickAddChips parts={quick.parts} onRemove={quick.dismiss} />
           </label>
+          {kind === "expense" ? (
+            <div className="split-editor">
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  checked={splitOn}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setSplitOn(on);
+                    // The first part starts at what the form already says, so
+                    // the common case is one edit: the second category.
+                    setParts(
+                      on && parts.length === 0
+                        ? [newPart(categoryId, amountRaw), newPart("", "")]
+                        : on
+                          ? parts
+                          : [],
+                    );
+                  }}
+                />{" "}
+                {t("budget.splitToggle")}
+                <HelpTip text={t("budget.splitHint")} />
+              </label>
+              {splitOn ? (
+                <>
+                  {parts.map((part, index) => (
+                    <div key={part.key} className="split-part">
+                      <select
+                        aria-label={t("budget.splitCategoryAria")}
+                        value={
+                          part.categoryId === "" ? "" : String(part.categoryId)
+                        }
+                        onChange={(e) =>
+                          setParts(
+                            parts.map((p, i) =>
+                              i === index
+                                ? {
+                                    ...p,
+                                    categoryId:
+                                      e.target.value === ""
+                                        ? ""
+                                        : Number(e.target.value),
+                                  }
+                                : p,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="">{t("budget.choose")}</option>
+                        {expenseCats.map((c) => (
+                          <option key={c.id} value={String(c.id)}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        aria-label={t("budget.splitPartAria")}
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={part.amount}
+                        onChange={(e) =>
+                          setParts(
+                            parts.map((p, i) =>
+                              i === index
+                                ? { ...p, amount: e.target.value }
+                                : p,
+                            ),
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() =>
+                          setParts(parts.filter((_, i) => i !== index))
+                        }
+                      >
+                        {t("budget.splitRemove")}
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setParts([...parts, newPart("", "")])}
+                  >
+                    {t("budget.splitAdd")}
+                  </button>
+                  {splitMessage() !== null ? (
+                    <p className="limit-warn" role="status">
+                      {splitMessage()}
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {limitInfo &&
           limitInfo.status !== "ok" &&
           limitInfo.limitCents !== null ? (

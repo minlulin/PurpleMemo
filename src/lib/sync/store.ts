@@ -1111,6 +1111,16 @@ export const FOREIGN_KEYS: Partial<
     category_uid: "expense_categories",
     wallet_uid: "wallets",
   },
+  // Schema v22: a rule names what it prefills, and a split names the entry
+  // it is a part of.
+  entry_rules: {
+    category_uid: "expense_categories",
+    wallet_uid: "wallets",
+  },
+  entry_splits: {
+    entry_uid: "expense_entries",
+    category_uid: "expense_categories",
+  },
 };
 
 /**
@@ -1140,6 +1150,14 @@ export const LOCAL_FOREIGN_KEYS: Partial<
     schedule_id: "schedules",
     category_id: "expense_categories",
     wallet_id: "wallets",
+  },
+  entry_rules: {
+    category_id: "expense_categories",
+    wallet_id: "wallets",
+  },
+  entry_splits: {
+    entry_id: "expense_entries",
+    category_id: "expense_categories",
   },
 };
 

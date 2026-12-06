@@ -788,6 +788,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         18 => Some(schema::MIGRATION_18_19),
         19 => Some(schema::MIGRATION_19_20),
         20 => Some(schema::MIGRATION_20_21),
+        21 => Some(schema::MIGRATION_21_22),
         _ => None,
     }
 }
@@ -2194,10 +2195,10 @@ mod tests {
         }
     }
 
-    // -- Baseline schema: 46 tables, user_version = SCHEMA_VERSION, seeds, FK on
+    // -- Baseline schema: 48 tables, user_version = SCHEMA_VERSION, seeds, FK on
 
     #[test]
-    fn baseline_schema_has_46_tables_and_the_declared_user_version() {
+    fn baseline_schema_has_48_tables_and_the_declared_user_version() {
         // The number lives in schema::SCHEMA_VERSION; the old name hard-coded
         // `user_version 4` and went stale when v5 landed.
         let (_dir, conn) = open_baseline("schema");
@@ -2205,7 +2206,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
     }
 
     /// The index the search reads: `unicode61` with the mark class included.
@@ -2349,6 +2350,102 @@ mod tests {
     }
 
     #[test]
+    fn migration_21_22_adds_rules_and_the_parts_of_one_payment() {
+        // A v21 database really lacks the two tables: the fixture is the
+        // current baseline with them stripped, stamped 21.
+        let dir = TempDir::new("migrate-21-22");
+        let key = mint_key_hex().expect("mint key");
+        let conn = open_encrypted_db(&dir.db_path(), &key).expect("open encrypted db");
+        conn.execute_batch(schema::BASELINE_SQL)
+            .expect("apply baseline");
+        conn.execute_batch(
+            "DROP INDEX IF EXISTS idx_entry_splits_category;
+             DROP INDEX IF EXISTS idx_entry_splits_entry;
+             DROP INDEX IF EXISTS idx_entry_splits_uid;
+             DROP INDEX IF EXISTS idx_entry_rules_match;
+             DROP INDEX IF EXISTS idx_entry_rules_uid;
+             DROP TABLE IF EXISTS entry_splits;
+             DROP TABLE IF EXISTS entry_rules;",
+        )
+        .expect("strip the v22 tables");
+        conn.pragma_update(None, "user_version", 21i64)
+            .expect("stamp v21");
+        conn.execute_batch(
+            "INSERT INTO expense_entries (uid, amount_cents, category_id, wallet_id, entry_date, note, created_at)
+             VALUES ('pre-v22-entry', 60000, 1, 1, '2026-12-02', 'lunch', '2026-12-02');",
+        )
+        .expect("seed a pre-v22 expense");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('entry_rules', 'entry_splits')"
+            ),
+            0,
+            "the fixture must start without v22"
+        );
+
+        init_schema(&conn).expect("migrate 21 -> 22");
+
+        assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM entry_rules"), 0);
+        assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM entry_splits"), 0);
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM expense_entries"),
+            1,
+            "the pre-v22 row survives"
+        );
+
+        // A rule is a phrase and where the form should start; two rules with
+        // the same phrase are the same suggestion, and the second is refused.
+        conn.execute_batch(
+            "INSERT INTO entry_rules (uid, match_text, category_id, wallet_id, created_at)
+             VALUES ('rule-rent', 'rent', 1, 1, '2026-12-02');",
+        )
+        .expect("seed a rule");
+        assert!(
+            conn.execute(
+                "INSERT INTO entry_rules (uid, match_text, category_id, wallet_id, created_at)
+                 VALUES ('rule-rent-2', 'rent', 1, NULL, '2026-12-02')",
+                []
+            )
+            .is_err(),
+            "one phrase is one suggestion"
+        );
+
+        // A part belongs to a real entry, is a positive share, and goes away
+        // with its entry.
+        assert!(
+            conn.execute(
+                "INSERT INTO entry_splits (uid, entry_id, category_id, amount_cents, created_at)
+                 VALUES ('split-orphan', 999, 1, 100, '2026-12-02')",
+                []
+            )
+            .is_err(),
+            "a part of no entry cannot exist"
+        );
+        assert!(
+            conn.execute(
+                "INSERT INTO entry_splits (uid, entry_id, category_id, amount_cents, created_at)
+                 VALUES ('split-zero', 1, 1, 0, '2026-12-02')",
+                []
+            )
+            .is_err(),
+            "a part is a positive share"
+        );
+        conn.execute_batch(
+            "INSERT INTO entry_splits (uid, entry_id, category_id, amount_cents, created_at)
+             VALUES ('split-half', 1, 1, 30000, '2026-12-02');",
+        )
+        .expect("seed a part");
+        conn.execute_batch("DELETE FROM expense_entries WHERE id = 1;")
+            .expect("delete the entry");
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM entry_splits"),
+            0,
+            "the parts cascade away with their entry"
+        );
+    }
+
+    #[test]
     fn migration_20_21_adds_schedules_that_draft_and_never_post() {
         // A v20 database really lacks the two tables: the fixture is the
         // current baseline with them stripped, stamped 20. The rows are the
@@ -2358,14 +2455,23 @@ mod tests {
         let conn = open_encrypted_db(&dir.db_path(), &key).expect("open encrypted db");
         conn.execute_batch(schema::BASELINE_SQL)
             .expect("apply baseline");
+        // The v22 tables are newer too, so a fixture stamped 21 must not
+        // already hold them: the step that comes after would create them.
         conn.execute_batch(
-            "DROP INDEX IF EXISTS idx_schedule_drafts_status;
+            "DROP INDEX IF EXISTS idx_entry_splits_category;
+             DROP INDEX IF EXISTS idx_entry_splits_entry;
+             DROP INDEX IF EXISTS idx_entry_splits_uid;
+             DROP INDEX IF EXISTS idx_entry_rules_match;
+             DROP INDEX IF EXISTS idx_entry_rules_uid;
+             DROP TABLE IF EXISTS entry_splits;
+             DROP TABLE IF EXISTS entry_rules;
+             DROP INDEX IF EXISTS idx_schedule_drafts_status;
              DROP INDEX IF EXISTS idx_schedule_drafts_uid;
              DROP INDEX IF EXISTS idx_schedules_uid;
              DROP TABLE IF EXISTS schedule_drafts;
              DROP TABLE IF EXISTS schedules;",
         )
-        .expect("strip the v21 tables");
+        .expect("strip the v21 and v22 tables");
         conn.pragma_update(None, "user_version", 20i64)
             .expect("stamp v20");
         conn.execute_batch(
@@ -2652,7 +2758,7 @@ mod tests {
     fn init_schema_is_idempotent_and_fresh_only() {
         let (_dir, conn) = open_baseline("idempotent");
         init_schema(&conn).expect("second init is a no-op");
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
     }
 
     // -- Sequential, forward-only migrations --------
@@ -2785,7 +2891,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
         // Data, FTS content, settings and foreign-key rows all survived.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 1);
         let collection: i64 = conn
@@ -3195,7 +3301,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
 
         // Exactly one state row, minted with the SAME uuid expression as every
         // synced row (one expression, two callers — as for v7).
@@ -3470,8 +3576,8 @@ mod tests {
         }
         assert_eq!(
             table_count(&conn),
-            46,
-            "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs, v19's saved_filters, v20's transfers and v21's schedule pair add seven"
+            48,
+            "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs, v19's saved_filters, v20's transfers, v21's schedule pair and v22's rule and split tables add nine"
         );
     }
 
@@ -3501,7 +3607,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3572,7 +3678,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46, "adding columns adds no table");
+        assert_eq!(table_count(&conn), 48, "adding columns adds no table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3668,7 +3774,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46, "adding columns adds no table");
+        assert_eq!(table_count(&conn), 48, "adding columns adds no table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3982,6 +4088,13 @@ mod tests {
         conn.execute_batch(
             "DROP INDEX IF EXISTS idx_memories_month_day;
              DROP INDEX IF EXISTS idx_water_logs_logged_at;
+             DROP INDEX IF EXISTS idx_entry_splits_category;
+             DROP INDEX IF EXISTS idx_entry_splits_entry;
+             DROP INDEX IF EXISTS idx_entry_splits_uid;
+             DROP INDEX IF EXISTS idx_entry_rules_match;
+             DROP INDEX IF EXISTS idx_entry_rules_uid;
+             DROP TABLE IF EXISTS entry_splits;
+             DROP TABLE IF EXISTS entry_rules;
              DROP INDEX IF EXISTS idx_schedule_drafts_status;
              DROP INDEX IF EXISTS idx_schedule_drafts_uid;
              DROP INDEX IF EXISTS idx_schedules_uid;
@@ -3999,14 +4112,21 @@ mod tests {
         strip_v17_columns(conn);
     }
 
-    /// Remove what v20 and v21 added: the transfer table, the two wallet
-    /// columns, and the schedule pair.
+    /// Remove what v20, v21 and v22 added: the rule and split tables, the
+    /// schedule pair, the transfer table and the two wallet columns.
     ///
     /// Idempotent, so a fixture that already stepped past an older version can
     /// call it beside `strip_v19_table` and only the first call finds anything.
     fn strip_v20_schema_additions(conn: &Connection) {
         conn.execute_batch(
-            "DROP INDEX IF EXISTS idx_schedule_drafts_status;
+            "DROP INDEX IF EXISTS idx_entry_splits_category;
+             DROP INDEX IF EXISTS idx_entry_splits_entry;
+             DROP INDEX IF EXISTS idx_entry_splits_uid;
+             DROP INDEX IF EXISTS idx_entry_rules_match;
+             DROP INDEX IF EXISTS idx_entry_rules_uid;
+             DROP TABLE IF EXISTS entry_splits;
+             DROP TABLE IF EXISTS entry_rules;
+             DROP INDEX IF EXISTS idx_schedule_drafts_status;
              DROP INDEX IF EXISTS idx_schedule_drafts_uid;
              DROP INDEX IF EXISTS idx_schedules_uid;
              DROP TABLE IF EXISTS schedule_drafts;
@@ -4016,7 +4136,7 @@ mod tests {
              DROP INDEX IF EXISTS idx_transfers_uid;
              DROP TABLE IF EXISTS transfers;",
         )
-        .expect("strip the v20 transfer table and the v21 schedules");
+        .expect("strip the v20 transfer table and the v21/v22 tables");
         strip_v20_wallet_columns(conn);
     }
 
@@ -4154,7 +4274,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46, "an index is not a table");
+        assert_eq!(table_count(&conn), 48, "an index is not a table");
         for name in ["idx_income_wallet_date", "idx_expense_wallet_date"] {
             assert_eq!(
                 scalar_i64(
@@ -4206,7 +4326,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46, "an index is not a table");
+        assert_eq!(table_count(&conn), 48, "an index is not a table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -4389,7 +4509,7 @@ mod tests {
         assert_eq!(version, schema::SCHEMA_VERSION);
         // The fixture is v10, so this walks the v11 and v12 steps as well —
         // everything the fixture held has to survive both.
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
 
         // The new table starts empty — nothing before v11 ever folded — and is
         // usable, with the self-alias a CHECK refusal rather than a row.
@@ -4513,7 +4633,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
 
         // The new table starts empty — nothing before v12 ever pruned a
         // tombstone — and is usable, with one row per record.
@@ -4643,7 +4763,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
     }
 
     #[test]
@@ -4955,7 +5075,7 @@ mod tests {
         let (_dir, migrated) = seeded_v3("trash-migration");
         let (_fresh_dir, fresh) = open_baseline("trash-baseline");
         init_schema(&migrated).expect("migrate 3 -> 4");
-        assert_eq!(table_count(&migrated), 46);
+        assert_eq!(table_count(&migrated), 48);
         for name in [
             "trash_items",
             "idx_trash_items_entity",
@@ -5131,7 +5251,7 @@ mod tests {
         conn.execute_batch("DROP TABLE trash_items")
             .expect("remove migration obstacle");
         init_schema(&conn).expect("retry succeeds");
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
     }
 
     #[test]
@@ -5152,7 +5272,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
         // Everything version 2 held is still there, including what the v2
         // migration added — a v2 database is one that already had the capture inbox.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 2);
@@ -5177,7 +5297,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -5201,7 +5321,7 @@ mod tests {
         );
         // A second run changes nothing.
         init_schema(&conn).expect("second run is a no-op");
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
     }
 
     #[test]
@@ -5222,7 +5342,7 @@ mod tests {
         );
         conn.execute_batch("DROP TABLE links").expect("clear it");
         init_schema(&conn).expect("the retry succeeds");
-        assert_eq!(table_count(&conn), 46);
+        assert_eq!(table_count(&conn), 48);
     }
 
     #[test]
@@ -6363,7 +6483,7 @@ mod tests {
             schema::SCHEMA_VERSION,
             "{file} did not reach the current schema version"
         );
-        assert_eq!(table_count(conn), 46);
+        assert_eq!(table_count(conn), 48);
 
         let note: (String, String, String, i64) = conn
             .query_row(

@@ -162,6 +162,19 @@ CREATE TABLE schedules (
   active INTEGER NOT NULL DEFAULT 1,
   next_due_date TEXT NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE entry_rules (
+  id INTEGER PRIMARY KEY, uid TEXT, match_text TEXT NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id INTEGER REFERENCES wallets(id), created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_entry_rules_match ON entry_rules(match_text);
+CREATE TABLE entry_splits (
+  id INTEGER PRIMARY KEY, uid TEXT,
+  entry_id INTEGER NOT NULL REFERENCES expense_entries(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  created_at TEXT NOT NULL
+);
 CREATE TABLE schedule_drafts (
   id INTEGER PRIMARY KEY, uid TEXT,
   schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
@@ -967,7 +980,7 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
   // could be written before its parent and the subselect would resolve to NULL
   // — so the two lists are pinned together.
   const declared =
-    /pub const SYNCED_TABLES: \[&str; 23\] = \[([\s\S]*?)\];/.exec(
+    /pub const SYNCED_TABLES: \[&str; 25\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
     )?.[1] ?? "";
   const rustTables = [...declared.matchAll(/"([a-z_]+)"/g)].map(

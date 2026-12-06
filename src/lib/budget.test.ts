@@ -5,6 +5,7 @@ import type { MockDriver } from "../data/mock-driver.ts";
 import { createMockDriver } from "../data/mock-driver.ts";
 import { at, gatedQueryDriver, tick } from "../test-utils.ts";
 import {
+  bestRule,
   cleanName,
   createBudgetRepo,
   ledgerInsertStatement,
@@ -15,6 +16,9 @@ import {
   prospectiveStatus,
   recurringDisplay,
   resolveEntryDate,
+  ruleMatches,
+  splitProblem,
+  splitsTotalCents,
   walkDueCycles,
   yearDisplay,
 } from "./budget.ts";
@@ -547,8 +551,12 @@ test("monthlySummary filters with an indexed range, not substr", async () => {
   for (const call of queries) {
     const [sql, params] = call.args as [string, unknown[]];
     assert.doesNotMatch(sql, /substr\s*\(\s*entry_date/);
-    assert.match(sql, /entry_date >= \? AND entry_date < \?/);
-    assert.deepEqual(params, ["2026-10-01", "2026-11-01"]);
+    // The window is an index range in every branch (the split query filters
+    // the joined entry's date, so the alias sits in front of the column).
+    assert.match(sql, /entry_date >= \? AND (e\.)?entry_date < \?/);
+    // The category query reads the same indexed window twice — once for the
+    // rows without parts and once for their entries' parts.
+    assert.deepEqual(params.slice(0, 2), ["2026-10-01", "2026-11-01"]);
   }
 });
 
@@ -632,8 +640,15 @@ test("limitStatuses fetches every category in one statement", async () => {
   assert.equal(calls.length, 1, "one statement, not 2N+1");
   const [sql, params] = argsOf(driver, "query") as [string, unknown[]];
   assert.match(sql, /LEFT JOIN expense_limits/);
-  assert.match(sql, /LEFT JOIN expense_entries/);
-  assert.deepEqual(params, ["2026-10-01", "2026-11-01"]);
+  // A split entry's parts replace it, so its row is read only when it has
+  // none — one statement, the same numbers as before.
+  assert.match(sql, /NOT EXISTS \(SELECT 1 FROM entry_splits/);
+  assert.deepEqual(params, [
+    "2026-10-01",
+    "2026-11-01",
+    "2026-10-01",
+    "2026-11-01",
+  ]);
 });
 
 // Five call sites spelled out the ledger INSERT. They
@@ -1357,4 +1372,166 @@ test("a schedule still owing a decision refuses deletion, then deletes", async (
   await budget.skipDraft(draft.id);
   await budget.deleteSchedule(id);
   assert.equal(countRows(store.db, "SELECT COUNT(*) AS n FROM schedules"), 0);
+});
+
+// -- Schema v22: rules suggest, splits sum (D1: one writer) -----------------
+test("a rule matches its phrase regardless of case and spacing", () => {
+  const rule = {
+    id: 1,
+    uid: null,
+    match_text: "rent",
+    category_id: 1,
+    wallet_id: null,
+    created_at: "2026-12-02",
+  };
+  assert.equal(ruleMatches(rule, "Rent December"), true);
+  assert.equal(ruleMatches(rule, "paid the RENT"), true);
+  assert.equal(ruleMatches(rule, "groceries"), false);
+  assert.equal(
+    ruleMatches({ ...rule, match_text: "  " }, "anything"),
+    false,
+    "an empty phrase matches nothing",
+  );
+});
+
+test("the longest matching rule wins, and a nested phrase beats a shorter one", () => {
+  const rent = {
+    id: 1,
+    uid: null,
+    match_text: "rent",
+    category_id: 1,
+    wallet_id: null,
+    created_at: "2026-12-02",
+  };
+  const kpayRent = { ...rent, id: 2, match_text: "kpay rent" };
+  assert.equal(bestRule("kpay rent for march", [rent, kpayRent])?.id, 2);
+  assert.equal(bestRule("rent for march", [rent, kpayRent])?.id, 1);
+  assert.equal(bestRule("groceries", [rent, kpayRent]), null);
+});
+
+test("split parts must be two, positive, and exactly the entry total", () => {
+  assert.deepEqual(
+    splitProblem(30000, [{ categoryId: 1, amountCents: 30000 }]),
+    {
+      kind: "tooFew",
+    },
+  );
+  assert.deepEqual(
+    splitProblem(30000, [
+      { categoryId: 1, amountCents: 20000 },
+      { categoryId: 2, amountCents: 0 },
+    ]),
+    { kind: "part" },
+    "a zero part is not a part",
+  );
+  assert.deepEqual(
+    splitProblem(30000, [
+      { categoryId: 1, amountCents: 20000 },
+      { categoryId: 2, amountCents: 5000 },
+    ]),
+    { kind: "sum", sumCents: 25000 },
+  );
+  assert.equal(
+    splitProblem(30000, [
+      { categoryId: 1, amountCents: 20000 },
+      { categoryId: 2, amountCents: 10000 },
+    ]),
+    null,
+  );
+  assert.equal(
+    splitsTotalCents([
+      { categoryId: 1, amountCents: 20000 },
+      { categoryId: 2, amountCents: 10000 },
+    ]),
+    30000,
+  );
+});
+
+test("a split writes its parts with the entry, and reports count them by category", async () => {
+  const store = scheduleStore();
+  const budget = createBudgetRepo(store.driver);
+  store.db.exec(
+    "INSERT INTO expense_categories (uid, name, created_at) VALUES ('cat-home', 'Home', '2026-12-01');",
+  );
+  const id = await budget.createExpenseEntry(
+    {
+      amountCents: 30_000,
+      categoryId: 1,
+      walletId: 1,
+      entryDate: "2026-12-02",
+      note: "market",
+    },
+    [
+      { categoryId: 1, amountCents: 20_000 },
+      { categoryId: 2, amountCents: 10_000 },
+    ],
+  );
+  assert.ok(id > 0);
+  const parts = store.db
+    .prepare(
+      "SELECT category_id, amount_cents FROM entry_splits ORDER BY category_id",
+    )
+    .all() as { category_id: number; amount_cents: number }[];
+  assert.deepEqual(
+    parts.map((p) => [p.category_id, p.amount_cents]),
+    [
+      [1, 20_000],
+      [2, 10_000],
+    ],
+  );
+  // The parent row names the first part's category, and the month's category
+  // report counts the parts instead — once, not twice.
+  const totals = await budget.monthlySummary("2026-12");
+  assert.equal(
+    totals.expenseCents,
+    30_000,
+    "the month's spending is unchanged",
+  );
+  assert.deepEqual(
+    totals.expenseByCategory
+      .map((row) => [row.category_id, row.total_cents])
+      .sort((a, b) => Number(a[0]) - Number(b[0])),
+    [
+      [1, 20_000],
+      [2, 10_000],
+    ],
+  );
+  const limits = await budget.limitStatuses("2026-12");
+  assert.equal(
+    limits.find((row) => row.categoryId === 1)?.spentCents,
+    20_000,
+    "a share counts in the category it names",
+  );
+  // The parts cascade away with their entry.
+  await budget.deleteExpenseEntry(id);
+  assert.equal(
+    countRows(store.db, "SELECT COUNT(*) AS n FROM entry_splits"),
+    0,
+  );
+});
+
+test("a rule is stored lowercased and deleted without touching any entry", async () => {
+  const store = scheduleStore();
+  const budget = createBudgetRepo(store.driver);
+  const id = await budget.createRule({
+    matchText: "  KPay Rent ",
+    categoryId: 1,
+    walletId: 1,
+  });
+  assert.ok(id > 0);
+  const rules = await budget.listRules();
+  assert.equal(rules.length, 1);
+  assert.equal(rules[0]?.match_text, "kpay rent");
+  await assert.rejects(
+    () => budget.createRule({ matchText: "KPAY RENT", categoryId: 1 }),
+    /UNIQUE|unique/,
+    "two rules with the same phrase are one suggestion",
+  );
+  await budget.deleteRule(id);
+  assert.deepEqual(await budget.listRules(), []);
+  assert.equal(
+    countRows(store.db, "SELECT COUNT(*) AS n FROM expense_entries"),
+    0,
+    "a rule writes no entry",
+  );
 });

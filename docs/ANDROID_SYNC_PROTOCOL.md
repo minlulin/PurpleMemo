@@ -107,15 +107,15 @@ Not a cursor, not an ordering key, not an auth token, not a merge weight
 
 ---
 
-## 2. Scope boundary: the 23-table allowlist
+## 2. Scope boundary: the 25-table allowlist
 
-#### §2.1 The 23 tables and their authority
+#### §2.1 The 25 tables and their authority
 
 Design decision 1 (narrow sync core), with per-operation authority from
-decisions 3, 4 and the interaction-model refinement. Twenty-three tables: the
+decisions 3, 4 and the interaction-model refinement. Twenty-five tables: the
 original seventeen, schema v15's `water_logs`, schema v18's `inbox_items`,
-schema v19's `saved_filters`, schema v20's `transfers` and schema v21's
-`schedules`/`schedule_drafts`. The phone's authority
+schema v19's `saved_filters`, schema v20's `transfers`, schema v21's
+`schedules`/`schedule_drafts` and schema v22's `entry_rules`/`entry_splits`. The phone's authority
 only:
 
 | Module | Tables | Phone may |
@@ -135,6 +135,7 @@ only:
 | Capture | `inbox_items` | create, delete (a capture is a row); a conversion is the desktop's answer, so the phone never writes `status` or the target it records |
 | Search | `saved_filters` | create, rename, delete (a saved search is a small named query either device may keep) |
 | Budget | `schedules`, `schedule_drafts` | read only (desktop-owned: a standing bill drafts money the person approves on the desktop) |
+| Budget | `entry_rules`, `entry_splits` | read only (desktop-owned: a rule prefills the desktop's form, and a split is written whole with its entry) |
 
 `src/lib/sync/protocol.ts` encodes this table as data (`SYNC_TABLES`,
 `writeAllowed`, `updateFieldsAllowed`); the harness asserts the boundary.
@@ -208,7 +209,7 @@ from the matrix on purpose (§2.1), so a capture has no mobile update either.
 The desktop is the authority for every table (`§2.1` read-only rows); the phone
 is the authority only for the rows it created, until the desktop edits them, at
 which point §4 decides. "Both devices hold identical data" was true of the
-Oct 26 design; with a subset app it means **identical over the 23 tables**, and
+Oct 26 design; with a subset app it means **identical over the 25 tables**, and
 nothing else.
 
 ---
@@ -315,7 +316,7 @@ answer as one that can. This is what makes "apply the same batch again" and
   nothing at this write matrix, where the phone does not edit existing rows
   except single toggles.
 - **Rejected — vector clocks per record.** Correct, but costs per-peer state on
-  every row of 23 tables, and its value (detecting concurrency) is exactly what
+  every row of 25 tables, and its value (detecting concurrency) is exactly what
   this design does not need: conflicts are resolved deterministically with no
   prompt, so concurrency only has to be *ordered*, not *detected*.
 - **Rejected — a timestamp column** (design §5). See §4.1.
@@ -546,7 +547,7 @@ pinned key (§11.2).
 - `protocol_version` must match exactly in v1 (both apps ship together). A peer
   that speaks another version is refused with an actionable message, never
   silently down-merged.
-- `schema_version` must match: the two builds hold the same 23 tables with the
+- `schema_version` must match: the two builds hold the same 25 tables with the
   same columns.
 - `generation` must match, else re-pair (§10.2).
 - A future bump keeps the same major only while the older side can still refuse
@@ -580,7 +581,7 @@ pairing frame.
 
 #### §8.4 Initial snapshot
 
-The snapshot is a consistent point-in-time read of the 23 tables **plus** their
+The snapshot is a consistent point-in-time read of the 25 tables **plus** their
 tombstones, taken in one transaction on the desktop, applied in one transaction
 on the phone, and then acknowledged as a whole. A snapshot is not a cursor and
 carries no `seq`, and it moves no cursor: the **adopted row stamps are the merge

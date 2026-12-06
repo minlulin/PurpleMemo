@@ -23,6 +23,8 @@ import {
   readRowUid,
 } from "./sync/store.ts";
 import type {
+  EntryRuleRow,
+  EntrySplitRow,
   ExpenseCategoryRow,
   ExpenseEntryRow,
   ExpenseLimitRow,
@@ -595,6 +597,82 @@ export function walkDueCycles(
 }
 
 /** One standing bill's input — what a new schedule is created from. */
+/** One part of a split expense: a category and a positive amount. */
+export interface SplitPart {
+  categoryId: number;
+  amountCents: number;
+}
+
+/** What is wrong with a split's parts, for the form to say in its words. */
+export type SplitProblem =
+  | { kind: "tooFew" }
+  | { kind: "part" }
+  | { kind: "sum"; sumCents: number }
+  | null;
+
+/** Whether a rule's phrase appears in the note, ignoring case and spacing. */
+export function ruleMatches(rule: EntryRuleRow, text: string): boolean {
+  const needle = rule.match_text.trim().toLowerCase();
+  if (needle === "") return false;
+  return text.toLowerCase().includes(needle);
+}
+
+/**
+ * The rule the entry form should start from, or `null` when none matches.
+ *
+ * The LONGEST phrase wins — "kpay rent" is more specific than "rent" — and a
+ * tie goes to the newer rule (`id`). Two rules never share a phrase (the
+ * table's UNIQUE), so the tie is only possible between nested phrases.
+ *
+ * A rule is a prefill: the form applies it only while the person has not
+ * chosen a category yet, and no existing entry is ever changed.
+ */
+export function bestRule(
+  text: string,
+  rules: EntryRuleRow[],
+): EntryRuleRow | null {
+  let best: EntryRuleRow | null = null;
+  for (const rule of rules) {
+    if (!ruleMatches(rule, text)) continue;
+    if (
+      best === null ||
+      rule.match_text.length > best.match_text.length ||
+      (rule.match_text.length === best.match_text.length && rule.id > best.id)
+    ) {
+      best = rule;
+    }
+  }
+  return best;
+}
+
+/** The sum of a split's parts, in cents. */
+export function splitsTotalCents(splits: SplitPart[]): number {
+  return splits.reduce((sum, part) => sum + part.amountCents, 0);
+}
+
+/**
+ * What keeps a split from being written, or `null` when it may be.
+ *
+ * The parts must be at least two (one part IS the entry, and belongs in its
+ * own category), each a positive whole amount, and together exactly the
+ * entry's total — so the month's spending is unchanged whichever way a
+ * report counts it.
+ */
+export function splitProblem(
+  totalCents: number,
+  splits: SplitPart[],
+): SplitProblem {
+  if (splits.length < 2) return { kind: "tooFew" };
+  for (const part of splits) {
+    if (!Number.isSafeInteger(part.amountCents) || part.amountCents <= 0) {
+      return { kind: "part" };
+    }
+  }
+  const sumCents = splitsTotalCents(splits);
+  if (sumCents !== totalCents) return { kind: "sum", sumCents };
+  return null;
+}
+
 export interface ScheduleInput {
   name: string;
   amountCents: number;
@@ -637,6 +715,7 @@ export function createBudgetRepo(driver: DataDriver) {
   const insertEntry = async (
     kind: LedgerKind,
     input: EntryInput,
+    splits: SplitPart[] = [],
   ): Promise<number> => {
     const table = ledgerTable(kind);
     const uid = newUid();
@@ -645,8 +724,81 @@ export function createBudgetRepo(driver: DataDriver) {
     await driver.batch([
       ledgerInsertStatement(kind, row),
       ...outboxStatements([await ledgerCreateEntry(driver, kind, row)]),
+      ...(await splitStatements(uid, splits, created)),
     ]);
     return readRowId(driver, table, uid);
+  };
+
+  /**
+   * The parts of one expense, written in the SAME batch as its entry.
+   *
+   * One writer: the entry and its parts land together or not at all, so a
+   * report can never see an amount whose parts are missing (owner decision
+   * D1). The part names its entry by uid, like every other parent key (§3.4).
+   */
+  const splitStatements = async (
+    entryUid: string,
+    splits: SplitPart[],
+    created: string,
+  ): Promise<BatchStatement[]> => {
+    const statements: BatchStatement[] = [];
+    const ops: OutboxEntry[] = [];
+    for (const part of splits) {
+      const uid = newUid();
+      statements.push({
+        sql: `INSERT INTO entry_splits
+                (uid, entry_id, category_id, amount_cents, created_at)
+              VALUES (?, (SELECT id FROM expense_entries WHERE uid = ?), ?, ?, ?)`,
+        params: [uid, entryUid, part.categoryId, part.amountCents, created],
+      });
+      ops.push({
+        table: "entry_splits",
+        uid,
+        kind: "create",
+        fields: {
+          entry_uid: entryUid,
+          category_uid: await parentUid(
+            driver,
+            "expense_categories",
+            part.categoryId,
+          ),
+          amount_cents: part.amountCents,
+          created_at: created,
+        },
+      });
+    }
+    return [...statements, ...outboxStatements(ops)];
+  };
+
+  /**
+   * Replace an expense's parts: the old ones are deleted (with a tombstone
+   * each, §5.1) and the new ones written, in the same batch as the row's own
+   * update.
+   */
+  const replaceSplitStatements = async (
+    entryUid: string,
+    splits: SplitPart[],
+    created: string,
+  ): Promise<BatchStatement[]> => {
+    const old = await driver.query<{ uid: string | null }>(
+      `SELECT s.uid FROM entry_splits s
+         JOIN expense_entries e ON e.id = s.entry_id
+        WHERE e.uid = ?`,
+      [entryUid],
+    );
+    const deleted = old
+      .map((row) => row.uid)
+      .filter((uid): uid is string => typeof uid === "string");
+    return [
+      {
+        sql: "DELETE FROM entry_splits WHERE entry_id = (SELECT id FROM expense_entries WHERE uid = ?)",
+        params: [entryUid],
+      },
+      ...deleteStatements(
+        deleted.map((uid) => ({ table: "entry_splits" as const, uid })),
+      ),
+      ...(await splitStatements(entryUid, splits, created)),
+    ];
   };
 
   /**
@@ -658,6 +810,7 @@ export function createBudgetRepo(driver: DataDriver) {
     kind: LedgerKind,
     id: number,
     fields: Partial<EntryInput>,
+    splits?: SplitPart[],
   ): Promise<void> => {
     const table = ledgerTable(kind);
     const sets: string[] = [];
@@ -692,14 +845,27 @@ export function createBudgetRepo(driver: DataDriver) {
       params.push(fields.note);
       changed.note = fields.note;
     }
-    if (sets.length === 0) return;
+    // A split-only change (the amount and its parts corrected together) is
+    // still a write: the row itself may not move, but its parts do.
+    if (sets.length === 0 && splits === undefined) return;
     params.push(id);
     const uid = await readRowUid(driver, table, id);
+    const created = todayLocal();
     await driver.batch([
-      { sql: `UPDATE ${table} SET ${sets.join(", ")} WHERE id = ?`, params },
+      ...(sets.length > 0
+        ? [
+            {
+              sql: `UPDATE ${table} SET ${sets.join(", ")} WHERE id = ?`,
+              params,
+            },
+          ]
+        : []),
       ...outboxStatements(
         uid ? [{ table, uid, kind: "update" as const, fields: changed }] : [],
       ),
+      ...(splits !== undefined && kind === "expense" && uid
+        ? await replaceSplitStatements(uid, splits, created)
+        : []),
     ]);
   };
 
@@ -980,6 +1146,81 @@ export function createBudgetRepo(driver: DataDriver) {
       return driver.query<TransferRow>(
         "SELECT * FROM transfers ORDER BY transfer_date DESC, id DESC LIMIT ?",
         [limit],
+      );
+    },
+
+    // -- Rules and splits: a suggestion, and the parts of one payment -----
+    /** Every rule, so the form can prefill from one without a second read. */
+    async listRules(): Promise<EntryRuleRow[]> {
+      return driver.query<EntryRuleRow>(
+        "SELECT * FROM entry_rules ORDER BY match_text, id",
+      );
+    },
+
+    /**
+     * Add a rule — a phrase and where the entry form should start.
+     *
+     * The phrase is stored trimmed and lowercased, so the match ignores case
+     * and the table's UNIQUE is a real duplicate check. Two rules with the
+     * same phrase would be the same suggestion, so the second is refused.
+     */
+    async createRule(input: {
+      matchText: string;
+      categoryId: number;
+      walletId?: number | null;
+    }): Promise<number> {
+      const matchText = input.matchText.trim().toLowerCase();
+      if (matchText === "") {
+        throw new Error(
+          "A rule needs the word or words the note should contain.",
+        );
+      }
+      const uid = newUid();
+      const created = todayLocal();
+      const walletId = input.walletId ?? null;
+      const fields: Record<string, unknown> = {
+        match_text: matchText,
+        category_uid: await parentUid(
+          driver,
+          "expense_categories",
+          input.categoryId,
+        ),
+        created_at: created,
+      };
+      if (walletId !== null) {
+        fields.wallet_uid = await parentUid(driver, "wallets", walletId);
+      }
+      await driver.batch([
+        {
+          sql: `INSERT INTO entry_rules
+                  (uid, match_text, category_id, wallet_id, created_at)
+                VALUES (?, ?, ?, ?, ?)`,
+          params: [uid, matchText, input.categoryId, walletId, created],
+        },
+        ...outboxStatements([
+          { table: "entry_rules", uid, kind: "create", fields },
+        ]),
+      ]);
+      return readRowId(driver, "entry_rules", uid);
+    },
+
+    /** Delete a rule; no entry ever referenced it, so no entry changes. */
+    async deleteRule(id: number): Promise<void> {
+      const uid = await readRowUid(driver, "entry_rules", id);
+      await driver.batch([
+        { sql: "DELETE FROM entry_rules WHERE id = ?", params: [id] },
+        ...deleteStatements(uid ? [{ table: "entry_rules", uid }] : []),
+      ]);
+    },
+
+    /** One day's split parts, so the list can expand an entry in place. */
+    async listDaySplits(entryDate: string): Promise<EntrySplitRow[]> {
+      return driver.query<EntrySplitRow>(
+        `SELECT s.* FROM entry_splits s
+           JOIN expense_entries e ON e.id = s.entry_id
+          WHERE e.entry_date = ?
+          ORDER BY s.id`,
+        [entryDate],
       );
     },
 
@@ -1557,8 +1798,23 @@ export function createBudgetRepo(driver: DataDriver) {
     },
 
     /** Create an expense ledger row, its op committing in the same batch. */
-    async createExpenseEntry(input: EntryInput): Promise<number> {
-      return insertEntry("expense", input);
+    /**
+     * Write one expense, with its split parts when the form has them.
+     *
+     * The row keeps the FIRST part's category so the NOT NULL column is
+     * filled; every category report counts the parts in place of the row, so
+     * that column never double counts (see {@link monthlySummary}).
+     */
+    async createExpenseEntry(
+      input: EntryInput,
+      splits: SplitPart[] = [],
+    ): Promise<number> {
+      const first = splits[0];
+      return insertEntry(
+        "expense",
+        first ? { ...input, categoryId: first.categoryId } : input,
+        splits,
+      );
     },
 
     /**
@@ -1595,8 +1851,15 @@ export function createBudgetRepo(driver: DataDriver) {
     async updateExpenseEntry(
       id: number,
       fields: Partial<EntryInput>,
+      splits?: SplitPart[],
     ): Promise<void> {
-      return updateEntry("expense", id, fields);
+      const first = splits?.[0];
+      return updateEntry(
+        "expense",
+        id,
+        first ? { ...fields, categoryId: first.categoryId } : fields,
+        splits,
+      );
     },
 
     async deleteIncomeEntry(id: number): Promise<void> {
@@ -1825,9 +2088,21 @@ export function createBudgetRepo(driver: DataDriver) {
             "SELECT category_id, SUM(amount_cents) AS total_cents FROM income_entries WHERE entry_date >= ? AND entry_date < ? GROUP BY category_id",
             [from, to],
           ),
+          // The month's spending per category, with a split entry's parts in
+          // place of its row (the row counts only without parts).
           driver.query<CategoryTotal>(
-            "SELECT category_id, SUM(amount_cents) AS total_cents FROM expense_entries WHERE entry_date >= ? AND entry_date < ? GROUP BY category_id",
-            [from, to],
+            `SELECT category_id, SUM(part_cents) AS total_cents FROM (
+               SELECT e.category_id AS category_id, e.amount_cents AS part_cents
+                 FROM expense_entries e
+                WHERE e.entry_date >= ? AND e.entry_date < ?
+                  AND NOT EXISTS (SELECT 1 FROM entry_splits s WHERE s.entry_id = e.id)
+               UNION ALL
+               SELECT s.category_id AS category_id, s.amount_cents AS part_cents
+                 FROM entry_splits s
+                 JOIN expense_entries e ON e.id = s.entry_id
+                WHERE e.entry_date >= ? AND e.entry_date < ?
+             ) GROUP BY category_id`,
+            [from, to, from, to],
           ),
         ]);
       return {
@@ -1948,10 +2223,22 @@ export function createBudgetRepo(driver: DataDriver) {
     }> {
       const { from, to } = monthRange(yearMonth);
       const [spentRows, limit] = await Promise.all([
+        // A split entry's parts replace it: the row counts only when it has
+        // none (`NOT EXISTS`), so a share counts in the category it names
+        // and nowhere else, and the count still adds up to the day's total.
         driver.query<{ total: number }>(
-          `SELECT COALESCE(SUM(amount_cents), 0) AS total FROM expense_entries
-           WHERE category_id = ? AND entry_date >= ? AND entry_date < ?`,
-          [categoryId, from, to],
+          `SELECT COALESCE(SUM(part_cents), 0) AS total FROM (
+             SELECT e.amount_cents AS part_cents
+               FROM expense_entries e
+              WHERE e.category_id = ? AND e.entry_date >= ? AND e.entry_date < ?
+                AND NOT EXISTS (SELECT 1 FROM entry_splits s WHERE s.entry_id = e.id)
+             UNION ALL
+             SELECT s.amount_cents AS part_cents
+               FROM entry_splits s
+               JOIN expense_entries e ON e.id = s.entry_id
+              WHERE s.category_id = ? AND e.entry_date >= ? AND e.entry_date < ?
+           )`,
+          [categoryId, from, to, categoryId, from, to],
         ),
         this.getLimit(categoryId),
       ]);
@@ -1979,19 +2266,30 @@ export function createBudgetRepo(driver: DataDriver) {
         limit_cents: number | null;
         spent_cents: number;
       }>(
+        // Every category's month, with a split entry's parts in place of it
+        // — the same rule as `limitStatusFor`, kept in one statement.
         `SELECT c.id,
                 el.limit_cents,
-                COALESCE(SUM(ee.amount_cents), 0) AS spent_cents
+                COALESCE(spent.total_cents, 0) AS spent_cents
            FROM expense_categories c
            LEFT JOIN expense_limits el ON el.category_id = c.id
-           LEFT JOIN expense_entries ee
-                  ON ee.category_id = c.id
-                 AND ee.entry_date >= ?
-                 AND ee.entry_date < ?
+           LEFT JOIN (
+             SELECT category_id, SUM(part_cents) AS total_cents FROM (
+               SELECT e.category_id AS category_id, e.amount_cents AS part_cents
+                 FROM expense_entries e
+                WHERE e.entry_date >= ? AND e.entry_date < ?
+                  AND NOT EXISTS (SELECT 1 FROM entry_splits s WHERE s.entry_id = e.id)
+               UNION ALL
+               SELECT s.category_id AS category_id, s.amount_cents AS part_cents
+                 FROM entry_splits s
+                 JOIN expense_entries e ON e.id = s.entry_id
+                WHERE e.entry_date >= ? AND e.entry_date < ?
+             ) GROUP BY category_id
+           ) spent ON spent.category_id = c.id
            GROUP BY c.id
            ORDER BY c.id`,
 
-        [from, to],
+        [from, to, from, to],
       );
       return rows.map((r) => ({
         categoryId: r.id,

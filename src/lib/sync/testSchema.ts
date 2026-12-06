@@ -197,6 +197,19 @@ CREATE TABLE schedules (
   next_due_date TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE entry_rules (
+  id INTEGER PRIMARY KEY, uid TEXT, match_text TEXT NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id INTEGER REFERENCES wallets(id), created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_entry_rules_match ON entry_rules(match_text);
+CREATE TABLE entry_splits (
+  id INTEGER PRIMARY KEY, uid TEXT,
+  entry_id INTEGER NOT NULL REFERENCES expense_entries(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  created_at TEXT NOT NULL
+);
 CREATE TABLE schedule_drafts (
   id INTEGER PRIMARY KEY,
   uid TEXT,

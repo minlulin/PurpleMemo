@@ -1,11 +1,11 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 46 tables at `PRAGMA user_version = 21`: 45 regular tables + the
+//! 48 tables at `PRAGMA user_version = 22`: 47 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
-//! shadow tables are FTS internals, not part of the 45).
+//! shadow tables are FTS internals, not part of the 47).
 //!
-//! Nine of the 45 are device-local sync storage (`sync_*`): the six from
+//! Nine of the 47 are device-local sync storage (`sync_*`): the six from
 //! [`MIGRATION_7_8`] that hold the durable outbox, tombstones, peer cursors and
 //! the device identity of docs/ANDROID_SYNC_PROTOCOL.md §1.2/§5/§6/§10;
 //! [`migration_8_9`]'s `sync_row_stamps` — the §4.2 stamp of the value each row
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 21;
+pub const SCHEMA_VERSION: i64 = 22;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -295,7 +295,7 @@ pub const UID_TABLES: [&str; 17] = [
 /// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
 /// not exist yet. Reading a snapshot is a different question from adding a uid
 /// column, so the two answers are two lists.
-pub const SYNCED_TABLES: [&str; 23] = [
+pub const SYNCED_TABLES: [&str; 25] = [
     "collections",
     "notes",
     "tasks",
@@ -319,6 +319,8 @@ pub const SYNCED_TABLES: [&str; 23] = [
     "transfers",
     "schedules",
     "schedule_drafts",
+    "entry_rules",
+    "entry_splits",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -997,6 +999,47 @@ CREATE UNIQUE INDEX idx_schedule_drafts_uid ON schedule_drafts(uid);
 CREATE INDEX idx_schedule_drafts_status ON schedule_drafts(status, due_date);
 "#;
 
+/// Schema v21 → v22: a rule that suggests, and the parts of one payment.
+///
+/// **`entry_rules`** is a phrase the person keeps — "rent", "kpay" — and the
+/// category and wallet the entry form should start at when the note contains
+/// it. A rule is a PREFILL, never a rewrite: it fires only while the form is
+/// being filled in, and no existing entry is ever touched. Rules are
+/// desktop-owned; the phone reads them and never writes one.
+///
+/// **`entry_splits`** is a part of one expense: a row of the SAME entry that
+/// names a category and a share of the amount. The parts sum to the entry's
+/// `amount_cents` (the app refuses a form whose parts do not), so a category
+/// report counts the parts in place of the entry and a month's total is
+/// unchanged. They are written with the entry in one batch — one writer, no
+/// second ledger — and they cascade away with it.
+pub const MIGRATION_21_22: &str = r#"
+CREATE TABLE entry_rules (
+  id          INTEGER PRIMARY KEY,
+  uid         TEXT,
+  match_text  TEXT NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id   INTEGER REFERENCES wallets(id),
+  created_at  TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_entry_rules_uid ON entry_rules(uid);
+CREATE UNIQUE INDEX idx_entry_rules_match ON entry_rules(match_text);
+
+CREATE TABLE entry_splits (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  entry_id     INTEGER NOT NULL REFERENCES expense_entries(id) ON DELETE CASCADE,
+  category_id  INTEGER NOT NULL REFERENCES expense_categories(id),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  created_at   TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_entry_splits_uid ON entry_splits(uid);
+CREATE INDEX idx_entry_splits_entry ON entry_splits(entry_id, amount_cents);
+CREATE INDEX idx_entry_splits_category ON entry_splits(category_id, amount_cents);
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -1585,6 +1628,33 @@ CREATE UNIQUE INDEX idx_schedules_uid ON schedules(uid);
 CREATE UNIQUE INDEX idx_schedule_drafts_uid ON schedule_drafts(uid);
 
 CREATE INDEX idx_schedule_drafts_status ON schedule_drafts(status, due_date);
+
+-- Schema v22: a rule the entry form prefills from, and the parts of one
+-- payment. A part is a row of its own entry, written with it and cascading
+-- away with it; the parts sum to the entry's amount.
+CREATE TABLE entry_rules (
+  id          INTEGER PRIMARY KEY,
+  uid         TEXT,
+  match_text  TEXT NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id   INTEGER REFERENCES wallets(id),
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE entry_splits (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  entry_id     INTEGER NOT NULL REFERENCES expense_entries(id) ON DELETE CASCADE,
+  category_id  INTEGER NOT NULL REFERENCES expense_categories(id),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  created_at   TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_entry_rules_uid ON entry_rules(uid);
+CREATE UNIQUE INDEX idx_entry_rules_match ON entry_rules(match_text);
+CREATE UNIQUE INDEX idx_entry_splits_uid ON entry_splits(uid);
+CREATE INDEX idx_entry_splits_entry ON entry_splits(entry_id, amount_cents);
+CREATE INDEX idx_entry_splits_category ON entry_splits(category_id, amount_cents);
 CREATE UNIQUE INDEX idx_income_categories_uid ON income_categories(uid);
 CREATE UNIQUE INDEX idx_expense_categories_uid ON expense_categories(uid);
 CREATE UNIQUE INDEX idx_income_entries_uid ON income_entries(uid);

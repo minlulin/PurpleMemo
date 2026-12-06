@@ -274,10 +274,10 @@ The position, decided by the owner on 2026-11-16:
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v21**: 45 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v22**: 47 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
   do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Of
-  the 45, 36 are carried in a backup and nine are device-local sync storage —
+  the 47, 38 are carried in a backup and nine are device-local sync storage —
   `sync_state`, `sync_outbox`,
   `sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`,
   `sync_peers`, `sync_row_stamps`, `sync_uid_aliases`,
@@ -323,8 +323,13 @@ The position, decided by the owner on 2026-11-16:
   `schedules` — a standing bill that never posts money itself — and
   `schedule_drafts`, the money it owes for a cycle and has not written until
   the person approves it (`MIGRATION_20_21`), both additive so no row is
-  rewritten. v18 adds no table, v19 and v20 add one each, and v21 adds two,
-  so the count is 45.
+  rewritten; v22 adds `entry_rules` — a phrase and the category and wallet
+  the entry form starts at, a PREFILL that never rewrites an entry — and
+  `entry_splits`, the parts of one expense written with it in one batch and
+  cascading away with it, the parts summing to the entry's amount
+  (`MIGRATION_21_22`), both additive so no row is rewritten. v18 adds no
+  table, v19 and v20 add one each, and v21 and v22 add two each, so the
+  count is 47.
   Earlier steps:
   v8 the six original `sync_*` tables of docs/ANDROID_SYNC_PROTOCOL.md —
   outbox, tombstones, peers, cursors/device identity — plus a nullable
@@ -333,14 +338,16 @@ The position, decided by the owner on 2026-11-16:
   `inbox_items`, `links`, `trash_items`. An older binary opens a migrated
   database only to refuse it, by design. Every table added after v8 is one of
   the nine `sync_*` tables except v15's `water_logs`, v19's `saved_filters`,
-  v20's `transfers` and v21's schedule pair; those, and every non-sync table
+  v20's `transfers`, v21's schedule pair and v22's rule and split tables;
+  those, and every non-sync table
   before them, are why the backup payload is **v5** and not v4. The v16 contact
   columns, v17's habit columns and v18's rebuilt inbox changed no payload: the
   importer writes the columns a row names, so a pre-v16 archive's contact rows
   still insert, v17's columns take their defaults, and v18 leaves
   `inbox_items`' own archive columns as they were (its new `uid` is simply
   absent from an older archive). v19's `saved_filters`, v20's `transfers` and
-  v21's `schedules`/`schedule_drafts` are themselves backed-up tables and are
+  v21's `schedules`/`schedule_drafts` and v22's `entry_rules`/`entry_splits`
+  are themselves backed-up tables and are
   why the payload is v5; an archive written before them imports with those
   lists empty, and v20's wallet columns take their defaults. The `sync_*` tables are
   device-local and deliberately absent from `BACKUP_TABLES` (§10.3), so a
@@ -357,8 +364,9 @@ The position, decided by the owner on 2026-11-16:
   is v5; `BACKUP_FORMAT_VERSION` and `BACKUP_TABLES` in `src/lib/backup.ts` move
   together, and older formats normalize later tables to empty arrays. A v1–v3
   archive imported by v5 gains `trash_items: []`, `water_logs: []`,
-  `saved_filters: []`, `transfers: []`, `schedules: []` and
-  `schedule_drafts: []` where they did not exist.
+  `saved_filters: []`, `transfers: []`, `schedules: []`,
+  `schedule_drafts: []`, `entry_rules: []` and `entry_splits: []` where they
+  did not exist.
   Encryption is *not* a payload bump: that is the container version.
 - **Trash is recoverable deletion, not forensic erasure.** Notes, tasks,
   contacts, memories, and journal entries move to Trash. Permanent deletion

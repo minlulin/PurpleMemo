@@ -16,13 +16,14 @@ schedules — daily, chosen weekdays, a weekly target or a measurable amount —
 a search you can narrow with plain words and keep for later, text shared into
 the app from any other app, a Today list that opens the Dashboard with what the
 day asks, and a Calendar that gathers a month at a glance. Nothing you already
-have is rewritten: this build **moves to schema v21**, and the
+have is rewritten: this build **moves to schema v22**, and the
 migrations add the new water table, four contact fields, six habit columns, a
 synced identity for quick captures, a table for saved searches, a rebuilt
 notes index that keeps Burmese words whole, a wallet model — a kind and an
 opening balance for every wallet, plus money moved between wallets — and
 standing bills, which draft what they owe and write nothing until you approve
-the draft (see *Scope and compatibility*).
+the draft, entry rules that prefill the entry form, and one payment split
+across categories (see *Scope and compatibility*).
 
 ## Install the phone app
 
@@ -214,7 +215,7 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v21.** The migrations add the water ledger
+- **This release moves to schema v22.** The migrations add the water ledger
   (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
   filled by a vCard import), six habit columns (`schedule_kind`,
   `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and
@@ -240,7 +241,13 @@ fails if the committed fixtures are ever modified instead of copied.
   cycle, so a month away owes the month's cycles, not one — and writes that
   as **nothing** until you approve it on Today. Approve writes an ordinary
   expense row (or correct the amount first); skip dismisses it without
-  writing money. They rewrite and remove
+  writing money. A **rule** is a word or phrase and the category (and wallet)
+  the entry form should start at: type “rent” and the form starts at Rent.
+  A rule is a prefill only — it fires while the form is filled in and never
+  rewrites an entry you already saved. A **split** writes one payment across
+  two or more categories; the parts must add up to the entry's amount, they
+  are written with the entry in one batch, and a category report counts the
+  parts instead — so the month's spending is unchanged. They rewrite and remove
   nothing else. A habit check-in
   keeps `done = 1` and a skip is a row with `done = 0, skipped = 1`, so an
   existing check-in reads the same as before. A backup taken by

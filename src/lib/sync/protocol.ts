@@ -87,6 +87,11 @@ export const SYNC_TABLES = {
   // both and writes neither.
   schedules: "desktop-owned",
   schedule_drafts: "desktop-owned",
+  // Schema v22: a rule is a suggestion the form uses, and a split is a part
+  // of one expense. Both are desktop-owned — the phone reads them and never
+  // writes one, so a split can never be half-written from there.
+  entry_rules: "desktop-owned",
+  entry_splits: "desktop-owned",
 } as const satisfies Record<string, SyncAuthority>;
 
 export type SyncTable = keyof typeof SYNC_TABLES;

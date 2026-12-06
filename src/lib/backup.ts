@@ -137,7 +137,7 @@ function mib(bytes: number): number {
 }
 
 /**
- * The 36 data tables (the 37th, notes_fts, is trigger-maintained).
+ * The 38 data tables (the 39th, notes_fts, is trigger-maintained).
  *
  * The nine device-local sync-storage tables (`sync_*`, schema v8-v12) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
@@ -160,6 +160,10 @@ export const BACKUP_TABLES = [
   // brings back what the person still has to decide about.
   "schedules",
   "schedule_drafts",
+  // Schema v22: a rule the entry form prefills from, and the parts of one
+  // expense. Carried so a restore brings back both.
+  "entry_rules",
+  "entry_splits",
   "expense_limits",
   "recurring_payments",
   "shops",
@@ -521,6 +525,8 @@ function upgradeBackupData(payload: BackupPayload): BackupPayload {
           transfers: payload.data.transfers ?? [],
           schedules: payload.data.schedules ?? [],
           schedule_drafts: payload.data.schedule_drafts ?? [],
+          entry_rules: payload.data.entry_rules ?? [],
+          entry_splits: payload.data.entry_splits ?? [],
         },
       };
     case 1:
@@ -825,6 +831,8 @@ const ADDITIVE_TABLES = new Set([
   "transfers",
   "schedules",
   "schedule_drafts",
+  "entry_rules",
+  "entry_splits",
 ]);
 
 function parseBackupJson(text: string): BackupPayload {

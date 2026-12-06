@@ -143,6 +143,38 @@ export interface RecurringPaymentRow {
   created_at: string;
 }
 
+/**
+ * One `entry_rules` row (schema v22): a phrase and where the form starts.
+ *
+ * A rule is a PREFILL, never a rewrite: it fires only while a new entry is
+ * being filled in, and no existing entry is ever changed.
+ */
+export interface EntryRuleRow {
+  id: number;
+  uid: string | null;
+  /** What the note must contain, already lowercased and trimmed. */
+  match_text: string;
+  category_id: number;
+  /** The wallet to start at; NULL leaves the person's choice alone. */
+  wallet_id: number | null;
+  created_at: string;
+}
+
+/**
+ * One `entry_splits` row (schema v22): a part of one expense.
+ *
+ * The parts of an entry sum to its `amount_cents`, and a category report
+ * counts the parts in place of the entry.
+ */
+export interface EntrySplitRow {
+  id: number;
+  uid: string | null;
+  entry_id: number;
+  category_id: number;
+  amount_cents: number;
+  created_at: string;
+}
+
 /** How often a standing bill falls due (schema v21). */
 export type ScheduleDayKind = "monthly" | "weekly";
 

@@ -94,6 +94,34 @@ export const enBudget = {
   "budget.schedulePause": "Pause",
   "budget.scheduleResume": "Resume",
   "budget.scheduleNoun": "standing bill",
+  // Schema v22: one payment split across categories, and rules that prefill
+  // the entry form. A rule never rewrites an entry.
+  "budget.splitToggle": "Split across categories",
+  "budget.splitHint":
+    "Split one payment between two or more categories — a supermarket run that is part food and part household. The parts must add up to the amount.",
+  "budget.splitCategoryAria": "Category this part belongs to",
+  "budget.splitPartAria": "Part amount (MMK)",
+  "budget.splitRemove": "Remove part",
+  "budget.splitAdd": "Add part",
+  "budget.splitTooFew": "A split needs at least two parts.",
+  "budget.splitPartInvalid":
+    "Every part needs a whole amount greater than zero.",
+  "budget.splitSum":
+    "The parts add up to {sum}, but the entry is {total}. Change a part so they match.",
+  "budget.splitPartsCount": "{count} parts",
+  "budget.rulesHeading": "Rules that suggest",
+  "budget.rulesHint":
+    "A rule is a word or phrase and the category (and wallet) the entry form should start at when the note contains it — type “rent” and the form starts at Rent. It never changes an entry you already saved.",
+  "budget.noRules": "No rules yet — add one below.",
+  "budget.ruleNoun": "rule",
+  "budget.ruleMatch": "Word to match (e.g. rent)",
+  "budget.ruleMatchAria": "Word or phrase the note should contain",
+  "budget.ruleCategoryAria": "Category the form should start at",
+  "budget.ruleWalletAria": "Wallet the form should start at (optional)",
+  "budget.ruleWallet": "Wallet (optional)…",
+  "budget.addRule": "Add rule",
+  "budget.ruleIncomplete":
+    "Give the rule a word or phrase and the category it should suggest.",
   "budget.expenseCategories": "Expense categories",
   "budget.noExpenseCategories": "No expense categories yet — add one below.",
   "budget.newExpenseCategoryAria": "New expense category name",
@@ -300,6 +328,31 @@ export const myBudget: Record<keyof typeof enBudget, string> = {
   "budget.schedulePause": "ရပ်မည်",
   "budget.scheduleResume": "ပြန်စမည်",
   "budget.scheduleNoun": "ပုံသေ ငွေပေးချေမှု",
+  "budget.splitToggle": "အမျိုးအစားများအကြား ခွဲမည်",
+  "budget.splitHint":
+    "တစ်ခုတည်း ငွေပေးချေမှုကို အမျိုးအစား နှစ်ခု သို့မဟုတ် ထို့ထက် ပို၍ ခွဲပါ — ကုန်စုံဆိုင် တစ်ခွက် တစ်စိတ်က အစားအသောက်၊ တစ်စိတ်က အိမ်သုံး။ အစိတ်အပိုင်းများက စုစုပေါင်းနှင့် ညီရမည်။",
+  "budget.splitCategoryAria": "ဤအစိတ်အပိုင်း ပါဝင်သည့် အမျိုးအစား",
+  "budget.splitPartAria": "အစိတ်အပိုင်း ပမာဏ (ကျပ်)",
+  "budget.splitRemove": "အစိတ်အပိုင်း ဖယ်မည်",
+  "budget.splitAdd": "အစိတ်အပိုင်း ထည့်မည်",
+  "budget.splitTooFew": "ခွဲရန် အနည်းဆုံး အစိတ်အပိုင်း နှစ်ခု လိုအပ်သည်။",
+  "budget.splitPartInvalid": "အစိတ်အပိုင်း တိုင်းတွင် သုညထက် ကြီးသော ကိန်းပြည့် ပမာဏ လိုအပ်သည်။",
+  "budget.splitSum":
+    "အစိတ်အပိုင်းများ စုစုပေါင်း {sum} ဖြစ်နေသည်၊ သို့သော် မှတ်တမ်းက {total} ဖြစ်သည်။ ညီအောင် အစိတ်အပိုင်း တစ်ခုကို ပြင်ပါ။",
+  "budget.splitPartsCount": "အစိတ်အပိုင်း {count} ခု",
+  "budget.rulesHeading": "အကြံပြုသည့် စည်းမျဉ်းများ",
+  "budget.rulesHint":
+    "စည်းမျဉ်းဆိုသည်မှာ စကားလုံး သို့မဟုတ် စကားစုနှင့် မှတ်စု ထိုစကားပါလျှင် မှတ်တမ်း ဖောင်က စတင်ရမည့် အမျိုးအစား (နှင့် ပိုက်ဆံအိတ်) ဖြစ်သည် — “အိမ်လခ” ရိုက်ထည့်လျှင် ဖောင်က အိမ်လခတွင် စတင်သည်။ သိမ်းပြီး မှတ်တမ်းကို ဘယ်တော့မှ မပြောင်းပါ။",
+  "budget.noRules": "စည်းမျဉ်း မရှိသေးပါ — အောက်တွင် ထည့်ပါ။",
+  "budget.ruleNoun": "စည်းမျဉ်း",
+  "budget.ruleMatch": "ကိုက်ညီရမည့် စကားလုံး (ဥပမာ အိမ်လခ)",
+  "budget.ruleMatchAria": "မှတ်စု ထဲတွင် ပါရမည့် စကားလုံး သို့မဟုတ် စကားစု",
+  "budget.ruleCategoryAria": "ဖောင် စတင်ရမည့် အမျိုးအစား",
+  "budget.ruleWalletAria": "ဖောင် စတင်ရမည့် ပိုက်ဆံအိတ် (ရွေးချယ်နိုင်)",
+  "budget.ruleWallet": "ပိုက်ဆံအိတ် (ရွေးချယ်နိုင်)…",
+  "budget.addRule": "စည်းမျဉ်း ထည့်မည်",
+  "budget.ruleIncomplete":
+    "စည်းမျဉ်းအတွက် စကားလုံး သို့မဟုတ် စကားစုနှင့် အကြံပြုရမည့် အမျိုးအစား ထည့်ပါ။",
   "budget.expenseCategories": "အသုံးစရိတ် အမျိုးအစားများ",
   "budget.noExpenseCategories": "အသုံးစရိတ် အမျိုးအစား မရှိသေးပါ — အောက်တွင် တစ်ခု ထည့်ပါ။",
   "budget.newExpenseCategoryAria": "အသုံးစရိတ် အမျိုးအစား အမည်အသစ်",
