@@ -61,6 +61,7 @@ import type {
   WalletKind,
   WalletRow,
 } from "../lib/types.ts";
+import { TargetsCard } from "./BudgetTargetsCard.tsx";
 
 /** Monday-first, the order the `weekday.*` keys are declared in. */
 const WEEKDAY_KEYS = [
@@ -2439,6 +2440,7 @@ function LimitsView() {
           })}
         </ul>
       )}
+      <TargetsCard yearMonth={yearMonth} />
     </section>
   );
 }

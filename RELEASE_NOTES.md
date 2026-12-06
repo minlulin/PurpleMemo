@@ -16,14 +16,17 @@ schedules — daily, chosen weekdays, a weekly target or a measurable amount —
 a search you can narrow with plain words and keep for later, text shared into
 the app from any other app, a Today list that opens the Dashboard with what the
 day asks, and a Calendar that gathers a month at a glance. Nothing you already
-have is rewritten: this build **moves to schema v22**, and the
+have is rewritten: this build **moves to schema v23**, and the
 migrations add the new water table, four contact fields, six habit columns, a
 synced identity for quick captures, a table for saved searches, a rebuilt
 notes index that keeps Burmese words whole, a wallet model — a kind and an
 opening balance for every wallet, plus money moved between wallets — and
 standing bills, which draft what they owe and write nothing until you approve
-the draft, entry rules that prefill the entry form, and one payment split
-across categories (see *Scope and compatibility*).
+the draft, entry rules that prefill the entry form, one payment split
+across categories, and a monthly plan for each category: a target to keep
+to, an unspent difference carried into the next month when you ask for it,
+a save-by date spread into a monthly amount, and money moved between two
+plans without writing an entry (see *Scope and compatibility*).
 
 ## Install the phone app
 
@@ -215,7 +218,7 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v22.** The migrations add the water ledger
+- **This release moves to schema v23.** The migrations add the water ledger
   (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
   filled by a vCard import), six habit columns (`schedule_kind`,
   `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and
@@ -247,12 +250,20 @@ fails if the committed fixtures are ever modified instead of copied.
   rewrites an entry you already saved. A **split** writes one payment across
   two or more categories; the parts must add up to the entry's amount, they
   are written with the entry in one batch, and a category report counts the
-  parts instead — so the month's spending is unchanged. They rewrite and remove
+  parts instead — so the month's spending is unchanged. A **plan** is one
+  row per category in `category_targets`: either a monthly target and a
+  rollover switch, or a save-by date and its amount, never both. A save-by
+  date is spread into a monthly amount (rounded up) over the months left; the
+  card shows what is spent of that plan and what is still needed. With
+  rollover on, last month's difference carries once — unspent money adds to
+  the plan and an overspend reduces it, never below zero and never
+  compounded. Moving money between two plans changes the two plans only: no
+  entry is written and one plan may not drop to zero. They rewrite and remove
   nothing else. A habit check-in
   keeps `done = 1` and a skip is a row with `done = 0, skipped = 1`, so an
   existing check-in reads the same as before. A backup taken by
   the previous release imports unchanged — the new tables (including the two
-  standing-bill tables) arrive empty and the new contact fields empty,
+  standing-bill tables and `category_targets`) arrive empty and the new contact fields empty,
   without a backup-format bump. Migrations remain
   forward-only: a build older than the database's version refuses to open it,
   and reinstalling an older version does not roll your data back. To go back,

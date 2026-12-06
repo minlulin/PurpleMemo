@@ -168,6 +168,14 @@ CREATE TABLE entry_rules (
   wallet_id INTEGER REFERENCES wallets(id), created_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_entry_rules_match ON entry_rules(match_text);
+CREATE TABLE category_targets (
+  id INTEGER PRIMARY KEY, uid TEXT,
+  category_id INTEGER NOT NULL UNIQUE REFERENCES expense_categories(id) ON DELETE CASCADE,
+  target_cents INTEGER, rollover INTEGER NOT NULL DEFAULT 0,
+  goal_cents INTEGER, goal_date TEXT, created_at TEXT NOT NULL,
+  CHECK ((target_cents IS NOT NULL AND goal_cents IS NULL AND goal_date IS NULL)
+      OR (target_cents IS NULL AND goal_cents IS NOT NULL AND goal_date IS NOT NULL))
+);
 CREATE TABLE entry_splits (
   id INTEGER PRIMARY KEY, uid TEXT,
   entry_id INTEGER NOT NULL REFERENCES expense_entries(id) ON DELETE CASCADE,
@@ -980,7 +988,7 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
   // could be written before its parent and the subselect would resolve to NULL
   // — so the two lists are pinned together.
   const declared =
-    /pub const SYNCED_TABLES: \[&str; 25\] = \[([\s\S]*?)\];/.exec(
+    /pub const SYNCED_TABLES: \[&str; 26\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
     )?.[1] ?? "";
   const rustTables = [...declared.matchAll(/"([a-z_]+)"/g)].map(

@@ -274,10 +274,10 @@ The position, decided by the owner on 2026-11-16:
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v22**: 47 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v23**: 48 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
   do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Of
-  the 47, 38 are carried in a backup and nine are device-local sync storage —
+  the 48, 39 are carried in a backup and nine are device-local sync storage —
   `sync_state`, `sync_outbox`,
   `sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`,
   `sync_peers`, `sync_row_stamps`, `sync_uid_aliases`,
@@ -327,9 +327,12 @@ The position, decided by the owner on 2026-11-16:
   the entry form starts at, a PREFILL that never rewrites an entry — and
   `entry_splits`, the parts of one expense written with it in one batch and
   cascading away with it, the parts summing to the entry's amount
-  (`MIGRATION_21_22`), both additive so no row is rewritten. v18 adds no
-  table, v19 and v20 add one each, and v21 and v22 add two each, so the
-  count is 47.
+  (`MIGRATION_21_22`), both additive so no row is rewritten; v23 adds
+  `category_targets` — one plan per category, either a monthly target or a
+  save-by date and its amount, with rollover — additive so no row is
+  rewritten (`MIGRATION_22_23`). v18 adds no
+  table, v19 and v20 add one each, v21 and v22 add two each and v23 adds
+  one, so the count is 48.
   Earlier steps:
   v8 the six original `sync_*` tables of docs/ANDROID_SYNC_PROTOCOL.md —
   outbox, tombstones, peers, cursors/device identity — plus a nullable
@@ -338,7 +341,8 @@ The position, decided by the owner on 2026-11-16:
   `inbox_items`, `links`, `trash_items`. An older binary opens a migrated
   database only to refuse it, by design. Every table added after v8 is one of
   the nine `sync_*` tables except v15's `water_logs`, v19's `saved_filters`,
-  v20's `transfers`, v21's schedule pair and v22's rule and split tables;
+  v20's `transfers`, v21's schedule pair, v22's rule and split tables and
+  v23's `category_targets`;
   those, and every non-sync table
   before them, are why the backup payload is **v5** and not v4. The v16 contact
   columns, v17's habit columns and v18's rebuilt inbox changed no payload: the
@@ -346,7 +350,8 @@ The position, decided by the owner on 2026-11-16:
   still insert, v17's columns take their defaults, and v18 leaves
   `inbox_items`' own archive columns as they were (its new `uid` is simply
   absent from an older archive). v19's `saved_filters`, v20's `transfers` and
-  v21's `schedules`/`schedule_drafts` and v22's `entry_rules`/`entry_splits`
+  v21's `schedules`/`schedule_drafts`, v22's `entry_rules`/`entry_splits` and
+  v23's `category_targets`
   are themselves backed-up tables and are
   why the payload is v5; an archive written before them imports with those
   lists empty, and v20's wallet columns take their defaults. The `sync_*` tables are

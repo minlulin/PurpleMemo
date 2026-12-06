@@ -144,6 +144,27 @@ export interface RecurringPaymentRow {
 }
 
 /**
+ * One `category_targets` row (schema v23): what a category should cost.
+ *
+ * Exactly one shape per row: a monthly `target_cents`, or a goal-by-date
+ * (`goal_cents` + `goal_date`) whose monthly amount is computed. `rollover`
+ * carries the previous month's difference into this month's plan.
+ */
+export interface CategoryTargetRow {
+  id: number;
+  uid: string | null;
+  category_id: number;
+  target_cents: number | null;
+  /** `0` | `1`: unspent adds to the plan, an overspend reduces it. */
+  rollover: number;
+  goal_cents: number | null;
+  /** yyyy-mm-dd, NULL unless this row is a goal-by-date. */
+  goal_date: string | null;
+  /** The month the plan began — where a goal's progress starts. */
+  created_at: string;
+}
+
+/**
  * One `entry_rules` row (schema v22): a phrase and where the form starts.
  *
  * A rule is a PREFILL, never a rewrite: it fires only while a new entry is

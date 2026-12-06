@@ -92,6 +92,9 @@ export const SYNC_TABLES = {
   // writes one, so a split can never be half-written from there.
   entry_rules: "desktop-owned",
   entry_splits: "desktop-owned",
+  // Schema v23: what a category should cost this month. Desktop-owned — the
+  // phone reads the plan and never writes one.
+  category_targets: "desktop-owned",
 } as const satisfies Record<string, SyncAuthority>;
 
 export type SyncTable = keyof typeof SYNC_TABLES;

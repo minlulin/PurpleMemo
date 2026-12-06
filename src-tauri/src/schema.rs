@@ -1,11 +1,11 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 48 tables at `PRAGMA user_version = 22`: 47 regular tables + the
+//! 49 tables at `PRAGMA user_version = 23`: 48 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
-//! shadow tables are FTS internals, not part of the 47).
+//! shadow tables are FTS internals, not part of the 48).
 //!
-//! Nine of the 47 are device-local sync storage (`sync_*`): the six from
+//! Nine of the 48 are device-local sync storage (`sync_*`): the six from
 //! [`MIGRATION_7_8`] that hold the durable outbox, tombstones, peer cursors and
 //! the device identity of docs/ANDROID_SYNC_PROTOCOL.md §1.2/§5/§6/§10;
 //! [`migration_8_9`]'s `sync_row_stamps` — the §4.2 stamp of the value each row
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 22;
+pub const SCHEMA_VERSION: i64 = 23;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -295,7 +295,7 @@ pub const UID_TABLES: [&str; 17] = [
 /// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
 /// not exist yet. Reading a snapshot is a different question from adding a uid
 /// column, so the two answers are two lists.
-pub const SYNCED_TABLES: [&str; 25] = [
+pub const SYNCED_TABLES: [&str; 26] = [
     "collections",
     "notes",
     "tasks",
@@ -321,6 +321,7 @@ pub const SYNCED_TABLES: [&str; 25] = [
     "schedule_drafts",
     "entry_rules",
     "entry_splits",
+    "category_targets",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -1040,6 +1041,36 @@ CREATE INDEX idx_entry_splits_entry ON entry_splits(entry_id, amount_cents);
 CREATE INDEX idx_entry_splits_category ON entry_splits(category_id, amount_cents);
 "#;
 
+/// Schema v22 → v23: what a category should cost this month.
+///
+/// **`category_targets`** is one row per category: either a monthly target
+/// (`target_cents`, the plan the target card measures against) or a
+/// goal-by-date (`goal_cents` + `goal_date`, whose monthly amount is the goal
+/// spread over the months left — computed, never stored). The CHECK makes the
+/// two shapes exclusive, so one row never means both.
+///
+/// `rollover` carries the previous month's difference: unspent money adds to
+/// this month's plan, and an overspend reduces it (never below zero). It is
+/// arithmetic over the entries already in the ledger — no second ledger, and
+/// no stored carry. "Moving money between categories" changes these targets
+/// only: it writes no entry and no limit.
+pub const MIGRATION_22_23: &str = r#"
+CREATE TABLE category_targets (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  category_id  INTEGER NOT NULL UNIQUE REFERENCES expense_categories(id) ON DELETE CASCADE,
+  target_cents INTEGER CHECK (target_cents IS NULL OR target_cents > 0),
+  rollover     INTEGER NOT NULL DEFAULT 0,
+  goal_cents   INTEGER CHECK (goal_cents IS NULL OR goal_cents > 0),
+  goal_date    TEXT,
+  created_at   TEXT NOT NULL,
+  CHECK ((target_cents IS NOT NULL AND goal_cents IS NULL AND goal_date IS NULL)
+      OR (target_cents IS NULL AND goal_cents IS NOT NULL AND goal_date IS NOT NULL))
+);
+
+CREATE UNIQUE INDEX idx_category_targets_uid ON category_targets(uid);
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -1655,6 +1686,23 @@ CREATE UNIQUE INDEX idx_entry_rules_match ON entry_rules(match_text);
 CREATE UNIQUE INDEX idx_entry_splits_uid ON entry_splits(uid);
 CREATE INDEX idx_entry_splits_entry ON entry_splits(entry_id, amount_cents);
 CREATE INDEX idx_entry_splits_category ON entry_splits(category_id, amount_cents);
+
+-- Schema v23: what a category should cost this month — a monthly target or a
+-- goal-by-date (the monthly amount is computed), with optional rollover.
+CREATE TABLE category_targets (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  category_id  INTEGER NOT NULL UNIQUE REFERENCES expense_categories(id) ON DELETE CASCADE,
+  target_cents INTEGER CHECK (target_cents IS NULL OR target_cents > 0),
+  rollover     INTEGER NOT NULL DEFAULT 0,
+  goal_cents   INTEGER CHECK (goal_cents IS NULL OR goal_cents > 0),
+  goal_date    TEXT,
+  created_at   TEXT NOT NULL,
+  CHECK ((target_cents IS NOT NULL AND goal_cents IS NULL AND goal_date IS NULL)
+      OR (target_cents IS NULL AND goal_cents IS NOT NULL AND goal_date IS NOT NULL))
+);
+
+CREATE UNIQUE INDEX idx_category_targets_uid ON category_targets(uid);
 CREATE UNIQUE INDEX idx_income_categories_uid ON income_categories(uid);
 CREATE UNIQUE INDEX idx_expense_categories_uid ON expense_categories(uid);
 CREATE UNIQUE INDEX idx_income_entries_uid ON income_entries(uid);

@@ -124,8 +124,12 @@ function expectBytes(value: unknown, expected: number[]): void {
   assert.deepEqual(Array.from(value), expected);
 }
 
-test("BACKUP_TABLES covers the 38 data tables and excludes the derived notes_fts index", () => {
-  assert.equal(BACKUP_TABLES.length, 38);
+test("BACKUP_TABLES covers the 39 data tables and excludes the derived notes_fts index", () => {
+  assert.equal(BACKUP_TABLES.length, 39);
+  assert.ok(
+    BACKUP_TABLES.includes("category_targets"),
+    "a category's plan is user data",
+  );
   assert.ok(
     BACKUP_TABLES.includes("entry_rules") &&
       BACKUP_TABLES.includes("entry_splits"),
@@ -161,7 +165,7 @@ test("BACKUP_TABLES covers the 38 data tables and excludes the derived notes_fts
 });
 
 test("readBackupData queries each table once, reads photo bytes, stamps the manifest", async () => {
-  // One canned result per query, in call order: 38 table reads, then the
+  // One canned result per query, in call order: 39 table reads, then the
   // photos path lookup. (Hand-counting this list is how you get off-by-one.)
   const tableResults: Queryable[][] = BACKUP_TABLES.map((t) =>
     t === "collections" ? [{ id: 2, name: "Work" }] : [],
@@ -177,7 +181,7 @@ test("readBackupData queries each table once, reads photo bytes, stamps the mani
   assert.equal(photos[0]?.path, "photos/2026/10/aaa.jpg");
   expectBytes(photos[0]?.bytes, [1, 2, 3]); // mock readPhoto bytes
   const queries = driver.callsTo("query").map((c) => c.args[0] as string);
-  assert.equal(queries.length, 39); // 38 tables + the photo-size lookup
+  assert.equal(queries.length, 40); // 39 tables + the photo-size lookup
   // The export cap needs each photo's stored size, so the lookup reads it in
   // the same pass as the path (no second query, no bytes).
   assert.ok(
@@ -650,7 +654,7 @@ test("a current-format manifest must name every table (D1)", () => {
       assert.ok(e instanceof Error);
       assert.match(e.message, /is incomplete/);
       assert.match(e.message, /table notes/);
-      assert.match(e.message, /all 38 tables/);
+      assert.match(e.message, /all 39 tables/);
       assert.match(e.message, /would empty the tables it leaves out/);
       return true;
     },
@@ -1144,7 +1148,7 @@ test("applyBackup writes photo files first, then replaces all data in one batch"
   // D1-1 content-addressed like Rust) from the bytes — different from the
   // zip path — so the row is re-pointed at the real location instead of
   // trusting the zip path.
-  assert.deepEqual(result, { tables: 38, rows: 2, photos: 1 });
+  assert.deepEqual(result, { tables: 39, rows: 2, photos: 1 });
 
   // Photo files go through savePhoto BEFORE any DB write — a photo failure
   // must leave the current data untouched.
@@ -1510,7 +1514,7 @@ test("summarizeBackup counts rows and photos for the import summary", () => {
     payload: samplePayload(),
     photos: samplePhotos(),
   });
-  assert.equal(summary.tableCount, 38);
+  assert.equal(summary.tableCount, 39);
   assert.equal(summary.rowCount, 2);
   assert.equal(summary.photoCount, 1);
   assert.equal(summary.exportedAt, "2026-10-12T03:00:00.000Z");
@@ -2037,8 +2041,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    22,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts, v22 the entry rules and splits",
+    23,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts, v22 the entry rules and splits, v23 the category targets",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 
@@ -2507,4 +2511,29 @@ test("a pre-v17 archive's habit rows import without the new columns", async () =
     "INSERT INTO habit_logs (id, habit_id, log_date, done) VALUES (?, ?, ?, ?)",
   );
   assert.deepEqual(log.params, [1, 1, "2026-01-02", 1]);
+});
+
+test("a pre-v23 archive imports with no plans and gains one empty list", async () => {
+  // The plans table arrived with schema v23 but the backup format stayed v5:
+  // a v5 archive written before it simply lacks the key. The upgrade fills it
+  // empty, so the archive imports and nothing is written for plans.
+  const driver = createMockDriver();
+  const tables = emptyTables() as unknown as Record<string, unknown>;
+  delete tables.category_targets;
+  const payload = {
+    ...samplePayload(),
+    data: { ...tables, notes: [NOTE_ROW] },
+  } as BackupPayload;
+
+  const result = await applyBackup(driver, { payload, photos: [] });
+  assert.equal(result.rows, 1);
+
+  const statements = first(driver.callsTo("batch"), "batch").args[0] as {
+    sql: string;
+  }[];
+  assert.equal(
+    statements.find((s) => s.sql.startsWith("INSERT INTO category_targets ")),
+    undefined,
+    "an empty plans list writes no row",
+  );
 });

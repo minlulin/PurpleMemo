@@ -3,8 +3,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { budgetRepo } from "../../data/app.ts";
-import type { WalletEntryRow } from "../../lib/budget.ts";
-import { todayLocal } from "../../lib/dates.ts";
+import {
+  goalMonthlyCents,
+  neededCents,
+  rolloverPlanCents,
+  type WalletEntryRow,
+} from "../../lib/budget.ts";
+import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
 import { entryFormReady } from "../../lib/mobileBudget.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import { EmptyState } from "../EmptyState.tsx";
@@ -31,14 +36,36 @@ export function BudgetScreen({
   const t = useT();
   const locale = useLocale();
   const load = useCallback(async () => {
-    const [wallets, balances, incomeCategories, expenseCategories] =
-      await Promise.all([
-        budgetRepo.listWallets(),
-        budgetRepo.listWalletBalances(),
-        budgetRepo.listIncomeCategories(),
-        budgetRepo.listExpenseCategories(),
-      ]);
-    return { wallets, balances, incomeCategories, expenseCategories };
+    // This month and last month, so a plan with rollover can carry the
+    // previous month's difference — the phone reads the plan, never writes it.
+    const month = yearMonthOf(todayLocal());
+    const [
+      wallets,
+      balances,
+      incomeCategories,
+      expenseCategories,
+      targets,
+      thisMonth,
+      prevMonth,
+    ] = await Promise.all([
+      budgetRepo.listWallets(),
+      budgetRepo.listWalletBalances(),
+      budgetRepo.listIncomeCategories(),
+      budgetRepo.listExpenseCategories(),
+      budgetRepo.listTargets(),
+      budgetRepo.monthlySummary(month),
+      budgetRepo.monthlySummary(shiftYearMonth(month, -1)),
+    ]);
+    return {
+      wallets,
+      balances,
+      incomeCategories,
+      expenseCategories,
+      targets,
+      month,
+      thisMonth,
+      prevMonth,
+    };
   }, []);
   const { data, failed, reload } = useLoad(load);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -58,6 +85,40 @@ export function BudgetScreen({
     (data?.expenseCategories ?? []).map((row) => [row.id, row.name]),
   );
   const selected = wallets.find((wallet) => wallet.id === selectedId) ?? null;
+  // Each plan as the month measures it: the plan (with rollover) and what is
+  // still needed. Read-only on the phone — editing a plan is the desktop's.
+  const spentByCategory = new Map(
+    (data?.thisMonth.expenseByCategory ?? []).map((row) => [
+      row.category_id,
+      row.total_cents,
+    ]),
+  );
+  const lastSpentByCategory = new Map(
+    (data?.prevMonth.expenseByCategory ?? []).map((row) => [
+      row.category_id,
+      row.total_cents,
+    ]),
+  );
+  const plans = (data?.targets ?? []).map((row) => {
+    const goalMonth = row.goal_date ? row.goal_date.slice(0, 7) : null;
+    const goal =
+      row.goal_cents !== null && goalMonth !== null
+        ? goalMonthlyCents(row.goal_cents, goalMonth, data?.month ?? "")
+        : null;
+    const plan =
+      row.target_cents !== null
+        ? rolloverPlanCents(
+            row.target_cents,
+            lastSpentByCategory.get(row.category_id) ?? 0,
+            row.rollover === 1,
+          )
+        : (goal ?? 0);
+    return {
+      categoryId: row.category_id,
+      planCents: plan,
+      neededCents: neededCents(plan, spentByCategory.get(row.category_id) ?? 0),
+    };
+  });
 
   useEffect(() => {
     if (selectedId === null) {
@@ -103,6 +164,39 @@ export function BudgetScreen({
       <LoadMessage failed={failed} />
       {data !== null && wallets.length === 0 ? (
         <EmptyState>{t("mobile.budget.noWallets")}</EmptyState>
+      ) : null}
+      {plans.length > 0 ? (
+        <div className="mobile-quick">
+          <p className="mobile-section-kicker">
+            {t("mobile.budget.plansHeading")}
+          </p>
+          <ul
+            className="mobile-list"
+            aria-label={t("mobile.budget.plansHeading")}
+          >
+            {plans.map((plan) => (
+              <li key={plan.categoryId} className="mobile-card">
+                <span className="mobile-wallet-line">
+                  <span className="mobile-card-title">
+                    {expenseNames.get(plan.categoryId) ?? "—"}
+                  </span>
+                  <span className="mobile-card-title">
+                    {formatMMK(plan.planCents, locale)}
+                  </span>
+                </span>
+                <span className="mobile-card-meta">
+                  {plan.neededCents >= 0
+                    ? t("budget.targets.needed", {
+                        amount: formatMMK(plan.neededCents, locale),
+                      })
+                    : t("budget.targets.over", {
+                        amount: formatMMK(-plan.neededCents, locale),
+                      })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       <ul className="mobile-list" aria-label={t("mobile.budget.walletsAria")}>
         {wallets.map((wallet) => {

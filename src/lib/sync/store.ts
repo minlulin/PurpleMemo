@@ -1121,6 +1121,7 @@ export const FOREIGN_KEYS: Partial<
     entry_uid: "expense_entries",
     category_uid: "expense_categories",
   },
+  category_targets: { category_uid: "expense_categories" },
 };
 
 /**
@@ -1159,6 +1160,7 @@ export const LOCAL_FOREIGN_KEYS: Partial<
     entry_id: "expense_entries",
     category_id: "expense_categories",
   },
+  category_targets: { category_id: "expense_categories" },
 };
 
 /**

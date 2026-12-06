@@ -10,6 +10,7 @@ import type { BatchStatement, DataDriver } from "../data/driver.ts";
 import {
   addDays,
   advanceDate,
+  isValidISODate,
   monthRange,
   todayLocal,
   yearRange,
@@ -23,6 +24,7 @@ import {
   readRowUid,
 } from "./sync/store.ts";
 import type {
+  CategoryTargetRow,
   EntryRuleRow,
   EntrySplitRow,
   ExpenseCategoryRow,
@@ -673,6 +675,73 @@ export function splitProblem(
   return null;
 }
 
+/** One category's plan for the month (schema v23). */
+/**
+ * The plan this month actually measures against.
+ *
+ * With rollover on, only the month BEFORE carries: unspent money adds to the
+ * plan and an overspend reduces it — subtracted once, never below zero, and
+ * never compounded (last month's plan is last month's target, not last
+ * month's rolled plan). With rollover off, the plan is the target itself.
+ */
+export function rolloverPlanCents(
+  targetCents: number,
+  lastMonthSpentCents: number,
+  rollover: boolean,
+): number {
+  if (!rollover) return targetCents;
+  const leftover = Math.max(0, targetCents - lastMonthSpentCents);
+  const overspend = Math.max(0, lastMonthSpentCents - targetCents);
+  return Math.max(0, targetCents + leftover - overspend);
+}
+
+/** What is still needed this month; negative means already over. */
+export function neededCents(planCents: number, spentCents: number): number {
+  return planCents - spentCents;
+}
+
+/** Whole months from `fromMonth` through `toMonth` (`yyyy-mm`), at least 1. */
+export function monthsBetween(fromMonth: string, toMonth: string): number {
+  const from =
+    Number(fromMonth.slice(0, 4)) * 12 + Number(fromMonth.slice(5, 7));
+  const to = Number(toMonth.slice(0, 4)) * 12 + Number(toMonth.slice(5, 7));
+  return Math.max(1, to - from + 1);
+}
+
+/**
+ * A goal-by-date's monthly amount: the goal spread over the months left and
+ * rounded UP, so the date is reached rather than nearly reached. A goal in the
+ * current month is needed in full this month, and a date already past that
+ * month is still one month (never a division by zero).
+ */
+export function goalMonthlyCents(
+  goalCents: number,
+  goalMonth: string,
+  todayMonth: string,
+): number {
+  return Math.ceil(goalCents / monthsBetween(todayMonth, goalMonth));
+}
+
+/**
+ * Moving money between two plans: the two targets after the move, or `null`.
+ *
+ * This changes TARGETS only — no entry and no limit is written — and the
+ * amount leaves one plan and joins the other, so the two still add up to the
+ * same total and neither plan is zero or below.
+ */
+export function moveTargets(
+  fromCents: number,
+  toCents: number,
+  amountCents: number,
+): { fromCents: number; toCents: number } | null {
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) return null;
+  if (fromCents - amountCents <= 0) return null;
+  return {
+    fromCents: fromCents - amountCents,
+    toCents: toCents + amountCents,
+  };
+}
+
 export interface ScheduleInput {
   name: string;
   amountCents: number;
@@ -690,6 +759,14 @@ export interface ScheduleInput {
 /** A pending draft with the name of the bill it belongs to. */
 export interface PendingScheduleDraft extends ScheduleDraftRow {
   schedule_name: string;
+}
+
+export interface TargetInput {
+  categoryId: number;
+  targetCents?: number;
+  rollover?: boolean;
+  goalCents?: number;
+  goalDate?: string;
 }
 
 export interface RecurringInput {
@@ -1147,6 +1224,193 @@ export function createBudgetRepo(driver: DataDriver) {
         "SELECT * FROM transfers ORDER BY transfer_date DESC, id DESC LIMIT ?",
         [limit],
       );
+    },
+
+    // -- Targets: what a category should cost this month ------------------
+    async listTargets(): Promise<CategoryTargetRow[]> {
+      return driver.query<CategoryTargetRow>(
+        "SELECT * FROM category_targets ORDER BY category_id",
+      );
+    },
+
+    /**
+     * Set (or replace) one category's plan.
+     *
+     * Exactly one shape is written: a monthly target, or a goal-by-date whose
+     * monthly amount is computed by {@link goalMonthlyCents}. A plan is the
+     * category's only row (`category_id` is UNIQUE), so a second save
+     * replaces the shapes it no longer uses — the row never carries both.
+     */
+    async setTarget(input: TargetInput): Promise<number> {
+      const monthly = input.targetCents;
+      const goal = input.goalCents;
+      const goalDate = input.goalDate;
+      const monthlySet =
+        monthly !== undefined && Number.isSafeInteger(monthly) && monthly > 0;
+      const goalSet =
+        goal !== undefined &&
+        Number.isSafeInteger(goal) &&
+        goal > 0 &&
+        goalDate !== undefined &&
+        isValidISODate(goalDate);
+      if (monthlySet === goalSet) {
+        throw new Error(
+          "Give the category one plan: a monthly amount, or a save-by date and its amount.",
+        );
+      }
+      const existing = (
+        await driver.query<CategoryTargetRow>(
+          "SELECT * FROM category_targets WHERE category_id = ?",
+          [input.categoryId],
+        )
+      )[0];
+      const uid = existing?.uid ?? newUid();
+      const created = todayLocal();
+      const rollover = input.rollover === true ? 1 : 0;
+      const targetCents = monthlySet ? (monthly as number) : null;
+      const goalCents = goalSet ? (goal as number) : null;
+      const date = goalSet ? (goalDate as string) : null;
+      await driver.batch([
+        {
+          sql: `INSERT INTO category_targets
+                  (uid, category_id, target_cents, rollover, goal_cents, goal_date, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(category_id) DO UPDATE SET
+                  uid = excluded.uid,
+                  target_cents = excluded.target_cents,
+                  rollover = excluded.rollover,
+                  goal_cents = excluded.goal_cents,
+                  goal_date = excluded.goal_date`,
+          params: [
+            uid,
+            input.categoryId,
+            targetCents,
+            rollover,
+            goalCents,
+            date,
+            created,
+          ],
+        },
+        ...outboxStatements([
+          {
+            table: "category_targets",
+            uid,
+            kind: existing ? "update" : "create",
+            fields: {
+              category_uid: await parentUid(
+                driver,
+                "expense_categories",
+                input.categoryId,
+              ),
+              target_cents: targetCents,
+              rollover,
+              goal_cents: goalCents,
+              goal_date: date,
+              created_at: created,
+            },
+          },
+        ]),
+      ]);
+      return readRowId(driver, "category_targets", uid);
+    },
+
+    async deleteTarget(categoryId: number): Promise<void> {
+      const existing = (
+        await driver.query<CategoryTargetRow>(
+          "SELECT * FROM category_targets WHERE category_id = ?",
+          [categoryId],
+        )
+      )[0];
+      if (!existing) return;
+      await driver.batch([
+        {
+          sql: "DELETE FROM category_targets WHERE category_id = ?",
+          params: [categoryId],
+        },
+        ...deleteStatements(
+          existing.uid
+            ? [{ table: "category_targets", uid: existing.uid }]
+            : [],
+        ),
+      ]);
+    },
+
+    /**
+     * Move money between two categories' plans, writing no entry at all.
+     *
+     * One batch: both plans move by the same amount (see
+     * {@link moveTargets}), so their sum is unchanged, and a plan never
+     * reaches zero. A plan still in its goal-by-date shape is refused — its
+     * amount is computed, not stored, so there is no number to move.
+     */
+    async moveTarget(
+      amountCents: number,
+      fromCategoryId: number,
+      toCategoryId: number,
+    ): Promise<void> {
+      if (fromCategoryId === toCategoryId) {
+        throw new Error(
+          "Choose two different categories to move money between.",
+        );
+      }
+      const rows = await driver.query<CategoryTargetRow>(
+        "SELECT * FROM category_targets WHERE category_id IN (?, ?)",
+        [fromCategoryId, toCategoryId],
+      );
+      const from = rows.find((row) => row.category_id === fromCategoryId);
+      const to = rows.find((row) => row.category_id === toCategoryId);
+      if (
+        !from ||
+        !to ||
+        from.target_cents === null ||
+        to.target_cents === null
+      ) {
+        throw new Error(
+          "Both categories need a monthly target before money can move between them.",
+        );
+      }
+      const moved = moveTargets(
+        from.target_cents,
+        to.target_cents,
+        amountCents,
+      );
+      if (!moved) {
+        throw new Error(
+          "Enter a whole amount greater than zero that leaves the first category a plan above zero.",
+        );
+      }
+      await driver.batch([
+        {
+          sql: "UPDATE category_targets SET target_cents = ? WHERE category_id = ?",
+          params: [moved.fromCents, fromCategoryId],
+        },
+        {
+          sql: "UPDATE category_targets SET target_cents = ? WHERE category_id = ?",
+          params: [moved.toCents, toCategoryId],
+        },
+        ...outboxStatements([
+          ...(from.uid
+            ? [
+                {
+                  table: "category_targets" as const,
+                  uid: from.uid,
+                  kind: "update" as const,
+                  fields: { target_cents: moved.fromCents },
+                },
+              ]
+            : []),
+          ...(to.uid
+            ? [
+                {
+                  table: "category_targets" as const,
+                  uid: to.uid,
+                  kind: "update" as const,
+                  fields: { target_cents: moved.toCents },
+                },
+              ]
+            : []),
+        ]),
+      ]);
     },
 
     // -- Rules and splits: a suggestion, and the parts of one payment -----
