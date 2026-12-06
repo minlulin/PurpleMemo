@@ -179,6 +179,37 @@ CREATE TABLE transfers (
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+-- Schema v21: a standing bill that drafts, never posts.
+CREATE TABLE schedules (
+  id INTEGER PRIMARY KEY,
+  uid TEXT,
+  name TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id INTEGER NOT NULL REFERENCES wallets(id),
+  note TEXT NOT NULL DEFAULT '',
+  day_kind TEXT NOT NULL CHECK (day_kind IN ('monthly', 'weekly')),
+  day_of_month INTEGER,
+  weekday INTEGER,
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  next_due_date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE schedule_drafts (
+  id INTEGER PRIMARY KEY,
+  uid TEXT,
+  schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+  due_date TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id INTEGER NOT NULL REFERENCES wallets(id),
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  entry_uid TEXT,
+  created_at TEXT NOT NULL
+);
 -- Business and Loans (§12.2): shops is desktop-owned, jobs and loans are
 -- create-only, and payables is §2.2 — declared so the recording and engine
 -- tests can write every one of them.

@@ -11,11 +11,14 @@ import {
   limitDisplayRows,
   limitStatus,
   monthSummaryDisplay,
+  nextDueOnOrAfter,
   prospectiveStatus,
   recurringDisplay,
   resolveEntryDate,
+  walkDueCycles,
   yearDisplay,
 } from "./budget.ts";
+import { openSyncStore } from "./sync/testSchema.ts";
 
 /** Args of the first recorded call to `method` (tests always call it once). */
 function argsOf(driver: MockDriver, method: keyof DataDriver): unknown[] {
@@ -1122,4 +1125,236 @@ test("convertEntry: the other direction moves expense -> income", async () => {
   }[];
   assert.match(statements[0]?.sql ?? "", /DELETE FROM expense_entries/);
   assert.match(statements[1]?.sql ?? "", /INSERT INTO income_entries/);
+});
+
+// -- Schema v21: standing bills that DRAFT, never post (D1) -----------------
+test("a monthly bill keeps its own day across a short month", () => {
+  const rent = {
+    day_kind: "monthly" as const,
+    day_of_month: 31,
+    weekday: null,
+  };
+  assert.equal(nextDueOnOrAfter(rent, "2026-01-31"), "2026-01-31");
+  assert.equal(
+    nextDueOnOrAfter(rent, "2026-02-01"),
+    "2026-02-28",
+    "February clamps to its own last day",
+  );
+  assert.equal(
+    nextDueOnOrAfter(rent, "2026-03-01"),
+    "2026-03-31",
+    "the 31st comes back after a clamped month",
+  );
+  assert.equal(
+    nextDueOnOrAfter(rent, "2028-02-01"),
+    "2028-02-29",
+    "a leap February keeps the 29th",
+  );
+});
+
+test("a weekly bill asks for the next chosen weekday", () => {
+  const fridays = {
+    day_kind: "weekly" as const,
+    day_of_month: null,
+    weekday: 5,
+  };
+  assert.equal(nextDueOnOrAfter(fridays, "2026-12-04"), "2026-12-04");
+  assert.equal(
+    nextDueOnOrAfter(fridays, "2026-12-05"),
+    "2026-12-11",
+    "a day past Friday waits for the next one",
+  );
+});
+
+test("every missed cycle owes one draft, and the schedule moves past them", () => {
+  const rent = { day_kind: "monthly" as const, day_of_month: 1, weekday: null };
+  const walk = walkDueCycles(rent, "2026-09-01", "2026-12-05");
+  assert.deepEqual(walk.occurrences, [
+    "2026-09-01",
+    "2026-10-01",
+    "2026-11-01",
+    "2026-12-01",
+  ]);
+  assert.equal(walk.nextDueDate, "2027-01-01");
+});
+
+test("a schedule left alone stops at the cap and resumes exactly there", () => {
+  // 2020-01-01 .. 2026-12-05 is 84 monthly cycles: the walk answers with
+  // the first five and leaves `next_due_date` on the sixth, so a later open
+  // continues where this one stopped instead of skipping money.
+  const walk = walkDueCycles(
+    { day_kind: "monthly", day_of_month: 1, weekday: null },
+    "2020-01-01",
+    "2026-12-05",
+    null,
+    5,
+  );
+  assert.equal(walk.occurrences.length, 5);
+  assert.equal(walk.nextDueDate, "2020-06-01");
+});
+
+test("a schedule past its end date stops asking", () => {
+  const walk = walkDueCycles(
+    { day_kind: "monthly", day_of_month: 1, weekday: null },
+    "2026-09-01",
+    "2026-12-05",
+    "2026-10-31",
+  );
+  assert.deepEqual(walk.occurrences, ["2026-09-01", "2026-10-01"]);
+  assert.equal(walk.nextDueDate, "2026-11-01");
+});
+
+/** A real store with one cash wallet and one Rent category, ids 1 and 1. */
+function scheduleStore(): ReturnType<typeof openSyncStore> {
+  const store = openSyncStore();
+  store.db.exec(`
+    INSERT INTO wallets (uid, name, created_at, kind, opening_balance_cents)
+      VALUES ('wallet-cash', 'Cash', '2026-12-01', 'cash', 0);
+    INSERT INTO expense_categories (uid, name, created_at)
+      VALUES ('cat-rent', 'Rent', '2026-12-01');
+  `);
+  return store;
+}
+
+function countRows(
+  db: ReturnType<typeof openSyncStore>["db"],
+  sql: string,
+): number {
+  const row = db.prepare(sql).get() as { n: number };
+  return row.n;
+}
+
+async function rentSchedule(
+  budget: ReturnType<typeof createBudgetRepo>,
+  startDate: string,
+): Promise<number> {
+  return budget.createSchedule({
+    name: "Rent",
+    amountCents: 250_000,
+    categoryId: 1,
+    walletId: 1,
+    dayKind: "monthly",
+    dayOfMonth: 1,
+    startDate,
+  });
+}
+
+test("opening twice drafts one per missed month and writes no money", async () => {
+  const store = scheduleStore();
+  const budget = createBudgetRepo(store.driver);
+  const id = await rentSchedule(budget, "2026-10-01");
+  assert.equal(
+    countRows(store.db, "SELECT COUNT(*) AS n FROM expense_entries"),
+    0,
+    "a schedule never posts money",
+  );
+  assert.equal(
+    await budget.draftDueSchedules("2026-12-05"),
+    3,
+    "October, November and December each owe one draft",
+  );
+  assert.equal(
+    countRows(store.db, "SELECT COUNT(*) AS n FROM schedule_drafts"),
+    3,
+  );
+  assert.equal(
+    await budget.draftDueSchedules("2026-12-05"),
+    0,
+    "a second open on the same day drafts nothing twice",
+  );
+  assert.equal(
+    countRows(store.db, "SELECT COUNT(*) AS n FROM schedule_drafts"),
+    3,
+  );
+  const sched = store.db
+    .prepare("SELECT next_due_date FROM schedules WHERE id = ?")
+    .get(id) as { next_due_date: string };
+  assert.equal(sched.next_due_date, "2027-01-01");
+  assert.equal(
+    countRows(store.db, "SELECT COUNT(*) AS n FROM expense_entries"),
+    0,
+    "drafting still writes no money",
+  );
+});
+
+test("approving a draft writes its expense row once, and only once", async () => {
+  const store = scheduleStore();
+  const budget = createBudgetRepo(store.driver);
+  await rentSchedule(budget, "2026-12-01");
+  await budget.draftDueSchedules("2026-12-05");
+  const pending = await budget.listPendingDrafts();
+  assert.equal(pending.length, 1);
+  const draft = pending[0];
+  assert.ok(draft);
+  assert.equal(draft.schedule_name, "Rent");
+  await budget.approveDraft(draft.id);
+  const entries = store.db
+    .prepare("SELECT amount_cents, entry_date, note FROM expense_entries")
+    .all() as { amount_cents: number; entry_date: string; note: string }[];
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]?.amount_cents, 250_000);
+  assert.equal(entries[0]?.entry_date, "2026-12-01");
+  const settled = store.db
+    .prepare("SELECT status, entry_uid FROM schedule_drafts WHERE id = ?")
+    .get(draft.id) as { status: string; entry_uid: string | null };
+  assert.equal(settled.status, "approved");
+  assert.ok(settled.entry_uid, "the draft names the entry it wrote");
+  await budget.approveDraft(draft.id);
+  assert.equal(
+    countRows(store.db, "SELECT COUNT(*) AS n FROM expense_entries"),
+    1,
+    "approving twice writes money once",
+  );
+});
+
+test("a skip dismisses a draft without writing money", async () => {
+  const store = scheduleStore();
+  const budget = createBudgetRepo(store.driver);
+  await rentSchedule(budget, "2026-12-01");
+  await budget.draftDueSchedules("2026-12-05");
+  const [draft] = await budget.listPendingDrafts();
+  assert.ok(draft);
+  await budget.skipDraft(draft.id);
+  assert.deepEqual(await budget.listPendingDrafts(), []);
+  assert.equal(
+    countRows(store.db, "SELECT COUNT(*) AS n FROM expense_entries"),
+    0,
+    "skipping writes no money",
+  );
+});
+
+test("a drafted amount can be corrected before it is approved", async () => {
+  const store = scheduleStore();
+  const budget = createBudgetRepo(store.driver);
+  await rentSchedule(budget, "2026-12-01");
+  await budget.draftDueSchedules("2026-12-05");
+  const [draft] = await budget.listPendingDrafts();
+  assert.ok(draft);
+  await budget.updateDraft(draft.id, { amountCents: 260_000 });
+  await budget.approveDraft(draft.id);
+  const row = store.db
+    .prepare("SELECT amount_cents FROM expense_entries")
+    .get() as { amount_cents: number };
+  assert.equal(
+    row.amount_cents,
+    260_000,
+    "the approval writes the corrected amount",
+  );
+});
+
+test("a schedule still owing a decision refuses deletion, then deletes", async () => {
+  const store = scheduleStore();
+  const budget = createBudgetRepo(store.driver);
+  const id = await rentSchedule(budget, "2026-12-01");
+  await budget.draftDueSchedules("2026-12-05");
+  await assert.rejects(
+    () => budget.deleteSchedule(id),
+    /draft/,
+    "a pending draft is a decision the person still has to make",
+  );
+  const [draft] = await budget.listPendingDrafts();
+  assert.ok(draft);
+  await budget.skipDraft(draft.id);
+  await budget.deleteSchedule(id);
+  assert.equal(countRows(store.db, "SELECT COUNT(*) AS n FROM schedules"), 0);
 });

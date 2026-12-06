@@ -1104,6 +1104,13 @@ export const FOREIGN_KEYS: Partial<
     to_wallet_uid: "wallets",
     fee_category_uid: "expense_categories",
   },
+  // Schema v21: a draft belongs to the schedule that owes it and names the
+  // category and wallet the approval would write money into.
+  schedule_drafts: {
+    schedule_uid: "schedules",
+    category_uid: "expense_categories",
+    wallet_uid: "wallets",
+  },
 };
 
 /**
@@ -1128,6 +1135,11 @@ export const LOCAL_FOREIGN_KEYS: Partial<
     from_wallet_id: "wallets",
     to_wallet_id: "wallets",
     fee_category_id: "expense_categories",
+  },
+  schedule_drafts: {
+    schedule_id: "schedules",
+    category_id: "expense_categories",
+    wallet_id: "wallets",
   },
 };
 

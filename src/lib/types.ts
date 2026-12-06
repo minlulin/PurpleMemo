@@ -143,6 +143,58 @@ export interface RecurringPaymentRow {
   created_at: string;
 }
 
+/** How often a standing bill falls due (schema v21). */
+export type ScheduleDayKind = "monthly" | "weekly";
+
+/** What became of a schedule's draft (schema v21). */
+export type ScheduleDraftStatus = "pending" | "approved" | "skipped";
+
+/**
+ * One `schedules` row (schema v21): a standing bill that DRAFTS.
+ *
+ * It is a definition, not money. A due cycle becomes a `schedule_drafts` row
+ * the person approves, and approving writes an ordinary expense row (owner
+ * decision D1: a schedule never posts money on its own).
+ */
+export interface ScheduleRow {
+  id: number;
+  /** The record's cross-device identity, minted at creation. */
+  uid: string | null;
+  name: string;
+  amount_cents: number;
+  category_id: number;
+  wallet_id: number;
+  note: string;
+  day_kind: ScheduleDayKind;
+  /** `1`–`31` for a monthly schedule; NULL for a weekly one. */
+  day_of_month: number | null;
+  /** ISO weekday (`1` = Monday … `7` = Sunday); NULL for a monthly one. */
+  weekday: number | null;
+  start_date: string; // yyyy-mm-dd
+  end_date: string | null; // yyyy-mm-dd, NULL = never ends
+  active: number; // 0 | 1
+  /** The next cycle a draft is owed for; advanced as drafts are made. */
+  next_due_date: string; // yyyy-mm-dd
+  created_at: string;
+}
+
+/** One `schedule_drafts` row (schema v21): money owed and NOT yet written. */
+export interface ScheduleDraftRow {
+  id: number;
+  uid: string | null;
+  schedule_id: number;
+  /** The cycle this draft is for — the day the money was owed. */
+  due_date: string; // yyyy-mm-dd
+  amount_cents: number;
+  category_id: number;
+  wallet_id: number;
+  note: string;
+  status: ScheduleDraftStatus;
+  /** The expense row an approval wrote; NULL until then. */
+  entry_uid: string | null;
+  created_at: string;
+}
+
 export interface ShopRow {
   id: number;
   /** Cross-device identity (§1.1); NULL only on a pre-v7 row. */

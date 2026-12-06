@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import {
   IconBudget,
   IconCalendar,
@@ -49,10 +50,23 @@ import type {
   IncomeCategoryRow,
   RecurringFrequency,
   RecurringPaymentRow,
+  ScheduleDayKind,
+  ScheduleRow,
   TransferRow,
   WalletKind,
   WalletRow,
 } from "../lib/types.ts";
+
+/** Monday-first, the order the `weekday.*` keys are declared in. */
+const WEEKDAY_KEYS = [
+  "weekday.mon",
+  "weekday.tue",
+  "weekday.wed",
+  "weekday.thu",
+  "weekday.fri",
+  "weekday.sat",
+  "weekday.sun",
+] as const;
 
 type BudgetView =
   | "entries"
@@ -177,22 +191,38 @@ function ManageView() {
   const [addingExpense, setAddingExpense] = useState(false);
   const addIncomeRef = useRef(false);
   const [addingIncome, setAddingIncome] = useState(false);
+  // Standing bills (schema v21): a definition that DRAFTS, never posts.
+  const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
+  const [scheduleName, setScheduleName] = useState("");
+  const [scheduleAmount, setScheduleAmount] = useState("");
+  const [scheduleCategory, setScheduleCategory] = useState<number | "">("");
+  const [scheduleWallet, setScheduleWallet] = useState<number | "">("");
+  const [scheduleDayKind, setScheduleDayKind] =
+    useState<ScheduleDayKind>("monthly");
+  const [scheduleDay, setScheduleDay] = useState("1");
+  const [scheduleWeekday, setScheduleWeekday] = useState("5");
+  const [scheduleStart, setScheduleStart] = useState(() => todayLocal());
+  const addScheduleRef = useRef(false);
+  const [addingSchedule, setAddingSchedule] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [ws, ec, ic, walletBalances, transferRows] = await Promise.all([
-        budgetRepo.listWallets(),
-        budgetRepo.listExpenseCategories(),
-        budgetRepo.listIncomeCategories(),
-        // Every wallet's balance in one grouped query. The old
-        // shape issued `walletBalanceCents` once per wallet on first paint —
-        // N IPC round trips through the single SQL mutex to draw one list.
-        budgetRepo.listWalletBalances(),
-        budgetRepo.listTransfers(),
-      ]);
+      const [ws, ec, ic, walletBalances, transferRows, scheduleRows] =
+        await Promise.all([
+          budgetRepo.listWallets(),
+          budgetRepo.listExpenseCategories(),
+          budgetRepo.listIncomeCategories(),
+          // Every wallet's balance in one grouped query. The old
+          // shape issued `walletBalanceCents` once per wallet on first paint —
+          // N IPC round trips through the single SQL mutex to draw one list.
+          budgetRepo.listWalletBalances(),
+          budgetRepo.listTransfers(),
+          budgetRepo.listSchedules(true),
+        ]);
       setWallets(ws);
       setBalances(walletBalances);
       setTransfers(transferRows);
+      setSchedules(scheduleRows);
       setExpenseCats(ec);
       setIncomeCats(ic);
       setError(null);
@@ -267,6 +297,68 @@ function ManageView() {
     } finally {
       addIncomeRef.current = false;
       setAddingIncome(false);
+    }
+  };
+
+  /**
+   * Create a standing bill: a name, an amount, where it goes, and when it
+   * falls due. It writes no money — the draft job does that later, and only
+   * a draft the person approves becomes an expense row (owner decision D1).
+   */
+  const addSchedule = async () => {
+    if (addScheduleRef.current) return;
+    const name = cleanName(scheduleName);
+    const amount = parseMMK(scheduleAmount);
+    if (
+      !name ||
+      amount === null ||
+      scheduleCategory === "" ||
+      scheduleWallet === ""
+    ) {
+      setError(t("budget.scheduleIncomplete"));
+      return;
+    }
+    addScheduleRef.current = true;
+    setAddingSchedule(true);
+    try {
+      await budgetRepo.createSchedule({
+        name,
+        amountCents: amount,
+        categoryId: scheduleCategory,
+        walletId: scheduleWallet,
+        dayKind: scheduleDayKind,
+        dayOfMonth: scheduleDayKind === "monthly" ? Number(scheduleDay) : null,
+        weekday: scheduleDayKind === "weekly" ? Number(scheduleWeekday) : null,
+        startDate: scheduleStart,
+      });
+      setScheduleName("");
+      setScheduleAmount("");
+      await refresh();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      addScheduleRef.current = false;
+      setAddingSchedule(false);
+    }
+  };
+
+  /** Pause or resume a standing bill; its drafts follow from `active`. */
+  const toggleSchedule = async (id: number, active: boolean) => {
+    try {
+      await budgetRepo.setScheduleActive(id, active);
+      await refresh();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
+  /** Delete refuses while a draft is still waiting for a decision. */
+  const removeSchedule = async (id: number) => {
+    try {
+      await budgetRepo.deleteSchedule(id);
+      await refresh();
+    } catch (e) {
+      setError(errText(e));
     }
   };
 
@@ -684,6 +776,172 @@ function ManageView() {
             }
           >
             {t("budget.addTransfer")}
+          </button>
+        </form>
+      </section>
+
+      <section
+        aria-label={t("budget.schedulesHeading")}
+        className="surface-card"
+      >
+        <div className="dash-card-head">
+          <div className="dash-card-title">
+            <IconCalendar className="icon" />
+            <h2 className="side-heading">{t("budget.schedulesHeading")}</h2>
+            <HelpTip text={t("budget.schedulesHint")} />
+          </div>
+          <span className="badge">{schedules.length}</span>
+        </div>
+        {schedules.length === 0 ? (
+          <p className="muted">{t("budget.noSchedules")}</p>
+        ) : (
+          <ul className="budget-list">
+            {schedules.map((s) => (
+              <li key={s.id} className="budget-row">
+                <div className="row-main">
+                  <span className="row-title">
+                    <b>{s.name}</b>
+                  </span>
+                  <span className="row-sub figure">
+                    {formatMMK(s.amount_cents)} ·{" "}
+                    {s.day_kind === "monthly"
+                      ? t("budget.scheduleMonthlyDay", {
+                          day: s.day_of_month ?? 1,
+                        })
+                      : t("budget.scheduleWeeklyDay", {
+                          day: t(
+                            WEEKDAY_KEYS[(s.weekday ?? 1) - 1] ?? "weekday.mon",
+                          ),
+                        })}
+                  </span>
+                </div>
+                {s.active === 0 ? (
+                  <span className="badge">{t("budget.schedulePaused")}</span>
+                ) : null}
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => void toggleSchedule(s.id, s.active === 0)}
+                  >
+                    {s.active === 0
+                      ? t("budget.scheduleResume")
+                      : t("budget.schedulePause")}
+                  </button>
+                  <ConfirmButton
+                    className="btn btn-ghost"
+                    what={t("budget.deleteWhat", {
+                      kind: t("budget.scheduleNoun"),
+                      name: s.name,
+                    })}
+                    onConfirm={() => removeSchedule(s.id)}
+                  >
+                    {t("common.delete")}
+                  </ConfirmButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addSchedule();
+          }}
+        >
+          <input
+            aria-label={t("budget.scheduleNameAria")}
+            placeholder={t("budget.scheduleName")}
+            value={scheduleName}
+            onChange={(e) => setScheduleName(e.target.value)}
+          />
+          <input
+            aria-label={t("budget.scheduleAmountAria")}
+            inputMode="decimal"
+            placeholder={t("budget.scheduleAmount")}
+            value={scheduleAmount}
+            onChange={(e) => setScheduleAmount(e.target.value)}
+          />
+          <select
+            aria-label={t("budget.scheduleCategoryAria")}
+            value={scheduleCategory}
+            onChange={(e) =>
+              setScheduleCategory(
+                e.target.value === "" ? "" : Number(e.target.value),
+              )
+            }
+          >
+            <option value="">{t("budget.scheduleCategory")}</option>
+            {expenseCats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("budget.scheduleWalletAria")}
+            value={scheduleWallet}
+            onChange={(e) =>
+              setScheduleWallet(
+                e.target.value === "" ? "" : Number(e.target.value),
+              )
+            }
+          >
+            <option value="">{t("budget.scheduleWallet")}</option>
+            {wallets.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("budget.scheduleDayKindAria")}
+            value={scheduleDayKind}
+            onChange={(e) =>
+              setScheduleDayKind(e.target.value as ScheduleDayKind)
+            }
+          >
+            <option value="monthly">{t("budget.scheduleMonthly")}</option>
+            <option value="weekly">{t("budget.scheduleWeekly")}</option>
+          </select>
+          {scheduleDayKind === "monthly" ? (
+            <input
+              aria-label={t("budget.scheduleDayAria")}
+              inputMode="numeric"
+              placeholder={t("budget.scheduleDayLabel")}
+              value={scheduleDay}
+              onChange={(e) => setScheduleDay(e.target.value)}
+            />
+          ) : (
+            <select
+              aria-label={t("budget.scheduleWeekdayAria")}
+              value={scheduleWeekday}
+              onChange={(e) => setScheduleWeekday(e.target.value)}
+            >
+              {WEEKDAY_KEYS.map((key, index) => (
+                <option key={key} value={index + 1}>
+                  {t(key)}
+                </option>
+              ))}
+            </select>
+          )}
+          <input
+            type="date"
+            aria-label={t("budget.scheduleStartAria")}
+            value={scheduleStart}
+            onChange={(e) => setScheduleStart(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={
+              addingSchedule ||
+              !cleanName(scheduleName) ||
+              parseMMK(scheduleAmount) === null
+            }
+          >
+            {t("budget.addSchedule")}
           </button>
         </form>
       </section>

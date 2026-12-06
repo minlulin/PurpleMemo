@@ -137,7 +137,7 @@ function mib(bytes: number): number {
 }
 
 /**
- * The 34 data tables (the 35th, notes_fts, is trigger-maintained).
+ * The 36 data tables (the 37th, notes_fts, is trigger-maintained).
  *
  * The nine device-local sync-storage tables (`sync_*`, schema v8-v12) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
@@ -156,6 +156,10 @@ export const BACKUP_TABLES = [
   // Schema v20: money moving between wallets. Carried so a restore brings
   // the transfers back with the balances they explain.
   "transfers",
+  // Schema v21: a standing bill and the drafts it owes. Carried so a restore
+  // brings back what the person still has to decide about.
+  "schedules",
+  "schedule_drafts",
   "expense_limits",
   "recurring_payments",
   "shops",
@@ -504,17 +508,19 @@ export async function buildBackupZip(
 function upgradeBackupData(payload: BackupPayload): BackupPayload {
   switch (payload.version) {
     case BACKUP_FORMAT_VERSION:
-      // The format number stays 5 for schema v19 and v20: `saved_filters` and
-      // `transfers` are additive tables, and a v5 archive written before them
-      // simply lacks the key. Filling them here keeps the old archive
-      // importable without inventing a new format number; every other missing
-      // table is still refused by the completeness check.
+      // The format number stays 5 for schema v19, v20 and v21: `saved_filters`,
+      // `transfers` and the v21 schedule pair are additive tables, and a v5
+      // archive written before them simply lacks the key. Filling them here
+      // keeps the old archive importable without inventing a new format number;
+      // every other missing table is still refused by the completeness check.
       return {
         ...payload,
         data: {
           ...payload.data,
           saved_filters: payload.data.saved_filters ?? [],
           transfers: payload.data.transfers ?? [],
+          schedules: payload.data.schedules ?? [],
+          schedule_drafts: payload.data.schedule_drafts ?? [],
         },
       };
     case 1:
@@ -814,7 +820,12 @@ function validateVaultVerifier(payload: BackupPayload): void {
  * The tables whose absence a current-format archive may not be refused for
  * (schema v19 and v20, format still v5). The upgrade fills each one in.
  */
-const ADDITIVE_TABLES = new Set(["saved_filters", "transfers"]);
+const ADDITIVE_TABLES = new Set([
+  "saved_filters",
+  "transfers",
+  "schedules",
+  "schedule_drafts",
+]);
 
 function parseBackupJson(text: string): BackupPayload {
   let raw: unknown;

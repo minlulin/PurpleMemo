@@ -7,7 +7,13 @@
 // loop).
 
 import type { BatchStatement, DataDriver } from "../data/driver.ts";
-import { advanceDate, monthRange, todayLocal, yearRange } from "./dates.ts";
+import {
+  addDays,
+  advanceDate,
+  monthRange,
+  todayLocal,
+  yearRange,
+} from "./dates.ts";
 import { createKeyedMutex } from "./mutex.ts";
 import {
   deleteStatements,
@@ -23,6 +29,9 @@ import type {
   IncomeCategoryRow,
   RecurringFrequency,
   RecurringPaymentRow,
+  ScheduleDayKind,
+  ScheduleDraftRow,
+  ScheduleRow,
   TransferRow,
   WalletKind,
   WalletRow,
@@ -491,6 +500,120 @@ export function dueOccurrences(
   return out;
 }
 
+/** Hard cap on the drafts one schedule may owe at a single open. */
+export const SCHEDULE_DRAFT_MAX = 60;
+
+/** When a schedule falls due — the same two shapes the table's CHECK allows. */
+export interface SchedulePattern {
+  day_kind: ScheduleDayKind;
+  day_of_month: number | null;
+  weekday: number | null;
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** The calendar day count of `year`-`month` (`1` = January). */
+function monthLength(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** ISO weekday of a local `yyyy-mm-dd` (`1` = Monday … `7` = Sunday). */
+export function isoWeekday(date: string): number {
+  const parts = date.split("-");
+  const weekday = new Date(
+    Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])),
+  ).getUTCDay();
+  return weekday === 0 ? 7 : weekday;
+}
+
+/**
+ * The first day a pattern falls due on or after `from`.
+ *
+ * A monthly pattern keeps its own day: the 31st is clamped to a month's last
+ * day (28 or 29 in February) and is the 31st again in March, because every
+ * step asks for the month's own clamp instead of walking on from the previous
+ * clamped day. A weekly pattern asks for the next chosen ISO weekday.
+ */
+export function nextDueOnOrAfter(
+  pattern: SchedulePattern,
+  from: string,
+): string {
+  if (pattern.day_kind === "weekly") {
+    const weekday = pattern.weekday ?? 1;
+    return addDays(from, (weekday - isoWeekday(from) + 7) % 7);
+  }
+  const day = pattern.day_of_month ?? 1;
+  let year = Number(from.slice(0, 4));
+  let month = Number(from.slice(5, 7));
+  for (let step = 0; step < 480; step += 1) {
+    const candidate = `${year}-${pad2(month)}-${pad2(Math.min(day, monthLength(year, month)))}`;
+    if (candidate >= from) return candidate;
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return from;
+}
+
+export interface DueWalk {
+  /** The cycles owed on or before the day asked about, oldest first. */
+  occurrences: string[];
+  /** The next cycle not drafted yet — where the schedule goes next. */
+  nextDueDate: string;
+}
+
+/**
+ * The cycles a schedule owes up to and including `today`, oldest first.
+ *
+ * One draft per missed cycle (owner decision D1), capped so a schedule left
+ * alone for years cannot turn one open into thousands of rows: when the cap is
+ * reached, `nextDueDate` is the first cycle not drafted, so a later open
+ * continues exactly there.
+ */
+export function walkDueCycles(
+  pattern: SchedulePattern,
+  nextDueDate: string,
+  today: string,
+  endDate: string | null = null,
+  cap = SCHEDULE_DRAFT_MAX,
+): DueWalk {
+  const occurrences: string[] = [];
+  let due = nextDueDate;
+  while (
+    due <= today &&
+    (endDate === null || due <= endDate) &&
+    occurrences.length < cap
+  ) {
+    occurrences.push(due);
+    due = nextDueOnOrAfter(pattern, addDays(due, 1));
+  }
+  return { occurrences, nextDueDate: due };
+}
+
+/** One standing bill's input — what a new schedule is created from. */
+export interface ScheduleInput {
+  name: string;
+  amountCents: number;
+  categoryId: number;
+  walletId: number;
+  note?: string;
+  dayKind: ScheduleDayKind;
+  dayOfMonth?: number | null;
+  weekday?: number | null;
+  startDate: string;
+  endDate?: string | null;
+  active?: boolean;
+}
+
+/** A pending draft with the name of the bill it belongs to. */
+export interface PendingScheduleDraft extends ScheduleDraftRow {
+  schedule_name: string;
+}
+
 export interface RecurringInput {
   title: string;
   amountCents: number;
@@ -858,6 +981,410 @@ export function createBudgetRepo(driver: DataDriver) {
         "SELECT * FROM transfers ORDER BY transfer_date DESC, id DESC LIMIT ?",
         [limit],
       );
+    },
+
+    // -- Schedules: standing bills that draft, never post ----------------
+    /** Every schedule, soonest due first; paused ones only on request. */
+    async listSchedules(includeInactive = false): Promise<ScheduleRow[]> {
+      return driver.query<ScheduleRow>(
+        includeInactive
+          ? "SELECT * FROM schedules ORDER BY next_due_date, id"
+          : "SELECT * FROM schedules WHERE active = 1 ORDER BY next_due_date, id",
+      );
+    },
+
+    /**
+     * Create a schedule. It writes NO money — only the definition and the
+     * first date a draft is owed for, which the draft job walks from.
+     */
+    async createSchedule(input: ScheduleInput): Promise<number> {
+      const created = todayLocal();
+      const uid = newUid();
+      const pattern: SchedulePattern = {
+        day_kind: input.dayKind,
+        day_of_month: input.dayOfMonth ?? null,
+        weekday: input.weekday ?? null,
+      };
+      const nextDueDate = nextDueOnOrAfter(pattern, input.startDate);
+      const active = input.active === false ? 0 : 1;
+      await driver.batch([
+        {
+          sql: `INSERT INTO schedules
+                  (uid, name, amount_cents, category_id, wallet_id, note,
+                   day_kind, day_of_month, weekday, start_date, end_date, active,
+                   next_due_date, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params: [
+            uid,
+            input.name,
+            input.amountCents,
+            input.categoryId,
+            input.walletId,
+            input.note ?? "",
+            pattern.day_kind,
+            pattern.day_of_month,
+            pattern.weekday,
+            input.startDate,
+            input.endDate ?? null,
+            active,
+            nextDueDate,
+            created,
+          ],
+        },
+        ...outboxStatements([
+          {
+            table: "schedules",
+            uid,
+            kind: "create",
+            fields: {
+              name: input.name,
+              amount_cents: input.amountCents,
+              category_uid: await parentUid(
+                driver,
+                "expense_categories",
+                input.categoryId,
+              ),
+              wallet_uid: await parentUid(driver, "wallets", input.walletId),
+              note: input.note ?? "",
+              day_kind: pattern.day_kind,
+              day_of_month: pattern.day_of_month,
+              weekday: pattern.weekday,
+              start_date: input.startDate,
+              end_date: input.endDate ?? null,
+              active,
+              next_due_date: nextDueDate,
+              created_at: created,
+            },
+          },
+        ]),
+      ]);
+      return readRowId(driver, "schedules", uid);
+    },
+
+    /** Pause or resume a schedule; resuming drafts from the date it holds. */
+    async setScheduleActive(id: number, active: boolean): Promise<void> {
+      const uid = await readRowUid(driver, "schedules", id);
+      await driver.batch([
+        {
+          sql: "UPDATE schedules SET active = ? WHERE id = ?",
+          params: [active ? 1 : 0, id],
+        },
+        ...outboxStatements(
+          uid
+            ? [
+                {
+                  table: "schedules" as const,
+                  uid,
+                  kind: "update",
+                  fields: { active: active ? 1 : 0 },
+                },
+              ]
+            : [],
+        ),
+      ]);
+    },
+
+    /**
+     * Delete a schedule — only while it owes no pending draft.
+     *
+     * A pending draft is money the person still has to decide about; deleting
+     * the definition underneath it would either lose that decision or leave a
+     * draft pointing at nothing (the FK would cascade it away). Approve or
+     * skip first, then delete.
+     */
+    async deleteSchedule(id: number): Promise<void> {
+      const pending = await driver.query<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM schedule_drafts WHERE schedule_id = ? AND status = 'pending'",
+        [id],
+      );
+      const owed = pending[0]?.n ?? 0;
+      if (owed > 0) {
+        throw new Error(
+          `This schedule still has ${owed} draft${owed === 1 ? "" : "s"} to approve or skip. Decide those first, then delete it.`,
+        );
+      }
+      const uid = await readRowUid(driver, "schedules", id);
+      await driver.batch([
+        {
+          sql: "DELETE FROM schedule_drafts WHERE schedule_id = ?",
+          params: [id],
+        },
+        { sql: "DELETE FROM schedules WHERE id = ?", params: [id] },
+        ...deleteStatements(uid ? [{ table: "schedules", uid }] : []),
+      ]);
+    },
+
+    /**
+     * Draft every cycle the active schedules owe up to `today`.
+     *
+     * Called when the app opens and when the day rolls over — never by a
+     * timer that posts money. One draft per missed cycle (D1), all in one
+     * batch with each schedule's advanced `next_due_date`, so a half-run
+     * cannot leave a schedule advanced past a draft it never made.
+     *
+     * A cycle that already has a draft is not drafted twice: the pairs are
+     * read once and skipped, which is what makes a second open on the same
+     * day a no-op rather than a duplicate.
+     */
+    async draftDueSchedules(today = todayLocal()): Promise<number> {
+      const schedules = await driver.query<ScheduleRow>(
+        "SELECT * FROM schedules WHERE active = 1 ORDER BY next_due_date, id",
+      );
+      if (schedules.length === 0) return 0;
+      const existing = await driver.query<{
+        schedule_id: number;
+        due_date: string;
+      }>("SELECT schedule_id, due_date FROM schedule_drafts");
+      const seen = new Set(
+        existing.map((row) => `${row.schedule_id}|${row.due_date}`),
+      );
+      const created = todayLocal();
+      const statements: BatchStatement[] = [];
+      const ops: OutboxEntry[] = [];
+      let drafted = 0;
+      for (const schedule of schedules) {
+        const walk = walkDueCycles(
+          schedule,
+          schedule.next_due_date,
+          today,
+          schedule.end_date,
+        );
+        for (const due of walk.occurrences) {
+          if (seen.has(`${schedule.id}|${due}`)) continue;
+          const uid = newUid();
+          statements.push({
+            sql: `INSERT INTO schedule_drafts
+                    (uid, schedule_id, due_date, amount_cents, category_id,
+                     wallet_id, note, status, entry_uid, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?)`,
+            params: [
+              uid,
+              schedule.id,
+              due,
+              schedule.amount_cents,
+              schedule.category_id,
+              schedule.wallet_id,
+              schedule.note,
+              created,
+            ],
+          });
+          ops.push({
+            table: "schedule_drafts",
+            uid,
+            kind: "create",
+            fields: {
+              schedule_uid: schedule.uid,
+              due_date: due,
+              amount_cents: schedule.amount_cents,
+              category_uid: await parentUid(
+                driver,
+                "expense_categories",
+                schedule.category_id,
+              ),
+              wallet_uid: await parentUid(
+                driver,
+                "wallets",
+                schedule.wallet_id,
+              ),
+              note: schedule.note,
+              status: "pending",
+              entry_uid: null,
+              created_at: created,
+            },
+          });
+          drafted += 1;
+        }
+        // Past its end date the schedule stops asking, and it stays stopped.
+        const ended =
+          schedule.end_date !== null && walk.nextDueDate > schedule.end_date;
+        const active = ended ? 0 : schedule.active;
+        if (
+          walk.nextDueDate !== schedule.next_due_date ||
+          active !== schedule.active
+        ) {
+          statements.push({
+            sql: "UPDATE schedules SET next_due_date = ?, active = ? WHERE id = ?",
+            params: [walk.nextDueDate, active, schedule.id],
+          });
+          if (schedule.uid) {
+            ops.push({
+              table: "schedules",
+              uid: schedule.uid,
+              kind: "update",
+              fields: { next_due_date: walk.nextDueDate, active },
+            });
+          }
+        }
+      }
+      if (statements.length > 0) {
+        await driver.batch([...statements, ...outboxStatements(ops)]);
+      }
+      return drafted;
+    },
+
+    /** The drafts waiting for a decision, oldest cycle first. */
+    async listPendingDrafts(): Promise<PendingScheduleDraft[]> {
+      return driver.query<PendingScheduleDraft>(
+        `SELECT d.*, s.name AS schedule_name
+           FROM schedule_drafts d
+           JOIN schedules s ON s.id = d.schedule_id
+          WHERE d.status = 'pending'
+          ORDER BY d.due_date, d.id`,
+      );
+    },
+
+    /**
+     * Approve a pending draft: write an ordinary expense row through the one
+     * ledger insert shape, and mark the draft approved with the uid it wrote.
+     *
+     * One batch, so the money and the decision that produced it land
+     * together — a draft marked approved with no entry would hide a payment
+     * that never happened, and an entry with the draft still pending would
+     * offer to write it a second time.
+     */
+    async approveDraft(id: number): Promise<void> {
+      return mutex.withLock(`draft:${id}`, async () => {
+        const rows = await driver.query<ScheduleDraftRow>(
+          "SELECT * FROM schedule_drafts WHERE id = ?",
+          [id],
+        );
+        const draft = rows[0];
+        if (!draft) throw new Error(`schedule draft ${id} not found`);
+        if (draft.status !== "pending") return;
+        const created = todayLocal();
+        const entryUid = newUid();
+        const entry = {
+          amountCents: draft.amount_cents,
+          categoryId: draft.category_id,
+          walletId: draft.wallet_id,
+          entryDate: draft.due_date,
+          note: draft.note,
+          uid: entryUid,
+          createdAt: created,
+        };
+        await driver.batch([
+          ledgerInsertStatement("expense", entry),
+          {
+            sql: "UPDATE schedule_drafts SET status = 'approved', entry_uid = ? WHERE id = ?",
+            params: [entryUid, id],
+          },
+          ...outboxStatements([
+            await ledgerCreateEntry(driver, "expense", entry),
+            ...(draft.uid
+              ? [
+                  {
+                    table: "schedule_drafts" as const,
+                    uid: draft.uid,
+                    kind: "update" as const,
+                    fields: { status: "approved", entry_uid: entryUid },
+                  },
+                ]
+              : []),
+          ]),
+        ]);
+      });
+    },
+
+    /**
+     * Change a pending draft before approving it — the amount, or the note.
+     *
+     * A draft that is already approved or skipped is settled history and is
+     * not edited; a settled draft is not offered for editing in the first
+     * place, so this refuses rather than silently rewriting a decision.
+     */
+    async updateDraft(
+      id: number,
+      fields: { amountCents?: number; note?: string },
+    ): Promise<void> {
+      return mutex.withLock(`draft:${id}`, async () => {
+        const rows = await driver.query<ScheduleDraftRow>(
+          "SELECT * FROM schedule_drafts WHERE id = ?",
+          [id],
+        );
+        const draft = rows[0];
+        if (!draft) throw new Error(`schedule draft ${id} not found`);
+        if (draft.status !== "pending") {
+          throw new Error(
+            "This draft is already settled — it can no longer be changed.",
+          );
+        }
+        const sets: string[] = [];
+        const params: unknown[] = [];
+        const changed: Record<string, unknown> = {};
+        if (fields.amountCents !== undefined) {
+          if (
+            !Number.isSafeInteger(fields.amountCents) ||
+            fields.amountCents <= 0
+          ) {
+            throw new Error(
+              "A draft's amount must be a whole amount greater than zero.",
+            );
+          }
+          sets.push("amount_cents = ?");
+          params.push(fields.amountCents);
+          changed.amount_cents = fields.amountCents;
+        }
+        if (fields.note !== undefined) {
+          sets.push("note = ?");
+          params.push(fields.note);
+          changed.note = fields.note;
+        }
+        if (sets.length === 0) return;
+        params.push(id);
+        await driver.batch([
+          {
+            sql: `UPDATE schedule_drafts SET ${sets.join(", ")} WHERE id = ?`,
+            params,
+          },
+          ...outboxStatements(
+            draft.uid
+              ? [
+                  {
+                    table: "schedule_drafts" as const,
+                    uid: draft.uid,
+                    kind: "update" as const,
+                    fields: changed,
+                  },
+                ]
+              : [],
+          ),
+        ]);
+      });
+    },
+
+    /**
+     * Skip a pending draft: dismiss it without writing money, and leave the
+     * schedule where it is (the skip is the decision, the next cycle is
+     * already the schedule's `next_due_date`).
+     */
+    async skipDraft(id: number): Promise<void> {
+      return mutex.withLock(`draft:${id}`, async () => {
+        const rows = await driver.query<ScheduleDraftRow>(
+          "SELECT * FROM schedule_drafts WHERE id = ?",
+          [id],
+        );
+        const draft = rows[0];
+        if (!draft) throw new Error(`schedule draft ${id} not found`);
+        if (draft.status !== "pending") return;
+        await driver.batch([
+          {
+            sql: "UPDATE schedule_drafts SET status = 'skipped' WHERE id = ?",
+            params: [id],
+          },
+          ...outboxStatements(
+            draft.uid
+              ? [
+                  {
+                    table: "schedule_drafts" as const,
+                    uid: draft.uid,
+                    kind: "update" as const,
+                    fields: { status: "skipped" },
+                  },
+                ]
+              : [],
+          ),
+        ]);
+      });
     },
 
     // -- Categories ---------------------------------------------------

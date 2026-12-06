@@ -45,6 +45,7 @@ import {
   type LastBackupRecord,
   needsBackupNudge,
 } from "../lib/backupHistory.ts";
+import type { PendingScheduleDraft } from "../lib/budget.ts";
 import {
   dayMoneyTotals,
   expiringWarranties,
@@ -182,6 +183,13 @@ export default function DashboardPage(p: DashboardPageProps) {
   const [fired, setFired] = useState<ReminderRow[]>([]);
   /** Active recurring payments due within the horizon. */
   const [recurring, setRecurring] = useState<RecurringPaymentRow[]>([]);
+  /** Standing bills whose cycle is over and await a decision (D1). */
+  const [pendingDrafts, setPendingDrafts] = useState<PendingScheduleDraft[]>(
+    [],
+  );
+  /** The draft whose amount is being corrected right now. */
+  const [editingDraft, setEditingDraft] = useState<number | null>(null);
+  const [editingAmount, setEditingAmount] = useState("");
   /**
    * Earlier years' rows on today's month-day. Empty hides the whole card —
    * there is no placeholder for something that did not happen.
@@ -235,6 +243,7 @@ export default function DashboardPage(p: DashboardPageProps) {
         weekTasksDone,
         weekMoney,
         openCaptures,
+        draftRows,
       ] = await Promise.all([
         tasksRepo.openTasks(),
         tasksRepo.dueReminders(localISODateTime(new Date())),
@@ -252,6 +261,13 @@ export default function DashboardPage(p: DashboardPageProps) {
         tasksRepo.doneInRange(window.from, window.to),
         budgetRepo.rangeMoneyTotals(window.from, window.to),
         inboxRepo.listOpen(),
+        // Draft every cycle the standing bills owe first, then read what
+        // awaits a decision — the drafts this pass just made are on the card
+        // in the same open, not the next one (owner decision D1).
+        (async () => {
+          await budgetRepo.draftDueSchedules(day);
+          return budgetRepo.listPendingDrafts();
+        })(),
       ]);
       setOpenTasks(tasks);
       setReminders(rems);
@@ -274,6 +290,7 @@ export default function DashboardPage(p: DashboardPageProps) {
       setBirthdays(birthdayContacts);
       setFired(firedRows);
       setRecurring(upcomingRecurring(recurringRows, day));
+      setPendingDrafts(draftRows);
       setOnThisDayItems(onThisDay(journalOnDay, notesOnDay, day));
       // Check-ins ride along in the habit batch pass: every done date is
       // already in hand, so the window is applied here, not in a query per
@@ -370,6 +387,57 @@ export default function DashboardPage(p: DashboardPageProps) {
       setError(errText(e));
     } finally {
       setBackupBusy(false);
+    }
+  };
+
+  /**
+   * Approve a standing bill's draft: the repO writes the ordinary expense
+   * row (D1) and the reload rereads both the drafts and today's money.
+   */
+  const approveDraft = async (draft: PendingScheduleDraft) => {
+    if (busyRow !== null) return;
+    setBusyRow(`draft:${draft.id}`);
+    try {
+      await budgetRepo.approveDraft(draft.id);
+      toast.success(
+        t("dashboard.draftApproved", { name: draft.schedule_name }),
+      );
+      await reload();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusyRow(null);
+    }
+  };
+
+  /** Correct the amount before approving — the draft is money not yet written. */
+  const saveDraftAmount = async (draft: PendingScheduleDraft) => {
+    const amount = Number(editingAmount.replace(/\D/g, ""));
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      setError(t("dashboard.draftAmountInvalid"));
+      return;
+    }
+    try {
+      await budgetRepo.updateDraft(draft.id, { amountCents: amount });
+      setEditingDraft(null);
+      setEditingAmount("");
+      await reload();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
+  /** Skip a draft: the decision is made, and no money is written. */
+  const skipDraft = async (draft: PendingScheduleDraft) => {
+    if (busyRow !== null) return;
+    setBusyRow(`draft:${draft.id}`);
+    try {
+      await budgetRepo.skipDraft(draft.id);
+      await reload();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusyRow(null);
     }
   };
 
@@ -1384,6 +1452,100 @@ export default function DashboardPage(p: DashboardPageProps) {
             </button>
           </div>
         </section>
+
+        {pendingDrafts.length > 0 && (
+          <section className="settings-section">
+            <div className="dash-card-top">
+              <div className="dash-card-head">
+                <div className="dash-card-title">
+                  <IconBudget className="icon" />
+                  <h3 className="settings-heading">
+                    {t("dashboard.draftsHeading")}
+                  </h3>
+                  <HelpTip text={t("dashboard.draftsHint")} />
+                </div>
+                <span className="badge badge-accent">
+                  {pendingDrafts.length}
+                </span>
+              </div>
+              <ul className="budget-list">
+                {pendingDrafts.map((d) => (
+                  <li key={`draft-${d.id}`} className="budget-row">
+                    <div className="row-main">
+                      <span className="row-title">
+                        <b>{d.schedule_name}</b>
+                      </span>
+                      <span className="row-sub figure">
+                        {formatMMK(d.amount_cents)} ·{" "}
+                        {t("dashboard.dueOn", {
+                          date: formatDate(locale, d.due_date),
+                        })}
+                      </span>
+                    </div>
+                    <div className="row-actions">
+                      {editingDraft === d.id ? (
+                        <>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label={t("dashboard.draftAmountAria")}
+                            value={editingAmount}
+                            onChange={(e) => setEditingAmount(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            onClick={() => void saveDraftAmount(d)}
+                          >
+                            {t("budget.saveName")}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={busyRow !== null}
+                            onClick={() => void approveDraft(d)}
+                          >
+                            {t("dashboard.draftApprove")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            onClick={() => {
+                              setEditingDraft(d.id);
+                              setEditingAmount(String(d.amount_cents));
+                            }}
+                          >
+                            {t("budget.edit")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            disabled={busyRow !== null}
+                            onClick={() => void skipDraft(d)}
+                          >
+                            {t("dashboard.draftSkip")}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="dash-card-foot">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => p.onNavigate("budget")}
+              >
+                {t("dashboard.openBudget")} <IconArrowRight className="icon" />
+              </button>
+            </div>
+          </section>
+        )}
 
         <section className="settings-section">
           <div className="dash-card-top">

@@ -150,6 +150,28 @@ CREATE TABLE transfers (
   transfer_date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+CREATE TABLE schedules (
+  id INTEGER PRIMARY KEY, uid TEXT, name TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id INTEGER NOT NULL REFERENCES wallets(id),
+  note TEXT NOT NULL DEFAULT '',
+  day_kind TEXT NOT NULL CHECK (day_kind IN ('monthly', 'weekly')),
+  day_of_month INTEGER, weekday INTEGER,
+  start_date TEXT NOT NULL, end_date TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  next_due_date TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE schedule_drafts (
+  id INTEGER PRIMARY KEY, uid TEXT,
+  schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+  due_date TEXT NOT NULL, amount_cents INTEGER NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id INTEGER NOT NULL REFERENCES wallets(id),
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending', entry_uid TEXT,
+  created_at TEXT NOT NULL
+);
 `;
 
 interface Store {
@@ -945,7 +967,7 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
   // could be written before its parent and the subselect would resolve to NULL
   // — so the two lists are pinned together.
   const declared =
-    /pub const SYNCED_TABLES: \[&str; 21\] = \[([\s\S]*?)\];/.exec(
+    /pub const SYNCED_TABLES: \[&str; 23\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
     )?.[1] ?? "";
   const rustTables = [...declared.matchAll(/"([a-z_]+)"/g)].map(

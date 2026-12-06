@@ -274,10 +274,10 @@ The position, decided by the owner on 2026-11-16:
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v20**: 43 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v21**: 45 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
   do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Of
-  the 43, 34 are carried in a backup and nine are device-local sync storage —
+  the 45, 36 are carried in a backup and nine are device-local sync storage —
   `sync_state`, `sync_outbox`,
   `sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`,
   `sync_peers`, `sync_row_stamps`, `sync_uid_aliases`,
@@ -319,8 +319,12 @@ The position, decided by the owner on 2026-11-16:
   derived from `notes` and repopulated; v20 adds `wallets.kind` and
   `wallets.opening_balance_cents` and the `transfers` table (money out of one
   wallet and into another, the fee written as an ordinary expense row), all
-  additive with defaults so no row is rewritten (`MIGRATION_19_20`). v18 adds
-  no table, and v19 and v20 add one each, so the count is 43.
+  additive with defaults so no row is rewritten (`MIGRATION_19_20`); v21 adds
+  `schedules` — a standing bill that never posts money itself — and
+  `schedule_drafts`, the money it owes for a cycle and has not written until
+  the person approves it (`MIGRATION_20_21`), both additive so no row is
+  rewritten. v18 adds no table, v19 and v20 add one each, and v21 adds two,
+  so the count is 45.
   Earlier steps:
   v8 the six original `sync_*` tables of docs/ANDROID_SYNC_PROTOCOL.md —
   outbox, tombstones, peers, cursors/device identity — plus a nullable
@@ -328,17 +332,17 @@ The position, decided by the owner on 2026-11-16:
   hot-path index set; v5 the `photo_refs`/`reminders` indexes; v4
   `inbox_items`, `links`, `trash_items`. An older binary opens a migrated
   database only to refuse it, by design. Every table added after v8 is one of
-  the nine `sync_*` tables except v15's `water_logs` and v19's `saved_filters`;
-  those two, and v20's `transfers`, are why the backup payload is **v5** and
-  not v4. The v16 contact
+  the nine `sync_*` tables except v15's `water_logs`, v19's `saved_filters`,
+  v20's `transfers` and v21's schedule pair; those, and every non-sync table
+  before them, are why the backup payload is **v5** and not v4. The v16 contact
   columns, v17's habit columns and v18's rebuilt inbox changed no payload: the
   importer writes the columns a row names, so a pre-v16 archive's contact rows
   still insert, v17's columns take their defaults, and v18 leaves
   `inbox_items`' own archive columns as they were (its new `uid` is simply
-  absent from an older archive). v19's `saved_filters` and v20's `transfers`
-  are themselves backed-up tables and are why the payload is v5; an archive
-  written before either imports with that list empty, and v20's wallet columns
-  take their defaults. The `sync_*` tables are
+  absent from an older archive). v19's `saved_filters`, v20's `transfers` and
+  v21's `schedules`/`schedule_drafts` are themselves backed-up tables and are
+  why the payload is v5; an archive written before them imports with those
+  lists empty, and v20's wallet columns take their defaults. The `sync_*` tables are
   device-local and deliberately absent from `BACKUP_TABLES` (§10.3), so a
   schema bump there changes no backup payload version. Release notes must say so, and
   must not imply that reinstalling an older version rolls the data back — the
@@ -353,7 +357,8 @@ The position, decided by the owner on 2026-11-16:
   is v5; `BACKUP_FORMAT_VERSION` and `BACKUP_TABLES` in `src/lib/backup.ts` move
   together, and older formats normalize later tables to empty arrays. A v1–v3
   archive imported by v5 gains `trash_items: []`, `water_logs: []`,
-  `saved_filters: []` and `transfers: []` where they did not exist.
+  `saved_filters: []`, `transfers: []`, `schedules: []` and
+  `schedule_drafts: []` where they did not exist.
   Encryption is *not* a payload bump: that is the container version.
 - **Trash is recoverable deletion, not forensic erasure.** Notes, tasks,
   contacts, memories, and journal entries move to Trash. Permanent deletion

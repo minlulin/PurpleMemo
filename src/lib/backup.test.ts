@@ -124,8 +124,13 @@ function expectBytes(value: unknown, expected: number[]): void {
   assert.deepEqual(Array.from(value), expected);
 }
 
-test("BACKUP_TABLES covers the 34 data tables and excludes the derived notes_fts index", () => {
-  assert.equal(BACKUP_TABLES.length, 34);
+test("BACKUP_TABLES covers the 36 data tables and excludes the derived notes_fts index", () => {
+  assert.equal(BACKUP_TABLES.length, 36);
+  assert.ok(
+    BACKUP_TABLES.includes("schedules") &&
+      BACKUP_TABLES.includes("schedule_drafts"),
+    "a standing bill and the drafts it owes are user data",
+  );
   assert.ok(
     BACKUP_TABLES.includes("inbox_items"),
     "the capture inbox is backed up",
@@ -151,7 +156,7 @@ test("BACKUP_TABLES covers the 34 data tables and excludes the derived notes_fts
 });
 
 test("readBackupData queries each table once, reads photo bytes, stamps the manifest", async () => {
-  // One canned result per query, in call order: 34 table reads, then the
+  // One canned result per query, in call order: 36 table reads, then the
   // photos path lookup. (Hand-counting this list is how you get off-by-one.)
   const tableResults: Queryable[][] = BACKUP_TABLES.map((t) =>
     t === "collections" ? [{ id: 2, name: "Work" }] : [],
@@ -167,7 +172,7 @@ test("readBackupData queries each table once, reads photo bytes, stamps the mani
   assert.equal(photos[0]?.path, "photos/2026/10/aaa.jpg");
   expectBytes(photos[0]?.bytes, [1, 2, 3]); // mock readPhoto bytes
   const queries = driver.callsTo("query").map((c) => c.args[0] as string);
-  assert.equal(queries.length, 35); // 34 tables + the photo-size lookup
+  assert.equal(queries.length, 37); // 36 tables + the photo-size lookup
   // The export cap needs each photo's stored size, so the lookup reads it in
   // the same pass as the path (no second query, no bytes).
   assert.ok(
@@ -640,7 +645,7 @@ test("a current-format manifest must name every table (D1)", () => {
       assert.ok(e instanceof Error);
       assert.match(e.message, /is incomplete/);
       assert.match(e.message, /table notes/);
-      assert.match(e.message, /all 34 tables/);
+      assert.match(e.message, /all 36 tables/);
       assert.match(e.message, /would empty the tables it leaves out/);
       return true;
     },
@@ -656,8 +661,8 @@ test("a current-format manifest must name every table (D1)", () => {
 test("a manifest missing most tables names the count, not thirty errors (D1)", () => {
   // One present table, thirty-one absent: the refusal has to be readable in a
   // single sentence, so it counts and samples the tables instead of listing
-  // every one of them. (`saved_filters` and `transfers` are the pre-v19 and
-  // pre-v20 exceptions and do not count as missing.)
+  // every one of them. (`saved_filters`, `transfers` and the v21 schedule
+  // pair are the additive exceptions and do not count as missing.)
   assert.throws(
     () =>
       parseBackupZip(
@@ -870,6 +875,20 @@ test("a pre-v19 v5 archive imports with an empty saved-filter list", () => {
   const parsed = parseBackupZip(zipWithPayload(old));
   assert.equal(parsed.payload.version, BACKUP_FORMAT_VERSION);
   assert.deepEqual(parsed.payload.data.saved_filters, []);
+  assert.deepEqual(parsed.payload.data.notes, [NOTE_ROW]);
+});
+
+test("a pre-v21 v5 archive imports with an empty schedule pair", () => {
+  // The format number did not move for schema v21 either, so the witness is a
+  // v5 archive written before the schedules existed. Its rows must survive,
+  // and the new tables must arrive empty rather than be refused.
+  const old = { ...samplePayload(), version: BACKUP_FORMAT_VERSION };
+  delete old.data.schedules;
+  delete old.data.schedule_drafts;
+  const parsed = parseBackupZip(zipWithPayload(old));
+  assert.equal(parsed.payload.version, BACKUP_FORMAT_VERSION);
+  assert.deepEqual(parsed.payload.data.schedules, []);
+  assert.deepEqual(parsed.payload.data.schedule_drafts, []);
   assert.deepEqual(parsed.payload.data.notes, [NOTE_ROW]);
 });
 
@@ -1120,7 +1139,7 @@ test("applyBackup writes photo files first, then replaces all data in one batch"
   // D1-1 content-addressed like Rust) from the bytes — different from the
   // zip path — so the row is re-pointed at the real location instead of
   // trusting the zip path.
-  assert.deepEqual(result, { tables: 34, rows: 2, photos: 1 });
+  assert.deepEqual(result, { tables: 36, rows: 2, photos: 1 });
 
   // Photo files go through savePhoto BEFORE any DB write — a photo failure
   // must leave the current data untouched.
@@ -1486,7 +1505,7 @@ test("summarizeBackup counts rows and photos for the import summary", () => {
     payload: samplePayload(),
     photos: samplePhotos(),
   });
-  assert.equal(summary.tableCount, 34);
+  assert.equal(summary.tableCount, 36);
   assert.equal(summary.rowCount, 2);
   assert.equal(summary.photoCount, 1);
   assert.equal(summary.exportedAt, "2026-10-12T03:00:00.000Z");
@@ -2013,8 +2032,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    20,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers",
+    21,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 

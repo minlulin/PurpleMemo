@@ -1,11 +1,11 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 44 tables at `PRAGMA user_version = 20`: 43 regular tables + the
+//! 46 tables at `PRAGMA user_version = 21`: 45 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
-//! shadow tables are FTS internals, not part of the 43).
+//! shadow tables are FTS internals, not part of the 45).
 //!
-//! Nine of the 43 are device-local sync storage (`sync_*`): the six from
+//! Nine of the 45 are device-local sync storage (`sync_*`): the six from
 //! [`MIGRATION_7_8`] that hold the durable outbox, tombstones, peer cursors and
 //! the device identity of docs/ANDROID_SYNC_PROTOCOL.md §1.2/§5/§6/§10;
 //! [`migration_8_9`]'s `sync_row_stamps` — the §4.2 stamp of the value each row
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 20;
+pub const SCHEMA_VERSION: i64 = 21;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -287,13 +287,15 @@ pub const UID_TABLES: [&str; 17] = [
 /// parent, so its position is free, and it sits last so the v7 list keeps its
 /// own meaning. `inbox_items` (v18) and `saved_filters` (v19) follow the same
 /// rule: neither has a parent, so both are appended. `transfers` (v20) is
-/// appended too — it names wallets, which are already written before it.
+/// appended too — it names wallets, which are already written before it —
+/// and so are `schedules` (v21) and `schedule_drafts`, which names a
+/// schedule.
 ///
 /// Deliberately separate from [`UID_TABLES`]: that list is also the DDL of
 /// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
 /// not exist yet. Reading a snapshot is a different question from adding a uid
 /// column, so the two answers are two lists.
-pub const SYNCED_TABLES: [&str; 21] = [
+pub const SYNCED_TABLES: [&str; 23] = [
     "collections",
     "notes",
     "tasks",
@@ -315,6 +317,8 @@ pub const SYNCED_TABLES: [&str; 21] = [
     "inbox_items",
     "saved_filters",
     "transfers",
+    "schedules",
+    "schedule_drafts",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -922,6 +926,77 @@ CREATE INDEX idx_transfers_from ON transfers(from_wallet_id, amount_cents);
 CREATE INDEX idx_transfers_to ON transfers(to_wallet_id, amount_cents);
 "#;
 
+/// Schema v20 → v21: a schedule that drafts, never posts.
+///
+/// **`schedules`** is a standing bill — rent on the 1st, a top-up every
+/// Friday. It is a DEFINITION, not money: it carries what the draft should
+/// say (amount, category, wallet, note), when it falls due (`day_kind` and
+/// either `day_of_month` or the ISO `weekday`), and the `next_due_date` the
+/// draft job walks forward from.
+///
+/// **`schedule_drafts`** is the money the schedule owes and has NOT written.
+/// Owner decision D1: a due cycle becomes a draft the person approves, and a
+/// schedule never posts money on its own. Approving writes an ordinary
+/// `expense_entries` row (the same insert shape every other money write
+/// uses); editing changes the draft before that; skipping marks it skipped
+/// and advances the schedule without writing anything.
+///
+/// The two tables are `UNIQUE (schedule_id, due_date)`, so one cycle is one
+/// draft — a re-run of the draft job on the same day is a no-op, not a second
+/// copy. `ON DELETE CASCADE` means a deleted schedule cannot leave a draft
+/// pointing at nothing; the drafts are still pending money, so the repository
+/// refuses to delete a schedule while a draft of it is pending.
+///
+/// Both tables are additive and new, so a pre-v21 backup still imports with
+/// both lists empty; that is why this bump does NOT move
+/// `BACKUP_FORMAT_VERSION`. Nothing is rewritten and a fresh install gets the
+/// same two tables from the baseline.
+pub const MIGRATION_20_21: &str = r#"
+CREATE TABLE schedules (
+  id            INTEGER PRIMARY KEY,
+  uid           TEXT,
+  name          TEXT NOT NULL,
+  amount_cents  INTEGER NOT NULL CHECK (amount_cents > 0),
+  category_id   INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id     INTEGER NOT NULL REFERENCES wallets(id),
+  note          TEXT NOT NULL DEFAULT '',
+  day_kind      TEXT NOT NULL DEFAULT 'monthly'
+                CHECK (day_kind IN ('monthly', 'weekly')),
+  day_of_month  INTEGER,
+  weekday       INTEGER,
+  start_date    TEXT NOT NULL,
+  end_date      TEXT,
+  active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  next_due_date TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  CHECK (day_kind <> 'monthly' OR (day_of_month BETWEEN 1 AND 31 AND weekday IS NULL)),
+  CHECK (day_kind <> 'weekly' OR (weekday BETWEEN 1 AND 7 AND day_of_month IS NULL))
+);
+
+CREATE UNIQUE INDEX idx_schedules_uid ON schedules(uid);
+
+CREATE TABLE schedule_drafts (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  schedule_id  INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+  due_date     TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  category_id  INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id    INTEGER NOT NULL REFERENCES wallets(id),
+  note         TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'approved', 'skipped')),
+  entry_uid    TEXT,
+  created_at   TEXT NOT NULL,
+  UNIQUE (schedule_id, due_date),
+  CHECK ((status = 'approved' AND entry_uid IS NOT NULL)
+         OR (status <> 'approved' AND entry_uid IS NULL))
+);
+
+CREATE UNIQUE INDEX idx_schedule_drafts_uid ON schedule_drafts(uid);
+CREATE INDEX idx_schedule_drafts_status ON schedule_drafts(status, due_date);
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -1131,6 +1206,49 @@ CREATE TABLE expense_limits (
   id          INTEGER PRIMARY KEY,
   category_id INTEGER NOT NULL UNIQUE REFERENCES expense_categories(id) ON DELETE CASCADE,
   limit_cents INTEGER NOT NULL CHECK (limit_cents > 0)
+);
+
+-- A standing bill that DRAFTS instead of posting (schema v21, see
+-- MIGRATION_20_21). The draft is the money it owes and has not written; a
+-- due cycle becomes a draft the person approves, and approving writes an
+-- ordinary expense row.
+CREATE TABLE schedules (
+  id            INTEGER PRIMARY KEY,
+  uid           TEXT,
+  name          TEXT NOT NULL,
+  amount_cents  INTEGER NOT NULL CHECK (amount_cents > 0),
+  category_id   INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id     INTEGER NOT NULL REFERENCES wallets(id),
+  note          TEXT NOT NULL DEFAULT '',
+  day_kind      TEXT NOT NULL DEFAULT 'monthly'
+                CHECK (day_kind IN ('monthly', 'weekly')),
+  day_of_month  INTEGER,
+  weekday       INTEGER,
+  start_date    TEXT NOT NULL,
+  end_date      TEXT,
+  active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  next_due_date TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  CHECK (day_kind <> 'monthly' OR (day_of_month BETWEEN 1 AND 31 AND weekday IS NULL)),
+  CHECK (day_kind <> 'weekly' OR (weekday BETWEEN 1 AND 7 AND day_of_month IS NULL))
+);
+
+CREATE TABLE schedule_drafts (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  schedule_id  INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+  due_date     TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  category_id  INTEGER NOT NULL REFERENCES expense_categories(id),
+  wallet_id    INTEGER NOT NULL REFERENCES wallets(id),
+  note         TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'approved', 'skipped')),
+  entry_uid    TEXT,
+  created_at   TEXT NOT NULL,
+  UNIQUE (schedule_id, due_date),
+  CHECK ((status = 'approved' AND entry_uid IS NOT NULL)
+         OR (status <> 'approved' AND entry_uid IS NULL))
 );
 
 CREATE TABLE recurring_payments (
@@ -1463,6 +1581,10 @@ CREATE UNIQUE INDEX idx_tasks_uid ON tasks(uid);
 CREATE UNIQUE INDEX idx_reminders_uid ON reminders(uid);
 CREATE UNIQUE INDEX idx_wallets_uid ON wallets(uid);
 CREATE UNIQUE INDEX idx_transfers_uid ON transfers(uid);
+CREATE UNIQUE INDEX idx_schedules_uid ON schedules(uid);
+CREATE UNIQUE INDEX idx_schedule_drafts_uid ON schedule_drafts(uid);
+
+CREATE INDEX idx_schedule_drafts_status ON schedule_drafts(status, due_date);
 CREATE UNIQUE INDEX idx_income_categories_uid ON income_categories(uid);
 CREATE UNIQUE INDEX idx_expense_categories_uid ON expense_categories(uid);
 CREATE UNIQUE INDEX idx_income_entries_uid ON income_entries(uid);

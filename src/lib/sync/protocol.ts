@@ -82,6 +82,11 @@ export const SYNC_TABLES = {
   // appends one and never edits or deletes it — the same authority the two
   // ledger tables carry (§2.3, §12.2).
   transfers: "append-only",
+  // Schema v21: a standing bill is a definition the desktop keeps, like a
+  // habit. Its drafts are what the person approves there, so the phone reads
+  // both and writes neither.
+  schedules: "desktop-owned",
+  schedule_drafts: "desktop-owned",
 } as const satisfies Record<string, SyncAuthority>;
 
 export type SyncTable = keyof typeof SYNC_TABLES;

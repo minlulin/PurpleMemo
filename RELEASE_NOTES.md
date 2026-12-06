@@ -16,12 +16,13 @@ schedules — daily, chosen weekdays, a weekly target or a measurable amount —
 a search you can narrow with plain words and keep for later, text shared into
 the app from any other app, a Today list that opens the Dashboard with what the
 day asks, and a Calendar that gathers a month at a glance. Nothing you already
-have is rewritten: this build **moves to schema v20**, and the
+have is rewritten: this build **moves to schema v21**, and the
 migrations add the new water table, four contact fields, six habit columns, a
 synced identity for quick captures, a table for saved searches, a rebuilt
-notes index that keeps Burmese words whole, and a wallet model — a kind and an
-opening balance for every wallet, plus money moved between wallets (see *Scope
-and compatibility*).
+notes index that keeps Burmese words whole, a wallet model — a kind and an
+opening balance for every wallet, plus money moved between wallets — and
+standing bills, which draft what they owe and write nothing until you approve
+the draft (see *Scope and compatibility*).
 
 ## Install the phone app
 
@@ -213,7 +214,7 @@ fails if the committed fixtures are ever modified instead of copied.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v20.** The migrations add the water ledger
+- **This release moves to schema v21.** The migrations add the water ledger
   (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
   filled by a vCard import), six habit columns (`schedule_kind`,
   `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and
@@ -231,12 +232,21 @@ fails if the committed fixtures are ever modified instead of copied.
   income minus expense plus transfers in minus transfers out. The four seeded
   wallets take their real kinds (Kpay, Wave Money and CB Pay are mobile
   money; Banking is a bank) and every existing wallet opens at `0`, so no
-  balance moves until you set one. They rewrite and remove
+  balance moves until you set one. Standing bills are two new tables: a
+  `schedules` row is a bill you pay again and again (rent on the 1st, a
+  top-up every Friday) and holds no money — only what the payment should say
+  and when it falls due. When the app opens on or after that day, it makes a
+  `schedule_drafts` row for every cycle that passed — one draft per missed
+  cycle, so a month away owes the month's cycles, not one — and writes that
+  as **nothing** until you approve it on Today. Approve writes an ordinary
+  expense row (or correct the amount first); skip dismisses it without
+  writing money. They rewrite and remove
   nothing else. A habit check-in
   keeps `done = 1` and a skip is a row with `done = 0, skipped = 1`, so an
   existing check-in reads the same as before. A backup taken by
-  the previous release imports unchanged — the new tables arrive empty and the
-  new contact fields empty, without a backup-format bump. Migrations remain
+  the previous release imports unchanged — the new tables (including the two
+  standing-bill tables) arrive empty and the new contact fields empty,
+  without a backup-format bump. Migrations remain
   forward-only: a build older than the database's version refuses to open it,
   and reinstalling an older version does not roll your data back. To go back,
   restore a backup taken before the upgrade.
