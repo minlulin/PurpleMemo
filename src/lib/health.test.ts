@@ -390,3 +390,121 @@ test("the medicine list keeps its doses in step when a medicine goes", async () 
   };
   assert.equal(doses.n, 0, "the doses go with the medicine, in one batch");
 });
+
+test("a slot's answer is one row, and a later answer replaces it", async () => {
+  const { db, driver } = openSyncStore();
+  const repo = createHealthRepo(driver);
+  const taken = await repo.logDose({
+    medicationUid: "med-1",
+    dueAt: "2026-12-06T08:00",
+    status: "taken",
+  });
+  // Correcting a tap: the second answer is the same row, not a second one.
+  const missed = await repo.logDose({
+    medicationUid: "med-1",
+    dueAt: "2026-12-06T08:00",
+    status: "missed",
+  });
+  assert.equal(taken, missed);
+  const row = await repo.doseForSlot("med-1", "2026-12-06T08:00");
+  assert.equal(row?.status, "missed");
+  assert.equal(row?.snoozed_to, null, "a final answer clears the snooze");
+  const count = db
+    .prepare("SELECT count(*) AS n FROM medication_doses")
+    .get() as { n: number };
+  assert.equal(count.n, 1);
+});
+
+test("drawing a day records nothing, however many slots have passed", async () => {
+  // The session's rule: a dose row is written by an answer, never by a sweep.
+  // Reading the day is where "not recorded" becomes a count, and it must stay
+  // a read — the app can be shut for a week without inventing rows.
+  const { db, driver } = openSyncStore();
+  const repo = createHealthRepo(driver);
+  await repo.createMedication({
+    name: "A",
+    times: ["08:00", "20:00"],
+    startDate: "2026-12-01",
+  });
+  const medications = await repo.listMedications();
+  const slots = dayDoseSlots(
+    medications,
+    await repo.dosesForDay("2026-12-06"),
+    "2026-12-06",
+  );
+  assert.equal(slots.length, 2);
+  assert.equal(missedDoseCount(slots, "2026-12-07T09:00"), 2, "both passed");
+
+  const rows = db
+    .prepare("SELECT count(*) AS n FROM medication_doses")
+    .get() as { n: number };
+  assert.equal(rows.n, 0, "no row was invented for a missed dose");
+  const ops = db
+    .prepare(
+      "SELECT count(*) AS n FROM sync_outbox WHERE entity_table = 'medication_doses'",
+    )
+    .get() as { n: number };
+  assert.equal(ops.n, 0, "and nothing was queued to send");
+});
+
+test("a day's doses are that day's slots, midnights excluded at both ends", async () => {
+  const { driver } = openSyncStore();
+  const repo = createHealthRepo(driver);
+  await repo.logDose({
+    medicationUid: "med-1",
+    dueAt: "2026-12-05T23:00",
+    status: "taken",
+  });
+  await repo.logDose({
+    medicationUid: "med-1",
+    dueAt: "2026-12-06T00:00",
+    status: "taken",
+  });
+  await repo.logDose({
+    medicationUid: "med-1",
+    dueAt: "2026-12-06T23:59",
+    status: "missed",
+  });
+  await repo.logDose({
+    medicationUid: "med-1",
+    dueAt: "2026-12-07T00:00",
+    status: "taken",
+  });
+  const day = await repo.dosesForDay("2026-12-06");
+  assert.deepEqual(
+    day.map((row) => row.due_at),
+    ["2026-12-06T00:00", "2026-12-06T23:59"],
+  );
+  const week = await repo.dosesInRange("2026-12-06", "2026-12-07");
+  assert.equal(week.length, 2, "the range's end is exclusive");
+});
+
+test("changing a medicine's times leaves the doses already logged alone", async () => {
+  const { driver } = openSyncStore();
+  const repo = createHealthRepo(driver);
+  const uid = await repo.createMedication({
+    name: "A",
+    times: ["08:00"],
+    startDate: "2026-12-01",
+  });
+  await repo.logDose({
+    medicationUid: uid,
+    dueAt: "2026-12-06T08:00",
+    status: "taken",
+  });
+  await repo.updateMedication(uid, {
+    name: "A",
+    times: ["09:00"],
+    startDate: "2026-12-01",
+  });
+  const medication = (await repo.listMedications())[0];
+  assert.ok(medication !== undefined);
+  assert.deepEqual(doseSlotsForDay(medication, "2026-12-06"), [
+    "2026-12-06T09:00",
+  ]);
+  // The 08:00 answer is history: a schedule edit does not rewrite it.
+  assert.equal(
+    (await repo.doseForSlot(uid, "2026-12-06T08:00"))?.status,
+    "taken",
+  );
+});

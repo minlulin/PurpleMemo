@@ -1,5 +1,5 @@
-// The phone's Health screen: the same check-in card and heatmap as the desktop,
-// plus the health notes list. The medicines arrive in Session 2.
+// The phone's Health screen: the same check-in card, heatmap, dose log and
+// medicine list as the desktop, plus the health notes list.
 //
 // Mobile is view + add + the one tap a record needs (design, interaction
 // model), which is exactly what a check-in and a dose are.
@@ -20,6 +20,7 @@ import { EmptyState } from "../EmptyState.tsx";
 import { HealthCheckinCard } from "../HealthCheckinCard.tsx";
 import { HealthHeatmap } from "../HealthHeatmap.tsx";
 import { HelpTip } from "../HelpTip.tsx";
+import { MedicinesCard } from "../MedicinesCard.tsx";
 import { useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 
@@ -88,6 +89,8 @@ export function HealthScreen() {
         </div>
         <HealthHeatmap rows={rows} weeks={MOBILE_HEATMAP_WEEKS} />
       </div>
+
+      <MedicinesCard date={today} compact onChanged={reload} />
 
       <div className="mobile-quick">
         <div className="mobile-section-head">

@@ -1,7 +1,7 @@
-// The Health page: the day's check-in, the mood heatmap, and the small list of
-// health notes. The medicines (Session 2) and the four-week trends (Session 4)
-// join these sections; the check-in card is shared with the Today dashboard so
-// the two surfaces cannot disagree about today.
+// The Health page: the day's check-in, the mood heatmap, today's doses and the
+// medicine list, and the small list of health notes. The four-week trends join
+// them in Session 4; the check-in card and the medicines are shared with the
+// phone, so the two surfaces cannot disagree about today.
 
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
@@ -10,6 +10,7 @@ import { HealthCheckinCard } from "../components/HealthCheckinCard.tsx";
 import { HealthHeatmap } from "../components/HealthHeatmap.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconHabits, IconPlus } from "../components/icons.tsx";
+import { MedicinesCard } from "../components/MedicinesCard.tsx";
 import { useT } from "../components/useTranslation.ts";
 import { healthRepo } from "../data/app.ts";
 import { todayLocal } from "../lib/dates.ts";
@@ -127,6 +128,11 @@ export default function HealthPage() {
           <HealthHeatmap rows={rows} weeks={HEATMAP_WEEKS} />
         </section>
       </div>
+
+      <MedicinesCard
+        date={today}
+        onChanged={() => setReloadKey((key) => key + 1)}
+      />
 
       <section className="settings-section">
         <div className="health-card-head">
