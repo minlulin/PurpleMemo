@@ -50,6 +50,7 @@ import {
   DashboardScreen,
   EntryCompose,
   HabitsScreen,
+  HealthScreen,
   JobCompose,
   LoanCompose,
   LoansScreen,
@@ -80,6 +81,7 @@ const SECTION_ICONS: Partial<Record<PageKey, typeof IconDashboard>> = {
   business: IconBusiness,
   loans: IconLoans,
   habits: IconHabits,
+  health: IconHabits,
   vault: IconVault,
   settings: IconSettings,
 };
@@ -415,6 +417,7 @@ function SectionBody({
   if (page === "loans")
     return <LoansScreen onCompose={() => onCompose("loan")} />;
   if (page === "habits") return <HabitsScreen />;
+  if (page === "health") return <HealthScreen />;
   if (page === "calendar") return <CalendarScreen />;
   if (page === "vault") return <VaultScreen />;
   if (page === "settings")

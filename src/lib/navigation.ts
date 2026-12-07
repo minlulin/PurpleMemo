@@ -24,6 +24,7 @@ export type PageKey =
   | "business"
   | "loans"
   | "habits"
+  | "health"
   | "tasks"
   | "shopping"
   | "contacts"

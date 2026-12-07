@@ -42,12 +42,13 @@ export const MORE_SHEET_ITEMS: readonly { page: PageKey; label: MessageKey }[] =
     { page: "business", label: "nav.business" },
     { page: "loans", label: "nav.loans" },
     { page: "habits", label: "nav.habits" },
+    { page: "health", label: "nav.health" },
     { page: "vault", label: "nav.vault" },
     { page: "settings", label: "nav.settings" },
   ];
 
 /**
- * The sections the phone is allowed to show: 9 modules + Dashboard + Settings
+ * The sections the phone is allowed to show: 10 modules + Dashboard + Settings
  * (design §2), plus the phone-only water setup page opened from Settings and
  * from the Dashboard card's setup invitation. Gallery, Contacts, Journal,
  * Memories, Inbox, Exports and Trash are desktop-only and are *not* reachable
@@ -64,6 +65,7 @@ export const MOBILE_SECTIONS: readonly PageKey[] = [
   "business",
   "loans",
   "habits",
+  "health",
   "vault",
   "settings",
   "water",
@@ -80,6 +82,7 @@ export const SECTION_LABELS: Record<string, MessageKey> = {
   business: "nav.business",
   loans: "nav.loans",
   habits: "nav.habits",
+  health: "nav.health",
   vault: "nav.vault",
   settings: "nav.settings",
   water: "settings.section.water",

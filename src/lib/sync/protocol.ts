@@ -37,9 +37,10 @@ export type SyncAuthority =
   | "desktop-owned"
   | "desktop-to-mobile";
 
-/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Twenty-one
+/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Twenty-five
  * tables: the original seventeen, `water_logs` (schema v15), `inbox_items`
- * (schema v18), `saved_filters` (schema v19) and `transfers` (schema v20).
+ * (schema v18), `saved_filters` (schema v19) and `transfers` (schema v20),
+ * plus schema v24's four health tables at the end.
  * A drink is a create/delete
  * row like a habit check-in, so it earns the same two-way authority; a capture
  * is the same shape, and its conversion stays the desktop's write. A saved
@@ -95,6 +96,18 @@ export const SYNC_TABLES = {
   // Schema v23: what a category should cost this month. Desktop-owned — the
   // phone reads the plan and never writes one.
   category_targets: "desktop-owned",
+  // Schema v24 (Batch 5): the health module. A check-in is what the phone is
+  // FOR — one tap on the day it happened — so it is two-way, and a later edit
+  // of that day's values is a plain update. A dose is the same shape (the
+  // reminder acts on the phone), and its status fields are the only ones the
+  // phone may change. The medicine list itself is desktop-owned: a definition
+  // the desktop keeps, like a habit or a standing bill, so a half-typed
+  // medicine can never arrive from the phone. A health entry is the phone's
+  // record too — it is the day's own note about the body.
+  mood_logs: "two-way",
+  medications: "desktop-owned",
+  medication_doses: "two-way",
+  health_logs: "two-way",
 } as const satisfies Record<string, SyncAuthority>;
 
 export type SyncTable = keyof typeof SYNC_TABLES;
@@ -170,6 +183,18 @@ const MOBILE_TOGGLE_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
   tasks: ["done", "due_date"],
   shopping_items: ["done"],
   reminders: ["fired", "remind_at"],
+  // Schema v24: a check-in is the phone's own record, so the phone may correct
+  // the day it recorded (the scale values, the tag list and the journal flag).
+  mood_logs: [
+    "mood",
+    "energy",
+    "sleep_hours",
+    "activities",
+    "show_in_journal",
+    "updated_at",
+  ],
+  // Schema v24: answering a slot is the reminder action's whole job.
+  medication_doses: ["status", "snoozed_to", "snoozes", "updated_at"],
   // Schema v19 (D1): both devices may keep a saved search, so the phone may
   // rename one. `updated_at` travels with the name so the receiving row says
   // when its value changed, exactly as a desktop rename does.
@@ -202,7 +227,7 @@ export function writeAllowed(
   if (!isSyncTable(table)) {
     return {
       allowed: false,
-      reason: `${table} is not on the 21-table allowlist and never leaves a device (§2.1, §2.2).`,
+      reason: `${table} is not on the sync allowlist and never leaves a device (§2.1, §2.2).`,
     };
   }
   if (origin === "desktop") {

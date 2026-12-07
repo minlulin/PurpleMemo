@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HealthCheckinCard } from "../components/HealthCheckinCard.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import {
   IconArrowRight,
@@ -955,6 +956,10 @@ export default function DashboardPage(p: DashboardPageProps) {
       {/* Bento Dashboard Sections */}
       <h2 className="dashboard-section-title">{t("dashboard.todayHeading")}</h2>
       <div className="dashboard-grid">
+        <section className="settings-section reveal-on-scroll delay-5">
+          <HealthCheckinCard date={todayLocal()} compact />
+        </section>
+
         <section className="settings-section reveal-on-scroll delay-5">
           <WaterCard
             totalMl={waterTotalMl}

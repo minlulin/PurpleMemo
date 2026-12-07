@@ -16,6 +16,7 @@ import { createExportsRepo } from "../lib/exports.ts";
 import { createGalleryRepo } from "../lib/gallery.ts";
 import { globalSearch, type SearchOptions } from "../lib/globalSearch.ts";
 import { createHabitsRepo } from "../lib/habits.ts";
+import { createHealthRepo } from "../lib/health.ts";
 import type { Locale } from "../lib/i18n.ts";
 import { createInboxRepo } from "../lib/inbox.ts";
 import { createJournalRepo } from "../lib/journal.ts";
@@ -135,6 +136,9 @@ export const businessRepo = createBusinessRepo(driver);
 export const loansRepo = createLoansRepo(driver);
 export const habitsRepo = createHabitsRepo(driver);
 export const waterRepo = createWaterRepo(driver);
+/** The health module's one repo: the check-in, the health entries, the
+ *  medicine list and the dose log (Batch 5, schema v24). */
+export const healthRepo = createHealthRepo(driver);
 export const tasksRepo = createTasksRepo(driver, trashRepo);
 export const savedFiltersRepo = createSavedFiltersRepo(driver);
 

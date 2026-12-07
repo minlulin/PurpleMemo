@@ -87,6 +87,12 @@ export const UNLOCKED_TABLES = [
   "water_logs",
   "inbox_items",
   "saved_filters",
+  // Schema v24 (Batch 5): the health module. The medicine list travels so the
+  // phone can show what to take; its authority keeps the phone from writing it.
+  "mood_logs",
+  "medications",
+  "medication_doses",
+  "health_logs",
 ] as const satisfies readonly SyncTable[];
 
 const OP_KINDS: readonly OpKind[] = ["create", "update", "toggle", "delete"];

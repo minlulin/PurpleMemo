@@ -35,15 +35,25 @@ test("the bottom bar is exactly the five agreed tabs, in order", () => {
 test("More holds the remaining sections and nothing desktop-only", () => {
   assert.deepEqual(
     MORE_SHEET_ITEMS.map((item) => item.page),
-    ["calendar", "notes", "business", "loans", "habits", "vault", "settings"],
+    [
+      "calendar",
+      "notes",
+      "business",
+      "loans",
+      "habits",
+      "health",
+      "vault",
+      "settings",
+    ],
   );
 });
 
 test("the mobile surface is the agreed sections plus the water setup page", () => {
-  // 9 modules + Dashboard + Settings, and the phone-only water setup page
+  // 10 modules + Dashboard + Settings, and the phone-only water setup page
   // (water settings never sync, so this installation needs its own surface).
-  assert.equal(MOBILE_SECTIONS.length, 12);
+  assert.equal(MOBILE_SECTIONS.length, 13);
   assert.ok(MOBILE_SECTIONS.includes("water"));
+  assert.ok(MOBILE_SECTIONS.includes("health"));
   for (const excluded of [
     "gallery",
     "contacts",
@@ -68,6 +78,7 @@ test("each section opens on the tab that owns it", () => {
   assert.equal(tabForPage("notes"), "more");
   assert.equal(tabForPage("settings"), "more");
   assert.equal(tabForPage("water"), "more");
+  assert.equal(tabForPage("health"), "more");
   assert.equal(tabForPage("gallery"), "more");
 });
 

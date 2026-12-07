@@ -107,17 +107,17 @@ Not a cursor, not an ordering key, not an auth token, not a merge weight
 
 ---
 
-## 2. Scope boundary: the 26-table allowlist
+## 2. Scope boundary: the 30-table allowlist
 
-#### §2.1 The 26 tables and their authority
+#### §2.1 The 30 tables and their authority
 
 Design decision 1 (narrow sync core), with per-operation authority from
-decisions 3, 4 and the interaction-model refinement. Twenty-five tables: the
+decisions 3, 4 and the interaction-model refinement. Thirty tables: the
 original seventeen, schema v15's `water_logs`, schema v18's `inbox_items`,
 schema v19's `saved_filters`, schema v20's `transfers`, schema v21's
-`schedules`/`schedule_drafts`, schema v22's `entry_rules`/`entry_splits` and
-schema v23's `category_targets`. The phone's authority
-only:
+`schedules`/`schedule_drafts`, schema v22's `entry_rules`/`entry_splits`,
+schema v23's `category_targets` and schema v24's four health tables. The
+phone's authority only:
 
 | Module | Tables | Phone may |
 |---|---|---|
@@ -138,6 +138,10 @@ only:
 | Budget | `schedules`, `schedule_drafts` | read only (desktop-owned: a standing bill drafts money the person approves on the desktop) |
 | Budget | `entry_rules`, `entry_splits` | read only (desktop-owned: a rule prefills the desktop's form, and a split is written whole with its entry) |
 | Budget | `category_targets` | read only (desktop-owned: the phone reads a plan and its progress, and editing a plan or moving money between plans is the desktop's) |
+| Health | `mood_logs` | create, edit the day's values, delete (a check-in is a row, and the phone is where a check-in happens) |
+| Health | `medications` | read only (desktop-owned: the medicine list is a definition this desktop keeps, like a habit or a standing bill) |
+| Health | `medication_doses` | create, and change `status`/`snoozed_to`/`snoozes` — answering a slot is the reminder action's job, and the reminder fires on the phone |
+| Health | `health_logs` | create, delete (a short note about the day's body) |
 
 `src/lib/sync/protocol.ts` encodes this table as data (`SYNC_TABLES`,
 `writeAllowed`, `updateFieldsAllowed`); the harness asserts the boundary.
@@ -160,6 +164,21 @@ apart again:
   settle fields (`fired`, `remind_at`) and the per-row check runs where the row
   is read during apply (`composeOp`); every other mobile reminder update is
   refused in the matrix.
+
+**The health module (schema v24).** Four tables, and the split follows where
+the action happens. `mood_logs` is two-way because a check-in is a one-tap row
+recorded on the phone; the matrix lets the phone correct that day's values
+(`mood`, `energy`, `sleep_hours`, `activities`, `show_in_journal`), because a
+check-in tapped at the wrong emoji must be fixable where it was tapped.
+`medications` is desktop-owned: it is a definition, and a half-typed medicine
+must never arrive from a phone. `medication_doses` is two-way with only its
+answer fields open, for the same reason a reminder's settle fields are: the
+reminder fires on the phone, so the answer is written there. `health_logs` is
+two-way, a short note about the day. **One-per-day and one-per-slot are the
+writers' rules, not UNIQUE constraints** — a local UNIQUE on a natural key
+aborts a peer's apply, and §4's merge has no way to fold one. A duplicated day
+created on two offline devices therefore reads as the newest row rather than
+wedging the exchange.
 
 **The capture inbox (schema v18).** `inbox_items` is two-way so a capture
 travels in both directions: a line captured on either device reaches the other,

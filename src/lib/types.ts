@@ -353,6 +353,63 @@ export interface WaterLogRow {
   created_at: string;
 }
 
+/** One `mood_logs` row: a day's check-in (schema v24, `lib/health.ts`). */
+export interface MoodLogRow {
+  uid: string;
+  /** Local day, `yyyy-MM-dd`. One check-in per day is the writer's rule. */
+  log_date: string;
+  mood: number;
+  energy: number;
+  sleep_hours: number;
+  /** Comma-separated `lib/health.ts` activity ids. */
+  activities: string;
+  /** 0 | 1: whether the check-in shows beside the day's journal entry. */
+  show_in_journal: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One `medications` row: a medicine and the times it is taken. */
+export interface MedicationRow {
+  uid: string;
+  name: string;
+  dose: string;
+  /** Comma-separated local `HH:mm` times, ascending. */
+  times: string;
+  /** Local `yyyy-MM-dd`, `''` for open. */
+  start_date: string;
+  end_date: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One `medication_doses` row: an answer to one scheduled slot. */
+export interface MedicationDoseRow {
+  uid: string;
+  medication_uid: string;
+  /** Local `yyyy-MM-ddTHH:mm`, the slot's own instant. */
+  due_at: string;
+  status: "taken" | "missed" | "snoozed";
+  /** Where a snooze moved the slot to, or null. */
+  snoozed_to: string | null;
+  /** Snoozes recorded for this slot; one is the ceiling. */
+  snoozes: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One `health_logs` row: a symptom, sick day, clinic visit or weight. */
+export interface HealthLogRow {
+  uid: string;
+  log_date: string;
+  kind: "symptom" | "sick_day" | "clinic" | "weight";
+  note: string;
+  /** Kilograms for `weight`; null for the other kinds. */
+  value: number | null;
+  created_at: string;
+}
+
 export interface TaskRow extends SyncedRow {
   id: number;
   title: string;

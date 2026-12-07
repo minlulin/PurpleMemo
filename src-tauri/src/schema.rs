@@ -1,11 +1,11 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 49 tables at `PRAGMA user_version = 23`: 48 regular tables + the
+//! 53 tables at `PRAGMA user_version = 24`: 52 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
-//! shadow tables are FTS internals, not part of the 48).
+//! shadow tables are FTS internals, not part of the 52).
 //!
-//! Nine of the 48 are device-local sync storage (`sync_*`): the six from
+//! Nine of the 52 are device-local sync storage (`sync_*`): the six from
 //! [`MIGRATION_7_8`] that hold the durable outbox, tombstones, peer cursors and
 //! the device identity of docs/ANDROID_SYNC_PROTOCOL.md §1.2/§5/§6/§10;
 //! [`migration_8_9`]'s `sync_row_stamps` — the §4.2 stamp of the value each row
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 23;
+pub const SCHEMA_VERSION: i64 = 24;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -295,7 +295,7 @@ pub const UID_TABLES: [&str; 17] = [
 /// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
 /// not exist yet. Reading a snapshot is a different question from adding a uid
 /// column, so the two answers are two lists.
-pub const SYNCED_TABLES: [&str; 26] = [
+pub const SYNCED_TABLES: [&str; 30] = [
     "collections",
     "notes",
     "tasks",
@@ -322,6 +322,10 @@ pub const SYNCED_TABLES: [&str; 26] = [
     "entry_rules",
     "entry_splits",
     "category_targets",
+    "mood_logs",
+    "medications",
+    "medication_doses",
+    "health_logs",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -1071,6 +1075,111 @@ CREATE TABLE category_targets (
 CREATE UNIQUE INDEX idx_category_targets_uid ON category_targets(uid);
 "#;
 
+/// Schema v23 → v24: the health module — a daily mood/energy/sleep check-in,
+/// the medication list, the dose log, and the small health-entry list.
+///
+/// **One step for all four tables, and that is a decision.** The batch's
+/// sessions build the module in order, but a schema version may only be
+/// stamped once: if Session 1 shipped v24 with `mood_logs` alone and Session 2
+/// added two tables to the same `MIGRATION_23_24` text, every database already
+/// stamped 24 would never run the new DDL. So the whole module's storage lands
+/// here, at once, and Sessions 2–4 add repositories and screens over tables
+/// that already exist. Session 1's own decision — stated in its commit — is
+/// therefore: `health_logs` is its OWN table, not a row kind inside
+/// `mood_logs`.
+///
+/// **`mood_logs`** is one check-in per day. `uid` is the primary key, the shape
+/// `water_logs` chose (nothing refers to a check-in by this device's row
+/// number), so it syncs as one record. The one-per-day rule is NOT a UNIQUE
+/// constraint on `log_date`, deliberately: a local UNIQUE on a natural key
+/// aborts a peer's apply, and `NATURAL_KEYS` only folds the four seeded
+/// name-keyed tables. The repository reads the day's row and updates it by
+/// `uid`, so one check-in per day is an invariant of the writer (and tested
+/// there), while a duplicated day from two offline devices simply reads as the
+/// newest row instead of wedging the merge. `show_in_journal` is the optional
+/// link to that day's journal entry: the journal is one entry per day too, so
+/// the LINK IS THE DATE — there is no pointer column, because a pointer at
+/// `journal_entries` (an excluded module, never synced) would name a row the
+/// other device does not have. The flag only says whether the check-in shows
+/// beside that day's writing.
+///
+/// **`medications`** is the list: plain labels, no medical vocabulary beyond
+/// the medicine's own name. `times` is the day's clock times as a comma
+/// separated `HH:mm` list — the schedule is a few values, not a child table,
+/// and the reminder derives its slots from it (`lib/health.ts`). `start_date`
+/// and `end_date` are `yyyy-mm-dd`, `''` for open.
+///
+/// **`medication_doses`** is one row per dose the person actually answered —
+/// taken, missed or snoozed. There is no row for a scheduled dose nobody has
+/// touched yet, and nothing writes one in the background: a scheduled slot with
+/// no row is DERIVED as missed by the read path (a count, never a warning), so
+/// the table stays a log of decisions rather than a generated calendar. Its
+/// identity is `(medication_uid, due_at)`, enforced by the repository for the
+/// same reason `mood_logs` has no natural-key UNIQUE. `snoozes` is the
+/// once-only counter the snooze rule reads: a slot may be moved on one slot
+/// later, once, and after that it stops.
+///
+/// **`health_logs`** is the small list linked to a day — a symptom, a sick
+/// day, a clinic visit, a weight — with `kind` checked and `value` used only by
+/// `weight` (the number in kg; the water goal's weight setting is the source
+/// for the goal, and this list is the day's own record of it).
+///
+/// Additive, no row rewritten, no existing index touched: a pre-v24 backup row
+/// still imports, which is why `BACKUP_FORMAT_VERSION` stays 5. A fresh
+/// install gets the same four tables and two indexes in the baseline.
+pub const MIGRATION_23_24: &str = r#"
+CREATE TABLE mood_logs (
+  uid             TEXT PRIMARY KEY,
+  log_date        TEXT NOT NULL,
+  mood            INTEGER NOT NULL CHECK (mood BETWEEN 1 AND 5),
+  energy          INTEGER NOT NULL DEFAULT 3 CHECK (energy BETWEEN 1 AND 5),
+  sleep_hours     REAL NOT NULL DEFAULT 0 CHECK (sleep_hours >= 0 AND sleep_hours <= 24),
+  activities      TEXT NOT NULL DEFAULT '',
+  show_in_journal INTEGER NOT NULL DEFAULT 1 CHECK (show_in_journal IN (0, 1)),
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+
+CREATE INDEX idx_mood_logs_date ON mood_logs(log_date);
+
+CREATE TABLE medications (
+  uid        TEXT PRIMARY KEY,
+  name       TEXT NOT NULL
+             CHECK (length(trim(name, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0),
+  dose       TEXT NOT NULL DEFAULT '',
+  times      TEXT NOT NULL DEFAULT '',
+  start_date TEXT NOT NULL DEFAULT '',
+  end_date   TEXT NOT NULL DEFAULT '',
+  notes      TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE medication_doses (
+  uid            TEXT PRIMARY KEY,
+  medication_uid TEXT NOT NULL,
+  due_at         TEXT NOT NULL,
+  status         TEXT NOT NULL CHECK (status IN ('taken', 'missed', 'snoozed')),
+  snoozed_to     TEXT,
+  snoozes        INTEGER NOT NULL DEFAULT 0 CHECK (snoozes >= 0),
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+
+CREATE INDEX idx_medication_doses_due ON medication_doses(due_at);
+
+CREATE TABLE health_logs (
+  uid        TEXT PRIMARY KEY,
+  log_date   TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('symptom', 'sick_day', 'clinic', 'weight')),
+  note       TEXT NOT NULL DEFAULT '',
+  value      REAL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_health_logs_date ON health_logs(log_date);
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -1703,6 +1812,59 @@ CREATE TABLE category_targets (
 );
 
 CREATE UNIQUE INDEX idx_category_targets_uid ON category_targets(uid);
+
+-- Schema v24: the health module (see MIGRATION_23_24 for the rationale).
+CREATE TABLE mood_logs (
+  uid             TEXT PRIMARY KEY,
+  log_date        TEXT NOT NULL,
+  mood            INTEGER NOT NULL CHECK (mood BETWEEN 1 AND 5),
+  energy          INTEGER NOT NULL DEFAULT 3 CHECK (energy BETWEEN 1 AND 5),
+  sleep_hours     REAL NOT NULL DEFAULT 0 CHECK (sleep_hours >= 0 AND sleep_hours <= 24),
+  activities      TEXT NOT NULL DEFAULT '',
+  show_in_journal INTEGER NOT NULL DEFAULT 1 CHECK (show_in_journal IN (0, 1)),
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+
+CREATE INDEX idx_mood_logs_date ON mood_logs(log_date);
+
+CREATE TABLE medications (
+  uid        TEXT PRIMARY KEY,
+  name       TEXT NOT NULL
+             CHECK (length(trim(name, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0),
+  dose       TEXT NOT NULL DEFAULT '',
+  times      TEXT NOT NULL DEFAULT '',
+  start_date TEXT NOT NULL DEFAULT '',
+  end_date   TEXT NOT NULL DEFAULT '',
+  notes      TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE medication_doses (
+  uid            TEXT PRIMARY KEY,
+  medication_uid TEXT NOT NULL,
+  due_at         TEXT NOT NULL,
+  status         TEXT NOT NULL CHECK (status IN ('taken', 'missed', 'snoozed')),
+  snoozed_to     TEXT,
+  snoozes        INTEGER NOT NULL DEFAULT 0 CHECK (snoozes >= 0),
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+
+CREATE INDEX idx_medication_doses_due ON medication_doses(due_at);
+
+CREATE TABLE health_logs (
+  uid        TEXT PRIMARY KEY,
+  log_date   TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('symptom', 'sick_day', 'clinic', 'weight')),
+  note       TEXT NOT NULL DEFAULT '',
+  value      REAL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_health_logs_date ON health_logs(log_date);
+
 CREATE UNIQUE INDEX idx_income_categories_uid ON income_categories(uid);
 CREATE UNIQUE INDEX idx_expense_categories_uid ON expense_categories(uid);
 CREATE UNIQUE INDEX idx_income_entries_uid ON income_entries(uid);

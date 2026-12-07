@@ -125,6 +125,47 @@ CREATE TABLE water_logs (
   logged_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+-- Schema v24: the health module, uid-primary-keyed like the water ledger.
+CREATE TABLE mood_logs (
+  uid             TEXT PRIMARY KEY,
+  log_date        TEXT NOT NULL,
+  mood            INTEGER NOT NULL CHECK (mood BETWEEN 1 AND 5),
+  energy          INTEGER NOT NULL DEFAULT 3 CHECK (energy BETWEEN 1 AND 5),
+  sleep_hours     REAL NOT NULL DEFAULT 0 CHECK (sleep_hours >= 0 AND sleep_hours <= 24),
+  activities      TEXT NOT NULL DEFAULT '',
+  show_in_journal INTEGER NOT NULL DEFAULT 1 CHECK (show_in_journal IN (0, 1)),
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+CREATE TABLE medications (
+  uid        TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  dose       TEXT NOT NULL DEFAULT '',
+  times      TEXT NOT NULL DEFAULT '',
+  start_date TEXT NOT NULL DEFAULT '',
+  end_date   TEXT NOT NULL DEFAULT '',
+  notes      TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE medication_doses (
+  uid            TEXT PRIMARY KEY,
+  medication_uid TEXT NOT NULL,
+  due_at         TEXT NOT NULL,
+  status         TEXT NOT NULL CHECK (status IN ('taken', 'missed', 'snoozed')),
+  snoozed_to     TEXT,
+  snoozes        INTEGER NOT NULL DEFAULT 0 CHECK (snoozes >= 0),
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE TABLE health_logs (
+  uid        TEXT PRIMARY KEY,
+  log_date   TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('symptom', 'sick_day', 'clinic', 'weight')),
+  note       TEXT NOT NULL DEFAULT '',
+  value      REAL,
+  created_at TEXT NOT NULL
+);
 -- Schema v20: the wallet's kind and opening balance, and transfers between
 -- wallets. Declared so the recording and engine tests can write them.
 CREATE TABLE wallets (

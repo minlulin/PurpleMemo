@@ -19,6 +19,7 @@ import { buildTodayPlan } from "../../lib/today.ts";
 import type { TaskRow } from "../../lib/types.ts";
 import { dailyGoalMl } from "../../lib/water.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { HealthCheckinCard } from "../HealthCheckinCard.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { WaterCard } from "../WaterCard.tsx";
@@ -223,6 +224,10 @@ export function DashboardScreen({
             </li>
           </ul>
         )}
+      </div>
+
+      <div className="mobile-quick">
+        <HealthCheckinCard date={today} compact onChanged={reload} />
       </div>
 
       <div className="mobile-quick">

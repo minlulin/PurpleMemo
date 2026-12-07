@@ -1,0 +1,168 @@
+// The phone's Health screen: the same check-in card and heatmap as the desktop,
+// plus the health notes list. The medicines arrive in Session 2.
+//
+// Mobile is view + add + the one tap a record needs (design, interaction
+// model), which is exactly what a check-in and a dose are.
+
+import { useCallback, useState } from "react";
+import { healthRepo } from "../../data/app.ts";
+import { todayLocal } from "../../lib/dates.ts";
+import {
+  buildMoodHeatmap,
+  HEALTH_KINDS,
+  type HealthKind,
+  type HeatmapCell,
+  MAX_HEALTH_WEIGHT_KG,
+} from "../../lib/health.ts";
+import type { MessageKey } from "../../lib/i18n.ts";
+import type { HealthLogRow } from "../../lib/types.ts";
+import { EmptyState } from "../EmptyState.tsx";
+import { HealthCheckinCard } from "../HealthCheckinCard.tsx";
+import { HealthHeatmap } from "../HealthHeatmap.tsx";
+import { HelpTip } from "../HelpTip.tsx";
+import { useT } from "../useTranslation.ts";
+import { LoadMessage, useLoad } from "./common.tsx";
+
+/** Weeks on the phone: fewer squares fit, and a month reads at a glance. */
+const MOBILE_HEATMAP_WEEKS = 6;
+
+export function HealthScreen() {
+  const t = useT();
+  const [today] = useState(() => todayLocal());
+
+  const load = useCallback(async () => {
+    const [logs, entries] = await Promise.all([
+      healthRepo.recentCheckins(MOBILE_HEATMAP_WEEKS * 7, today),
+      healthRepo.healthEntriesForDay(today),
+    ]);
+    return {
+      rows: buildMoodHeatmap(logs, MOBILE_HEATMAP_WEEKS, today),
+      entries,
+    };
+  }, [today]);
+  const { data, failed, reload } = useLoad(load);
+
+  const [kind, setKind] = useState<HealthKind>("symptom");
+  const [note, setNote] = useState("");
+  const [weight, setWeight] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [writeFailed, setWriteFailed] = useState(false);
+
+  const addEntry = async () => {
+    if (busy) return;
+    setBusy(true);
+    setWriteFailed(false);
+    try {
+      await healthRepo.addHealthEntry({
+        date: today,
+        kind,
+        note,
+        value: kind === "weight" ? Number(weight) : null,
+      });
+      setNote("");
+      setWeight("");
+      reload();
+    } catch {
+      setWriteFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rows: HeatmapCell[][] = data?.rows ?? [];
+  const entries: HealthLogRow[] = data?.entries ?? [];
+
+  return (
+    <section className="mobile-page">
+      <p className="mobile-section-kicker">{t("nav.health")}</p>
+      <LoadMessage failed={failed || writeFailed} />
+
+      <div className="mobile-quick">
+        <HealthCheckinCard date={today} compact onChanged={reload} />
+      </div>
+
+      <div className="mobile-quick">
+        <div className="mobile-section-head">
+          <p className="mobile-section-kicker">{t("health.heatmapHeading")}</p>
+          <HelpTip text={t("health.heatmapHint")} />
+        </div>
+        <HealthHeatmap rows={rows} weeks={MOBILE_HEATMAP_WEEKS} />
+      </div>
+
+      <div className="mobile-quick">
+        <div className="mobile-section-head">
+          <p className="mobile-section-kicker">{t("health.logHeading")}</p>
+        </div>
+
+        <label className="mobile-quick-label" htmlFor="mobile-health-kind">
+          {t("health.entryKind")}
+        </label>
+        <select
+          id="mobile-health-kind"
+          className="select"
+          value={kind}
+          onChange={(event) => setKind(event.currentTarget.value as HealthKind)}
+        >
+          {HEALTH_KINDS.map((value) => (
+            <option key={value} value={value}>
+              {t(`health.kind.${value}` as MessageKey)}
+            </option>
+          ))}
+        </select>
+
+        {kind === "weight" ? (
+          <input
+            className="input"
+            type="number"
+            min={1}
+            max={MAX_HEALTH_WEIGHT_KG}
+            step={0.1}
+            inputMode="decimal"
+            value={weight}
+            aria-label={`${t("health.kind.weight")} (${t("health.weightKg")})`}
+            placeholder={t("health.weightKg")}
+            onChange={(event) => setWeight(event.currentTarget.value)}
+          />
+        ) : null}
+
+        <input
+          className="input"
+          type="text"
+          value={note}
+          aria-label={t("health.entryNote")}
+          placeholder={t("health.entryNotePlaceholder")}
+          onChange={(event) => setNote(event.currentTarget.value)}
+        />
+
+        <div className="mobile-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy || (kind === "weight" && weight.trim() === "")}
+            onClick={() => void addEntry()}
+          >
+            {t("health.addEntry")}
+          </button>
+        </div>
+
+        {data !== null && entries.length === 0 ? (
+          <EmptyState>{t("health.noEntries")}</EmptyState>
+        ) : null}
+        <ul className="mobile-list">
+          {entries.map((entry) => (
+            <li key={entry.uid} className="mobile-row">
+              <span className="mobile-row-text">
+                {t(`health.kind.${entry.kind}` as MessageKey)}
+                <span className="mobile-row-meta">
+                  {entry.kind === "weight" && entry.value !== null
+                    ? `${entry.value} ${t("health.weightKg")}`
+                    : entry.note}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}

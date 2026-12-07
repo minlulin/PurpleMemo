@@ -137,7 +137,7 @@ function mib(bytes: number): number {
 }
 
 /**
- * The 39 data tables (the 40th, notes_fts, is trigger-maintained).
+ * The 43 data tables (the 44th, notes_fts, is trigger-maintained).
  *
  * The nine device-local sync-storage tables (`sync_*`, schema v8-v12) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
@@ -191,6 +191,12 @@ export const BACKUP_TABLES = [
   "links",
   "trash_items",
   "saved_filters",
+  // Schema v24: the health module. Carried so a restore brings back the
+  // check-ins, the medicine list, the doses answered and the day's entries.
+  "mood_logs",
+  "medications",
+  "medication_doses",
+  "health_logs",
 ];
 
 /**
@@ -530,6 +536,12 @@ function upgradeBackupData(payload: BackupPayload): BackupPayload {
           entry_rules: payload.data.entry_rules ?? [],
           entry_splits: payload.data.entry_splits ?? [],
           category_targets: payload.data.category_targets ?? [],
+          // Schema v24's four health tables: additive, so a v5 archive from
+          // before them still imports (and does not move the format number).
+          mood_logs: payload.data.mood_logs ?? [],
+          medications: payload.data.medications ?? [],
+          medication_doses: payload.data.medication_doses ?? [],
+          health_logs: payload.data.health_logs ?? [],
         },
       };
     case 1:
@@ -827,7 +839,12 @@ function validateVaultVerifier(payload: BackupPayload): void {
 
 /**
  * The tables whose absence a current-format archive may not be refused for
- * (schema v19 and v20, format still v5). The upgrade fills each one in.
+ * (schema v19–v24, format still v5). The upgrade fills each one in.
+ *
+ * A genuine archive written before the table existed and a truncated current
+ * one look identical, so refusing on these keys would lock out every older
+ * backup; each arrives empty rather than wiping anything. The other 32 tables
+ * stay strict, so a truncated file is still refused.
  */
 const ADDITIVE_TABLES = new Set([
   "saved_filters",
@@ -837,6 +854,10 @@ const ADDITIVE_TABLES = new Set([
   "entry_rules",
   "entry_splits",
   "category_targets",
+  "mood_logs",
+  "medications",
+  "medication_doses",
+  "health_logs",
 ]);
 
 function parseBackupJson(text: string): BackupPayload {
@@ -885,9 +906,8 @@ function parseBackupJson(text: string): BackupPayload {
       // `saved_filters` (schema v19) and `transfers` (schema v20) are the
       // exceptions (format still v5): the format number did not move, so a
       // genuine older v5 archive and a truncated current one look the same.
-      // Each arrives empty rather than wiping anything, and both are cheap to
-      // recreate — the other 32 tables stay strict, so a truncated file is
-      // still refused.
+      // Each arrives empty rather than wiping anything — the other 32 tables
+      // stay strict, so a truncated file is still refused.
       if (
         obj.version === BACKUP_FORMAT_VERSION &&
         !ADDITIVE_TABLES.has(table)

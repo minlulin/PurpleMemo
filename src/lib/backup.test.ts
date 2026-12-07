@@ -124,8 +124,8 @@ function expectBytes(value: unknown, expected: number[]): void {
   assert.deepEqual(Array.from(value), expected);
 }
 
-test("BACKUP_TABLES covers the 39 data tables and excludes the derived notes_fts index", () => {
-  assert.equal(BACKUP_TABLES.length, 39);
+test("BACKUP_TABLES covers the 43 data tables and excludes the derived notes_fts index", () => {
+  assert.equal(BACKUP_TABLES.length, 43);
   assert.ok(
     BACKUP_TABLES.includes("category_targets"),
     "a category's plan is user data",
@@ -134,6 +134,13 @@ test("BACKUP_TABLES covers the 39 data tables and excludes the derived notes_fts
     BACKUP_TABLES.includes("entry_rules") &&
       BACKUP_TABLES.includes("entry_splits"),
     "a rule and a split are user data",
+  );
+  assert.ok(
+    BACKUP_TABLES.includes("mood_logs") &&
+      BACKUP_TABLES.includes("medications") &&
+      BACKUP_TABLES.includes("medication_doses") &&
+      BACKUP_TABLES.includes("health_logs"),
+    "schema v24's four health tables are user data",
   );
   assert.ok(
     BACKUP_TABLES.includes("schedules") &&
@@ -165,7 +172,7 @@ test("BACKUP_TABLES covers the 39 data tables and excludes the derived notes_fts
 });
 
 test("readBackupData queries each table once, reads photo bytes, stamps the manifest", async () => {
-  // One canned result per query, in call order: 39 table reads, then the
+  // One canned result per query, in call order: 43 table reads, then the
   // photos path lookup. (Hand-counting this list is how you get off-by-one.)
   const tableResults: Queryable[][] = BACKUP_TABLES.map((t) =>
     t === "collections" ? [{ id: 2, name: "Work" }] : [],
@@ -181,7 +188,7 @@ test("readBackupData queries each table once, reads photo bytes, stamps the mani
   assert.equal(photos[0]?.path, "photos/2026/10/aaa.jpg");
   expectBytes(photos[0]?.bytes, [1, 2, 3]); // mock readPhoto bytes
   const queries = driver.callsTo("query").map((c) => c.args[0] as string);
-  assert.equal(queries.length, 40); // 39 tables + the photo-size lookup
+  assert.equal(queries.length, 44); // 43 tables + the photo-size lookup
   // The export cap needs each photo's stored size, so the lookup reads it in
   // the same pass as the path (no second query, no bytes).
   assert.ok(
@@ -654,7 +661,7 @@ test("a current-format manifest must name every table (D1)", () => {
       assert.ok(e instanceof Error);
       assert.match(e.message, /is incomplete/);
       assert.match(e.message, /table notes/);
-      assert.match(e.message, /all 39 tables/);
+      assert.match(e.message, /all 43 tables/);
       assert.match(e.message, /would empty the tables it leaves out/);
       return true;
     },
@@ -1148,7 +1155,7 @@ test("applyBackup writes photo files first, then replaces all data in one batch"
   // D1-1 content-addressed like Rust) from the bytes — different from the
   // zip path — so the row is re-pointed at the real location instead of
   // trusting the zip path.
-  assert.deepEqual(result, { tables: 39, rows: 2, photos: 1 });
+  assert.deepEqual(result, { tables: 43, rows: 2, photos: 1 });
 
   // Photo files go through savePhoto BEFORE any DB write — a photo failure
   // must leave the current data untouched.
@@ -1514,7 +1521,7 @@ test("summarizeBackup counts rows and photos for the import summary", () => {
     payload: samplePayload(),
     photos: samplePhotos(),
   });
-  assert.equal(summary.tableCount, 39);
+  assert.equal(summary.tableCount, 43);
   assert.equal(summary.rowCount, 2);
   assert.equal(summary.photoCount, 1);
   assert.equal(summary.exportedAt, "2026-10-12T03:00:00.000Z");
@@ -2041,8 +2048,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    23,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts, v22 the entry rules and splits, v23 the category targets",
+    24,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts, v22 the entry rules and splits, v23 the category targets and v24 the four health tables",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 
@@ -2536,4 +2543,43 @@ test("a pre-v23 archive imports with no plans and gains one empty list", async (
     undefined,
     "an empty plans list writes no row",
   );
+});
+
+test("a pre-v24 archive imports with no health rows and gains four empty lists", async () => {
+  // Schema v24's four health tables arrived with the format still at v5, so a
+  // v5 archive written before them lacks all four keys. The upgrade fills each
+  // empty: the archive imports, and no health row is written for the omission.
+  const driver = createMockDriver();
+  const tables = emptyTables() as unknown as Record<string, unknown>;
+  for (const table of [
+    "mood_logs",
+    "medications",
+    "medication_doses",
+    "health_logs",
+  ]) {
+    delete tables[table];
+  }
+  const payload = {
+    ...samplePayload(),
+    data: { ...tables, notes: [NOTE_ROW] },
+  } as BackupPayload;
+
+  const result = await applyBackup(driver, { payload, photos: [] });
+  assert.equal(result.rows, 1);
+
+  const statements = first(driver.callsTo("batch"), "batch").args[0] as {
+    sql: string;
+  }[];
+  for (const table of [
+    "mood_logs",
+    "medications",
+    "medication_doses",
+    "health_logs",
+  ]) {
+    assert.equal(
+      statements.find((s) => s.sql.startsWith(`INSERT INTO ${table} `)),
+      undefined,
+      `${table} arrives empty, so no row is invented for it`,
+    );
+  }
 });

@@ -134,6 +134,7 @@ const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const ExportsPage = lazy(() => import("./pages/ExportsPage"));
 const GalleryPage = lazy(() => import("./pages/GalleryPage"));
 const HabitsPage = lazy(() => import("./pages/HabitsPage"));
+const HealthPage = lazy(() => import("./pages/HealthPage"));
 const InboxPage = lazy(() => import("./pages/InboxPage"));
 const JournalPage = lazy(() => import("./pages/JournalPage"));
 const LoansPage = lazy(() => import("./pages/LoansPage"));
@@ -176,6 +177,7 @@ const NAV_GROUPS: { label: MessageKey; items: NavItem[] }[] = [
     label: "shell.navGroup.personal",
     items: [
       { key: "habits", label: "nav.habits", Icon: IconHabits },
+      { key: "health", label: "nav.health", Icon: IconHabits },
       { key: "tasks", label: "nav.tasks", Icon: IconTasks },
       { key: "shopping", label: "nav.shopping", Icon: IconShopping },
       { key: "contacts", label: "nav.contacts", Icon: IconContacts },
@@ -1445,6 +1447,8 @@ function AppShell() {
             />
           ) : page === "habits" ? (
             <HabitsPage />
+          ) : page === "health" ? (
+            <HealthPage />
           ) : page === "tasks" ? (
             <TasksPage
               focusToken={focusToken}

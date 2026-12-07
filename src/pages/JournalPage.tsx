@@ -18,7 +18,7 @@ import {
 import { PromptPicker } from "../components/PromptPicker.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
-import { journalRepo, settingsRepo } from "../data/app.ts";
+import { healthRepo, journalRepo, settingsRepo } from "../data/app.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../lib/dates.ts";
 import {
   clearJournalDraft,
@@ -28,6 +28,7 @@ import {
 } from "../lib/drafts.ts";
 import { errText } from "../lib/errors.ts";
 import { formatLongDate } from "../lib/format.ts";
+import type { MessageKey } from "../lib/i18n.ts";
 import {
   buildMonthGrid,
   DAY_LABEL_KEYS,
@@ -36,6 +37,7 @@ import {
 } from "../lib/journal.ts";
 import { myanmarDaysOn } from "../lib/myanmarCalendar.ts";
 import { BUILT_IN_TEMPLATES, seedContent } from "../lib/templates.ts";
+import type { MoodLogRow } from "../lib/types.ts";
 import { useDayRollover } from "../lib/useDayRollover.ts";
 
 export default function JournalPage({
@@ -69,6 +71,12 @@ export default function JournalPage({
   const [savedPrompts, setSavedPrompts] = useState<string[] | null>(null);
   /** The entry row's `updated_at` (null = no row yet): the draft base. */
   const [entryBase, setEntryBase] = useState<string | null>(null);
+  /**
+   * The day's health check-in, shown beside the writing (Batch 5). Read only:
+   * the day view reports what was recorded, it never edits it — the check-in
+   * itself lives on Today and on the Health page.
+   */
+  const [checkin, setCheckin] = useState<MoodLogRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +151,11 @@ export default function JournalPage({
       setError(null);
       try {
         const row = await journalRepo.getEntry(date);
+        // Best-effort: a health read that fails must not stop the entry from
+        // loading — the page's job is the writing.
+        const mood = await healthRepo
+          .checkinForDay(date)
+          .catch(() => undefined);
         if (focusDate === date) setSearchMissing(row === null);
         const base = row?.updated_at ?? null;
         const rowContent = row?.content ?? "";
@@ -167,6 +180,7 @@ export default function JournalPage({
         if (staleDraft) {
           void clearJournalDraft(settingsRepo, date).catch(() => undefined);
         }
+        setCheckin(mood ?? null);
         setEntryBase(base);
         setSavedContent(rowContent);
         loadedForRef.current = date;
@@ -455,6 +469,18 @@ export default function JournalPage({
         {searchMissing && focusDate === activeDate ? (
           <p className="alert alert-error" role="status">
             {t("journal.missing")}
+          </p>
+        ) : null}
+
+        {/* The check-in beside the writing: only when the person asked for it
+            (the card's "show beside the journal entry" flag). */}
+        {checkin !== null && checkin.show_in_journal === 1 ? (
+          <p className="journal-health-line muted">
+            {t("journal.dayMood", {
+              mood: t(`health.mood.${checkin.mood}` as MessageKey),
+              energy: checkin.energy,
+              sleep: checkin.sleep_hours,
+            })}
           </p>
         ) : null}
         <div className="notes-toolbar">

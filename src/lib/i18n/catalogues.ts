@@ -16,6 +16,7 @@ import { enDates, myDates } from "./dates.ts";
 import { enExports, myExports } from "./exports.ts";
 import { enGallery, myGallery } from "./gallery.ts";
 import { enHabits, myHabits } from "./habits.ts";
+import { enHealth, myHealth } from "./health.ts";
 import { enImport, myImport } from "./import.ts";
 import { enInbox, myInbox } from "./inbox.ts";
 import { enJournal, myJournal } from "./journal.ts";
@@ -79,6 +80,7 @@ export const en = {
   ...enBudget,
   ...enCalendar,
   ...enWater,
+  ...enHealth,
   ...enTemplates,
   ...enMyanmar,
 } as const;
@@ -121,6 +123,7 @@ export const my: Record<MessageKey, string> = {
   ...myBudget,
   ...myCalendar,
   ...myWater,
+  ...myHealth,
   ...myTemplates,
   ...myMyanmar,
 };

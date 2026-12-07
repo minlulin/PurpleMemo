@@ -988,7 +988,7 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
   // could be written before its parent and the subselect would resolve to NULL
   // — so the two lists are pinned together.
   const declared =
-    /pub const SYNCED_TABLES: \[&str; 26\] = \[([\s\S]*?)\];/.exec(
+    /pub const SYNCED_TABLES: \[&str; 30\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
     )?.[1] ?? "";
   const rustTables = [...declared.matchAll(/"([a-z_]+)"/g)].map(
