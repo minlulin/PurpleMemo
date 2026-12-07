@@ -12,7 +12,7 @@ import { HelpTip } from "../components/HelpTip.tsx";
 import { IconHabits, IconPlus } from "../components/icons.tsx";
 import { MedicinesCard } from "../components/MedicinesCard.tsx";
 import { useT } from "../components/useTranslation.ts";
-import { healthRepo } from "../data/app.ts";
+import { healthRepo, waterRepo } from "../data/app.ts";
 import { todayLocal } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import {
@@ -21,12 +21,18 @@ import {
   type HealthKind,
   type HeatmapCell,
   MAX_HEALTH_WEIGHT_KG,
+  MOOD_VALUES,
+  moodSleepTrend,
+  type TrendWeek,
 } from "../lib/health.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import type { HealthLogRow } from "../lib/types.ts";
 
 /** How many weeks the heatmap shows. A quarter is enough to read a pattern. */
 export const HEATMAP_WEEKS = 12;
+
+/** The trend display's window: four weeks, as the plan asked. */
+export const TREND_WEEKS = 4;
 
 export default function HealthPage() {
   const t = useT();
@@ -36,6 +42,7 @@ export default function HealthPage() {
   const [kind, setKind] = useState<HealthKind>("symptom");
   const [note, setNote] = useState("");
   const [weight, setWeight] = useState("");
+  const [trend, setTrend] = useState<TrendWeek[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Bumped after a write, so the page re-reads what the card changed. */
@@ -47,8 +54,23 @@ export default function HealthPage() {
       healthRepo.healthEntriesForDay(today),
     ]);
     setRows(buildMoodHeatmap(logs, HEATMAP_WEEKS, today));
+    setTrend(moodSleepTrend(logs, TREND_WEEKS, today));
     setEntries(dayEntries);
   }, [today]);
+
+  // The weight is asked once: the water goal already knows it, so its number
+  // is what the health note starts from rather than a second question.
+  useEffect(() => {
+    void waterRepo
+      .settings()
+      .then((water) => {
+        const kg = water.weightKg;
+        if (kg !== null && kg > 0) {
+          setWeight((held) => (held === "" ? String(kg) : held));
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `reloadKey` is the deliberate trigger — `load` reads only `today`
   useEffect(() => {
@@ -128,6 +150,61 @@ export default function HealthPage() {
           <HealthHeatmap rows={rows} weeks={HEATMAP_WEEKS} />
         </section>
       </div>
+
+      <section className="settings-section">
+        <div className="health-card-head">
+          <h2 className="settings-heading">{t("health.trendsHeading")}</h2>
+          <HelpTip text={t("health.trendsHint")} />
+        </div>
+        {trend.every((week) => week.days === 0) ? (
+          <EmptyState>{t("health.trendEmpty")}</EmptyState>
+        ) : (
+          <div className="health-trends">
+            {trend.map((week) => (
+              <div key={week.from} className="health-trend-row">
+                <span className="health-trend-range">
+                  {week.from} → {week.to}
+                </span>
+                <span
+                  className="health-trend-bars"
+                  role="img"
+                  aria-label={`${
+                    week.mood === null
+                      ? t("health.trendEmpty")
+                      : t("health.trendsMobileMood", {
+                          mood: String(week.mood),
+                        })
+                  }, ${
+                    week.sleep === null
+                      ? t("health.trendEmpty")
+                      : t("health.trendsMobileSleep", {
+                          hours: String(week.sleep),
+                        })
+                  }`}
+                >
+                  {MOOD_VALUES.map((value) => (
+                    <span
+                      key={value}
+                      className={`health-trend-bar${
+                        week.mood !== null && value <= Math.round(week.mood)
+                          ? " is-on"
+                          : ""
+                      }`}
+                    />
+                  ))}
+                </span>
+                <span className="health-trend-sleep">
+                  {week.sleep === null
+                    ? ""
+                    : t("health.trendSleepValue", {
+                        hours: String(week.sleep),
+                      })}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <MedicinesCard
         date={today}

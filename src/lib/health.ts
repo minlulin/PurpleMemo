@@ -351,6 +351,113 @@ export function missedDoseCount(
   return slots.filter((slot) => isMissedSlot(slot, now)).length;
 }
 
+// -- The day's summary ---------------------------------------------------------
+
+/** Everything one day holds, as the journal's day view reads it. */
+export interface DayHealthSummary {
+  checkin: MoodLogRow | null;
+  /** Slots scheduled that day, answered or not. */
+  dosesTotal: number;
+  dosesTaken: number;
+  /** Slots whose time has passed with no answer — the same count the list shows. */
+  dosesMissed: number;
+  entries: HealthLogRow[];
+}
+
+/**
+ * One day's health in one object: the check-in, the doses and the notes.
+ *
+ * Pure, and the only place the journal's day view gets its numbers — the dose
+ * counts come from the same `dayDoseSlots` the Health page draws, so a day can
+ * never read "2 of 3 taken" on one screen and something else on another.
+ */
+export function summarizeDayHealth(input: {
+  checkin: MoodLogRow | null;
+  medications: readonly MedicationRow[];
+  doses: readonly MedicationDoseRow[];
+  entries: readonly HealthLogRow[];
+  date: string;
+  now: string;
+}): DayHealthSummary {
+  const slots = dayDoseSlots(input.medications, input.doses, input.date);
+  return {
+    checkin: input.checkin,
+    dosesTotal: slots.length,
+    dosesTaken: slots.filter((slot) => slot.status === "taken").length,
+    dosesMissed: missedDoseCount(slots, input.now),
+    entries: [...input.entries],
+  };
+}
+
+// -- The four-week trends ------------------------------------------------------
+
+/** One week of the trend display. */
+export interface TrendWeek {
+  /** First day, inclusive, `yyyy-MM-dd`. */
+  from: string;
+  /** Last day, inclusive. */
+  to: string;
+  /** Mean mood over the check-ins in the window, or null when there are none. */
+  mood: number | null;
+  /** Mean sleep hours over the same check-ins, or null. */
+  sleep: number | null;
+  /** How many days of the week carry a check-in. */
+  days: number;
+}
+
+/**
+ * The last `weeks` weeks of mood and sleep, oldest first, each week ending on
+ * `today` (so the display cannot claim a day of next week).
+ *
+ * Only the record: two averages per week, no correlation, no trend line and no
+ * word about what either means. A week with no check-ins is `null`, which the
+ * display draws as an empty row rather than as a zero.
+ */
+export function moodSleepTrend(
+  checkins: readonly MoodLogRow[],
+  weeks: number,
+  today: string = todayLocal(),
+): TrendWeek[] {
+  if (!isValidISODate(today)) return [];
+  const span = Math.max(1, Math.min(MAX_HEATMAP_WEEKS, Math.floor(weeks)));
+  // The newest row per day, so two devices' check-ins count once.
+  const latest = new Map<string, MoodLogRow>();
+  for (const row of checkins) {
+    const held = latest.get(row.log_date);
+    if (held === undefined || row.updated_at >= held.updated_at) {
+      latest.set(row.log_date, row);
+    }
+  }
+  const out: TrendWeek[] = [];
+  for (let index = span - 1; index >= 0; index -= 1) {
+    const to = addDays(today, -index * 7);
+    const from = addDays(to, -6);
+    let moodSum = 0;
+    let sleepSum = 0;
+    let days = 0;
+    for (let cursor = from; cursor <= to; cursor = addDays(cursor, 1)) {
+      const row = latest.get(cursor);
+      if (row === undefined) continue;
+      moodSum += row.mood;
+      sleepSum += row.sleep_hours;
+      days += 1;
+    }
+    out.push({
+      from,
+      to,
+      mood: days === 0 ? null : roundTenth(moodSum / days),
+      sleep: days === 0 ? null : roundTenth(sleepSum / days),
+      days,
+    });
+  }
+  return out;
+}
+
+/** One decimal place, the same precision the check-in stores sleep at. */
+function roundTenth(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
 /**
  * Where "later" moves a slot to: the day's next scheduled slot, or one hour on
  * when this was the last one.

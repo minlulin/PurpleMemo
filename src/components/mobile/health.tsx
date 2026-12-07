@@ -4,8 +4,8 @@
 // Mobile is view + add + the one tap a record needs (design, interaction
 // model), which is exactly what a check-in and a dose are.
 
-import { useCallback, useState } from "react";
-import { healthRepo } from "../../data/app.ts";
+import { useCallback, useEffect, useState } from "react";
+import { healthRepo, waterRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import {
   buildMoodHeatmap,
@@ -13,6 +13,8 @@ import {
   type HealthKind,
   type HeatmapCell,
   MAX_HEALTH_WEIGHT_KG,
+  moodSleepTrend,
+  type TrendWeek,
 } from "../../lib/health.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
 import type { HealthLogRow } from "../../lib/types.ts";
@@ -38,10 +40,26 @@ export function HealthScreen() {
     ]);
     return {
       rows: buildMoodHeatmap(logs, MOBILE_HEATMAP_WEEKS, today),
+      // Read-only on the phone: four averages, no chart to zoom or point at.
+      trend: moodSleepTrend(logs, 4, today),
       entries,
     };
   }, [today]);
   const { data, failed, reload } = useLoad(load);
+
+  // The weight is asked once: the water goal's number is what a weight note
+  // starts from, on the phone as on the desktop.
+  useEffect(() => {
+    void waterRepo
+      .settings()
+      .then((water) => {
+        const kg = water.weightKg;
+        if (kg !== null && kg > 0) {
+          setWeight((held) => (held === "" ? String(kg) : held));
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const [kind, setKind] = useState<HealthKind>("symptom");
   const [note, setNote] = useState("");
@@ -72,6 +90,17 @@ export function HealthScreen() {
 
   const rows: HeatmapCell[][] = data?.rows ?? [];
   const entries: HealthLogRow[] = data?.entries ?? [];
+  const trend: TrendWeek[] = data?.trend ?? [];
+  const trendMoods = trend.flatMap((week) =>
+    week.mood === null ? [] : [week.mood],
+  );
+  const trendSleeps = trend.flatMap((week) =>
+    week.sleep === null ? [] : [week.sleep],
+  );
+  const mean = (values: number[]) =>
+    Math.round(
+      (values.reduce((sum, value) => sum + value, 0) / values.length) * 10,
+    ) / 10;
 
   return (
     <section className="mobile-page">
@@ -89,6 +118,29 @@ export function HealthScreen() {
         </div>
         <HealthHeatmap rows={rows} weeks={MOBILE_HEATMAP_WEEKS} />
       </div>
+
+      {trendMoods.length > 0 || trendSleeps.length > 0 ? (
+        <div className="mobile-quick">
+          <div className="mobile-section-head">
+            <p className="mobile-section-kicker">{t("health.trendsHeading")}</p>
+            <HelpTip text={t("health.trendsHint")} />
+          </div>
+          {trendMoods.length > 0 ? (
+            <p className="mobile-row-meta">
+              {t("health.trendsMobileMood", {
+                mood: String(mean(trendMoods)),
+              })}
+            </p>
+          ) : null}
+          {trendSleeps.length > 0 ? (
+            <p className="mobile-row-meta">
+              {t("health.trendsMobileSleep", {
+                hours: String(mean(trendSleeps)),
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <MedicinesCard date={today} compact onChanged={reload} />
 

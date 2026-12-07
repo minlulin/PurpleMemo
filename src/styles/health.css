@@ -243,3 +243,60 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
+
+/* The day view's one line of health, beside the journal entry. */
+.journal-health-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+  font-size: var(--text-sm);
+  margin: 0 0 var(--space-2);
+}
+
+.journal-health-label {
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+/* The four-week trends: one row per week, oldest first. */
+.health-trends {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.health-trend-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.health-trend-range {
+  min-width: 8.5rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.health-trend-bars {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.health-trend-bar {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-hover);
+}
+
+.health-trend-bar.is-on {
+  background-color: var(--color-accent-soft);
+  box-shadow: 0 0 0 var(--border-width) var(--color-accent-ring);
+}
+
+.health-trend-sleep {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}

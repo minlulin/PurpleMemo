@@ -10,13 +10,15 @@ import {
   isMissedSlot,
   MAX_HEATMAP_WEEKS,
   missedDoseCount,
+  moodSleepTrend,
   parseActivities,
   parseMedicationTimes,
   serializeActivities,
   serializeMedicationTimes,
+  summarizeDayHealth,
 } from "./health.ts";
 import { openSyncStore } from "./sync/testSchema.ts";
-import type { MedicationRow } from "./types.ts";
+import type { MedicationRow, MoodLogRow } from "./types.ts";
 
 function medication(patch: Partial<MedicationRow> = {}): MedicationRow {
   return {
@@ -507,4 +509,131 @@ test("changing a medicine's times leaves the doses already logged alone", async 
     (await repo.doseForSlot(uid, "2026-12-06T08:00"))?.status,
     "taken",
   );
+});
+
+// -- The day's summary -------------------------------------------------------
+
+function checkin(patch: Partial<MoodLogRow> = {}): MoodLogRow {
+  return {
+    uid: "mood-1",
+    log_date: "2026-12-06",
+    mood: 3,
+    energy: 3,
+    sleep_hours: 7,
+    activities: "",
+    show_in_journal: 1,
+    created_at: "2026-12-06T21:00",
+    updated_at: "2026-12-06T21:00",
+    ...patch,
+  };
+}
+
+test("a day's summary counts the doses by what was actually answered", () => {
+  const doses = [
+    {
+      uid: "d1",
+      medication_uid: "med-1",
+      due_at: "2026-12-06T08:00",
+      status: "taken" as const,
+      snoozed_to: null,
+      snoozes: 0,
+      created_at: "2026-12-06T08:01",
+      updated_at: "2026-12-06T08:01",
+    },
+    {
+      uid: "d2",
+      medication_uid: "med-1",
+      due_at: "2026-12-06T12:00",
+      status: "snoozed" as const,
+      snoozed_to: "2026-12-06T20:00",
+      snoozes: 1,
+      created_at: "2026-12-06T12:01",
+      updated_at: "2026-12-06T12:01",
+    },
+  ];
+  const summary = summarizeDayHealth({
+    checkin: checkin(),
+    medications: [medication({ times: "08:00,12:00,20:00" })],
+    doses,
+    entries: [
+      {
+        uid: "h1",
+        log_date: "2026-12-06",
+        kind: "symptom",
+        note: "headache",
+        value: null,
+        created_at: "2026-12-06T10:00",
+      },
+    ],
+    date: "2026-12-06",
+    // 21:00: the 20:00 slot is unanswered and past, so it counts as missed.
+    now: "2026-12-06T21:00",
+  });
+  assert.equal(summary.dosesTotal, 3);
+  assert.equal(summary.dosesTaken, 1);
+  assert.equal(summary.dosesMissed, 1, "the 20:00 slot, not the snoozed one");
+  assert.equal(summary.entries.length, 1);
+  assert.equal(summary.checkin?.mood, 3);
+
+  // A day with no medicine and no notes still answers, with zeroes.
+  const empty = summarizeDayHealth({
+    checkin: null,
+    medications: [],
+    doses: [],
+    entries: [],
+    date: "2026-12-06",
+    now: "2026-12-06T21:00",
+  });
+  assert.equal(empty.dosesTotal, 0);
+  assert.equal(empty.checkin, null);
+});
+
+// -- The four-week trend -----------------------------------------------------
+
+test("the trend is four weeks ending today, with the window's edges included", () => {
+  const weeks = moodSleepTrend(
+    [
+      // 27 days before: the first day of the oldest window.
+      checkin({ uid: "a", log_date: "2026-11-09", mood: 5, sleep_hours: 8 }),
+      // 28 days before: one day outside it.
+      checkin({ uid: "b", log_date: "2026-11-08", mood: 1, sleep_hours: 2 }),
+      checkin({ uid: "c", log_date: "2026-12-06", mood: 3, sleep_hours: 6 }),
+    ],
+    4,
+    "2026-12-06",
+  );
+  assert.equal(weeks.length, 4);
+  assert.equal(weeks[0]?.from, "2026-11-09");
+  assert.equal(weeks[0]?.to, "2026-11-15");
+  assert.equal(weeks[0]?.mood, 5);
+  assert.equal(weeks[0]?.sleep, 8);
+  assert.equal(weeks[0]?.days, 1);
+  // The day one past the window is in no week at all.
+  assert.equal(
+    weeks.reduce((sum, week) => sum + week.days, 0),
+    2,
+    "the 2026-11-08 check-in is outside the four weeks",
+  );
+  assert.equal(weeks[3]?.to, "2026-12-06");
+  assert.equal(weeks[3]?.mood, 3);
+  // A week nobody wrote in is empty, not a zero.
+  assert.equal(weeks[1]?.mood, null);
+  assert.equal(weeks[1]?.sleep, null);
+  assert.deepEqual(moodSleepTrend([], 4, "not-a-date"), []);
+});
+
+test("a week's averages are over the days written, to a tenth", () => {
+  const weeks = moodSleepTrend(
+    [
+      checkin({ uid: "a", log_date: "2026-12-04", mood: 4, sleep_hours: 7 }),
+      checkin({ uid: "b", log_date: "2026-12-05", mood: 5, sleep_hours: 8 }),
+      checkin({ uid: "c", log_date: "2026-12-06", mood: 3, sleep_hours: 6.4 }),
+    ],
+    1,
+    "2026-12-06",
+  );
+  // 4+5+3 = 12 over three days.
+  assert.equal(weeks[0]?.mood, 4);
+  assert.equal(weeks[0]?.sleep, 7.1, "21.4 over three days, rounded");
+  assert.equal(weeks[0]?.days, 3);
 });
