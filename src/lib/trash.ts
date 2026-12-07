@@ -125,6 +125,9 @@ const COLUMNS: Record<TrashEntityType, string[]> = {
     "archived",
     "created_at",
     "updated_at",
+    // Schema v25: the text read off the note's pages travels with the snapshot,
+    // so restoring a document restores what search can find in it.
+    "ocr_text",
   ],
   task: [
     "id",
@@ -420,7 +423,14 @@ export function validateTrashPayload(
     if (
       Number(snapshot.entity.id) !== entityId ||
       COLUMNS[type].some(
-        (column) => column !== "uid" && !(column in snapshot.entity),
+        (column) =>
+          // Two columns may legitimately be absent from an older snapshot:
+          // `uid` before schema v7 (a restore mints one), and `ocr_text` before
+          // v25 (a restored note simply has no page text). Both are additive,
+          // so an archive written by an older build still imports.
+          column !== "uid" &&
+          column !== "ocr_text" &&
+          !(column in snapshot.entity),
       )
     ) {
       throw new Error("Backup contains an incomplete Trash snapshot.");
@@ -756,6 +766,12 @@ export function createTrashRepo(
       restored.uid = newUid();
     } else if (columns.includes("uid") && restored.uid === undefined) {
       restored.uid = newUid();
+    }
+    if (type === "note" && typeof restored.ocr_text !== "string") {
+      // A snapshot written before schema v25 carries no page text. The note
+      // comes back (its photos and their bytes are untouched) and the column
+      // takes the empty default instead of the insert failing on NOT NULL.
+      restored.ocr_text = "";
     }
     if (type === "note" && restored.collection_id !== null) {
       const collections = await driver.query<{ id: number }>(

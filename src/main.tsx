@@ -6,6 +6,7 @@ import "./styles/app.css";
 import "./styles/mobile.css";
 import "./styles/water.css";
 import "./styles/health.css";
+import "./styles/documents.css";
 
 const container = document.getElementById("root");
 if (!container) {

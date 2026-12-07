@@ -23,7 +23,8 @@ CREATE TABLE notes (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL,
   uid       TEXT,
   tags TEXT NOT NULL, collection_id INTEGER, pinned INTEGER NOT NULL,
-  archived INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  archived INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  ocr_text TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE tasks (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, due_date TEXT, done INTEGER NOT NULL,

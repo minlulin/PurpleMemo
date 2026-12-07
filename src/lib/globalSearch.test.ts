@@ -41,9 +41,10 @@ CREATE TABLE notes (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '',
   uid       TEXT,
   tags TEXT NOT NULL DEFAULT '', collection_id INTEGER, pinned INTEGER NOT NULL DEFAULT 0,
-  archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  ocr_text TEXT NOT NULL DEFAULT ''
 );
-CREATE VIRTUAL TABLE notes_fts USING fts5(title, content, tags, folder, tokenize="unicode61 categories 'L* N* Co M*'");
+CREATE VIRTUAL TABLE notes_fts USING fts5(title, content, tags, folder, ocr_text, tokenize="unicode61 categories 'L* N* Co M*'");
 CREATE TABLE tasks (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, due_date TEXT, done INTEGER NOT NULL DEFAULT 0,
   uid       TEXT,
@@ -164,7 +165,7 @@ function seed(db: DatabaseSync): void {
     "INSERT INTO notes (id, title, content, tags, collection_id, pinned, archived, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, 0, ?, ?, ?)",
   );
   const fts = db.prepare(
-    "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (?, ?, ?, ?, '')",
+    "INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text) VALUES (?, ?, ?, ?, '', ?)",
   );
   const addNote = (
     id: number,
@@ -173,9 +174,10 @@ function seed(db: DatabaseSync): void {
     tags: string,
     archived: number,
     updated: string,
+    pageText = "",
   ) => {
     note.run(id, title, content, tags, archived, updated, updated);
-    fts.run(id, title, content, tags);
+    fts.run(id, title, content, tags, pageText);
   };
   addNote(1, "Shopping list", "milk and eggs", "home", 0, "2026-10-01");
   addNote(2, "Shopping plan", "weekly plan", "home", 0, "2026-10-05");
@@ -185,6 +187,18 @@ function seed(db: DatabaseSync): void {
   // A tag that CONTAINS "home": `tag:home` must not find it, because the
   // stored list is compared by whole segment.
   addNote(6, "Homework note", "school work", "homework", 0, "2026-10-11");
+  // A document: a note whose words live only on a photographed page. Nothing
+  // in its title or writing mentions the warranty — so a hit can only come
+  // from the page text, which is exactly the property Batch 6 has to prove.
+  addNote(
+    7,
+    "Fan receipt",
+    "Kept the page.",
+    "",
+    0,
+    "2026-10-12",
+    "warranty valid until 2027, total 4500",
+  );
 
   db.prepare(
     "INSERT INTO tasks (id, title, due_date, done, repeat, note, created_at) VALUES (1, 'Buy milk', '2026-10-20', 0, 'none', '', 'x'), (2, 'Milk the cow', NULL, 1, 'none', '', 'x'), (3, 'Fix the shed', '2026-10-01', 0, 'none', '', 'x')",
@@ -343,6 +357,30 @@ test("a search for a secret finds nothing in it", async () => {
   assert.equal(everything.length, 0, "the vault row must not surface");
   // Even the visible half of that title finds nothing.
   assert.equal(resultCount(await globalSearch(driver, "code")), 0);
+});
+
+test("a word that appears only on a photographed page is found", async () => {
+  // The whole point of keeping page text (schema v25): the document's title and
+  // writing say nothing about a warranty, so a hit here comes from the fifth
+  // indexed column and nowhere else.
+  const driver = sqliteDriver();
+  seed(driver.db);
+  const hits = (await globalSearch(driver, "warranty")).flatMap(
+    (group) => group.results,
+  );
+  assert.equal(hits.length, 1, "the page text is searchable");
+  assert.equal(hits[0]?.type, "note");
+  assert.equal(hits[0]?.id, 7);
+  // A note whose page has words but whose writing does not mention them is
+  // still ONE note, not a second entity: a document is a note.
+  const byTitle = (await globalSearch(driver, "Fan receipt")).flatMap(
+    (group) => group.results,
+  );
+  assert.deepEqual(
+    byTitle.map((hit) => hit.id),
+    [7],
+    "one hit for the note, from either column",
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -505,7 +543,7 @@ test("the same term finds the same text on both match paths (K4)", async () => {
     .run();
   driver.db
     .prepare(
-      "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (1, 'Café order', 'beans', '', '')",
+      "INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text) VALUES (1, 'Café order', 'beans', '', '', '')",
     )
     .run();
   driver.db
@@ -549,7 +587,7 @@ test("the fold and the notes index answer with the same rows, character for char
     "INSERT INTO notes (id, title, content, tags, collection_id, pinned, archived, created_at, updated_at) VALUES (?, ?, '', '', NULL, 0, 0, 'x', 'x')",
   );
   const fts = driver.db.prepare(
-    "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (?, ?, '', '', '')",
+    "INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text) VALUES (?, ?, '', '', '', '')",
   );
   // One row per character the fold claims to cover, all wearing the same
   // two-letter tail: a query for `<fold>zz` then asks about the fold alone.
@@ -703,7 +741,7 @@ test("Burmese words are indexed whole, so a short word cannot match unrelated no
     "INSERT INTO notes (id, title, content, tags, collection_id, pinned, archived, created_at, updated_at) VALUES (?, ?, '', '', NULL, 0, 0, 'x', 'x')",
   );
   const fts = driver.db.prepare(
-    "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (?, ?, '', '', '')",
+    "INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text) VALUES (?, ?, '', '', '', '')",
   );
   for (const [id, title] of rows) {
     note.run(id, title);
@@ -1289,7 +1327,9 @@ test("the FTS path reuses the existing MATCH builder, with its limit", () => {
   // D1(a): the match is restricted to the contract's columns — an
   // unfiltered MATCH would search `folder`, the collection name, which
   // SEARCH_EXCLUSIONS lists as deliberately not searchable.
-  assert.equal(params[0], '{title content tags} : "buy"* "milk"*');
+  // `ocr_text` is the fifth column (schema v25): page text is a searchable
+  // field of its note, found by this same MATCH.
+  assert.equal(params[0], '{title content tags ocr_text} : "buy"* "milk"*');
   // And it asks for one row more than the cap, so it can tell it bit.
   assert.match(sql, new RegExp(`LIMIT ${(spec?.cap ?? 0) + 1}$`));
 });
@@ -1334,7 +1374,7 @@ test("large bodies do not cross the IPC boundary: the payload stays bounded (K1)
     "INSERT INTO notes (id, title, content, tags, collection_id, pinned, archived, created_at, updated_at) VALUES (?, ?, ?, '', NULL, 0, 0, 'x', '2026-10-01')",
   );
   const fts = driver.db.prepare(
-    "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (?, ?, ?, '', '')",
+    "INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text) VALUES (?, ?, ?, '', '', '')",
   );
   for (let i = 1; i <= 10; i++) {
     note.run(i, `Note ${i}`, bigBody("milk"));
@@ -1431,7 +1471,7 @@ test("an excerpt is the window around the match, not the head of the row (K2)", 
     .run(noteBody);
   driver.db
     .prepare(
-      "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (101, 'Farming notes', ?, '', '')",
+      "INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text) VALUES (101, 'Farming notes', ?, '', '', '')",
     )
     .run(noteBody);
   driver.db
@@ -1526,7 +1566,7 @@ test("a collection name is not matched by the global search (D1(a))", async () =
     .run();
   driver.db
     .prepare(
-      "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (201, 'roof quote', 'three quotes', '', 'SecretFolder')",
+      "INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text) VALUES (201, 'roof quote', 'three quotes', '', 'SecretFolder', '')",
     )
     .run();
   // Control: the same term IN a searchable column is still found.
@@ -1537,7 +1577,7 @@ test("a collection name is not matched by the global search (D1(a))", async () =
     .run();
   driver.db
     .prepare(
-      "INSERT INTO notes_fts(rowid, title, content, tags, folder) VALUES (202, 'SecretFolder index', 'filed away', '', '')",
+      "INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text) VALUES (202, 'SecretFolder index', 'filed away', '', '', '')",
     )
     .run();
 
@@ -1681,7 +1721,9 @@ test("type: narrows to one entity, and several types are OR-ed", async () => {
   seed(driver.db);
 
   const notes = await operatorHits(driver, "type:note");
-  assert.equal(notes.length, 5, "every live note (the archived one stays out)");
+  // Six live notes: the archived one stays out, and the document (whose page
+  // text is the only thing matching) is still one note among them.
+  assert.equal(notes.length, 6, "every live note (the archived one stays out)");
   assert.equal(
     notes.every((hit) => hit.type === "note"),
     true,

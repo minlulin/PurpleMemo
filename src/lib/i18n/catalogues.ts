@@ -13,6 +13,7 @@ import { enCommon, myCommon } from "./common.ts";
 import { enContacts, myContacts } from "./contacts.ts";
 import { enDashboard, myDashboard } from "./dashboard.ts";
 import { enDates, myDates } from "./dates.ts";
+import { enDocuments, myDocuments } from "./documents.ts";
 import { enExports, myExports } from "./exports.ts";
 import { enGallery, myGallery } from "./gallery.ts";
 import { enHabits, myHabits } from "./habits.ts";
@@ -59,6 +60,7 @@ export const en = {
   ...enInbox,
   ...enTrash,
   ...enNotes,
+  ...enDocuments,
   ...enTasks,
   ...enDashboard,
   ...enReset,
@@ -102,6 +104,7 @@ export const my: Record<MessageKey, string> = {
   ...myInbox,
   ...myTrash,
   ...myNotes,
+  ...myDocuments,
   ...myTasks,
   ...myDashboard,
   ...myReset,

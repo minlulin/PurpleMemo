@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { DocumentTextCard } from "../components/DocumentTextCard.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import {
   IconChevronLeft,
@@ -1270,12 +1271,17 @@ export default function NotesPage(p: NotesPageProps) {
                 )}
               </section>
               {selected === null ? null : (
-                // Relationships belong to the note, not to the editor: this sits
-                // below the editor pane so the layout above is untouched.
-                <LinksSection
-                  entity={{ type: "note", id: selected.id }}
-                  onOpenEntity={p.onOpenEntity}
-                />
+                <>
+                  {/* Relationships belong to the note, not to the editor: this sits
+                      below the editor pane so the layout above is untouched. */}
+                  <LinksSection
+                    entity={{ type: "note", id: selected.id }}
+                    onOpenEntity={p.onOpenEntity}
+                  />
+                  {/* Page text from the note's photos (Batch 6). Renders nothing
+                      for a note with no pages, so a plain note looks as it did. */}
+                  <DocumentTextCard noteId={selected.id} />
+                </>
               )}
             </div>
           </div>

@@ -100,7 +100,11 @@ export const SEARCH_CONTRACT: SearchEntitySpec[] = [
     label: "Note",
     table: "notes",
     match: "fts",
-    searchable: ["title", "content", "tags"],
+    // `ocr_text` is the fifth indexed column (schema v25): the words read off
+    // a note's page photos. It is in the same MATCH as the user's own writing,
+    // so "search finds words only on the page" needs no separate entity — a
+    // document is a note. `folder` stays out, as it always has.
+    searchable: ["title", "content", "tags", "ocr_text"],
     title: ["title"],
     excerpt: "content",
     date: "updated_at",
@@ -111,7 +115,7 @@ export const SEARCH_CONTRACT: SearchEntitySpec[] = [
       value: 1,
     },
     cap: 10,
-    why: "The user's own writing, and the only entity with a maintained FTS5 index (notes_fts), so it can be searched properly rather than approximately.",
+    why: "The user's own writing, and the only entity with a maintained FTS5 index (notes_fts), so it can be searched properly rather than approximately. A document IS a note, so the text read from its photographed pages is indexed beside the typing and found by the same query.",
     opens: { page: "notes", key: "id" },
   },
   {

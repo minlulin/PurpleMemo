@@ -61,7 +61,8 @@ CREATE TABLE notes (
   pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
   archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  ocr_text TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE tasks (
   id INTEGER PRIMARY KEY,

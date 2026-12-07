@@ -25,6 +25,7 @@ import { createMemoriesRepo } from "../lib/memories.ts";
 import { mobileSearch } from "../lib/mobileSearch.ts";
 import { databaseBytes } from "../lib/mobileSettings.ts";
 import { createNotesRepo } from "../lib/notes.ts";
+import { createDocumentTextRepo } from "../lib/ocr.ts";
 import { createSavedFiltersRepo } from "../lib/savedFilters.ts";
 import { createSettingsRepo } from "../lib/settings.ts";
 import { createShoppingRepo } from "../lib/shopping.ts";
@@ -130,6 +131,8 @@ const DEVICE_ORIGIN: Origin = isAndroidPlatform() ? "mobile" : "desktop";
 export const trashRepo = createTrashRepo(driver, DEVICE_ORIGIN);
 export const inboxRepo = createInboxRepo(driver);
 export const notesRepo = createNotesRepo(driver, trashRepo);
+/** A note's page text (derived from its photos, kept on this device). */
+export const documentTextRepo = createDocumentTextRepo(driver);
 export const journalRepo = createJournalRepo(driver, trashRepo);
 export const budgetRepo = createBudgetRepo(driver);
 export const businessRepo = createBusinessRepo(driver);

@@ -1,7 +1,7 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 53 tables at `PRAGMA user_version = 24`: 52 regular tables + the
+//! 53 tables at `PRAGMA user_version = 25`: 52 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
 //! shadow tables are FTS internals, not part of the 52).
 //!
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 24;
+pub const SCHEMA_VERSION: i64 = 25;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -1180,6 +1180,81 @@ CREATE TABLE health_logs (
 CREATE INDEX idx_health_logs_date ON health_logs(log_date);
 "#;
 
+/// Schema v24 → v25: the text read off a note's pages, and the index that
+/// finds it.
+///
+/// **One column and one rebuilt index.** A document in this app is a note that
+/// carries page photos (`photo_refs`), so the text read off those pages is a
+/// property of the note and belongs in `notes` — not in a second table that
+/// would need its own uid, its own tombstone and its own sync authority. The
+/// column is `NOT NULL DEFAULT ''`, so a note that is not a document, and every
+/// row that already exists, reads as "no page text" without a NULL branch
+/// anywhere.
+///
+/// **The index is rebuilt because a virtual table cannot gain a column.**
+/// `notes_fts` gains `ocr_text` as its fifth column and all three triggers are
+/// re-created to carry it, so a word that appears only on a photographed page
+/// is found by the same search box that finds the user's typing — the whole
+/// reason the text is kept. The tokenizer is untouched and `folder` stays out:
+/// this is the v19 index shape, one column wider.
+///
+/// Nothing is rewritten and no table is added: a pre-v25 backup imports
+/// unchanged (`BACKUP_FORMAT_VERSION` stays 5), because a note row that does
+/// not carry `ocr_text` is inserted without that column and takes the default.
+pub const MIGRATION_24_25: &str = r#"
+ALTER TABLE notes ADD COLUMN ocr_text TEXT NOT NULL DEFAULT '';
+
+DROP TRIGGER IF EXISTS notes_fts_ai;
+DROP TRIGGER IF EXISTS notes_fts_ad;
+DROP TRIGGER IF EXISTS notes_fts_au;
+
+DROP TABLE IF EXISTS notes_fts;
+
+CREATE VIRTUAL TABLE notes_fts USING fts5(
+  title,
+  content,
+  tags,
+  folder,
+  ocr_text,
+  tokenize="unicode61 categories 'L* N* Co M*'"
+);
+
+INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text)
+  SELECT n.id,
+         n.title,
+         n.content,
+         n.tags,
+         COALESCE((SELECT name FROM collections WHERE id = n.collection_id), ''),
+         n.ocr_text
+  FROM notes n;
+
+CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes BEGIN
+  INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text)
+  VALUES (
+    new.id,
+    new.title,
+    new.content,
+    new.tags,
+    COALESCE((SELECT name FROM collections WHERE id = new.collection_id), ''),
+    new.ocr_text
+  );
+END;
+
+CREATE TRIGGER notes_fts_ad AFTER DELETE ON notes BEGIN
+  DELETE FROM notes_fts WHERE rowid = old.id;
+END;
+
+CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, content, tags, collection_id, ocr_text ON notes BEGIN
+  UPDATE notes_fts
+  SET title = new.title,
+      content = new.content,
+      tags = new.tags,
+      folder = COALESCE((SELECT name FROM collections WHERE id = new.collection_id), ''),
+      ocr_text = new.ocr_text
+  WHERE rowid = new.id;
+END;
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -1203,10 +1278,14 @@ CREATE TABLE notes (
   pinned        INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
   archived      INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
   created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL
+  updated_at    TEXT NOT NULL,
+  -- Schema v25: the text read off this note's page photos (ocr.ts). '' for a
+  -- note that is not a document, so no reader needs a NULL branch.
+  ocr_text      TEXT NOT NULL DEFAULT ''
 );
 
--- FTS5 index over title/content/tags/folder. Plain (non-external)
+-- FTS5 index over title/content/tags/folder (and, from v25, the page text),
+-- Plain (non-external)
 -- FTS table kept in sync by triggers; folder is the collection name at
 -- index time. SQLite 3.51 supports plain INSERT/UPDATE/DELETE statements
 -- directly on fts5 tables, so the triggers use those instead of the legacy
@@ -1222,17 +1301,19 @@ CREATE VIRTUAL TABLE notes_fts USING fts5(
   content,
   tags,
   folder,
+  ocr_text,
   tokenize="unicode61 categories 'L* N* Co M*'"
 );
 
 CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes BEGIN
-  INSERT INTO notes_fts(rowid, title, content, tags, folder)
+  INSERT INTO notes_fts(rowid, title, content, tags, folder, ocr_text)
   VALUES (
     new.id,
     new.title,
     new.content,
     new.tags,
-    COALESCE((SELECT name FROM collections WHERE id = new.collection_id), '')
+    COALESCE((SELECT name FROM collections WHERE id = new.collection_id), ''),
+    new.ocr_text
   );
 END;
 
@@ -1243,12 +1324,13 @@ END;
 -- Only the indexed columns: a pin, an archive or any other non-FTS column
 -- used to rewrite this row anyway, which left `notes_fts` at 2.2x the size of
 -- the notes it indexes.
-CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, content, tags, collection_id ON notes BEGIN
+CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, content, tags, collection_id, ocr_text ON notes BEGIN
   UPDATE notes_fts
   SET title = new.title,
       content = new.content,
       tags = new.tags,
-      folder = COALESCE((SELECT name FROM collections WHERE id = new.collection_id), '')
+      folder = COALESCE((SELECT name FROM collections WHERE id = new.collection_id), ''),
+      ocr_text = new.ocr_text
   WHERE rowid = new.id;
 END;
 

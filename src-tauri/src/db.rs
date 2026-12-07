@@ -791,6 +791,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         21 => Some(schema::MIGRATION_21_22),
         22 => Some(schema::MIGRATION_22_23),
         23 => Some(schema::MIGRATION_23_24),
+        24 => Some(schema::MIGRATION_24_25),
         _ => None,
     }
 }
@@ -2372,6 +2373,7 @@ mod tests {
              DROP TABLE IF EXISTS health_logs;",
         )
         .expect("strip the v23 table and the v24 health tables");
+        strip_v25_notes_text(&conn);
         conn.pragma_update(None, "user_version", 22i64)
             .expect("stamp v22");
         // The baseline seeds Food (1) and Transport (2); a pre-v23 expense
@@ -2466,6 +2468,7 @@ mod tests {
         conn.execute_batch(schema::BASELINE_SQL)
             .expect("apply baseline");
         strip_v24_tables(&conn);
+        strip_v25_notes_text(&conn);
         conn.pragma_update(None, "user_version", 23i64)
             .expect("stamp v23");
         for table in [
@@ -2576,6 +2579,7 @@ mod tests {
              DROP TABLE IF EXISTS health_logs;",
         )
         .expect("strip the v22 tables and the v24 health tables");
+        strip_v25_notes_text(&conn);
         conn.pragma_update(None, "user_version", 21i64)
             .expect("stamp v21");
         conn.execute_batch(
@@ -2689,6 +2693,7 @@ mod tests {
              DROP TABLE IF EXISTS health_logs;",
         )
         .expect("strip the v21 and v22 tables and the v24 health tables");
+        strip_v25_notes_text(&conn);
         conn.pragma_update(None, "user_version", 20i64)
             .expect("stamp v20");
         conn.execute_batch(
@@ -3233,7 +3238,7 @@ mod tests {
         assert!(
             normalized
                 .to_ascii_lowercase()
-                .contains("after update of title, content, tags, collection_id on notes"),
+                .contains("after update of title, content, tags, collection_id, ocr_text on notes"),
             "the recreated trigger must only fire for the indexed columns: {trigger}"
         );
 
@@ -4301,6 +4306,99 @@ mod tests {
     /// because a database older than v24 cannot hold these tables — the v24
     /// step creates them, and a fixture that still did would fail the step on
     /// "table already exists" instead of exercising it.
+    #[test]
+    fn migration_24_25_adds_the_page_text_column_and_indexes_it() {
+        // A v24 database has no `ocr_text` and a four-column notes index: the
+        // fixture is the current baseline stepped back, stamped 24.
+        let dir = TempDir::new("migrate-24-25");
+        let key = mint_key_hex().expect("mint key");
+        let conn = open_encrypted_db(&dir.db_path(), &key).expect("open encrypted db");
+        conn.execute_batch(schema::BASELINE_SQL)
+            .expect("apply baseline");
+        strip_v25_notes_text(&conn);
+        strip_v25_notes_text(&conn);
+        conn.pragma_update(None, "user_version", 24i64)
+            .expect("stamp v24");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM pragma_table_info('notes') WHERE name = 'ocr_text'"
+            ),
+            0,
+            "the fixture must start without v25"
+        );
+        conn.execute_batch(
+            "INSERT INTO notes (id, uid, title, content, tags, created_at, updated_at)
+             VALUES (7, 'pre-v25-note', 'Groceries', 'milk and tea', '', '2026-12-05', '2026-12-05');",
+        )
+        .expect("seed a pre-v25 note");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'warranty'"
+            ),
+            0,
+            "the page text is not in the index before the migration"
+        );
+
+        init_schema(&conn).expect("migrate 24 -> 25");
+
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM pragma_table_info('notes') WHERE name = 'ocr_text'"
+            ),
+            1,
+            "v25 adds the page text to notes"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM notes"),
+            1,
+            "the migration rewrites no note"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT length(ocr_text) FROM notes WHERE id = 7"),
+            0,
+            "an existing note reads as 'no page text', not NULL"
+        );
+
+        // A word that appears ONLY on a photographed page is found by the same
+        // index that finds the typing — the point of keeping the text.
+        conn.execute_batch("UPDATE notes SET ocr_text = 'warranty valid until 2027' WHERE id = 7;")
+            .expect("write page text");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'warranty'"
+            ),
+            1,
+            "the index carries the page text"
+        );
+
+        // And the trigger carries it for a note inserted after the migration.
+        conn.execute_batch(
+            "INSERT INTO notes (id, uid, title, content, tags, created_at, updated_at, ocr_text)
+             VALUES (8, 'post-v25-doc', 'Receipt', '', '', '2026-12-05', '2026-12-05', 'total 4500 kyat');",
+        )
+        .expect("insert a document note");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'kyat'"
+            ),
+            1,
+            "a new note's page text is indexed by the trigger"
+        );
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'milk'"
+            ),
+            1,
+            "and the note's own writing still is"
+        );
+    }
+
     fn strip_v24_tables(conn: &Connection) {
         conn.execute_batch(
             "DROP INDEX IF EXISTS idx_mood_logs_date;
@@ -4312,6 +4410,151 @@ mod tests {
              DROP TABLE IF EXISTS health_logs;",
         )
         .expect("strip the v24 health tables");
+    }
+
+    /// Undo v25: the page-text column and the fifth index column.
+    ///
+    /// A v24 fixture has to be a real v24 database, and `notes_fts` cannot be
+    /// narrowed in place — so the index and its triggers are rebuilt at the
+    /// four-column v19 shape, exactly the way `MIGRATION_24_25` widens them.
+    /// The column itself goes by REBUILDING `notes` at its v24 shape, because
+    /// SQLCipher's build refuses `ALTER TABLE … DROP COLUMN` outright with
+    /// "incomplete input" — the same wall `strip_v20_wallet_columns` hit.
+    /// Nothing references `notes` by foreign key, so the swap is safe.
+    fn strip_v25_notes_text(conn: &Connection) {
+        // The fixture's OWN triggers are read first and put back afterwards: a
+        // v1 fixture carries the older, wider `notes_fts_au` (no `UPDATE OF`),
+        // and a fixture must be the database of its version, not a blend.
+        let triggers: Vec<(String, String)> = conn
+            .prepare(
+                "SELECT name, sql FROM sqlite_master
+                 WHERE type = 'trigger' AND name LIKE 'notes_fts_%' AND sql IS NOT NULL",
+            )
+            .expect("prepare the trigger read")
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("read the triggers")
+            .map(|row| row.expect("trigger row"))
+            .collect();
+        let index_ddl: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'notes_fts'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("read the notes index DDL");
+        conn.execute_batch(
+            "DROP TRIGGER IF EXISTS notes_fts_ai;
+             DROP TRIGGER IF EXISTS notes_fts_ad;
+             DROP TRIGGER IF EXISTS notes_fts_au;
+             DROP TABLE IF EXISTS notes_fts;",
+        )
+        .expect("drop the v25 notes index");
+
+        // SQLCipher's build has no `DROP COLUMN` at all — it answers "incomplete
+        // input" even for a single statement — so the table is rebuilt from its
+        // own DDL with the column's line (and the comment above it) removed,
+        // and the rows copied across by name. Whatever shape this fixture's
+        // `notes` has (a v6 one has no `uid`) comes through untouched.
+        let ddl: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'notes'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("read the notes DDL");
+        let v24 = rename_table_ddl(&strip_column_from_ddl(&ddl, "ocr_text"), "notes_v24");
+        let columns: Vec<String> = conn
+            .prepare("SELECT name FROM pragma_table_info('notes') WHERE name <> 'ocr_text'")
+            .expect("prepare the column list")
+            .query_map([], |row| row.get(0))
+            .expect("read the column list")
+            .map(|name| name.expect("column name"))
+            .collect();
+        let list = columns.join(", ");
+        conn.execute_batch(&format!(
+            "{v24};
+             INSERT INTO notes_v24 ({list}) SELECT {list} FROM notes;
+             DROP TABLE notes;
+             ALTER TABLE notes_v24 RENAME TO notes;"
+        ))
+        .expect("rebuild notes at its v24 shape");
+
+        // The index is rebuilt from ITS OWN DDL too, one column narrower: a v18
+        // fixture still uses the default tokenizer and a v1 fixture an older
+        // trigger, and neither should be replaced by the current shape. Notes
+        // are empty at this point (a fixture seeds them after the strip), so
+        // there is nothing to re-index — the restored triggers fill the index
+        // as the fixture's own inserts arrive.
+        conn.execute_batch(&strip_column_from_ddl(&index_ddl, "ocr_text"))
+            .expect("rebuild the pre-v25 notes index");
+        // Back to the shape the fixture had. A v25 trigger names the column
+        // this fixture just lost, so it is left out: migration 24 -> 25 is what
+        // re-creates that one.
+        for (_, sql) in triggers {
+            if !sql.contains("ocr_text") {
+                conn.execute_batch(&sql).expect("restore a pre-v25 trigger");
+            }
+        }
+    }
+
+    /// The same `CREATE TABLE` text under a different table name.
+    ///
+    /// `sqlite_master` quotes the name (`CREATE TABLE "notes"`), so a plain
+    /// string replace misses it and the rebuild would try to create a second
+    /// `notes`.
+    fn rename_table_ddl(ddl: &str, new_name: &str) -> String {
+        let Some(start) = ddl.find("CREATE TABLE") else {
+            return ddl.to_string();
+        };
+        let after = start + "CREATE TABLE".len();
+        let rest = &ddl[after..];
+        let indent = rest.len() - rest.trim_start().len();
+        let body = &rest[indent..];
+        let end = body
+            .find(|c: char| c == '(' || c.is_whitespace())
+            .unwrap_or(body.len());
+        format!("{}CREATE TABLE {new_name}{}", &ddl[..start], &body[end..])
+    }
+
+    /// A `CREATE TABLE` text with one column's line (and its comment) removed.
+    ///
+    /// Test-module only: it exists so a fixture can step the current baseline
+    /// back to an earlier column set on a build that cannot drop a column. The
+    /// trailing comma the removal leaves behind goes too, when the column was
+    /// last — otherwise SQLite would see `,` before `)`.
+    fn strip_column_from_ddl(ddl: &str, column: &str) -> String {
+        let mut lines: Vec<String> = ddl.lines().map(str::to_string).collect();
+        let Some(index) = lines
+            .iter()
+            .position(|line| line.trim_start().starts_with(column))
+        else {
+            return ddl.to_string();
+        };
+        lines.remove(index);
+        let mut cursor = index;
+        while cursor > 0 {
+            let is_comment = lines
+                .get(cursor - 1)
+                .is_some_and(|line| line.trim_start().starts_with("--"));
+            if !is_comment {
+                break;
+            }
+            lines.remove(cursor - 1);
+            cursor -= 1;
+        }
+        if let Some(last) = lines
+            .iter()
+            .rposition(|line| line.trim_end().ends_with(','))
+        {
+            let closing_comes_next = lines[last + 1..]
+                .iter()
+                .find(|line| !line.trim().is_empty())
+                .is_some_and(|line| line.trim_start().starts_with(')'));
+            if closing_comes_next {
+                lines[last] = lines[last].trim_end().trim_end_matches(',').to_string();
+            }
+        }
+        lines.join("\n")
     }
 
     fn strip_v19_table(conn: &Connection) {
@@ -4377,6 +4620,7 @@ mod tests {
         .expect("strip the v20 transfer table and the v21/v22 tables");
         strip_v20_wallet_columns(conn);
         strip_v24_tables(conn);
+        strip_v25_notes_text(conn);
     }
 
     /// Remove the v20 wallet columns from a fixture stepped back to v19 or
