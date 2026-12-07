@@ -792,6 +792,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         22 => Some(schema::MIGRATION_22_23),
         23 => Some(schema::MIGRATION_23_24),
         24 => Some(schema::MIGRATION_24_25),
+        25 => Some(schema::MIGRATION_25_26),
         _ => None,
     }
 }
@@ -2209,7 +2210,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
     }
 
     /// The index the search reads: `unicode61` with the mark class included.
@@ -2374,6 +2375,7 @@ mod tests {
         )
         .expect("strip the v23 table and the v24 health tables");
         strip_v25_notes_text(&conn);
+        strip_v26_tables(&conn);
         conn.pragma_update(None, "user_version", 22i64)
             .expect("stamp v22");
         // The baseline seeds Food (1) and Transport (2); a pre-v23 expense
@@ -2469,6 +2471,7 @@ mod tests {
             .expect("apply baseline");
         strip_v24_tables(&conn);
         strip_v25_notes_text(&conn);
+        strip_v26_tables(&conn);
         conn.pragma_update(None, "user_version", 23i64)
             .expect("stamp v23");
         for table in [
@@ -2580,6 +2583,7 @@ mod tests {
         )
         .expect("strip the v22 tables and the v24 health tables");
         strip_v25_notes_text(&conn);
+        strip_v26_tables(&conn);
         conn.pragma_update(None, "user_version", 21i64)
             .expect("stamp v21");
         conn.execute_batch(
@@ -2694,6 +2698,7 @@ mod tests {
         )
         .expect("strip the v21 and v22 tables and the v24 health tables");
         strip_v25_notes_text(&conn);
+        strip_v26_tables(&conn);
         conn.pragma_update(None, "user_version", 20i64)
             .expect("stamp v20");
         conn.execute_batch(
@@ -2980,7 +2985,7 @@ mod tests {
     fn init_schema_is_idempotent_and_fresh_only() {
         let (_dir, conn) = open_baseline("idempotent");
         init_schema(&conn).expect("second init is a no-op");
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
     }
 
     // -- Sequential, forward-only migrations --------
@@ -3113,7 +3118,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
         // Data, FTS content, settings and foreign-key rows all survived.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 1);
         let collection: i64 = conn
@@ -3523,7 +3528,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
 
         // Exactly one state row, minted with the SAME uuid expression as every
         // synced row (one expression, two callers — as for v7).
@@ -3798,8 +3803,8 @@ mod tests {
         }
         assert_eq!(
             table_count(&conn),
-            53,
-            "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs, v19's saved_filters, v20's transfers, v21's schedule pair, v22's rule and split tables, v23's target table and v24's four health tables add fourteen"
+            54,
+            "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs, v19's saved_filters, v20's transfers, v21's schedule pair, v22's rule and split tables, v23's target table, v24's four health tables and v26's note versions add fifteen"
         );
     }
 
@@ -3829,7 +3834,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3900,7 +3905,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53, "adding columns adds no table");
+        assert_eq!(table_count(&conn), 54, "adding columns adds no table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -3996,7 +4001,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53, "adding columns adds no table");
+        assert_eq!(table_count(&conn), 54, "adding columns adds no table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -4316,7 +4321,9 @@ mod tests {
         conn.execute_batch(schema::BASELINE_SQL)
             .expect("apply baseline");
         strip_v25_notes_text(&conn);
+        strip_v26_tables(&conn);
         strip_v25_notes_text(&conn);
+        strip_v26_tables(&conn);
         conn.pragma_update(None, "user_version", 24i64)
             .expect("stamp v24");
         assert_eq!(
@@ -4397,6 +4404,83 @@ mod tests {
             1,
             "and the note's own writing still is"
         );
+    }
+
+    #[test]
+    fn migration_25_26_adds_note_versions_and_keeps_every_note() {
+        // A v25 database has no versions table: the fixture is the current
+        // baseline stepped back, stamped 25.
+        let dir = TempDir::new("migrate-25-26");
+        let key = mint_key_hex().expect("mint key");
+        let conn = open_encrypted_db(&dir.db_path(), &key).expect("open encrypted db");
+        conn.execute_batch(schema::BASELINE_SQL)
+            .expect("apply baseline");
+        strip_v26_tables(&conn);
+        conn.pragma_update(None, "user_version", 25i64)
+            .expect("stamp v25");
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='note_versions'"
+            ),
+            0,
+            "the fixture must start without v26"
+        );
+        conn.execute_batch(
+            "INSERT INTO notes (id, uid, title, content, tags, created_at, updated_at)
+             VALUES (5, 'pre-v26-note', 'Draft', 'the first draft', '', '2026-12-06', '2026-12-06');",
+        )
+        .expect("seed a pre-v26 note");
+
+        init_schema(&conn).expect("migrate 25 -> 26");
+
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='note_versions'"
+            ),
+            1,
+            "v26 creates the version table"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM notes"),
+            1,
+            "the migration rewrites no note"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM note_versions"),
+            0,
+            "an existing note has no history until it is next saved"
+        );
+        // The snapshot is JSON by CHECK, so anything else is refused by the
+        // database itself rather than by a caller that forgot to validate.
+        conn.execute_batch(
+            "INSERT INTO note_versions (note_uid, snapshot, saved_at)
+             VALUES ('pre-v26-note', '{\"title\":\"Draft\",\"content\":\"older words\",\"tags\":\"\"}', '2026-12-06T10:00:00');",
+        )
+        .expect("a version stores a JSON snapshot");
+        assert!(
+            conn.execute_batch(
+                "INSERT INTO note_versions (note_uid, snapshot, saved_at)
+                 VALUES ('pre-v26-note', 'not json', '2026-12-06T10:00:00');",
+            )
+            .is_err(),
+            "a snapshot that is not JSON is refused"
+        );
+        assert_eq!(
+            scalar_i64(&conn, "SELECT count(*) FROM note_versions"),
+            1,
+            "the refusal wrote nothing"
+        );
+    }
+
+    /// Undo v26: the note-version table and its index.
+    fn strip_v26_tables(conn: &Connection) {
+        conn.execute_batch(
+            "DROP INDEX IF EXISTS idx_note_versions_note;
+             DROP TABLE IF EXISTS note_versions;",
+        )
+        .expect("strip the v26 note-version table");
     }
 
     fn strip_v24_tables(conn: &Connection) {
@@ -4621,6 +4705,7 @@ mod tests {
         strip_v20_wallet_columns(conn);
         strip_v24_tables(conn);
         strip_v25_notes_text(conn);
+        strip_v26_tables(conn);
     }
 
     /// Remove the v20 wallet columns from a fixture stepped back to v19 or
@@ -4757,7 +4842,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53, "an index is not a table");
+        assert_eq!(table_count(&conn), 54, "an index is not a table");
         for name in ["idx_income_wallet_date", "idx_expense_wallet_date"] {
             assert_eq!(
                 scalar_i64(
@@ -4809,7 +4894,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53, "an index is not a table");
+        assert_eq!(table_count(&conn), 54, "an index is not a table");
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -4992,7 +5077,7 @@ mod tests {
         assert_eq!(version, schema::SCHEMA_VERSION);
         // The fixture is v10, so this walks the v11 and v12 steps as well —
         // everything the fixture held has to survive both.
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
 
         // The new table starts empty — nothing before v11 ever folded — and is
         // usable, with the self-alias a CHECK refusal rather than a row.
@@ -5116,7 +5201,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
 
         // The new table starts empty — nothing before v12 ever pruned a
         // tombstone — and is usable, with one row per record.
@@ -5246,7 +5331,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
     }
 
     #[test]
@@ -5558,7 +5643,7 @@ mod tests {
         let (_dir, migrated) = seeded_v3("trash-migration");
         let (_fresh_dir, fresh) = open_baseline("trash-baseline");
         init_schema(&migrated).expect("migrate 3 -> 4");
-        assert_eq!(table_count(&migrated), 53);
+        assert_eq!(table_count(&migrated), 54);
         for name in [
             "trash_items",
             "idx_trash_items_entity",
@@ -5734,7 +5819,7 @@ mod tests {
         conn.execute_batch("DROP TABLE trash_items")
             .expect("remove migration obstacle");
         init_schema(&conn).expect("retry succeeds");
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
     }
 
     #[test]
@@ -5755,7 +5840,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
         // Everything version 2 held is still there, including what the v2
         // migration added — a v2 database is one that already had the capture inbox.
         assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 2);
@@ -5780,7 +5865,7 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version");
         assert_eq!(version, schema::SCHEMA_VERSION);
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
         assert_eq!(
             scalar_i64(
                 &conn,
@@ -5804,7 +5889,7 @@ mod tests {
         );
         // A second run changes nothing.
         init_schema(&conn).expect("second run is a no-op");
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
     }
 
     #[test]
@@ -5825,7 +5910,7 @@ mod tests {
         );
         conn.execute_batch("DROP TABLE links").expect("clear it");
         init_schema(&conn).expect("the retry succeeds");
-        assert_eq!(table_count(&conn), 53);
+        assert_eq!(table_count(&conn), 54);
     }
 
     #[test]
@@ -6966,7 +7051,7 @@ mod tests {
             schema::SCHEMA_VERSION,
             "{file} did not reach the current schema version"
         );
-        assert_eq!(table_count(conn), 53);
+        assert_eq!(table_count(conn), 54);
 
         let note: (String, String, String, i64) = conn
             .query_row(

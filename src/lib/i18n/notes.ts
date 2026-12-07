@@ -13,6 +13,19 @@ export const enNotes = {
   "notes.previewEmpty": "Live preview appears here.",
   "notes.saving": "Saving…",
   "notes.save": "Save",
+  // Version history (schema v26). Plain words: "earlier versions", not
+  // "revisions", and no promise the app cannot keep (the vault has none).
+  "notes.history": "History",
+  "notes.historyTitle": "Earlier versions",
+  "notes.historyHint":
+    "Every save that changes the note's words keeps the version it replaced — the last ten, on this computer only, and the oldest goes without asking. A vault item keeps no history, because what is stored is encrypted and there would be nothing readable to go back to.",
+  "notes.historyEmpty":
+    "No earlier versions yet. One is kept each time you save a change to the note.",
+  "notes.historyBlank": "(no text)",
+  "notes.restore": "Restore",
+  "notes.restoring": "Restoring…",
+  "notes.restoreMissing":
+    "That version is no longer stored, so nothing was restored.",
   "notes.unsaved": "Unsaved draft",
   "notes.discardTitle": "Discard the unsaved draft and reload the saved note",
   "notes.discard": "Discard draft",
@@ -78,6 +91,15 @@ export const myNotes: Record<keyof typeof enNotes, string> = {
   "notes.previewEmpty": "အစမ်းကြည့်ရလဒ်ကို ဤနေရာတွင် ပြပါမည်။",
   "notes.saving": "သိမ်းနေသည်…",
   "notes.save": "သိမ်းမည်",
+  "notes.history": "မှတ်တမ်း",
+  "notes.historyTitle": "အရင်ဗားရှင်းများ",
+  "notes.historyHint":
+    "မှတ်စု၏ စာသား ပြောင်းလဲသလို သိမ်းတိုင်း အစားထိုးခံရသည့် ဗားရှင်းကို သိမ်းထားပါသည် — နောက်ဆုံး ၁၀ ခု၊ ဤကွန်ပျူတာပေါ်တွင်သာ ဖြစ်ပြီး အဟောင်းဆုံးကို မေးမနေဘဲ ဖျက်ပါသည်။ လုံခြုံသေတ္တာ ပစ္စည်းအတွက် မှတ်တမ်း မရှိပါ — သိမ်းထားသည်မှာ ကုဒ်ပြောင်းထားသဖြင့် ပြန်ကြည့်နိုင်သည့် အရာ မရှိပါ။",
+  "notes.historyEmpty": "အရင်ဗားရှင်း မရှိသေးပါ။ မှတ်စုကို ပြောင်းလဲသိမ်းတိုင်း တစ်ခု သိမ်းထားပါသည်။",
+  "notes.historyBlank": "(စာသား မရှိ)",
+  "notes.restore": "ပြန်ယူမည်",
+  "notes.restoring": "ပြန်ယူနေသည်…",
+  "notes.restoreMissing": "ထိုဗားရှင်းကို မသိမ်းထားတော့ပါ၊ ဘာမျှ ပြန်မယူရပါ။",
   "notes.unsaved": "မသိမ်းရသေးသော မူကြမ်း",
   "notes.discardTitle": "မသိမ်းရသေးသော မူကြမ်းကို ပယ်ပြီး သိမ်းထားသည့် မှတ်စုကို ပြန်ဖွင့်မည်",
   "notes.discard": "မူကြမ်း ပယ်မည်",

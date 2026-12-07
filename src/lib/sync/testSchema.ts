@@ -64,6 +64,13 @@ CREATE TABLE notes (
   updated_at TEXT NOT NULL,
   ocr_text TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE note_versions (
+  id INTEGER PRIMARY KEY,
+  note_uid TEXT NOT NULL,
+  snapshot TEXT NOT NULL CHECK (json_valid(snapshot)),
+  saved_at TEXT NOT NULL
+);
+CREATE INDEX idx_note_versions_note ON note_versions(note_uid, saved_at DESC, id DESC);
 CREATE TABLE tasks (
   id INTEGER PRIMARY KEY,
   uid TEXT,

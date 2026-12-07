@@ -36,3 +36,45 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* A note's earlier versions (schema v26). */
+.note-version-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  max-height: 28rem;
+  overflow: auto;
+  list-style: none;
+}
+
+.note-version-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.note-version-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.note-version-date,
+.note-version-excerpt {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.note-version-title {
+  margin: 0;
+  font-weight: 600;
+}

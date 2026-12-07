@@ -2,7 +2,14 @@
 // Tags are stored comma-separated in the DB; parsed/joined at this edge.
 
 import type { DataDriver } from "../data/driver.ts";
-import { todayLocal } from "./dates.ts";
+import { localISODateTime, todayLocal } from "./dates.ts";
+import {
+  createNoteVersionsRepo,
+  pruneStatements,
+  snapshotFields,
+  versionInsertStatement,
+  versionSnapshot,
+} from "./noteVersions.ts";
 import { LIST_CONTENT_CHARS, searchNotes } from "./search.ts";
 import {
   deleteStatements,
@@ -236,6 +243,7 @@ export function createNotesRepo(
   driver: DataDriver,
   trash = createTrashRepo(driver),
 ) {
+  const versions = createNoteVersionsRepo(driver);
   return {
     async listCollections(): Promise<CollectionRow[]> {
       return driver.query<CollectionRow>(
@@ -459,8 +467,46 @@ export function createNotesRepo(
       changed.updated_at = updated;
       params.push(id);
       const uid = await readRowUid(driver, "notes", id);
+      // A save that changes what the note SAYS keeps the version it replaces
+      // (schema v26). The read is the same row the op quotes, so the snapshot
+      // and the wire payload cannot disagree about what was overwritten. A save
+      // that only moves the collection, or touches nothing at all, records no
+      // version: a list of identical snapshots is not history. Rows from before
+      // schema v7 have no uid to key one on, and keep none.
+      const previous =
+        uid === undefined
+          ? []
+          : await driver.query<{
+              title: string;
+              content: string;
+              tags: string;
+            }>("SELECT title, content, tags FROM notes WHERE id = ?", [id]);
+      const before = previous[0];
+      const wordsChanged =
+        before !== undefined &&
+        (fields.title !== undefined ||
+          fields.content !== undefined ||
+          fields.tags !== undefined) &&
+        (before.title !== (fields.title ?? before.title) ||
+          before.content !== (fields.content ?? before.content) ||
+          before.tags !==
+            (fields.tags === undefined ? before.tags : fields.tags.join(",")));
       await driver.batch([
         { sql: `UPDATE notes SET ${sets.join(", ")} WHERE id = ?`, params },
+        ...(wordsChanged && uid !== undefined
+          ? [
+              versionInsertStatement(
+                uid,
+                versionSnapshot({
+                  title: before.title,
+                  content: before.content,
+                  tags: before.tags,
+                }),
+                localISODateTime(new Date()),
+              ),
+              ...pruneStatements(uid),
+            ]
+          : []),
         ...outboxStatements(
           uid
             ? [
@@ -474,6 +520,41 @@ export function createNotesRepo(
             : [],
         ),
       ]);
+    },
+
+    /**
+     * One note's earlier versions, newest first (schema v26).
+     *
+     * Read by the note's uid rather than its row number, because a restored
+     * note has a new id and the same history. A note that predates schema v7
+     * has no uid and therefore no versions to list.
+     */
+    async listVersions(id: number) {
+      const uid = await readRowUid(driver, "notes", id);
+      return uid === undefined ? [] : versions.list(uid);
+    },
+
+    /**
+     * Put a saved version back, as an ordinary edit.
+     *
+     * `updateNote` is the save path on purpose: the restore records a sync op
+     * like any other edit, and it snapshots what it is about to replace — so a
+     * restore can itself be undone from the same list. Returns false when the
+     * version is gone or its snapshot cannot be read; nothing is written then.
+     */
+    async restoreVersion(id: number, versionId: number): Promise<boolean> {
+      const rows = await driver.query<{ snapshot: string }>(
+        "SELECT snapshot FROM note_versions WHERE id = ?",
+        [versionId],
+      );
+      const fields = rows[0] ? snapshotFields(rows[0].snapshot) : null;
+      if (fields === null) return false;
+      await this.updateNote(id, {
+        title: fields.title,
+        content: fields.content,
+        tags: fields.tags.split(",").filter((tag) => tag.length > 0),
+      });
+      return true;
     },
 
     async setPinned(id: number, pinned: boolean): Promise<void> {

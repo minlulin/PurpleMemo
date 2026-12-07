@@ -26,6 +26,7 @@ import {
   markdownComponents,
   markdownUrlTransform,
 } from "../components/MarkdownLink.tsx";
+import { NoteHistoryDialog } from "../components/NoteHistoryDialog.tsx";
 import { NoteReaderDialog } from "../components/NoteReaderDialog.tsx";
 import { PromptPicker } from "../components/PromptPicker.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
@@ -88,6 +89,8 @@ interface EditorProps {
   onDelete: () => void;
   /** Discard the unsaved draft and reload the stored note. */
   onDiscard: () => void;
+  /** Open the note's earlier versions (schema v26). */
+  onHistory: () => void;
   /** Editor/preview split, owned by the page so it survives note switches. */
   splitRatio: number;
   onSplitRatio: (ratio: number) => void;
@@ -327,6 +330,9 @@ function NoteEditor(p: EditorProps) {
         >
           {p.sendingToJournal ? t("notes.adding") : t("notes.sendToJournal")}
         </button>
+        <button type="button" className="btn" onClick={p.onHistory}>
+          {t("notes.history")}
+        </button>
         <span className="toolbar-spacer" />
         <span className="editor-word-count" aria-live="polite">
           {plural("notes.wordCount", words)}
@@ -376,6 +382,8 @@ export default function NotesPage(p: NotesPageProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [splitRatio, setSplitRatio] = useState(0.5);
+  /** The note's earlier versions (schema v26). */
+  const [historyOpen, setHistoryOpen] = useState(false);
   /** Edit | Split | Read — page-owned (survives note switches), persisted. */
   const [viewMode, setViewMode] = useState<NotesViewMode>(DEFAULT_VIEW_MODE);
   /** Collections sidebar collapsed — page preference, persisted. */
@@ -1257,6 +1265,7 @@ export default function NotesPage(p: NotesPageProps) {
                     sendingToJournal={sendingToJournal}
                     onDelete={() => void handleDelete(selected.id)}
                     onDiscard={handleDiscardDraft}
+                    onHistory={() => setHistoryOpen(true)}
                     splitRatio={splitRatio}
                     onSplitRatio={setSplitRatio}
                     viewMode={viewMode}
@@ -1287,6 +1296,15 @@ export default function NotesPage(p: NotesPageProps) {
           </div>
         )}
       </section>
+      {historyOpen && selected !== null && (
+        <NoteHistoryDialog
+          noteId={selected.id}
+          onClose={() => setHistoryOpen(false)}
+          // A restore goes through the save path, so the stored note is what
+          // the editor must show next — the same reload a discarded draft does.
+          onRestored={handleDiscardDraft}
+        />
+      )}
       {readerOpen && readerView !== null && (
         <NoteReaderDialog
           note={readerView.note}

@@ -1,7 +1,7 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 53 tables at `PRAGMA user_version = 25`: 52 regular tables + the
+//! 54 tables at `PRAGMA user_version = 26`: 53 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
 //! shadow tables are FTS internals, not part of the 52).
 //!
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 25;
+pub const SCHEMA_VERSION: i64 = 26;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -1255,6 +1255,41 @@ CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, content, tags, collection_id,
 END;
 "#;
 
+/// Schema v25 → v26: one note's earlier versions, kept on the device that
+/// typed them.
+///
+/// **A version is a snapshot of the fields a reader sees** — title, content,
+/// tags — stored as JSON under a `CHECK (json_valid(...))`. Columns were the
+/// other option; JSON keeps the reason to add one column later (a version of a
+/// note that grows a field) from becoming a migration, and nothing queries
+/// inside the snapshot.
+///
+/// **Device-local history, and that is a decision.** `note_uid` names the note
+/// by its cross-device identity rather than by this device's row number, so a
+/// restored note keeps its history — but the table is NOT in `SYNCED_TABLES`:
+/// two devices would otherwise each replay the other's typing into a shared
+/// list of "last ten", and a phone that never edited the note would show the
+/// desktop's history as its own. Docs history stays where it was written, like
+/// thumbnails and page text. The table is NOT keyed on `notes.id` for the same
+/// reason `note_uid` exists at all: a restore renumbers.
+///
+/// `idx_note_versions_note` is the only read there is — "this note's versions,
+/// newest first", which is the pruning order too, so the oldest ten-plus are
+/// dropped by the same index walk.
+///
+/// Additive: a pre-v26 backup imports with an empty list, which is why
+/// `BACKUP_FORMAT_VERSION` stays 5.
+pub const MIGRATION_25_26: &str = r#"
+CREATE TABLE note_versions (
+  id       INTEGER PRIMARY KEY,
+  note_uid TEXT NOT NULL,
+  snapshot TEXT NOT NULL CHECK (json_valid(snapshot)),
+  saved_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_note_versions_note ON note_versions(note_uid, saved_at DESC, id DESC);
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -1946,6 +1981,16 @@ CREATE TABLE health_logs (
 );
 
 CREATE INDEX idx_health_logs_date ON health_logs(log_date);
+
+-- Schema v26: a note's earlier versions (see MIGRATION_25_26).
+CREATE TABLE note_versions (
+  id       INTEGER PRIMARY KEY,
+  note_uid TEXT NOT NULL,
+  snapshot TEXT NOT NULL CHECK (json_valid(snapshot)),
+  saved_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_note_versions_note ON note_versions(note_uid, saved_at DESC, id DESC);
 
 CREATE UNIQUE INDEX idx_income_categories_uid ON income_categories(uid);
 CREATE UNIQUE INDEX idx_expense_categories_uid ON expense_categories(uid);

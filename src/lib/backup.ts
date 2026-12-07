@@ -197,6 +197,7 @@ export const BACKUP_TABLES = [
   "medications",
   "medication_doses",
   "health_logs",
+  "note_versions",
 ];
 
 /**
@@ -861,6 +862,9 @@ const ADDITIVE_TABLES = new Set([
   "medications",
   "medication_doses",
   "health_logs",
+  // v26: a note's earlier versions. Additive, so a pre-v26 archive imports
+  // with an empty list rather than being refused.
+  "note_versions",
 ]);
 
 function parseBackupJson(text: string): BackupPayload {

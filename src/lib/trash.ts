@@ -1105,8 +1105,22 @@ export function createTrashRepo(
         });
       }
     }
+    // A note's version history goes with it (schema v26): once the note is
+    // gone for good, its uid will never be that record again, so the snapshots
+    // are bytes nobody can reach. Purge and permanent delete share this path,
+    // so a retention expiry forgets the history too.
+    const noteUids = items
+      .filter((item) => item.entity_type === "note")
+      .map((item) => asSnapshot(item.snapshot).entity.uid)
+      .filter(
+        (uid): uid is string => typeof uid === "string" && uid.length > 0,
+      );
     const statements: BatchStatement[] = [
       ...snapshotUpdates,
+      ...noteUids.map((uid) => ({
+        sql: "DELETE FROM note_versions WHERE note_uid = ?",
+        params: [uid],
+      })),
       ...items.map((item) => ({
         sql: "DELETE FROM trash_items WHERE id = ?",
         params: [item.id],
