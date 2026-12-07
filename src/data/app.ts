@@ -11,6 +11,7 @@ import { type ContactInsert, insertContacts } from "../lib/contactImport.ts";
 import { createContactsRepo } from "../lib/contacts.ts";
 import { encodeCsvTemplate } from "../lib/csv.ts";
 import { addDays, monthRange } from "../lib/dates.ts";
+import { createDocumentsRepo } from "../lib/documents.ts";
 import { createEntityLinksRepo } from "../lib/entityLinks.ts";
 import { createExportsRepo } from "../lib/exports.ts";
 import { createGalleryRepo } from "../lib/gallery.ts";
@@ -133,6 +134,8 @@ export const inboxRepo = createInboxRepo(driver);
 export const notesRepo = createNotesRepo(driver, trashRepo);
 /** A note's page text (derived from its photos, kept on this device). */
 export const documentTextRepo = createDocumentTextRepo(driver);
+/** A note's pages, in attach order, and the photo library's budget. */
+export const documentsRepo = createDocumentsRepo(driver);
 export const journalRepo = createJournalRepo(driver, trashRepo);
 export const budgetRepo = createBudgetRepo(driver);
 export const businessRepo = createBusinessRepo(driver);

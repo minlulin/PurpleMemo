@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { notesRepo, settingsRepo } from "../../data/app.ts";
 import { pickerPrompts, seedContent } from "../../lib/templates.ts";
+import { DocumentPagesCard } from "../DocumentPagesCard.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import {
   MarkdownDocument,
@@ -208,6 +209,12 @@ export function NoteReaderScreen({ noteId }: { noteId: number }) {
             </div>
           )}
         </article>
+      )}
+      {data === null || data === undefined ? null : (
+        // Pages on the phone too: the same card, and its file input is what
+        // opens the camera here. Reading text stays a desktop job (there is no
+        // engine on this build), and the card says so where it matters.
+        <DocumentPagesCard noteId={noteId} />
       )}
     </section>
   );

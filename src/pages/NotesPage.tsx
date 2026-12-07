@@ -6,7 +6,7 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
-import { DocumentTextCard } from "../components/DocumentTextCard.tsx";
+import { DocumentPagesCard } from "../components/DocumentPagesCard.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import {
   IconChevronLeft,
@@ -1280,7 +1280,7 @@ export default function NotesPage(p: NotesPageProps) {
                   />
                   {/* Page text from the note's photos (Batch 6). Renders nothing
                       for a note with no pages, so a plain note looks as it did. */}
-                  <DocumentTextCard noteId={selected.id} />
+                  <DocumentPagesCard noteId={selected.id} />
                 </>
               )}
             </div>

@@ -12,10 +12,11 @@
  *   node scripts/ocr-report.mjs [samples-dir] [langs]
  *
  * A sample is an image plus the page's real text in a file beside it with the
- * same stem and a `.txt` extension:
- *
- *   docs/ocr-samples/receipt-en.png
- *   docs/ocr-samples/receipt-en.txt      ← typed by hand from the paper
+ * same stem and a `.txt` extension: `receipt-en.png` and `receipt-en.txt` in
+ * the samples directory, the text typed by hand from the paper. With no
+ * directory argument the script looks in the `docs` folder's `ocr-samples`.
+ * A folder of samples is the owner's to provide — none ship in the repository,
+ * because a receipt nobody typed the truth for measures nothing.
  *
  * Every image is read with the `tesseract` binary found on PATH, in the order
  * its stem sorts, and each sample gets the character and word accuracy
