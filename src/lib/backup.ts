@@ -257,6 +257,9 @@ export const DEVICE_LOCAL_SETTING_KEYS = [
   SETTING_KEYS.syncEndpoints,
   SETTING_KEYS.pairedPhoneReachable,
   SETTING_KEYS.waterLastReminderSlot,
+  // The medicine reminder's last shown slot (schema v24): the same delivery
+  // state as the water slot above, and the same reason it cannot travel.
+  SETTING_KEYS.medLastReminderSlot,
 ] as const;
 
 /**

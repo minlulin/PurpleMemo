@@ -2219,6 +2219,8 @@ test("a payload carries the theme and the vault verifier, never the app PIN", as
       "paired_phone_reachable",
       // Delivery state: which pace slot this machine already announced.
       "water_reminder_last_slot",
+      // The same delivery state for the medicine reminder (schema v24).
+      "med_reminder_last_slot",
     ],
   );
 });

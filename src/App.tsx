@@ -52,6 +52,7 @@ import { ToastProvider, useToast } from "./components/Toast.tsx";
 import { usePlural, useT } from "./components/useTranslation.ts";
 import {
   ensurePairedPhoneReachableNow,
+  healthRepo,
   inboxRepo,
   localDeviceId,
   pairedPhoneReachabilityEnabled,
@@ -69,6 +70,7 @@ import {
 import {
   ANDROID_REMINDER_SYNC_MS,
   isAndroidPlatform,
+  medAlarmArmed,
   missedOutcomes,
   reminderSyncRows,
   syncAndroidReminders,
@@ -90,6 +92,12 @@ import { localISODateTime } from "./lib/dates.ts";
 import { errText } from "./lib/errors.ts";
 import type { SearchResult } from "./lib/globalSearch.ts";
 import { detectInitialLocale, type MessageKey, setLocale } from "./lib/i18n.ts";
+import {
+  type MedReminderPlan,
+  medAlarmRow,
+  planMedReminder,
+  shouldNotifyMed,
+} from "./lib/medReminder.ts";
 import { ENTITY_PAGE, focusedRowFor, type PageKey } from "./lib/navigation.ts";
 import type { ResetAttempt } from "./lib/reset.ts";
 import { specFor } from "./lib/searchContract.ts";
@@ -290,6 +298,42 @@ function waterAlarmRow(plan: WaterReminderPlan | null, now: string) {
   ];
 }
 
+/**
+ * The medicine reminder's plan: the list, today's answers and the switch, read
+ * fresh every pass — a dose answered on the Health page is exactly what moves
+ * the next reminder.
+ */
+async function readMedPlan(
+  now: string,
+  lastSlot: string | null,
+): Promise<MedReminderPlan | null> {
+  const [medications, doses, stored] = await Promise.all([
+    healthRepo.listMedications(),
+    healthRepo.dosesForDay(now.slice(0, 10)),
+    settingsRepo.getJSON<unknown>(SETTING_KEYS.medRemindersEnabled),
+  ]);
+  return planMedReminder({
+    medications,
+    doses,
+    // An unset switch reads as on, the same rule the Health page applies.
+    enabled: stored !== false,
+    lastSlot,
+    now,
+  });
+}
+
+/**
+ * The dose slot this device last notified for, from the settings row rather
+ * than a closure: the effect re-runs on every lock/unlock, and a local mark
+ * would start from null and repeat the same overdue slot.
+ */
+async function lastNotifiedMedSlot(): Promise<string | null> {
+  const stored = await settingsRepo.getJSON<unknown>(
+    SETTING_KEYS.medLastReminderSlot,
+  );
+  return typeof stored === "string" && stored.length > 0 ? stored : null;
+}
+
 function useReminderPoll(
   setNotifyNote: (note: string | null) => void,
   enabled: boolean,
@@ -334,11 +378,16 @@ function useReminderPoll(
           // second scheduler).
           const plan = await readWaterPlan(now).catch(() => null);
           if (cancelled) return;
+          // The medicine reminder rides the same armed set for the same reason:
+          // one set of alarms, one reschedule rule.
+          const medSlot = await lastNotifiedMedSlot();
+          const medPlan = await readMedPlan(now, medSlot).catch(() => null);
+          if (cancelled) return;
           const { report, outcomes } = await syncAndroidReminders(
             rows,
             preview,
             now,
-            waterAlarmRow(plan, now),
+            [...waterAlarmRow(plan, now), ...medAlarmRow(medPlan, now)],
           );
           if (cancelled) return;
           // A slot the clock has already reached rides no OS alarm (the bridge
@@ -362,6 +411,26 @@ function useReminderPoll(
               await sendNotification({ title: plan.title, body: plan.body });
               await settingsRepo
                 .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
+                .catch(() => undefined);
+            }
+          }
+          // The medicine reminder follows the same two branches: a future dose
+          // is recorded once the OS holds it, a dose the clock has reached is
+          // shown here, once per slot.
+          if (medPlan !== null) {
+            if (medPlan.due > now) {
+              if (medAlarmArmed(report)) {
+                await settingsRepo
+                  .setJSON(SETTING_KEYS.medLastReminderSlot, medPlan.slot)
+                  .catch(() => undefined);
+              }
+            } else if (shouldNotifyMed(medPlan, medSlot, now)) {
+              await sendNotification({
+                title: medPlan.title,
+                body: medPlan.body,
+              });
+              await settingsRepo
+                .setJSON(SETTING_KEYS.medLastReminderSlot, medPlan.slot)
                 .catch(() => undefined);
             }
           }
@@ -400,13 +469,15 @@ function useReminderPoll(
               const rearmedPlan = await readWaterPlan(rearmedNow).catch(
                 () => null,
               );
+              const rearmedMed = await readMedPlan(
+                rearmedNow,
+                await lastNotifiedMedSlot(),
+              ).catch(() => null);
               if (!cancelled) {
-                await syncAndroidReminders(
-                  fresh,
-                  preview,
-                  rearmedNow,
-                  waterAlarmRow(rearmedPlan, rearmedNow),
-                );
+                await syncAndroidReminders(fresh, preview, rearmedNow, [
+                  ...waterAlarmRow(rearmedPlan, rearmedNow),
+                  ...medAlarmRow(rearmedMed, rearmedNow),
+                ]);
               }
             }
           }
@@ -485,10 +556,40 @@ function useReminderPoll(
     void waterTick();
     const waterTimer = setInterval(() => void waterTick(), 30_000);
     const stopWatchingWater = onWaterChanged(() => void waterTick());
+    // Desktop medicine reminder: the same beat, its own switch, and the same
+    // persisted slot — a dose answered on the Health page moves the next one
+    // in at most one tick, because the plan re-reads the answers.
+    let medInFlight = false;
+    const medTick = async () => {
+      if (medInFlight) return;
+      medInFlight = true;
+      try {
+        const now = localISODateTime(new Date());
+        const lastSlot = await lastNotifiedMedSlot();
+        const plan = await readMedPlan(now, lastSlot);
+        if (cancelled || plan === null) return;
+        if (!shouldNotifyMed(plan, lastSlot, now)) return;
+        if (!(await ensureNotifyPermission())) return;
+        if (cancelled) return;
+        await sendNotification({ title: plan.title, body: plan.body });
+        // Shown, so the slot is spent. A failed write is swallowed: repeating
+        // the notification would be the worse failure.
+        await settingsRepo
+          .setJSON(SETTING_KEYS.medLastReminderSlot, plan.slot)
+          .catch(() => undefined);
+      } catch {
+        // Best-effort, like the water tick: the dose rows are the truth.
+      } finally {
+        medInFlight = false;
+      }
+    };
+    void medTick();
+    const medTimer = setInterval(() => void medTick(), 30_000);
     return () => {
       cancelled = true;
       clearInterval(timer);
       clearInterval(waterTimer);
+      clearInterval(medTimer);
       stopWatchingWater();
     };
   }, [setNotifyNote, enabled, onFired, messages, permissionDeniedNote]);

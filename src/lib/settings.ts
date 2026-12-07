@@ -101,6 +101,21 @@ export const SETTING_KEYS = {
    */
   waterLastReminderSlot: "water_reminder_last_slot",
   /**
+   * The medicine reminder's own switch (Batch 5, Session 3), separate from the
+   * water one: a person may want to be nudged about a dose and not about a
+   * glass of water. Absent reads as on, like every other unset switch here.
+   */
+  medRemindersEnabled: "med_reminders_enabled",
+  /**
+   * The dose slot this device last showed a medicine notification for
+   * (`med_reminder_last_slot`). DELIVERY state, DEVICE-LOCAL in `backup.ts` for
+   * the same reason as the water slot: a restored copy must not silence the
+   * first reminder on a machine that never saw one. The slot is the medicine
+   * and the instant shown, so a snooze — which moves the instant — shows once
+   * more, and only once.
+   */
+  medLastReminderSlot: "med_reminder_last_slot",
+  /**
    * The address each pinned desktop was last reached at (F7), as one JSON map
    * `{ [desktopDeviceId]: endpoint }`. DEVICE-LOCAL in `backup.ts`: it names a
    * place on THIS phone's network, so neither a backup nor a restore may carry

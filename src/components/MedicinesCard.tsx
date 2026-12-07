@@ -9,7 +9,7 @@
 // dose is therefore a count and a label, never a warning.
 
 import { useCallback, useEffect, useState } from "react";
-import { healthRepo } from "../data/app.ts";
+import { healthRepo, settingsRepo } from "../data/app.ts";
 import { localISODateTime } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import {
@@ -22,8 +22,10 @@ import {
   MAX_MEDICATION_TIMES,
   missedDoseCount,
   parseMedicationTimes,
+  snoozeTarget,
 } from "../lib/health.ts";
 import type { MessageKey } from "../lib/i18n.ts";
+import { SETTING_KEYS } from "../lib/settings.ts";
 import type { MedicationDoseRow, MedicationRow } from "../lib/types.ts";
 import { ConfirmButton } from "./ConfirmButton.tsx";
 import { EmptyState } from "./EmptyState.tsx";
@@ -74,6 +76,7 @@ export function MedicinesCard({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [remindersOn, setRemindersOn] = useState(true);
 
   const load = useCallback(async () => {
     const [list, today] = await Promise.all([
@@ -89,7 +92,23 @@ export function MedicinesCard({
       setFailed(true);
       setNotice(errText(e));
     });
+    // An unset switch reads as on, the same rule the reminder itself applies.
+    void settingsRepo
+      .getJSON<unknown>(SETTING_KEYS.medRemindersEnabled)
+      .then((stored) => setRemindersOn(stored !== false))
+      .catch(() => undefined);
   }, [load]);
+
+  const toggleReminders = async (on: boolean) => {
+    setRemindersOn(on);
+    try {
+      await settingsRepo.setJSON(SETTING_KEYS.medRemindersEnabled, on);
+    } catch (e) {
+      setRemindersOn(!on);
+      setFailed(true);
+      setNotice(errText(e));
+    }
+  };
 
   const afterWrite = async () => {
     await load();
@@ -99,7 +118,10 @@ export function MedicinesCard({
   const slots = dayDoseSlots(medications, doses, date);
   const missed = missedDoseCount(slots, localISODateTime(new Date()));
 
-  const answer = async (slot: DoseSlot, status: "taken" | "missed") => {
+  const answer = async (
+    slot: DoseSlot,
+    status: "taken" | "missed" | "snoozed",
+  ) => {
     if (busy) return;
     setBusy(true);
     setFailed(false);
@@ -109,8 +131,16 @@ export function MedicinesCard({
         medicationUid: slot.medicationUid,
         dueAt: slot.dueAt,
         status,
+        snoozedTo:
+          status === "snoozed" ? snoozeTarget(slots, slot.dueAt) : null,
       });
-      setNotice(t("health.medSaved"));
+      setNotice(
+        status === "taken"
+          ? t("health.doseLogged", { name: slot.medicationName })
+          : status === "snoozed"
+            ? t("health.doseSnoozed", { name: slot.medicationName })
+            : t("health.medSaved"),
+      );
       await afterWrite();
     } catch (e) {
       setFailed(true);
@@ -203,6 +233,19 @@ export function MedicinesCard({
       <div className={sectionClass}>
         <div className="health-card-head">
           <p className={headingClass}>{t("health.todayDoses")}</p>
+          <span className="health-inline">
+            <label className="health-toggle">
+              <input
+                type="checkbox"
+                checked={remindersOn}
+                onChange={(event) =>
+                  void toggleReminders(event.currentTarget.checked)
+                }
+              />
+              <span>{t("health.remindersHeading")}</span>
+            </label>
+            <HelpTip text={t("health.remindersHint")} />
+          </span>
         </div>
 
         {slots.length === 0 ? (
@@ -244,6 +287,19 @@ export function MedicinesCard({
                     onClick={() => void answer(slot, "missed")}
                   >
                     {t("health.doseMissed")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={busy || slot.status === "snoozed"}
+                    title={
+                      slot.status === "snoozed"
+                        ? t("health.snoozeOnce")
+                        : undefined
+                    }
+                    onClick={() => void answer(slot, "snoozed")}
+                  >
+                    {t("health.doseSnooze")}
                   </button>
                 </span>
               </li>

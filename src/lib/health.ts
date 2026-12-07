@@ -351,6 +351,27 @@ export function missedDoseCount(
   return slots.filter((slot) => isMissedSlot(slot, now)).length;
 }
 
+/**
+ * Where "later" moves a slot to: the day's next scheduled slot, or one hour on
+ * when this was the last one.
+ *
+ * Pure — the caller passes the day's slots, so a snooze is arithmetic on the
+ * schedule and never a clock read. Crossing midnight is fine: the instant is a
+ * local ISO date and time like every other slot.
+ */
+export function snoozeTarget(
+  slots: readonly DoseSlot[],
+  dueAt: string,
+): string {
+  const later = slots
+    .map((slot) => slot.dueAt)
+    .filter((due) => due > dueAt)
+    .sort()[0];
+  if (later !== undefined) return later;
+  const at = new Date(`${dueAt}:00`);
+  return localISODateTime(new Date(at.getTime() + 3_600_000));
+}
+
 // -- Repository --------------------------------------------------------------
 
 function assertDate(value: string): void {

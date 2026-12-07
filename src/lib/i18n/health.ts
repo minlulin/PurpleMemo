@@ -95,6 +95,7 @@ export const enHealth = {
     "Off stops medicine reminders on this device. Water reminders are their own switch.",
   "health.reminderTitle": "Time for your medicine",
   "health.reminderBody": "{name}",
+  "health.reminderBodyDose": "{name} · {dose}",
   "health.trendsHeading": "The last four weeks",
   "health.trendsHint":
     "Mood and sleep, side by side. Just the record — nothing is concluded from it.",
@@ -198,6 +199,7 @@ export const myHealth: Record<keyof typeof enHealth, string> = {
     "ပိတ်ထားပါက ဤစက်တွင် ဆေး သတိပေးချက် ရပ်သည်။ ရေ သတိပေးချက်သည် သီးခြား ခလုတ် ဖြစ်သည်။",
   "health.reminderTitle": "ဆေးသောက်ရန် အချိန်ရောက်ပါပြီ",
   "health.reminderBody": "{name}",
+  "health.reminderBodyDose": "{name} · {dose}",
   "health.trendsHeading": "နောက်ဆုံး လေးပတ်",
   "health.trendsHint": "ခံစားချက်နှင့် အိပ်ချိန်။ မှတ်တမ်းသာ ဖြစ်သည် — ကောက်ချက် မချပါ။",
   "health.trendMood": "ခံစားချက်",

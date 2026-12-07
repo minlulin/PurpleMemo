@@ -22,6 +22,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getLocale, translate } from "./i18n.ts";
+import { MED_REMINDER_ID } from "./medReminder.ts";
 import { nextReminderAt, type ReminderOutcome } from "./tasks.ts";
 import type { ReminderRow } from "./types.ts";
 import { WATER_REMINDER_ID } from "./waterReminder.ts";
@@ -172,8 +173,18 @@ export async function syncAndroidReminders(
  * conservative answer.
  */
 export function waterAlarmArmed(report: ReminderSyncReport): boolean {
+  return alarmArmed(report, WATER_REMINDER_ID);
+}
+
+/** The same proof for the medicine reminder (Batch 5, Session 3). */
+export function medAlarmArmed(report: ReminderSyncReport): boolean {
+  return alarmArmed(report, MED_REMINDER_ID);
+}
+
+/** Whether the phone's armed set holds the alarm with this id. */
+export function alarmArmed(report: ReminderSyncReport, id: number): boolean {
   if (report.error !== undefined) return false;
-  return (report.armed ?? []).includes(WATER_REMINDER_ID);
+  return (report.armed ?? []).includes(id);
 }
 
 /** Copy through the sensitive path: marked, then cleared after a short delay. */
