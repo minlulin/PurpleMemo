@@ -39,6 +39,7 @@ import {
 } from "../lib/ocr.ts";
 import { HelpTip } from "./HelpTip.tsx";
 import { IconPlus } from "./icons.tsx";
+import { RedactPageDialog } from "./RedactPageDialog.tsx";
 import { useT } from "./useTranslation.ts";
 
 export function DocumentPagesCard({ noteId }: { noteId: number }) {
@@ -48,6 +49,8 @@ export function DocumentPagesCard({ noteId }: { noteId: number }) {
   const [text, setText] = useState("");
   const [blankPages, setBlankPages] = useState(0);
   const [open, setOpen] = useState(false);
+  const [chosenPage, setChosenPage] = useState<number | null>(null);
+  const [redactPage, setRedactPage] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -183,6 +186,29 @@ export function DocumentPagesCard({ noteId }: { noteId: number }) {
             {open ? t("doc.hideText") : t("doc.showText")}
           </button>
         )}
+        {pages.length > 0 && (
+          <>
+            <select
+              className="input"
+              aria-label={t("doc.pages")}
+              value={chosenPage ?? pages[0] ?? ""}
+              onChange={(event) => setChosenPage(Number(event.target.value))}
+            >
+              {pages.map((id, index) => (
+                <option key={id} value={id}>
+                  {t("doc.pageN", { page: index + 1 })}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setRedactPage(chosenPage ?? pages[0] ?? null)}
+            >
+              {t("doc.redact")}
+            </button>
+          </>
+        )}
       </div>
       {budget !== null && (
         <p className="document-card-status">
@@ -210,6 +236,14 @@ export function DocumentPagesCard({ noteId }: { noteId: number }) {
       )}
       {open && text.length > 0 && (
         <pre className="document-card-text">{text}</pre>
+      )}
+      {redactPage === null ? null : (
+        <RedactPageDialog
+          noteId={noteId}
+          photoId={redactPage}
+          onClose={() => setRedactPage(null)}
+          onSaved={() => void load()}
+        />
       )}
     </section>
   );

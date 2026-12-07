@@ -78,3 +78,41 @@
   margin: 0;
   font-weight: 600;
 }
+
+/* Blacking out part of a page before it is shared. */
+.redact-dialog {
+  max-width: 40rem;
+  width: min(100%, 40rem);
+}
+
+.redact-surface {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.redact-image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.redact-box {
+  position: absolute;
+  background: var(--color-base);
+  pointer-events: none;
+}
+
+.redact-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}

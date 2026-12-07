@@ -24,6 +24,7 @@ import {
   fieldMappingMarkdown,
   journalExportPath,
   journalMarkdown,
+  noteFromMarkdown,
   noteMarkdown,
   sanitizeFilePart,
   tasksCsv,
@@ -614,4 +615,50 @@ test("app.ts hands the export repo the singletons it already built", () => {
   assert.match(app, /createExportsRepo\(driver, \{/);
   assert.match(app, /notes: notesRepo/);
   assert.match(app, /loans: loansRepo/);
+});
+
+test("a note's Markdown returns from export as the same note, structure and all", () => {
+  // The export's promise is that the file is readable without this app — and
+  // the app has to be able to read it too, or "export" is a one-way door. The
+  // body is not interpreted: headings, bullets and check boxes come back
+  // byte-for-byte, because none of them are rewritten on the way out.
+  const content = [
+    "## Measurements",
+    "",
+    "- width 42 cm",
+    "- height 29 cm",
+    "- [x] checked against the vendor sheet",
+    "- [ ] asked about the second batch",
+    "",
+    "> the frame is 3 cm, so buy the 45 cm glass",
+  ].join("\n");
+  const note = {
+    id: 7,
+    uid: "note-7",
+    title: "Frame \u2014 quote & sizes",
+    content,
+    tags: "shop,frames",
+    pinned: 1,
+    archived: 0,
+    collection_id: null,
+    created_at: "2026-10-12T03:00:00.000Z",
+    updated_at: "2026-10-12T03:00:00.000Z",
+  };
+  const markdown = noteMarkdown(note as never, null, []);
+  // Readable on its own: the structure is plain Markdown, not escaped JSON.
+  assert.match(markdown, /^## Measurements$/m);
+  assert.match(markdown, /^- \[x\] checked against the vendor sheet$/m);
+
+  const read = noteFromMarkdown(markdown);
+  assert.ok(read, "the exported note must parse back");
+  assert.equal(read.title, note.title);
+  assert.equal(read.content, content, "no line was added, dropped or reflowed");
+  assert.deepEqual(read.tags, ["shop", "frames"]);
+  assert.equal(read.pinned, true);
+  assert.equal(read.archived, false);
+});
+
+test("a note with no front matter is not guessed at", () => {
+  assert.equal(noteFromMarkdown("# Just a heading\n\nsome text\n"), null);
+  assert.equal(noteFromMarkdown(""), null);
 });

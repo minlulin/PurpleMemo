@@ -232,9 +232,13 @@ fails if the committed fixtures are ever modified instead of copied.
   check-in, the medicine list, the doses you answered and the day's health
   notes, all additive), and the text read from a note's page photos
   (`notes.ocr_text` — found by the same search as your typing, and kept on
-  this computer only; nothing is uploaded), and a note keeps its own history: its last
-  ten earlier versions are kept when you save a change (`note_versions`, on this
-  device only, oldest dropped silently); the capture table is rebuilt so an
+  this computer only; nothing is uploaded), and a note keeps its own history:
+  its last ten earlier versions are kept when you save a change
+  (`note_versions`, on this device only, oldest dropped silently); a page can
+  be blacked out before it is shared, and the saved page is a new image with
+  those pixels replaced rather than a box drawn over the old one (PNG pages
+  only, because a JPEG cannot be rewritten without a codec this build does
+  not have); the capture table is rebuilt so an
   expense can be its target, and every capture is kept with its id. The notes
   search index is also rebuilt once so Burmese words stay whole — it holds only
   a copy of your notes, so the rebuild loses nothing. The wallet model adds

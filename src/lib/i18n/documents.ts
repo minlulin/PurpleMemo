@@ -22,6 +22,18 @@ export const enDocuments = {
   "doc.showText": "Show the text",
   "doc.hideText": "Hide the text",
   "doc.readFailed": "The text reader stopped — {detail}",
+  "doc.pageN": "Page {page}",
+  "doc.redact": "Redact a page",
+  "doc.redactTitle": "Black out part of a page",
+  "doc.redactHint":
+    "Drag a box over anything that must not be shared, then save. The saved page is a new image with those pixels replaced — not a box drawn over the old one — and it takes this page's place, while the original photo leaves the library. Only PNG pages can be blacked out in this build, so a JPEG page is refused rather than saved unredacted.",
+  "doc.redactPage": "The page being blacked out",
+  "doc.redactPngOnly":
+    "This page is a {ext} image, and only PNG pages can be blacked out in this build.",
+  "doc.redactClear": "Clear the boxes",
+  "doc.redactSave": "Save the blacked-out page",
+  "doc.redactSaving": "Saving…",
+  "doc.redactFailed": "The page could not be saved — {detail}",
 };
 
 /**
@@ -50,4 +62,16 @@ export const myDocuments: Record<keyof typeof enDocuments, string> = {
   "doc.showText": "စာသားကို ပြမည်",
   "doc.hideText": "စာသားကို ဖျောက်မည်",
   "doc.readFailed": "စာဖတ်ကိရိယာ ရပ်သွားပါသည် — {detail}",
+  "doc.pageN": "စာမျက်နှာ {page}",
+  "doc.redact": "စာမျက်နှာ ဖုံမည်",
+  "doc.redactTitle": "စာမျက်နှာေပါ်တစ်ပိုင်းကို ဖုံမည်",
+  "doc.redactHint":
+    "မမျှဝေလိုင်သော အရာပေါ်တွင် အကွက်ဆွဲပြီး သိမ်းပါ။ သိမ်းထားသော စာမျက်နှာတွင် ထိုနေရာကို အုပ်ထားခြင်းမဟုတ်ဘဲ ပုံအသြောက်အဖြစ် ပြန်ရေးထားသား ဖြစ်ပါ၊ ဒီပုင်တွင် အသောင်းဒားတွင် PNG စာမျက်နှာများကိုသာ ဖုံနိုင်သည်။",
+  "doc.redactPage": "ဖုံနေသော စာမျက်နှာ",
+  "doc.redactPngOnly":
+    "ဤစာမျက်နှာကို {ext} ပုံဖြစ်ပါသည်။ ဒီပုင်တွင် PNG စာမျက်နှာများကိုသာ ဖုံနိုင်သည်။",
+  "doc.redactClear": "အကွက်များ ရှင်းမည်",
+  "doc.redactSave": "ဖုံထားသော စာမျက်နှာ သိမ်းမည်",
+  "doc.redactSaving": "သိမ်းနေသည်…",
+  "doc.redactFailed": "စာမျက်နှာေကာ် သိမ်း၍မရပါ — {detail}",
 };

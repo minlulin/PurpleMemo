@@ -385,6 +385,91 @@ export function noteMarkdown(
   return `${body}\n`;
 }
 
+// -- Reading a note back out of its Markdown --------------------------------
+//
+// The export promise is "readable without this app", which is only half a
+// promise if the app itself cannot read it back. This is the other half: the
+// front matter it writes, and the body exactly as it was written. Nothing here
+// interprets markdown — a heading stays a heading, a list stays a list, a
+// check box stays `- [x]`. Rebuild the note and you get the same bytes.
+
+export interface MarkdownNote {
+  title: string;
+  content: string;
+  tags: string[];
+  pinned: boolean;
+  archived: boolean;
+}
+
+/** Front matter value: JSON where the exporter quoted it, plain text otherwise. */
+function readYamlValue(raw: string): string {
+  const value = raw.trim();
+  if (value.startsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (typeof parsed === "string") return parsed;
+    } catch {
+      // A hand-edited file with a broken quote: keep what it says rather than
+      // refusing the whole note over a stray character.
+    }
+  }
+  return value === "null" ? "" : value;
+}
+
+/**
+ * The note an exported Markdown file describes, or `null` if it has no front
+ * matter.
+ *
+ * Only the fields the exporter writes are read, and an unknown or malformed
+ * line is skipped — the file may have been edited by hand, and a note with one
+ * unreadable tag is still the user's note.
+ */
+export function noteFromMarkdown(text: string): MarkdownNote | null {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  if (lines[0]?.trim() !== "---") return null;
+  const end = lines.findIndex(
+    (line, index) => index > 0 && line.trim() === "---",
+  );
+  if (end < 0) return null;
+
+  const fields = new Map<string, string>();
+  for (const line of lines.slice(1, end)) {
+    const match = /^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$/.exec(line);
+    if (match?.[1] !== undefined) fields.set(match[1], match[2] ?? "");
+  }
+  if (!fields.has("title")) return null;
+
+  let tags: string[] = [];
+  const rawTags = fields.get("tags");
+  if (rawTags?.trim().startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(rawTags.trim());
+      if (Array.isArray(parsed)) {
+        tags = parsed.filter((tag): tag is string => typeof tag === "string");
+      }
+    } catch {
+      tags = [];
+    }
+  }
+
+  // The body: after the closing `---`, minus the `# heading` line the exporter
+  // adds (the title it repeats is in the front matter, and the content is what
+  // the user typed).
+  const body = lines.slice(end + 1);
+  if (body[0] === "") body.shift();
+  if (body[0]?.startsWith("# ")) {
+    body.shift();
+    if (body[0] === "") body.shift();
+  }
+  return {
+    title: readYamlValue(fields.get("title") ?? ""),
+    content: body.join("\n").replace(/\n+$/, ""),
+    tags,
+    pinned: (fields.get("pinned") ?? "").trim() === "true",
+    archived: (fields.get("archived") ?? "").trim() === "true",
+  };
+}
+
 export function journalMarkdown(entry: JournalEntryRow): string {
   const front = frontMatter([
     ["id", String(entry.id)],
