@@ -101,6 +101,24 @@ export function monthLabel(yearMonth: string, t: MonthTranslator): string {
   return key === undefined ? "" : t("month.year", { month: t(key), year });
 }
 
+/**
+ * The sidebar's recent-entries list: the days that hold an entry, newest
+ * first, deduped and capped. ISO dates sort as plain strings, so no date
+ * parsing is needed; invalid strings are dropped, never rendered.
+ */
+export const RECENT_ENTRY_LIMIT = 12;
+
+export function recentEntryDates(
+  entryDates: Iterable<string>,
+  limit: number = RECENT_ENTRY_LIMIT,
+): string[] {
+  return [...new Set(entryDates)]
+    .filter((date) => isValidISODate(date))
+    .sort()
+    .reverse()
+    .slice(0, limit);
+}
+
 export function createJournalRepo(
   driver: DataDriver,
   trash = createTrashRepo(driver),

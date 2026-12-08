@@ -39,6 +39,7 @@ import {
   buildMonthGrid,
   DAY_LABEL_KEYS,
   monthLabel,
+  recentEntryDates,
   weekRowKey,
 } from "../lib/journal.ts";
 import { myanmarDaysOn } from "../lib/myanmarCalendar.ts";
@@ -340,6 +341,12 @@ export default function JournalPage({
   );
   const label = monthLabel(month, t);
   const entrySet = useMemo(() => new Set(entryDates), [entryDates]);
+  // The sidebar's recent-entries list: it fills the space below the
+  // calendar that used to sit empty, and a tap jumps straight to that day.
+  const recentEntries = useMemo(
+    () => recentEntryDates(entryDates),
+    [entryDates],
+  );
   // The legend only appears in a month that has a mark: explaining two dots
   // that are nowhere on screen would be noise.
   const monthHasMarks = weeks.some((week) =>
@@ -481,6 +488,38 @@ export default function JournalPage({
         >
           {t("journal.today")}
         </button>
+        <div className="journal-recent">
+          <h3 className="side-heading">{t("journal.recentEntries")}</h3>
+          {recentEntries.length === 0 ? (
+            <p className="muted">{t("journal.noEntries")}</p>
+          ) : (
+            <ul className="side-list">
+              {recentEntries.map((date) => (
+                <li key={date} className="side-item">
+                  <button
+                    type="button"
+                    className={[
+                      "side-btn",
+                      date === activeDate ? "is-active" : "",
+                    ]
+                      .filter((c) => c.length > 0)
+                      .join(" ")}
+                    aria-pressed={date === activeDate}
+                    onClick={() => {
+                      setActiveDate(date);
+                      setMonth(yearMonthOf(date));
+                    }}
+                  >
+                    <span>{formatLongDate(locale, date)}</span>
+                    {date === today ? (
+                      <span className="badge">{t("journal.today")}</span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </aside>
 
       <section className="notes-main" aria-label={t("journal.entryAria")}>

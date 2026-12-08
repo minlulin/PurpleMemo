@@ -15,6 +15,8 @@ import {
   createJournalRepo,
   DAY_LABEL_KEYS,
   monthLabel,
+  RECENT_ENTRY_LIMIT,
+  recentEntryDates,
   weekRowKey,
 } from "./journal.ts";
 
@@ -31,6 +33,27 @@ test("the shared day headings are Sunday-first and complete", () => {
     "weekday.fri",
     "weekday.sat",
   ]);
+});
+
+test("recent entries: newest first, deduped, capped, invalid dropped", () => {
+  const dates = [
+    "2026-12-08",
+    "2026-12-01",
+    "2026-12-08",
+    "not-a-date",
+    "2026-11-30",
+  ];
+  assert.deepEqual(recentEntryDates(dates), [
+    "2026-12-08",
+    "2026-12-01",
+    "2026-11-30",
+  ]);
+  const many = Array.from(
+    { length: RECENT_ENTRY_LIMIT + 5 },
+    (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`,
+  );
+  assert.equal(recentEntryDates(many).length, RECENT_ENTRY_LIMIT);
+  assert.equal(recentEntryDates(many)[0], "2026-12-17");
 });
 
 test("October 2026 grid: Sunday-start, 4 leading blanks, 5 full weeks", () => {

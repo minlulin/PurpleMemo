@@ -169,6 +169,13 @@ Rules of the gate:
   `tauri build` does not emit, and writes it beside the installer — it is a
   release artifact and is never committed).
 
+## Contributors
+
+- **MinLulin** — owner, design, device testing
+- **Muus** (muus@minlulin.dev) — planning, review and audit
+- **Codebuff** — code execution on the PC agent relay
+- **Arena** — outside code review
+
 ## License
 
 MIT — see [`LICENSE`](LICENSE).

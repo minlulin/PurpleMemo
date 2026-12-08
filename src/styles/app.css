@@ -2132,6 +2132,18 @@ html:lang(my) {
   }
 }
 
+/* Journal sidebar: the recent-entries list grows to fill the space below
+ * the calendar that used to sit empty, and scrolls inside the card. */
+.journal-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1;
+  min-height: 0;
+  border-top: var(--border-width) solid var(--color-border);
+  padding-top: var(--space-3);
+}
+
 .side-heading {
   margin: 0;
   font-size: var(--text-xs);

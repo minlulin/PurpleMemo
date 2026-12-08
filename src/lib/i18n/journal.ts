@@ -24,6 +24,8 @@ export const enJournal = {
   "journal.contentAria": "Journal entry content (markdown)",
   "journal.preview": "Live preview",
   "journal.previewEmpty": "Live preview appears here.",
+  "journal.recentEntries": "Recent entries",
+  "journal.noEntries": "No entries yet.",
 } as const;
 
 export const myJournal: Record<keyof typeof enJournal, string> = {
@@ -47,4 +49,6 @@ export const myJournal: Record<keyof typeof enJournal, string> = {
   "journal.contentAria": "ဂျာနယ် မှတ်တမ်း အကြောင်းအရာ (markdown)",
   "journal.preview": "တိုက်ရိုက် အစမ်းကြည့်ရှုမှု",
   "journal.previewEmpty": "တိုက်ရိုက် အစမ်းကြည့်ရှုမှုကို ဤနေရာတွင် ပြမည်။",
+  "journal.recentEntries": "လတ်တလော မှတ်တမ်းများ",
+  "journal.noEntries": "မှတ်တမ်း မရှိသေးပါ။",
 };
