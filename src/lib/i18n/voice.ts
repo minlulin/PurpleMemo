@@ -5,7 +5,7 @@
 export const enVoice = {
   "voice.title": "Voice notes",
   "voice.hint":
-    "Record here and the sound is kept with this note, on this device. A clip counts against the same 112 MiB as your photos and pages, so the space line below is the whole picture. Nothing is uploaded. This build records and plays sound; it does not turn speech into words.",
+    "Record here and the sound is kept with this note, on this device. A clip counts against the same 112 MiB as your photos and pages, so the space line below is the whole picture. Nothing is uploaded. This build records and plays sound; it does not turn speech into words. Your phone asks for the microphone the first time you record — declining leaves the recordings you already have untouched.",
   "voice.record": "Record",
   "voice.stop": "Stop recording",
   "voice.recording": "Recording… tap Stop when you are done.",
@@ -47,7 +47,7 @@ export const enVoice = {
 export const myVoice: Record<keyof typeof enVoice, string> = {
   "voice.title": "အသံမှတ်စုများ",
   "voice.hint":
-    "ဤနေရာတွင် အသံသွင်းလျှင် အသံသည် ဤမှတ်စုနှင့်အတူ ဤစက်ပေါ်တွင် သိမ်းဆည်းပါသည်။ အသံတစ်ခုသည် သင့်ဓာတ်ပုံနှင့် စာမျက်နှာများနှင့် တူညီသော ၁၁၂ MiB ထဲတွင် ပါဝင်သဖြင့် အောက်ပါ နေရာလွတ်စာကြောင်းသည် အလုံးစုံကို ပြပါသည်။ မည်သည့်အရာကိုမျှ အင်တာနက်သို့ မပို့ပါ။ ဤဗားရှင်းသည် အသံကို သွင်းပြီး ဖွင့်နိုင်သည်။ စကားပြောကို စာသားအဖြစ် မပြောင်းပါ။",
+    "ဤနေရာတွင် အသံသွင်းလျှင် အသံသည် ဤမှတ်စုနှင့်အတူ ဤစက်ပေါ်တွင် သိမ်းဆည်းပါသည်။ အသံတစ်ခုသည် သင့်ဓာတ်ပုံနှင့် စာမျက်နှာများနှင့် တူညီသော ၁၁၂ MiB ထဲတွင် ပါဝင်သဖြင့် အောက်ပါ နေရာလွတ်စာကြောင်းသည် အလုံးစုံကို ပြပါသည်။ မည်သည့်အရာကိုမျှ အင်တာနက်သို့ မပို့ပါ။ ဤဗားရှင်းသည် အသံကို သွင်းပြီး ဖွင့်နိုင်သည်။ စကားပြောကို စာသားအဖြစ် မပြောင်းပါ။ ပထမဆုံး အသံသွင်းချိန်တွင် သင့်ဖုန်းက မိုက်ခရိုဖုန်း ခွင့်တောင်းပါမည်။ ငြင်းလျှင် သိမ်းထားပြီးသော အသံများ မထိခိုက်ပါ။",
   "voice.record": "အသံသွင်းမည်",
   "voice.stop": "သွင်းခြင်း ရပ်မည်",
   "voice.recording": "သွင်းနေသည်… ပြီးလျှင် ရပ်မည်ကို နှိပ်ပါ။",

@@ -6,6 +6,7 @@
 // property of the SQL — a recorded string would only agree with itself.
 
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
@@ -234,4 +235,43 @@ test("a non-audio extension is refused before anything is written", async () => 
     /not an audio format/,
   );
   assert.deepEqual(calls, [], "a refused clip writes nothing at all");
+});
+
+test("the phone declares the microphone, and its webview client asks for it", () => {
+  // The recorder is the WebView's own getUserMedia, so the only thing standing
+  // between the card and a working Record button on Android is the manifest
+  // declaration: Tauri's generated chrome client already requests
+  // RECORD_AUDIO at runtime for RESOURCE_AUDIO_CAPTURE, and Android refuses a
+  // request for a permission the app never declared — which is exactly how the
+  // "device did not allow the microphone" sentence used to appear every time.
+  const manifest = readFileSync(
+    new URL(
+      "../../src-tauri/gen/android/app/src/main/AndroidManifest.xml",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.ok(
+    manifest.includes('android:name="android.permission.RECORD_AUDIO"'),
+    "the manifest must declare RECORD_AUDIO or every recording is refused",
+  );
+  assert.ok(
+    manifest.includes(
+      'android:name="android.permission.MODIFY_AUDIO_SETTINGS"',
+    ),
+    "the generated client asks for both in one batch; an undeclared one denies it whole",
+  );
+
+  const client = readFileSync(
+    new URL(
+      "../../src-tauri/gen/android/app/src/main/java/com/minlulin/purplememo/generated/RustWebChromeClient.kt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.ok(client.includes("Manifest.permission.RECORD_AUDIO"));
+  assert.ok(client.includes("PermissionRequest.RESOURCE_AUDIO_CAPTURE"));
+  // And the client is what grants the page its audio capture: a client that
+  // stopped granting would leave the manifest declaration unused.
+  assert.ok(client.includes("request.grant(resources)"));
 });

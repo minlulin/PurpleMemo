@@ -16,10 +16,13 @@
 //
 // Recording is a webview capability, not a native one: `MediaRecorder` exists in
 // both shipped webviews, so the same code records on the desktop and on the
-// phone. What the phone needs beyond the code is a microphone grant the Android
-// build does not request yet (stated in `RELEASE_NOTES.md`), so a phone that
-// refuses the microphone gets a sentence saying exactly that, never a silent
-// failure. Nothing is ever uploaded: the bytes go to the app's own folder.
+// phone. On the phone the app declares `RECORD_AUDIO` (+ `MODIFY_AUDIO_SETTINGS`,
+// which Tauri's generated chrome client requests in the same batch), and the
+// system asks the first time a recording starts; a refusal — the dialog denied,
+// or the permission switched off in Settings — reaches this module as a rejected
+// `getUserMedia`, and the card says the device did not allow the microphone
+// rather than failing silently. Nothing is ever uploaded: the bytes go to the
+// app's own folder.
 
 import type { DataDriver } from "../data/driver.ts";
 import type { createGalleryRepo } from "./gallery.ts";

@@ -122,7 +122,11 @@ the artefact:
 - `npm run check:android-manifest` reads the committed
   `app/src/main/AndroidManifest.xml` and fails unless its `<uses-permission>`
   set is exactly `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS`,
-  `SCHEDULE_EXACT_ALARM` and `RECEIVE_BOOT_COMPLETED`. A permission missing from
+  `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`, `RECORD_AUDIO` and
+  `MODIFY_AUDIO_SETTINGS`. (The last two arrive together: Tauri's generated
+  chrome client asks for both in one runtime request when the page starts
+  recording, and Android denies a batch naming an undeclared permission.)
+  A permission missing from
   the manifest makes a feature degrade silently instead of failing (CAMERA,
   2026-11-11, left the QR scan reporting that it could not reach a camera), and
   one that nothing needs is still granted to the WebView's origin.

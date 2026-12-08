@@ -306,11 +306,13 @@ fourth is a question this build answers honestly rather than pretending.
   file, same backup, same Trash rules — and it **counts against the same
   112 MiB** as your photos and pages, so the one space line is the whole
   picture. Nothing is uploaded. Deleting a clip deletes its file.
-- **Recording on the phone is not wired yet.** The phone build asks Android for
-  no microphone permission, and the webview is not given one, so the card's
-  Record button there says the device did not allow the microphone instead of
-  failing silently. Playback and deletion work on both machines, and the
-  desktop records normally (`RELEASE_NOTES.md` is where that gap is stated).
+- **Recording works on the phone.** The phone asks Android for the microphone
+  the first time you press Record (the app declares the permission; nothing is
+  requested at install) and records through the same card the desktop uses. If
+  you decline the dialog, or switch the permission off later, the card says the
+  device did not allow the microphone and records nothing — it never fails
+  silently. Declining affects recording only: playback and deletion keep
+  working.
 - **Words from speech are not claimed.** Turning a recording into text needs an
   offline speech model of 0.6–2.5 GB, which this build does not ship and will
   not download at install. The card says a speech reader is not installed, and

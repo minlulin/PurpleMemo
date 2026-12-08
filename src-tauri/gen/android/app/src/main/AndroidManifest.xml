@@ -15,6 +15,18 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Voice notes (Batch 7). A note's recorder is the WebView's own
+         `getUserMedia` + `MediaRecorder`, and Android only exposes the
+         microphone to an app that declares RECORD_AUDIO — without it the
+         request is refused and the card says the device did not allow the
+         microphone. MODIFY_AUDIO_SETTINGS is declared for the same reason and
+         not for its own: Tauri's generated `RustWebChromeClient` asks for both
+         in ONE `requestPermissions` call when the page requests audio capture
+         (`RESOURCE_AUDIO_CAPTURE`), and a batch naming an undeclared permission
+         is denied as a whole. Neither is requested at install: the system asks
+         the first time a recording starts. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

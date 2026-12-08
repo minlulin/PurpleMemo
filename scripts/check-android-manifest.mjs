@@ -28,6 +28,14 @@ const PINNED = [
     "android.permission.RECEIVE_BOOT_COMPLETED",
     "re-arming alarms after a reboot",
   ],
+  [
+    "android.permission.RECORD_AUDIO",
+    "recording a voice note (the WebView's own recorder)",
+  ],
+  [
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "the same request batch as RECORD_AUDIO (Tauri's generated client asks for both at once, and a batch naming an undeclared permission is denied whole)",
+  ],
 ];
 
 function fail(reason, remedy) {
