@@ -1,0 +1,54 @@
+// Voice notes (Batch 7). Plain words only: no "MediaRecorder", no "codec", no
+// "transcription engine". The user is told where the sound goes, what it costs
+// them in space, and what this build does not do — and the instructions live
+// behind the HelpTip's "?".
+export const enVoice = {
+  "voice.title": "Voice notes",
+  "voice.hint":
+    "Record here and the sound is kept with this note, on this device. A clip counts against the same 112 MiB as your photos and pages, so the space line below is the whole picture. Nothing is uploaded. This build records and plays sound; it does not turn speech into words.",
+  "voice.record": "Record",
+  "voice.stop": "Stop recording",
+  "voice.recording": "Recording… tap Stop when you are done.",
+  "voice.saving": "Saving the recording…",
+  "voice.empty": "No voice notes on this note yet.",
+  "voice.clipCount": "{count} clips",
+  "voice.clipN": "Clip {n}",
+  "voice.play": "Play",
+  "voice.pause": "Stop playing",
+  "voice.delete": "Delete",
+  "voice.budget": "{used} of {limit} used for photos, pages and voice notes",
+  "voice.tooLarge":
+    "That recording is {size}, and one clip may be at most {limit}. Record a shorter one.",
+  "voice.micRefused":
+    "This device did not give the microphone to the app, so nothing was recorded.",
+  "voice.recordFailed": "The recorder stopped — {detail}",
+  "voice.saved": "Voice note saved.",
+  "voice.deleteFailed": "That clip could not be deleted — {detail}",
+  "voice.playFailed": "That clip could not be played — {detail}",
+  "voice.loading": "Loading…",
+} as const;
+
+export const myVoice: Record<keyof typeof enVoice, string> = {
+  "voice.title": "အသံမှတ်စုများ",
+  "voice.hint":
+    "ဤနေရာတွင် အသံသွင်းလျှင် အသံသည် ဤမှတ်စုနှင့်အတူ ဤစက်ပေါ်တွင် သိမ်းဆည်းပါသည်။ အသံတစ်ခုသည် သင့်ဓာတ်ပုံနှင့် စာမျက်နှာများနှင့် တူညီသော ၁၁၂ MiB ထဲတွင် ပါဝင်သဖြင့် အောက်ပါ နေရာလွတ်စာကြောင်းသည် အလုံးစုံကို ပြပါသည်။ မည်သည့်အရာကိုမျှ အင်တာနက်သို့ မပို့ပါ။ ဤဗားရှင်းသည် အသံကို သွင်းပြီး ဖွင့်နိုင်သည်။ စကားပြောကို စာသားအဖြစ် မပြောင်းပါ။",
+  "voice.record": "အသံသွင်းမည်",
+  "voice.stop": "သွင်းခြင်း ရပ်မည်",
+  "voice.recording": "သွင်းနေသည်… ပြီးလျှင် ရပ်မည်ကို နှိပ်ပါ။",
+  "voice.saving": "အသံကို သိမ်းနေသည်…",
+  "voice.empty": "ဤမှတ်စုတွင် အသံမှတ်စု မရှိသေးပါ။",
+  "voice.clipCount": "အသံ {count} ခု",
+  "voice.clipN": "အသံ {n}",
+  "voice.play": "ဖွင့်မည်",
+  "voice.pause": "ဖွင့်ခြင်း ရပ်မည်",
+  "voice.delete": "ဖျက်မည်",
+  "voice.budget": "ဓာတ်ပုံ၊ စာမျက်နှာနှင့် အသံများအတွက် {limit} အနက် {used} သုံးပြီး",
+  "voice.tooLarge":
+    "ထို အသံသည် {size} ဖြစ်ပြီး တစ်ခုလျှင် အများဆုံး {limit} သာ ရပါသည်။ ပိုတိုအောင် သွင်းပါ။",
+  "voice.micRefused": "ဤစက်က အက်ပ်အား မိုက်ခရိုဖုန်း ခွင့်မပြုသဖြင့် မည်သည့်အသံမျှ မသွင်းရပါ။",
+  "voice.recordFailed": "အသံသွင်းကိရိယာ ရပ်သွားပါသည် — {detail}",
+  "voice.saved": "အသံမှတ်စု သိမ်းပြီးပါပြီ။",
+  "voice.deleteFailed": "ထို အသံကို မဖျက်နိုင်ပါ — {detail}",
+  "voice.playFailed": "ထို အသံကို မဖွင့်နိုင်ပါ — {detail}",
+  "voice.loading": "ဖွင့်နေသည်…",
+};

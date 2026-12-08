@@ -116,3 +116,43 @@
   gap: var(--space-2);
   margin-top: var(--space-3);
 }
+
+/* Voice notes (Batch 7): clips attached to a note. Tokens only. */
+.voice-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.voice-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.voice-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.document-card-budget {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}

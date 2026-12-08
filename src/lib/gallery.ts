@@ -5,6 +5,7 @@
 // — the driver hands them over raw, never as a `number[]`.
 
 import type { BatchStatement, DataDriver } from "../data/driver.ts";
+import { audioExtSqlList } from "./audio.ts";
 import { MAX_BACKUP_PHOTO_BYTES } from "./backup.ts";
 import { sha256HexBytes } from "./crypto.ts";
 import { todayLocal } from "./dates.ts";
@@ -368,9 +369,19 @@ export function createGalleryRepo(driver: DataDriver) {
       }
     },
 
+    /**
+     * The gallery grid's pictures.
+     *
+     * A voice note is a row in `photos` too (Batch 7), because that is what
+     * makes it share the content-addressed store, the backup and the 112 MiB
+     * budget for free. It is not a picture, so the grid skips every audio
+     * extension — one list, in `audio.ts`, and this query reads it rather than
+     * restating it.
+     */
     async listPhotos(): Promise<PhotoRow[]> {
       return driver.query<PhotoRow>(
-        "SELECT * FROM photos ORDER BY created_at DESC, id DESC",
+        `SELECT * FROM photos WHERE ext NOT IN (${audioExtSqlList()})
+         ORDER BY created_at DESC, id DESC`,
       );
     },
 

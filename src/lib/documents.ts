@@ -27,6 +27,7 @@
 // UI does not pretend otherwise.
 
 import type { DataDriver } from "../data/driver.ts";
+import { audioExtSqlList } from "./audio.ts";
 import { assertPickablePhotoSize } from "./gallery.ts";
 
 /** The whole photo library's ceiling, pages included (112 MiB). */
@@ -116,7 +117,9 @@ export function createDocumentsRepo(driver: DataDriver) {
     async listPages(noteId: number): Promise<number[]> {
       const rows = await driver.query<{ photo_id: number }>(
         `SELECT r.photo_id FROM photo_refs r
+         JOIN photos p ON p.id = r.photo_id
          WHERE r.entity_type = 'note' AND r.entity_id = ?
+           AND p.ext NOT IN (${audioExtSqlList()})
          ORDER BY r.id`,
         [noteId],
       );

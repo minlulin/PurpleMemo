@@ -3,6 +3,7 @@
 // they never touch the driver or Tauri IPC directly.
 
 import { isAndroidPlatform } from "../lib/android-reminders.ts";
+import { createAudioRepo } from "../lib/audio.ts";
 import { createBackupRepo } from "../lib/backup.ts";
 import { createBudgetRepo } from "../lib/budget.ts";
 import { createBusinessRepo } from "../lib/business.ts";
@@ -184,6 +185,8 @@ export const exportsRepo = createExportsRepo(driver, {
 });
 export const memoriesRepo = createMemoriesRepo(driver, trashRepo);
 export const galleryRepo = createGalleryRepo(driver);
+/** Voice notes: clips stored through the gallery, counted in the same budget. */
+export const audioRepo = createAudioRepo(driver, galleryRepo);
 /**
  * The vault records its mutations only on the desktop (§2.3, §12.3): `origin`
  * is the same one the Trash resolves, so a phone holding this repo writes its

@@ -14,6 +14,7 @@ import {
   markdownUrlTransform,
 } from "../MarkdownLink.tsx";
 import { useT } from "../useTranslation.ts";
+import { VoiceNoteCard } from "../VoiceNoteCard.tsx";
 import { LoadMessage, useLoad } from "./common.tsx";
 
 export function NotesScreen({ onCompose }: { onCompose: () => void }) {
@@ -214,7 +215,13 @@ export function NoteReaderScreen({ noteId }: { noteId: number }) {
         // Pages on the phone too: the same card, and its file input is what
         // opens the camera here. Reading text stays a desktop job (there is no
         // engine on this build), and the card says so where it matters.
-        <DocumentPagesCard noteId={noteId} />
+        <>
+          <DocumentPagesCard noteId={noteId} />
+          {/* A voice note is part of the note's attachments (Batch 7): the same
+              card the desktop shows, recording through the phone's own
+              microphone when the webview is allowed to use it. */}
+          <VoiceNoteCard noteId={noteId} />
+        </>
       )}
     </section>
   );

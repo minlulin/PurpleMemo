@@ -32,6 +32,7 @@ import { PromptPicker } from "../components/PromptPicker.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
+import { VoiceNoteCard } from "../components/VoiceNoteCard.tsx";
 import { journalRepo, notesRepo, settingsRepo } from "../data/app.ts";
 import { todayLocal } from "../lib/dates.ts";
 import {
@@ -1290,6 +1291,9 @@ export default function NotesPage(p: NotesPageProps) {
                   {/* Page text from the note's photos (Batch 6). Renders nothing
                       for a note with no pages, so a plain note looks as it did. */}
                   <DocumentPagesCard noteId={selected.id} />
+                  {/* Voice notes are attachments too (Batch 7): recorded through
+                      the webview's own recorder and kept on this device. */}
+                  <VoiceNoteCard noteId={selected.id} />
                 </>
               )}
             </div>
