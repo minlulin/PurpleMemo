@@ -36,6 +36,12 @@ export const enVoice = {
     "The words were added to this note's own text, so a search finds them. They stay on this device.",
   "voice.transcribeNothing": "No words were heard in that clip.",
   "voice.transcribeFailed": "The speech reader stopped — {detail}",
+  "voice.saveAsNote": "Save the words as a note",
+  "voice.captureBody":
+    "A recording is kept with this note. Open the note it belongs to if you want to listen to it.",
+  "voice.savedAsNote":
+    "Saved as a note of its own, with the recording attached. It is in your notes and in search.",
+  "voice.saveNoteFailed": "That could not be saved as a note — {detail}",
 } as const;
 
 export const myVoice: Record<keyof typeof enVoice, string> = {
@@ -71,4 +77,10 @@ export const myVoice: Record<keyof typeof enVoice, string> = {
     "ထိုစာသားများကို ဤမှတ်စု၏ စာသားထဲ ထည့်ပြီးဖြစ်သဖြင့် ရှာဖွေမှုက ရှာတွေ့နိုင်ပါသည်။ ဤစက်ပေါ်တွင်သာ ရှိနေပါသည်။",
   "voice.transcribeNothing": "ထို အသံထဲတွင် စကားလုံး မကြားရပါ။",
   "voice.transcribeFailed": "စကားဖတ်ကိရိယာ ရပ်သွားပါသည် — {detail}",
+  "voice.saveAsNote": "စာသားကို မှတ်စုအဖြစ် သိမ်းမည်",
+  "voice.captureBody":
+    "အသံဖိုင်တစ်ခုကို ဤမှတ်စုနှင့်အတူ သိမ်းထားပါသည်။ နားထောင်လိုလျှင် ၎င်း၏ မှတ်စုကို ဖွင့်ပါ။",
+  "voice.savedAsNote":
+    "သီးခြားမှတ်စုအဖြစ် အသံဖိုင်နှင့်တကွ သိမ်းပြီးပါပြီ။ မှတ်စုများထဲတွင် ရှိပြီး ရှာဖွေမှုတွင်လည်း တွေ့နိုင်ပါသည်။",
+  "voice.saveNoteFailed": "မှတ်စုအဖြစ် မသိမ်းနိုင်ပါ — {detail}",
 };

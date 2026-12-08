@@ -24,6 +24,7 @@ import { formatMMK } from "../../lib/money.ts";
 import { buildTodayPlan } from "../../lib/today.ts";
 import type { TaskRow } from "../../lib/types.ts";
 import { dailyGoalMl } from "../../lib/water.ts";
+import { onWidgetRefreshNeeded } from "../../lib/widgetEvents.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { HealthCheckinCard } from "../HealthCheckinCard.tsx";
 import { HelpTip } from "../HelpTip.tsx";
@@ -158,7 +159,7 @@ export function DashboardScreen({
    * failed publish is silent: a widget one refresh behind is not an error the
    * user could act on.
    */
-  useEffect(() => {
+  const publishMirror = useCallback(() => {
     if (!isAndroidPlatform() || data === null) return;
     const day = data.today;
     const progress = data.habits ?? [];
@@ -190,6 +191,16 @@ export function DashboardScreen({
       }),
     );
   }, [data, t, locale]);
+
+  // Publish now, and again whenever the day may have changed elsewhere — a
+  // sync from the desktop is the one case this screen cannot see for itself
+  // (`widgetEvents.ts`). The refresh re-reads first, so the panel is drawn from
+  // the same rows this screen would show after the sync. Both are
+  // best-effort and Android-only.
+  useEffect(() => {
+    publishMirror();
+  }, [publishMirror]);
+  useEffect(() => onWidgetRefreshNeeded(reload), [reload]);
 
   const capture = async () => {
     const body = text.trim();

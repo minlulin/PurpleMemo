@@ -21,6 +21,7 @@ import {
   WIDGET_HABIT_LIMIT,
   WIDGET_LABEL_CHARS,
   WIDGET_TASK_LIMIT,
+  type WidgetMirror,
   type WidgetWords,
 } from "./android-widgets.ts";
 import type { TodayPlan } from "./today.ts";
@@ -256,4 +257,73 @@ test("the providers build exactly the actions this module parses", () => {
   // And the mirror keys both sides read.
   assert.ok(today.includes('optJSONArray("tasks")'));
   assert.ok(today.includes('optJSONArray("habits")'));
+});
+
+test("the widget's words travel in Burmese unharmed", () => {
+  // The panel cannot read Android's own string resources for these: the mirror
+  // carries them, in the language chosen inside the app. So the JSON round trip
+  // is the test — a script that came back mangled would show boxes on a home
+  // screen, which is the one surface nobody thinks to check.
+  const words: WidgetWords = {
+    title: "ယနေ့",
+    date: "၈ ဒီဇင်ဘာ",
+    empty: "ယနေ့ သင့်ထံ တောင်းဆိုသည့်အရာ မရှိပါ",
+    capture: "မှတ်စုအသစ်",
+  };
+  const mirror = buildWidgetMirror(
+    plan({
+      tasks: [
+        {
+          id: 1,
+          title: "ဆေးခန်းကို ဖုန်းဆက်ပါ",
+          dueDate: "2026-12-08",
+          overdue: false,
+        },
+      ],
+      habits: [{ id: 2, name: "လမ်းလျှောက်", targetAmount: 0 }],
+    }),
+    words,
+  );
+  const json = JSON.stringify(mirror);
+  assert.ok(json.length <= MAX_WIDGET_MIRROR_CHARS);
+  const back = JSON.parse(json) as WidgetMirror;
+  assert.equal(back.title, words.title);
+  assert.equal(back.empty, words.empty);
+  assert.equal(back.capture, words.capture);
+  assert.equal(back.tasks[0]?.title, "ဆေးခန်းကို ဖုန်းဆက်ပါ");
+  assert.equal(back.habits[0]?.name, "လမ်းလျှောက်");
+  // Both sides measure the slot in UTF-16 code units (`String.length` in Kotlin,
+  // `String.length` here), so the 8 KiB bound compares the same thing and a
+  // clipped Burmese label is clipped to the same number of units on both.
+  assert.equal(clipWidgetLabel("က".repeat(60)).length, WIDGET_LABEL_CHARS);
+});
+
+test("every row of a full Burmese day still fits the phone's slot", () => {
+  const words: WidgetWords = {
+    title: "ယနေ့",
+    date: "၈ ဒီဇင်ဘာ",
+    empty: "ယနေ့ သင့်သံ တောင်းဆိုသည့်အရာ မရှိပါ",
+    capture: "မှတ်စုအသစ်",
+  };
+  const mirror = buildWidgetMirror(
+    plan({
+      tasks: Array.from({ length: 12 }, (_, i) => ({
+        id: i + 1,
+        title: `အလုပ်တာ၀န် ${i + 1} ${"က".repeat(60)}`,
+        dueDate: "2026-12-08",
+        overdue: false,
+      })),
+      habits: Array.from({ length: 8 }, (_, i) => ({
+        id: 100 + i,
+        name: `အလေ့အထ ${i + 1} ${"က".repeat(60)}`,
+        targetAmount: 0,
+      })),
+    }),
+    words,
+  );
+  // The worst case that can reach the phone: every row at the label cap.
+  assert.ok(
+    JSON.stringify(mirror).length < MAX_WIDGET_MIRROR_CHARS,
+    "a full day of clipped rows must fit the slot, not be refused by it",
+  );
 });

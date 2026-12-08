@@ -48,6 +48,7 @@ import { createTasksRepo } from "../lib/tasks.ts";
 import { createTranscriptionRepo } from "../lib/transcription.ts";
 import { createTrashRepo } from "../lib/trash.ts";
 import { createVaultRepo } from "../lib/vault.ts";
+import { convertVoiceCapture, type VoiceCapture } from "../lib/voiceCapture.ts";
 import { createWaterRepo, dailyGoalMl } from "../lib/water.ts";
 import { type BootStatus, createTauriDriver } from "./driver.ts";
 
@@ -159,6 +160,16 @@ export const savedFiltersRepo = createSavedFiltersRepo(driver);
  */
 export function insertImportedTasks(rows: TaskInsert[]): Promise<void> {
   return insertTasks(driver, rows);
+}
+
+/**
+ * Convert a voice capture: the inbox's own claim, then the clips it carries.
+ *
+ * Bound here because the two halves live in different libraries and the batch
+ * needs THE driver: a page calling this never touches IPC directly.
+ */
+export function convertVoiceCaptureHere(capture: VoiceCapture) {
+  return convertVoiceCapture(driver, inboxRepo, capture);
 }
 
 /** The contacts CSV import's batch write, bound to the same one driver. */

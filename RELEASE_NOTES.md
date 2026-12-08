@@ -326,3 +326,6 @@ fourth is a question this build answers honestly rather than pretending.
   cannot read it — and **every tap opens Purple Memo first**: a tap logged while
   the app is locked waits, and the write happens only after you unlock. Nothing
   is written from the home screen, and desktop builds have no panels at all.
+- **No water panel yet.** A one-tap cup log needs its own action and its own
+  drawing surface; rather than half-build it, it is deferred and said so here.
+  The Today panel already opens the app, where the water card is one tap away.

@@ -17,7 +17,13 @@
 // no permission anywhere.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { audioRepo, documentsRepo, transcriptionRepo } from "../data/app.ts";
+import {
+  audioRepo,
+  convertVoiceCaptureHere,
+  documentsRepo,
+  inboxRepo,
+  transcriptionRepo,
+} from "../data/app.ts";
 import {
   type AudioClip,
   audioMimeType,
@@ -32,6 +38,7 @@ import {
   isTranscriptionAvailable,
   transcribeClip,
 } from "../lib/transcription.ts";
+import { voiceCaptureToInbox } from "../lib/voiceCapture.ts";
 import { HelpTip } from "./HelpTip.tsx";
 import { useT } from "./useTranslation.ts";
 
@@ -44,6 +51,7 @@ export function VoiceNoteCard({ noteId }: { noteId: number }) {
   const [playingId, setPlayingId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [listening, setListening] = useState<number | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
   const [heard, setHeard] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -264,6 +272,35 @@ export function VoiceNoteCard({ noteId }: { noteId: number }) {
     }
   };
 
+  /**
+   * Make this recording its own note, through the inbox.
+   *
+   * The words become the capture's text — a transcript when one exists, and a
+   * sentence naming the recording when it does not — and the capture is then
+   * converted by the same idempotent machinery every other capture uses
+   * (`inbox.ts`). The clips are linked to the note the conversion created, so
+   * the sound travels with the words instead of being left behind.
+   */
+  const saveAsNote = async () => {
+    if (clips.length === 0 || savingNote) return;
+    setSavingNote(true);
+    setHeard(null);
+    setError(null);
+    try {
+      const capture = await voiceCaptureToInbox(
+        inboxRepo,
+        clips.map((clip) => clip.photoId),
+        { transcript: "", fallback: t("voice.captureBody") },
+      );
+      await convertVoiceCaptureHere(capture);
+      setHeard(t("voice.savedAsNote"));
+    } catch (cause) {
+      setError(t("voice.saveNoteFailed", { detail: errText(cause) }));
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
   const speechEngine = activeTranscriptionEngine();
   const speechAvailable = isTranscriptionAvailable(speechEngine);
 
@@ -374,6 +411,16 @@ export function VoiceNoteCard({ noteId }: { noteId: number }) {
       {clips.length === 0 ? null : (
         <div className="voice-speech">
           <p className="document-card-status">{t("voice.speech")}</p>
+          <div className="voice-actions">
+            <button
+              type="button"
+              className="button"
+              onClick={() => void saveAsNote()}
+              disabled={savingNote}
+            >
+              {t("voice.saveAsNote")}
+            </button>
+          </div>
           <p className="muted">
             {speechAvailable
               ? t("voice.transcribed")

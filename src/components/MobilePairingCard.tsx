@@ -41,6 +41,7 @@ import {
 } from "../lib/sync/rememberedEndpoint.ts";
 import type { PeerRow, SnapshotOp } from "../lib/sync/store.ts";
 import type { SyncOutcome } from "../lib/sync/syncSession.ts";
+import { requestWidgetRefresh } from "../lib/widgetEvents.ts";
 import { ConfirmButton } from "./ConfirmButton.tsx";
 import { HelpTip } from "./HelpTip.tsx";
 import { useT } from "./useTranslation.ts";
@@ -546,6 +547,10 @@ export function MobilePairingCard() {
       // desktop; a refusal or a missed verdict leaves the remembered one alone.
       if (outcome.state === "applied") {
         remember(syncPin.device_id, endpoint);
+        // The desktop may have changed what today asks for (Batch 7): the
+        // home-screen panel is redrawn by whoever holds the day's plan, and this
+        // card never learns how one is built.
+        requestWidgetRefresh();
       }
     } catch (error) {
       setSyncError(errText(error));

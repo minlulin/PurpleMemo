@@ -32,6 +32,12 @@ import {
 } from "./inbox.ts";
 import type { InboxRow } from "./types.ts";
 import { isUid } from "./uid.ts";
+import {
+  attachVoiceToNoteStatements,
+  convertVoiceCapture,
+  voiceCaptureBody,
+  voiceCaptureToInbox,
+} from "./voiceCapture.ts";
 
 // ---------------------------------------------------------------------------
 // A real SQLite database behind the DataDriver interface
@@ -885,3 +891,128 @@ function convertedRow(): InboxRow {
     created_at: "2026-10-18",
   };
 }
+
+// ---------------------------------------------------------------------------
+// A voice note is a capture too (Batch 7)
+// ---------------------------------------------------------------------------
+
+/** `photo_refs` as schema v5 makes it — the link a clip and a page share. */
+const PHOTO_REFS = `
+CREATE TABLE photo_refs (
+  id INTEGER PRIMARY KEY,
+  photo_id INTEGER NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  UNIQUE (photo_id, entity_type, entity_id)
+);
+`;
+
+test("a recording's words become the capture, and the capture converts", async () => {
+  const driver = sqliteDriver();
+  driver.db.exec(PHOTO_REFS);
+  const repo = createInboxRepo(driver);
+  const capture = await voiceCaptureToInbox(repo, [41, 42], {
+    transcript: "  Call the clinic before noon  ",
+    fallback: "a recording",
+  });
+  const waiting = rows<{ id: number; body: string; status: string }>(
+    driver.db,
+    "SELECT id, body, status FROM inbox_items",
+  );
+  assert.equal(waiting.length, 1);
+  assert.equal(waiting[0]?.id, capture.inboxId);
+  assert.equal(waiting[0]?.body, "Call the clinic before noon");
+  assert.equal(waiting[0]?.status, "open", "it waits for the user to decide");
+
+  const target = await convertVoiceCapture(driver, repo, capture);
+  assert.equal(target.type, "note");
+  const note = rows<{ id: number; content: string }>(
+    driver.db,
+    "SELECT id, content FROM notes",
+  );
+  assert.equal(note.length, 1);
+  assert.equal(note[0]?.id, target.id);
+  assert.equal(note[0]?.content, "Call the clinic before noon");
+
+  const refs = rows<{
+    photo_id: number;
+    entity_type: string;
+    entity_id: number;
+  }>(
+    driver.db,
+    "SELECT photo_id, entity_type, entity_id FROM photo_refs ORDER BY photo_id",
+  );
+  assert.deepEqual(
+    refs.map((row) => [
+      Number(row.photo_id),
+      row.entity_type,
+      Number(row.entity_id),
+    ]),
+    [
+      [41, "note", target.id],
+      [42, "note", target.id],
+    ],
+    "the sound follows the words to the note the capture made",
+  );
+});
+
+test("a second conversion answers with the same note and adds no second link", async () => {
+  const driver = sqliteDriver();
+  driver.db.exec(PHOTO_REFS);
+  const repo = createInboxRepo(driver);
+  const capture = await voiceCaptureToInbox(repo, [7], {
+    transcript: "buy milk",
+    fallback: "a recording",
+  });
+  const first = await convertVoiceCapture(driver, repo, capture);
+  const again = await convertVoiceCapture(driver, repo, capture);
+  assert.equal(again.id, first.id);
+  assert.equal(
+    rows<{ id: number }>(driver.db, "SELECT id FROM notes").length,
+    1,
+    "one capture, one note",
+  );
+  assert.equal(
+    rows<{ id: number }>(driver.db, "SELECT id FROM photo_refs").length,
+    1,
+    "the retry re-attaches nothing",
+  );
+});
+
+test("a recording with no words still becomes a readable capture", async () => {
+  const driver = sqliteDriver();
+  driver.db.exec(PHOTO_REFS);
+  const repo = createInboxRepo(driver);
+  const fallback = "A recording is kept with this note.";
+  assert.equal(voiceCaptureBody("   ", fallback), fallback);
+  assert.equal(voiceCaptureBody("heard words", fallback), "heard words");
+  const capture = await voiceCaptureToInbox(repo, [5], {
+    transcript: "",
+    fallback,
+  });
+  const waiting = rows<{ body: string }>(
+    driver.db,
+    "SELECT body FROM inbox_items",
+  );
+  assert.equal(waiting[0]?.body, fallback);
+  await convertVoiceCapture(driver, repo, capture);
+  const note = rows<{ content: string }>(
+    driver.db,
+    "SELECT content FROM notes",
+  );
+  assert.equal(note[0]?.content, fallback);
+});
+
+test("the attach statements are the refs' own idempotent insert", () => {
+  const statements = attachVoiceToNoteStatements([3, 4], 9);
+  assert.equal(statements.length, 2);
+  for (const statement of statements) {
+    assert.ok(statement.sql.includes("INSERT OR IGNORE INTO photo_refs"));
+    assert.ok(
+      statement.sql.includes("'note'"),
+      "a clip is a note's attachment",
+    );
+  }
+  assert.deepEqual(statements[0]?.params, [3, 9]);
+  assert.deepEqual(attachVoiceToNoteStatements([], 9), []);
+});
