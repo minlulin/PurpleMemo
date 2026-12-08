@@ -45,6 +45,7 @@ import { readPeers } from "../lib/sync/store.ts";
 import { createSyncRepo } from "../lib/sync/syncSession.ts";
 import { insertTasks, type TaskInsert } from "../lib/taskImport.ts";
 import { createTasksRepo } from "../lib/tasks.ts";
+import { createTranscriptionRepo } from "../lib/transcription.ts";
 import { createTrashRepo } from "../lib/trash.ts";
 import { createVaultRepo } from "../lib/vault.ts";
 import { createWaterRepo, dailyGoalMl } from "../lib/water.ts";
@@ -187,6 +188,8 @@ export const memoriesRepo = createMemoriesRepo(driver, trashRepo);
 export const galleryRepo = createGalleryRepo(driver);
 /** Voice notes: clips stored through the gallery, counted in the same budget. */
 export const audioRepo = createAudioRepo(driver, galleryRepo);
+/** The words taken from a note's recordings (derived, device-local, indexed). */
+export const transcriptionRepo = createTranscriptionRepo(driver);
 /**
  * The vault records its mutations only on the desktop (§2.3, §12.3): `origin`
  * is the same one the Trash resolves, so a phone holding this repo writes its

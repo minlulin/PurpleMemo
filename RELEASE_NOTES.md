@@ -294,3 +294,35 @@ fails if the committed fixtures are ever modified instead of copied.
   uninstalling — which removes the phone's records, its device-local reminders
   and its settings — then installing the older APK and pairing the fresh
   install to the desktop again. Take a desktop backup first.
+
+## Voice notes, home-screen panels, and words from a recording
+
+Two of these are on the phone's home screen, one is inside a note, and the
+fourth is a question this build answers honestly rather than pretending.
+
+- **A voice note lives with its note.** Open a note and the **Voice notes**
+  card records through the device's own microphone and keeps the sound with
+  that note. A clip is stored exactly like a photo — same content-addressed
+  file, same backup, same Trash rules — and it **counts against the same
+  112 MiB** as your photos and pages, so the one space line is the whole
+  picture. Nothing is uploaded. Deleting a clip deletes its file.
+- **Recording on the phone is not wired yet.** The phone build asks Android for
+  no microphone permission, and the webview is not given one, so the card's
+  Record button there says the device did not allow the microphone instead of
+  failing silently. Playback and deletion work on both machines, and the
+  desktop records normally (`RELEASE_NOTES.md` is where that gap is stated).
+- **Words from speech are not claimed.** Turning a recording into text needs an
+  offline speech model of 0.6–2.5 GB, which this build does not ship and will
+  not download at install. The card says a speech reader is not installed, and
+  offers no button. The measurement that a future build must produce first is
+  `scripts/transcription-report.mjs`, and on this machine it prints
+  **UNMEASURED** — so **no language is promised, Burmese included**. When a
+  reader is installed, the words it hears are appended to the note's own
+  device-local text (below its heading, never replacing the page text), and the
+  existing search finds them, because that text shares the notes index.
+- **Two home-screen panels.** *Today* shows the day's tasks and the habits still
+  owed a check-in, one tap each; *New memo* opens the capture box. Both read a
+  small summary the app publishes — the database is encrypted, so a launcher
+  cannot read it — and **every tap opens Purple Memo first**: a tap logged while
+  the app is locked waits, and the write happens only after you unlock. Nothing
+  is written from the home screen, and desktop builds have no panels at all.

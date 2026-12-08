@@ -26,6 +26,16 @@ export const enVoice = {
   "voice.deleteFailed": "That clip could not be deleted — {detail}",
   "voice.playFailed": "That clip could not be played — {detail}",
   "voice.loading": "Loading…",
+  "voice.speech": "Words from speech",
+  "voice.speechUnavailable":
+    "Turning a recording into words needs a speech reader installed on this device, and this build has none. Your recordings are kept and unaffected, and nothing is sent anywhere.",
+  "voice.transcribe": "Turn speech into words",
+  "voice.transcribing": "Listening…",
+  "voice.transcriptHeading": "Heard in this note's recordings",
+  "voice.transcribed":
+    "The words were added to this note's own text, so a search finds them. They stay on this device.",
+  "voice.transcribeNothing": "No words were heard in that clip.",
+  "voice.transcribeFailed": "The speech reader stopped — {detail}",
 } as const;
 
 export const myVoice: Record<keyof typeof enVoice, string> = {
@@ -51,4 +61,14 @@ export const myVoice: Record<keyof typeof enVoice, string> = {
   "voice.deleteFailed": "ထို အသံကို မဖျက်နိုင်ပါ — {detail}",
   "voice.playFailed": "ထို အသံကို မဖွင့်နိုင်ပါ — {detail}",
   "voice.loading": "ဖွင့်နေသည်…",
+  "voice.speech": "စကားပြောမှ စာသား",
+  "voice.speechUnavailable":
+    "အသံဖိုင်ကို စာသားအဖြစ် ပြောင်းရန် ဤစက်တွင် စကားဖတ်ကိရိယာ ထည့်သွင်းထားရန် လိုအပ်ပြီး ဤဗားရှင်းတွင် မပါပါ။ သင့်အသံများကို သိမ်းထားဆဲဖြစ်ပြီး မထိခိုက်ပါ။ မည်သည့်နေရာကိုမျှ မပို့ပါ။",
+  "voice.transcribe": "စကားပြောကို စာသားပြောင်းမည်",
+  "voice.transcribing": "နားထောင်နေသည်…",
+  "voice.transcriptHeading": "ဤမှတ်စု၏ အသံများမှ ကြားရသည့် စာသား",
+  "voice.transcribed":
+    "ထိုစာသားများကို ဤမှတ်စု၏ စာသားထဲ ထည့်ပြီးဖြစ်သဖြင့် ရှာဖွေမှုက ရှာတွေ့နိုင်ပါသည်။ ဤစက်ပေါ်တွင်သာ ရှိနေပါသည်။",
+  "voice.transcribeNothing": "ထို အသံထဲတွင် စကားလုံး မကြားရပါ။",
+  "voice.transcribeFailed": "စကားဖတ်ကိရိယာ ရပ်သွားပါသည် — {detail}",
 };

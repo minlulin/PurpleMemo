@@ -17,7 +17,7 @@
 // no permission anywhere.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { audioRepo, documentsRepo } from "../data/app.ts";
+import { audioRepo, documentsRepo, transcriptionRepo } from "../data/app.ts";
 import {
   type AudioClip,
   audioMimeType,
@@ -27,6 +27,11 @@ import {
 import { MAX_BACKUP_PHOTO_BYTES } from "../lib/backup.ts";
 import { mib, type PhotoBudget } from "../lib/documents.ts";
 import { errText } from "../lib/errors.ts";
+import {
+  activeTranscriptionEngine,
+  isTranscriptionAvailable,
+  transcribeClip,
+} from "../lib/transcription.ts";
 import { HelpTip } from "./HelpTip.tsx";
 import { useT } from "./useTranslation.ts";
 
@@ -38,6 +43,8 @@ export function VoiceNoteCard({ noteId }: { noteId: number }) {
   const [saving, setSaving] = useState(false);
   const [playingId, setPlayingId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [listening, setListening] = useState<number | null>(null);
+  const [heard, setHeard] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -220,6 +227,46 @@ export function VoiceNoteCard({ noteId }: { noteId: number }) {
     }
   };
 
+  /**
+   * Turn one clip into words, on this device only.
+   *
+   * The engine is decided by `lib/transcription.ts` — with none installed the
+   * card offers no button and says why, so this path is only reached on a build
+   * that has a reader. The words are appended to the note's derived text, which
+   * is indexed by the same search as the note's own writing; nothing is
+   * uploaded, and an empty answer is reported as an empty answer.
+   */
+  const transcribe = async (clip: AudioClip) => {
+    if (listening !== null) return;
+    setListening(clip.photoId);
+    setHeard(null);
+    setError(null);
+    try {
+      const bytes = await audioRepo.readClip(clip);
+      const text = await transcribeClip(activeTranscriptionEngine(), {
+        bytes,
+        ext: clip.ext,
+      });
+      if (text.length === 0) {
+        setHeard(t("voice.transcribeNothing"));
+        return;
+      }
+      await transcriptionRepo.append(
+        noteId,
+        text,
+        t("voice.transcriptHeading"),
+      );
+      setHeard(t("voice.transcribed"));
+    } catch (cause) {
+      setError(t("voice.transcribeFailed", { detail: errText(cause) }));
+    } finally {
+      setListening(null);
+    }
+  };
+
+  const speechEngine = activeTranscriptionEngine();
+  const speechAvailable = isTranscriptionAvailable(speechEngine);
+
   const removeClip = async (clip: AudioClip) => {
     if (busyId !== null) return;
     if (playingId === clip.photoId) stopPlayback();
@@ -296,6 +343,18 @@ export function VoiceNoteCard({ noteId }: { noteId: number }) {
                     ? t("voice.pause")
                     : t("voice.play")}
               </button>
+              {speechAvailable ? (
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => void transcribe(clip)}
+                  disabled={listening !== null}
+                >
+                  {listening === clip.photoId
+                    ? t("voice.transcribing")
+                    : t("voice.transcribe")}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="button button-ghost"
@@ -307,6 +366,21 @@ export function VoiceNoteCard({ noteId }: { noteId: number }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {/* Words from speech: a seam, not a feature that pretends. A build with
+          no reader says so in a sentence rather than hiding the question, and
+          the words a reader does produce go into the note's searchable text. */}
+      {clips.length === 0 ? null : (
+        <div className="voice-speech">
+          <p className="document-card-status">{t("voice.speech")}</p>
+          <p className="muted">
+            {speechAvailable
+              ? t("voice.transcribed")
+              : t("voice.speechUnavailable")}
+          </p>
+          {heard === null ? null : <p className="muted">{heard}</p>}
+        </div>
       )}
 
       <p className="document-card-budget">

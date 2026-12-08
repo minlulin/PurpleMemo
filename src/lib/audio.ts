@@ -17,7 +17,7 @@
 // Recording is a webview capability, not a native one: `MediaRecorder` exists in
 // both shipped webviews, so the same code records on the desktop and on the
 // phone. What the phone needs beyond the code is a microphone grant the Android
-// build does not request yet — see `docs/RELEASE_NOTES.md` — so a phone that
+// build does not request yet (stated in `RELEASE_NOTES.md`), so a phone that
 // refuses the microphone gets a sentence saying exactly that, never a silent
 // failure. Nothing is ever uploaded: the bytes go to the app's own folder.
 
