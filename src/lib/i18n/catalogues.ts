@@ -44,6 +44,7 @@ import { enTemplates, myTemplates } from "./templates.ts";
 import { enTrash, myTrash } from "./trash.ts";
 import { enVault, myVault } from "./vault.ts";
 import { enWater, myWater } from "./water.ts";
+import { enWidgets, myWidgets } from "./widgets.ts";
 
 export const en = {
   ...enCommon,
@@ -85,6 +86,7 @@ export const en = {
   ...enHealth,
   ...enTemplates,
   ...enMyanmar,
+  ...enWidgets,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -129,4 +131,5 @@ export const my: Record<MessageKey, string> = {
   ...myHealth,
   ...myTemplates,
   ...myMyanmar,
+  ...myWidgets,
 };

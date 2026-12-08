@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick Capture widget: one tap, and it never needs a redraw on its own. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/widget_capture"
+    android:minHeight="60dp"
+    android:minWidth="110dp"
+    android:previewLayout="@layout/widget_capture"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

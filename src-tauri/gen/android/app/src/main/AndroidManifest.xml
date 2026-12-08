@@ -90,5 +90,33 @@
             <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
           </intent-filter>
         </receiver>
+
+        <!-- The home-screen widgets (Batch 7). Not exported: only the launcher
+             binds an app widget, and the refresh broadcast is sent to these
+             components explicitly from WidgetBridge. A widget tap is an intent
+             into MainActivity, so nothing here writes anything by itself. -->
+        <receiver
+          android:name=".TodayWidgetProvider"
+          android:exported="false"
+          android:label="@string/app_name">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/today_widget_info" />
+        </receiver>
+
+        <receiver
+          android:name=".CaptureWidgetProvider"
+          android:exported="false"
+          android:label="@string/app_name">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/capture_widget_info" />
+        </receiver>
     </application>
 </manifest>

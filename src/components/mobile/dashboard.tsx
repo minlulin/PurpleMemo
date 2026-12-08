@@ -1,7 +1,7 @@
 // The phone's Dashboard: money, due tasks, pinned notes, habit check-ins
 // and the quick capture that opens Notes' compose form.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   budgetRepo,
   habitsRepo,
@@ -10,8 +10,14 @@ import {
   tasksRepo,
   waterRepo,
 } from "../../data/app.ts";
+import { isAndroidPlatform } from "../../lib/android-reminders.ts";
+import {
+  buildWidgetMirror,
+  publishWidgetMirror,
+} from "../../lib/android-widgets.ts";
 import { dayMoneyTotals, onThisDay } from "../../lib/dashboard.ts";
 import { localISODateTime, todayLocal } from "../../lib/dates.ts";
+import { formatLongDate } from "../../lib/format.ts";
 import { recordedBalanceCents } from "../../lib/mobileBudget.ts";
 import { pinnedNotes, urgentTasks } from "../../lib/mobileDashboard.ts";
 import { formatMMK } from "../../lib/money.ts";
@@ -142,6 +148,49 @@ export function DashboardScreen({
   );
   const { waiting } = plan;
 
+  /**
+   * Publish the home screen's Today widget (Batch 7).
+   *
+   * The widget cannot read the encrypted database, so the app hands it the
+   * summary it has just drawn: the same plan, clipped to a handful of rows. No
+   * extra read, and the two surfaces cannot disagree about what asks for a tap
+   * today. Off the phone this is a no-op (`publishWidgetMirror` checks), and a
+   * failed publish is silent: a widget one refresh behind is not an error the
+   * user could act on.
+   */
+  useEffect(() => {
+    if (!isAndroidPlatform() || data === null) return;
+    const day = data.today;
+    const progress = data.habits ?? [];
+    const dayPlan = buildTodayPlan(
+      {
+        tasks: data.tasks,
+        reminders: data.reminders,
+        habits: progress.map((row) => ({
+          id: row.habit.id,
+          name: row.habit.name,
+          targetAmount: row.habit.target_amount ?? 0,
+          due: row.due,
+        })),
+        waterTotalMl: data.waterTotalMl,
+        waterGoalMl: data.waterGoalMl,
+        incomeCents: data.money.incomeCents,
+        expenseCents: data.money.expenseCents,
+        onThisDayCount: data.onThisDay.length,
+        inboxWaiting: 0,
+      },
+      day,
+    );
+    void publishWidgetMirror(
+      buildWidgetMirror(dayPlan, {
+        title: t("widget.title"),
+        date: formatLongDate(locale, day),
+        empty: t("widget.empty"),
+        capture: t("widget.capture"),
+      }),
+    );
+  }, [data, t, locale]);
+
   const capture = async () => {
     const body = text.trim();
     if (body === "") return;
@@ -167,6 +216,7 @@ export function DashboardScreen({
             {waiting}
           </span>
           <HelpTip text={t("dashboard.nowHint")} />
+          <HelpTip text={t("widget.hint")} />
         </div>
         {plan.empty ? (
           <p className="muted">{t("dashboard.nowEmpty")}</p>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Today widget. `updatePeriodMillis="0"`: the system never wakes the app for this
+  widget. The mirror is published whenever the app has today's plan in hand, so
+  the picture is as fresh as the app's own screen and a stale one costs nothing
+  but a redraw.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/widget_today"
+    android:minHeight="110dp"
+    android:minWidth="180dp"
+    android:previewLayout="@layout/widget_today"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

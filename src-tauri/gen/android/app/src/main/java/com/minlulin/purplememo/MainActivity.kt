@@ -51,7 +51,14 @@ class MainActivity : TauriActivity() {
     // start: a configuration change re-delivers the original intent, and the
     // share is one capture, not one per rotation.
     ShareIntake.install(applicationContext)
-    if (savedInstanceState == null) acceptShare(intent)
+    // A home-screen widget's tap is the same shape: one action waiting for the
+    // unlocked webview, held here rather than performed by the widget. Neither
+    // a share nor a widget tap may write behind the lock screen.
+    WidgetBridge.install(applicationContext)
+    if (savedInstanceState == null) {
+      acceptShare(intent)
+      acceptWidgetAction(intent)
+    }
   }
 
   /**
@@ -63,6 +70,19 @@ class MainActivity : TauriActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     acceptShare(intent)
+    acceptWidgetAction(intent)
+  }
+
+  /**
+   * A widget tap: store the action it names, once, for the webview to take.
+   *
+   * The extra is only trusted as a string; what it means (`task:12`, `habit:4`,
+   * `capture`) is read and validated on the webview side, which is also the only
+   * side that can write. An empty or over-long value is dropped by the store.
+   */
+  private fun acceptWidgetAction(intent: Intent?) {
+    val action = intent?.getStringExtra(WidgetBridge.EXTRA_WIDGET_ACTION) ?: return
+    WidgetBridge.accept(action)
   }
 
   /** Subject and body, each kept whole; either may be absent. */

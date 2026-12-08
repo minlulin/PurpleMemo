@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  The widgets' colours. A RemoteViews layout is drawn by the launcher, not by the
+  webview, so it cannot read the app's CSS tokens; these four are the same values
+  the app's own dark theme uses (src/styles/tokens.css), written out here because
+  there is nowhere else for a home-screen surface to read them from.
+-->
 <resources>
     <color name="purple_200">#FFBB86FC</color>
     <color name="purple_500">#FF6200EE</color>
@@ -7,4 +13,8 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="widget_background">#FF1B1524</color>
+    <color name="widget_text">#FFF2ECFA</color>
+    <color name="widget_muted">#FFB4A8C9</color>
+    <color name="widget_accent">#FFB794F6</color>
 </resources>

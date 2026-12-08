@@ -52,6 +52,7 @@ import { ToastProvider, useToast } from "./components/Toast.tsx";
 import { usePlural, useT } from "./components/useTranslation.ts";
 import {
   ensurePairedPhoneReachableNow,
+  habitsRepo,
   healthRepo,
   inboxRepo,
   localDeviceId,
@@ -77,6 +78,7 @@ import {
   waterAlarmArmed,
 } from "./lib/android-reminders.ts";
 import { takeSharedText } from "./lib/android-share.ts";
+import { applyWidgetAction, takeWidgetAction } from "./lib/android-widgets.ts";
 import {
   classifyPin,
   DEFAULT_AUTO_LOCK_MINUTES,
@@ -88,7 +90,7 @@ import {
   showReloadWarning,
 } from "./lib/appLock.ts";
 import type { PinHash } from "./lib/crypto.ts";
-import { localISODateTime } from "./lib/dates.ts";
+import { localISODateTime, todayLocal } from "./lib/dates.ts";
 import { errText } from "./lib/errors.ts";
 import type { SearchResult } from "./lib/globalSearch.ts";
 import { detectInitialLocale, type MessageKey, setLocale } from "./lib/i18n.ts";
@@ -843,6 +845,59 @@ function AppShell() {
       clearInterval(timer);
     };
   }, [unlocked, toast, t]);
+
+  /**
+   * A home-screen widget's tap is one action waiting behind the lock (Batch 7).
+   *
+   * The widget itself stores nothing but the action string and opens the app;
+   * the write happens here, and only once `unlocked` is true — the same gate the
+   * share sheet above already passes. A tap that arrives while the notebook is
+   * locked waits in the slot, and `applyWidgetAction` refuses outright if it is
+   * ever called without the lock open.
+   *
+   * `capture` opens the memo box rather than writing, because a capture is a
+   * text the user is about to type.
+   */
+  useEffect(() => {
+    if (!isAndroidPlatform() || !unlocked) return;
+    let cancelled = false;
+    const pull = () => {
+      void takeWidgetAction().then(async (action) => {
+        if (action === null || cancelled) return;
+        const outcome = await applyWidgetAction(action, {
+          unlocked,
+          today: todayLocal(),
+          done: (id) => tasksRepo.toggleTask(id, true),
+          log: async (id, day) => {
+            await habitsRepo.toggleLog(id, day);
+          },
+        });
+        if (cancelled) return;
+        if (outcome === "capture") {
+          openCapture();
+          return;
+        }
+        if (outcome === "done" && action.kind !== "capture") {
+          toast.success(
+            t(action.kind === "task" ? "widget.taskDone" : "widget.habitDone"),
+          );
+          return;
+        }
+        if (outcome === "failed") toast.error(t("widget.tapFailed"));
+      });
+    };
+    pull();
+    const check = () => {
+      if (document.visibilityState === "visible") pull();
+    };
+    document.addEventListener("visibilitychange", check);
+    const timer = setInterval(check, 15_000);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", check);
+      clearInterval(timer);
+    };
+  }, [unlocked, toast, t, openCapture]);
 
   const loadSecurity = useCallback(async (): Promise<SecurityReload> => {
     try {

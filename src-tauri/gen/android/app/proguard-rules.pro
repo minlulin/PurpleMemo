@@ -34,3 +34,10 @@
 # src-tauri/src/share_intake.rs: ShareIntake.take, pulled over JNI by the
 # `take_shared_text` command.
 -keep class com.minlulin.purplememo.ShareIntake { public static *; }
+# src-tauri/src/widgets.rs: WidgetBridge.publish and WidgetBridge.take, pulled
+# over JNI by `widget_publish` and `take_widget_action`. The two providers are
+# named in the manifest (so R8 keeps them), but they are named here too because
+# `WidgetBridge.refresh` resolves them by class to find their widget ids.
+-keep class com.minlulin.purplememo.WidgetBridge { public static *; }
+-keep class com.minlulin.purplememo.TodayWidgetProvider { *; }
+-keep class com.minlulin.purplememo.CaptureWidgetProvider { *; }
