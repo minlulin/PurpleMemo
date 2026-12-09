@@ -548,9 +548,6 @@ struct SyncPullStream {
     /// reply — an item-less vault has no op to carry it, so the reply
     /// itself does. `None` when this device has no vault set up.
     vault_meta: Option<(i64, String)>,
-    /// Batches that already left the desktop: asking for one again re-serves
-    /// it, because a lost reply must not cost the phone the whole pull.
-    served: HashSet<usize>,
 }
 
 /// One window's §6 exchange: the phone's ops staged for the panel's apply, the

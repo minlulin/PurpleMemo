@@ -1,7 +1,6 @@
 //! The §6 exchange: the phone's ops staged for the panel's apply, this
 //! device's own ops served from the window's single outbox read.
 
-use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 use serde_json::{json, Value as JsonValue};
@@ -222,7 +221,6 @@ pub(crate) fn serve_sync_ops(
     }
     let ops = pull.batches[batch].clone();
     let vault_meta = pull.vault_meta.clone();
-    pull.served.insert(batch);
     drop(sync);
 
     let mut reply = json!({
@@ -333,7 +331,6 @@ fn install_pull(gate: &Gate, after_seq: u64) -> Result<(), RefusalReply> {
             after_seq: Some(after_seq),
             batches,
             vault_meta,
-            served: HashSet::new(),
         });
     }
     Ok(())
