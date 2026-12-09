@@ -35,9 +35,12 @@ this machine rather than your data.
   without its password, there is no password recovery, and a wrong password,
   a modified header or a damaged file is refused without touching your data.
 - One archive holds at most 112 MiB of photos — the 128 MiB total includes a
-  16 MiB allowance for the manifest and the zip's own overhead. A larger photo
-  library is refused at export with the size it needs rather than attempting
-  the export.
+  16 MiB margin for the zip's own overhead and for text that does not
+  compress. Text has no separate small cap: the whole uncompressed archive
+  (manifest plus photos) may reach 512 MiB, and the export checks that limit
+  before it writes, so a backup this app writes is one it can restore. A
+  larger photo library is refused at export with the size it needs rather
+  than attempting the export.
 
 Two things the archive is not:
 
@@ -131,7 +134,11 @@ It only warns and exits 0 where there is nothing to arm: outside a git checkout
 `npm run verify` =
 `node scripts/check-hooks.mjs` → `node scripts/check-references.mjs` →
 `node scripts/check-signing-key.mjs` →
+`node scripts/check-capabilities.mjs` →
 `node scripts/check-android-apk.mjs` →
+`node scripts/check-android-manifest.mjs` →
+`node scripts/check-jni-keeps.mjs` →
+`node scripts/check-android-target.mjs` →
 `node scripts/check-versions.mjs` →
 `biome check --error-on-warnings .` → token lint → dead-code lint →
 `tsc --noEmit` →

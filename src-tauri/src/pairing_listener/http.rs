@@ -108,7 +108,38 @@ fn write_response(stream: &mut TcpStream, status: u16, body: &[u8]) -> std::io::
     head.push_str("\r\n");
     let mut wire = head.into_bytes();
     wire.extend_from_slice(body);
-    stream.write_all(&wire)
+    write_bounded(stream, &wire)
+}
+
+/// Write the whole reply within one total deadline (audit H3).
+///
+/// The socket's write timeout is per syscall: a peer that reads a few bytes
+/// just before each timeout keeps the worker busy forever, and the worker weak
+/// is behind the pairing port. This checks the clock between writes instead,
+/// so a stalled reader costs at most [`CONNECTION_TIMEOUT`].
+fn write_bounded(stream: &mut TcpStream, wire: &[u8]) -> std::io::Result<()> {
+    let deadline = Instant::now() + CONNECTION_TIMEOUT;
+    let mut sent = 0;
+    while sent < wire.len() {
+        if Instant::now() >= deadline {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "the reply did not drain in time",
+            ));
+        }
+        match stream.write(&wire[sent..]) {
+            Ok(0) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::WriteZero,
+                    "the peer stopped reading the reply",
+                ))
+            }
+            Ok(written) => sent += written,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 
 /// Read one request: a bounded head, then exactly the body its `Content-Length`

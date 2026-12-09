@@ -73,7 +73,18 @@ export const PHOTOS_ZIP_PREFIX = "photos/";
 export const MAX_BACKUP_ARCHIVE_BYTES = 128 * 1024 * 1024;
 export const MAX_BACKUP_EXPANDED_BYTES = 512 * 1024 * 1024;
 export const MAX_BACKUP_ENTRIES = 10_000;
-export const MAX_BACKUP_MANIFEST_BYTES = 16 * 1024 * 1024;
+/**
+ * The manifest ceiling, and it is the whole expanded budget on purpose.
+ *
+ * A 16 MiB manifest cap made the exporter refuse libraries whose text was
+ * larger than that (audit H2) even though the archive was well inside every
+ * other limit — the same app refusing its own backup, only earlier. The
+ * manifest is one file, so the honest bound on it is the bound on everything
+ * uncompressed, [`MAX_BACKUP_EXPANDED_BYTES`]. The export measures the real
+ * manifest and the real photo bytes against that one number, so a backup this
+ * app writes is always one it will import.
+ */
+export const MAX_BACKUP_MANIFEST_BYTES = MAX_BACKUP_EXPANDED_BYTES;
 export const MAX_BACKUP_PHOTOS = 5_000;
 export const MAX_BACKUP_PHOTO_BYTES = 25 * 1024 * 1024;
 
@@ -96,7 +107,7 @@ export function exceedsEncryptedBackupCap(byteLength: number): boolean {
  * Row ceiling for one import. Every other resource in an import
  * was bounded — archive bytes, expanded bytes, entries, manifest bytes, photo
  * count — but the manifest's *row* count was not, so a 16 MB manifest
- * (well inside `MAX_BACKUP_MANIFEST_BYTES`) could expand to ~10^5 rows. Each
+ * (well inside the expanded ceiling) could expand to ~10^5 rows. Each
  * one becomes a JS statement object held in renderer memory until the batch
  * is handed to Rust.
  *
@@ -114,14 +125,30 @@ export function exceedsEncryptedBackupCap(byteLength: number): boolean {
 export const MAX_BACKUP_ROWS = 100_000;
 
 /**
- * Export cap. The import path refuses an archive above
+ * Export cap for the photo payload. The import path refuses an archive above
  * `MAX_BACKUP_ARCHIVE_BYTES`, so an archive this app writes must stay under
  * that: a backup it could not restore is worse than no export button at all.
  * Photos are stored already compressed, so the photo payload is essentially
- * the archive; the manifest allowance keeps the sum honest.
+ * the archive. The 16 MiB reserve is NOT a manifest cap any more (the manifest
+ * is bounded by [`MAX_BACKUP_EXPANDED_BYTES`]); it is headroom for the zip's
+ * own headers and for manifest bytes that do not compress. The finished
+ * archive is measured before [`buildBackupZip`] returns, so this reserve is a
+ * margin, not the guarantee.
  */
 export const MAX_EXPORT_PHOTO_BYTES =
-  MAX_BACKUP_ARCHIVE_BYTES - MAX_BACKUP_MANIFEST_BYTES;
+  MAX_BACKUP_ARCHIVE_BYTES - 16 * 1024 * 1024;
+
+/**
+ * Whether a manifest and the photo bytes that travel with it fit the import's
+ * expanded ceiling. Guarded here as one rule so the export side and the tests
+ * read the same arithmetic.
+ */
+export function fitsExpandedCap(
+  manifestBytes: number,
+  photoBytes: number,
+): boolean {
+  return manifestBytes + photoBytes <= MAX_BACKUP_EXPANDED_BYTES;
+}
 
 /**
  * How many photo files the exporter pulls through IPC at once. Each read is a
@@ -137,7 +164,7 @@ function mib(bytes: number): number {
 }
 
 /**
- * The 43 data tables (the 44th, notes_fts, is trigger-maintained).
+ * The 44 data tables (the 45th, notes_fts, is trigger-maintained).
  *
  * The nine device-local sync-storage tables (`sync_*`, schema v8-v12) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
@@ -496,21 +523,42 @@ export async function buildBackupZip(
   payload: BackupPayload,
   photos: BackupPhotoEntry[],
 ): Promise<Uint8Array> {
+  // Exactly the limits the importer applies (audit H2): one expanded ceiling
+  // for the manifest plus every photo byte, and one archive ceiling for the
+  // finished file. Both are measured on the real bytes, so nothing this
+  // function returns can be refused at restore time for its size.
+  const manifest = strToU8(JSON.stringify(payload));
+  let photoBytes = 0;
+  for (const photo of photos) {
+    photoBytes += photo.bytes.length;
+  }
+  if (!fitsExpandedCap(manifest.length, photoBytes)) {
+    throw new Error(
+      `This library expands to ${(manifest.length + photoBytes).toLocaleString("en-US")} bytes of manifest and photos, more than the ${MAX_BACKUP_EXPANDED_BYTES.toLocaleString("en-US")} bytes one restore can load — an archive this large would be refused on restore. Delete some records (long notes, journal entries or photos) and export again; the library was not touched and no backup file was written.`,
+    );
+  }
   const files: Record<string, Uint8Array> = {
-    [BACKUP_JSON_ENTRY]: strToU8(JSON.stringify(payload)),
+    [BACKUP_JSON_ENTRY]: manifest,
   };
   for (const photo of photos) {
     files[photo.path] = photo.bytes;
   }
+  let archive: Uint8Array;
   try {
-    return await new Promise<Uint8Array>((resolve, reject) => {
+    archive = await new Promise<Uint8Array>((resolve, reject) => {
       zip(files, (error, data) =>
         error ? reject(error) : resolve(data as Uint8Array),
       );
     });
   } catch {
-    return zipSync(files);
+    archive = zipSync(files);
   }
+  if (archive.length > MAX_BACKUP_ARCHIVE_BYTES) {
+    throw new Error(
+      `This library's backup file would be ${archive.length.toLocaleString("en-US")} bytes, more than the ${MAX_BACKUP_ARCHIVE_BYTES.toLocaleString("en-US")} bytes one backup may be — a restore would refuse it. Compress the largest photos or delete some records and export again; the library was not touched and no backup file was written.`,
+    );
+  }
+  return archive;
 }
 
 /**
@@ -706,14 +754,10 @@ export function assertExpandedLimits(
         `Backup expands beyond the ${MAX_BACKUP_EXPANDED_BYTES} byte limit — import rejected.`,
       );
     }
-    if (name === BACKUP_JSON_ENTRY) {
-      if (data.length > MAX_BACKUP_MANIFEST_BYTES) {
-        throw new Error(
-          `backup.json is larger than the ${MAX_BACKUP_MANIFEST_BYTES} byte limit — import rejected.`,
-        );
-      }
-      continue;
-    }
+    // No separate manifest check: the manifest is one entry, so the expanded
+    // total above is exactly its own limit (audit H2 follow-up). A 16 MiB
+    // manifest cap refused large-but-restorable text libraries.
+    if (name === BACKUP_JSON_ENTRY) continue;
     if (!name.startsWith(PHOTOS_ZIP_PREFIX)) continue;
     photoCount += 1;
     if (photoCount > MAX_BACKUP_PHOTOS) {
@@ -1002,11 +1046,9 @@ export function parseBackupZip(bytes: Uint8Array): ParsedBackup {
           );
         }
         if (name === BACKUP_JSON_ENTRY) {
-          if (originalSize > MAX_BACKUP_MANIFEST_BYTES) {
-            throw new Error(
-              `backup.json is larger than the ${MAX_BACKUP_MANIFEST_BYTES} byte limit — import rejected.`,
-            );
-          }
+          // The expanded total above already bounds this entry; a declared size
+          // is attacker-controlled anyway, so the real length is checked after
+          // extraction.
           return true;
         }
         if (!name.startsWith(PHOTOS_ZIP_PREFIX)) return false;

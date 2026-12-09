@@ -211,7 +211,17 @@ fn write_blob(slot: Slot, path: &Path, blob: &[u8]) -> Result<(), KeyStoreError>
     let parent = path.parent().ok_or_else(|| {
         KeyStoreError::Failed(format!("{} has no directory to write into", path.display()))
     })?;
-    let tmp = parent.join(format!("{}.tmp", slot.file()));
+    // Unique per write (audit H4): a fixed name let two writes race for the
+    // same temp file, so one write's rename could publish another's bytes.
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(
+        "{}.{}.{}.tmp",
+        slot.file(),
+        std::process::id(),
+        seq
+    ));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]

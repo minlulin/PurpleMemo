@@ -1082,8 +1082,22 @@ impl PairingListenerState {
 /// instead of claiming a window that is still open.
 fn reap(mut running: Running) -> Result<(), String> {
     running.shared.stop.store(true, Ordering::SeqCst);
+    // A bare `join()` waits as long as the serve thread lives (audit H3). The
+    // stop path runs on the shell's lock and close-to-tray handlers, so a
+    // thread blocked in a read would freeze the UI with the app half-locked.
+    // Wait only to [`CLOSE_DEADLINE`], then detach: the port probe below is the
+    // guarantee §11.5 actually needs, and it is bounded on its own.
     if let Some(join) = running.join.take() {
-        let _ = join.join();
+        let deadline = std::time::Instant::now() + CLOSE_DEADLINE;
+        while !join.is_finished() {
+            if std::time::Instant::now() >= deadline {
+                break;
+            }
+            thread::sleep(CLOSE_PROBE_GAP);
+        }
+        if join.is_finished() {
+            let _ = join.join();
+        }
     }
     wait_until_refused(running.probe)
 }

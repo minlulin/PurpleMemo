@@ -34,10 +34,10 @@ import {
   DEVICE_LOCAL_SETTING_PREFIXES,
   exceedsEncryptedBackupCap,
   exportBudget,
+  fitsExpandedCap,
   MAX_BACKUP_ARCHIVE_BYTES,
   MAX_BACKUP_ENTRIES,
   MAX_BACKUP_EXPANDED_BYTES,
-  MAX_BACKUP_MANIFEST_BYTES,
   MAX_BACKUP_PHOTO_BYTES,
   MAX_BACKUP_PHOTOS,
   MAX_BACKUP_ROWS,
@@ -234,6 +234,23 @@ test("buildBackupZip roundtrips a multi-photo archive byte for byte", async () =
   }
 });
 
+test("fitsExpandedCap: the export ceiling is the expanded ceiling", () => {
+  assert.equal(fitsExpandedCap(MAX_BACKUP_EXPANDED_BYTES - 1, 1), true);
+  assert.equal(fitsExpandedCap(MAX_BACKUP_EXPANDED_BYTES, 1), false);
+  assert.equal(fitsExpandedCap(10, 0), true);
+});
+
+test("a 20 MiB manifest exports and imports back (audit H2)", async () => {
+  // The text library the old 16 MiB cap refused: bigger than that cap,
+  // comfortably inside the expanded ceiling, and restorable.
+  const payload = samplePayload();
+  payload.data.notes = [
+    { id: 1, title: "long", body: "x".repeat(20 * 1024 * 1024) },
+  ];
+  const parsed = parseBackupZip(await buildBackupZip(payload, []));
+  assert.deepEqual(parsed.payload.data.notes, payload.data.notes);
+});
+
 test("exportBudget: sums stored sizes and refuses one archive above the cap", () => {
   const rows = [
     { size_bytes: 3 },
@@ -254,9 +271,12 @@ test("exportBudget: sums stored sizes and refuses one archive above the cap", ()
   assert.equal(over.bytes, 11);
   // The default cap is the import limit minus the manifest allowance, so an
   // archive this app writes is one it can always read back.
+  // The 16 MiB reserve is zip headroom, not a manifest cap: the manifest's
+  // ceiling is the expanded budget, and the finished archive is measured
+  // before return.
   assert.equal(
     MAX_EXPORT_PHOTO_BYTES,
-    MAX_BACKUP_ARCHIVE_BYTES - MAX_BACKUP_MANIFEST_BYTES,
+    MAX_BACKUP_ARCHIVE_BYTES - 16 * 1024 * 1024,
   );
 });
 
@@ -511,11 +531,22 @@ test("parseBackupZip rejects an archive over the compressed-size limit", () => {
   );
 });
 
-test("parseBackupZip rejects an oversized manifest before extraction", () => {
+test("a manifest larger than the old 16 MiB cap still imports (audit H2)", () => {
+  // The manifest is bounded by the expanded ceiling, not by a slice of it. A
+  // text library over 16 MiB of manifest used to export and then fail here,
+  // which is the worst shape a limit can take.
+  const payload = samplePayload();
+  payload.data.notes = [
+    { id: 1, title: "long", body: "x".repeat(20 * 1024 * 1024) },
+  ];
   const zip = zipSync({
-    [BACKUP_JSON_ENTRY]: new Uint8Array(MAX_BACKUP_MANIFEST_BYTES + 1),
+    [BACKUP_JSON_ENTRY]: new TextEncoder().encode(JSON.stringify(payload)),
   });
-  assert.throws(() => parseBackupZip(zip), /backup\.json is larger/i);
+  assert.equal(
+    parseBackupZip(zip).payload.data.notes?.length,
+    1,
+    "a 20 MiB manifest imports",
+  );
 });
 
 test("parseBackupZip rejects too many entries", () => {
@@ -1533,16 +1564,8 @@ test("assertExpandedLimits counts REAL bytes, not what a header declared", () =>
   // it, so these entries carry no header at all — only their actual length.
   // The zip needed to trip the real 512 MB ceiling cannot be built in a test,
   // so the rule is pinned here and the ordering is pinned from the source below.
-  const manifest = new Uint8Array(MAX_BACKUP_MANIFEST_BYTES + 1);
-  assert.throws(
-    () =>
-      assertExpandedLimits({
-        [BACKUP_JSON_ENTRY]: manifest,
-      }),
-    /backup\.json is larger/i,
-    "an over-large manifest is caught by real length",
-  );
-
+  // The manifest has no separate rule any more: it is one entry, so the
+  // expanded total below is its limit (audit H2 follow-up).
   const oversizePhoto = new Uint8Array(MAX_BACKUP_PHOTO_BYTES + 1);
   assert.throws(
     () =>

@@ -31,7 +31,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value as JsonValue};
 
@@ -42,6 +42,12 @@ use crate::pairing_key::PairingIdentity;
 /// desktop's own budget is the same number, so the phone never gives up while
 /// the desktop is still answering.
 pub const CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The whole request, not one step of it (audit H4). `CLIENT_TIMEOUT` is per
+/// syscall, and the operating system resets it on every successful read, so a
+/// peer that drips one byte just inside the timeout is never cut off. This is
+/// checked between reads, so it cannot be reset by the peer.
+pub const CLIENT_TOTAL: Duration = Duration::from_secs(12);
 
 const REQUEST_PATH: &str = "/pair/request";
 const HELLO_PATH: &str = "/pair/hello";
@@ -926,6 +932,17 @@ fn request_body(
 /// refuses chunked bodies and always closes the connection, so this client
 /// sends exactly that shape and reads to EOF.
 fn post(endpoint: &str, path: &str, body: &[u8]) -> Result<JsonValue, PairingClientError> {
+    post_within(endpoint, path, body, Instant::now() + CLIENT_TOTAL)
+}
+
+/// [`post`] with an explicit total deadline, so a test can use a short one
+/// instead of waiting [`CLIENT_TOTAL`] seconds.
+fn post_within(
+    endpoint: &str,
+    path: &str,
+    body: &[u8],
+    deadline: Instant,
+) -> Result<JsonValue, PairingClientError> {
     let address = endpoint_address(endpoint)?;
     let mut stream = TcpStream::connect_timeout(&address, CLIENT_TIMEOUT).map_err(|error| {
         if error.kind() == std::io::ErrorKind::TimedOut {
@@ -968,31 +985,49 @@ fn post(endpoint: &str, path: &str, body: &[u8]) -> Result<JsonValue, PairingCli
             }
         })?;
 
+    // Read in bounded chunks and check the total deadline between them. The
+    // per-read timeout alone lets a trickling peer hold this command (and the
+    // UI thread that awaited it) open indefinitely — each byte arrives just
+    // inside the timeout, so the kernel never reports one.
     let mut raw = Vec::new();
-    (&mut stream)
-        .take(MAX_REPLY_BYTES as u64 + 1)
-        .read_to_end(&mut raw)
-        .map_err(|error| {
-            if matches!(
-                error.kind(),
-                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-            ) {
-                PairingClientError::local(
+    let mut chunk = [0u8; 8 * 1024];
+    loop {
+        if Instant::now() >= deadline {
+            return Err(PairingClientError::local(
+                "timeout",
+                "the desktop did not finish its reply in time.",
+            ));
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(read) => {
+                raw.extend_from_slice(&chunk[..read]);
+                if raw.len() > MAX_REPLY_BYTES {
+                    return Err(PairingClientError::local(
+                        "malformed",
+                        "the desktop's reply is larger than a pairing reply may be.",
+                    ));
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                ) =>
+            {
+                return Err(PairingClientError::local(
                     "timeout",
                     "the desktop did not finish its reply in time.",
-                )
-            } else {
-                PairingClientError::local(
+                ))
+            }
+            Err(error) => {
+                return Err(PairingClientError::local(
                     "malformed",
                     format!("the desktop's reply could not be read: {error}"),
-                )
+                ))
             }
-        })?;
-    if raw.len() > MAX_REPLY_BYTES {
-        return Err(PairingClientError::local(
-            "malformed",
-            "the desktop's reply is larger than a pairing reply may be.",
-        ));
+        }
     }
 
     let (status, payload) = split_response(&raw)?;
@@ -1167,6 +1202,48 @@ mod tests {
 
     fn phone_identity() -> PairingIdentity {
         PairingIdentity::from_secret(PHONE_SECRET)
+    }
+
+    /// Audit H4: a peer that drips one byte just inside `CLIENT_TIMEOUT` never
+    /// trips the per-read timeout, so the command would wait forever. The
+    /// total deadline must end it.
+    #[test]
+    fn a_trickling_reply_hits_the_total_deadline() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind a drip server");
+        let port = listener.local_addr().expect("its port").port();
+        thread::spawn(move || {
+            use std::io::Write;
+            if let Ok((mut stream, _)) = listener.accept() {
+                if stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n")
+                    .is_err()
+                {
+                    return;
+                }
+                for _ in 0..600 {
+                    if stream.write_all(b" ").is_err() {
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
+            }
+        });
+        let started = Instant::now();
+        let error = post_within(
+            &format!("127.0.0.1:{port}"),
+            REQUEST_PATH,
+            b"{}",
+            Instant::now() + Duration::from_millis(400),
+        )
+        .expect_err("a trickling reply must time out");
+        assert!(
+            error.to_string().contains("did not finish"),
+            "the timeout names the undelivered reply: {error}"
+        );
+        assert!(
+            started.elapsed() < CLIENT_TIMEOUT,
+            "the total deadline ended it, not the per-read timeout"
+        );
     }
 
     /// The desktop's offered key, computed once and shared so every target can

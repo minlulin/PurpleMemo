@@ -15,6 +15,22 @@ use crate::pairing_listener::{
     PAIRING_PORT, PROTOCOL_VERSION,
 };
 
+/// Run one blocking command body off the UI thread (audit H4).
+///
+/// Every command here that talks to the desktop can wait for a socket, so it is
+/// `async` and its body runs in the blocking pool. The webview is not frozen
+/// while a slow or absent peer is dialled, and a panic in the body comes back
+/// as a refusal instead of a silent never-answered call.
+async fn run_blocking<T, F>(work: F) -> CmdResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> CmdResult<T> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| Refusal::from(e.to_string()))?
+}
+
 /// This device's own pairing facts: what the offer carries (§11.1) and what the
 /// other screen compares (§11.2). The public key and fingerprint are public by
 /// design; there is no field for a secret.
@@ -258,9 +274,14 @@ pub fn pairing_open(
 /// Close the pairing window. Idempotent, and called by the lock and app-
 /// background paths as well as by the panel's own close (§11.5).
 #[tauri::command]
-pub fn pairing_close(state: State<'_, PairingListenerState>) -> CmdResult<PairingListenerInfo> {
-    refuse_mobile_role()?;
-    state.stop().map_err(Refusal::from)
+pub async fn pairing_close(app: tauri::AppHandle) -> CmdResult<PairingListenerInfo> {
+    run_blocking(move || {
+        refuse_mobile_role()?;
+        app.state::<PairingListenerState>()
+            .stop()
+            .map_err(Refusal::from)
+    })
+    .await
 }
 
 /// The lock path's close (D2a): raises the lock epoch before stopping, so a
@@ -269,11 +290,14 @@ pub fn pairing_close(state: State<'_, PairingListenerState>) -> CmdResult<Pairin
 /// a lock (or the close-to-tray handler, which calls `stop_for_lock`
 /// directly) may raise the epoch.
 #[tauri::command]
-pub fn pairing_close_for_lock(
-    state: State<'_, PairingListenerState>,
-) -> CmdResult<PairingListenerInfo> {
-    refuse_mobile_role()?;
-    state.stop_for_lock().map_err(Refusal::from)
+pub async fn pairing_close_for_lock(app: tauri::AppHandle) -> CmdResult<PairingListenerInfo> {
+    run_blocking(move || {
+        refuse_mobile_role()?;
+        app.state::<PairingListenerState>()
+            .stop_for_lock()
+            .map_err(Refusal::from)
+    })
+    .await
 }
 
 /// Current pairing state — including the peer a code-confirmed rendezvous
@@ -380,7 +404,14 @@ pub struct PhonePairResult {
 /// after the sealed hello proved this phone holds the key it presented (wave 1
 /// N1, mirrored on the phone).
 #[tauri::command]
-pub fn pairing_phone_pair(
+pub async fn pairing_phone_pair(
+    app: tauri::AppHandle,
+    input: PairingPhoneInput,
+) -> CmdResult<PhonePairResult> {
+    run_blocking(move || phone_pair_blocking(app, input)).await
+}
+
+fn phone_pair_blocking(
     app: tauri::AppHandle,
     input: PairingPhoneInput,
 ) -> CmdResult<PhonePairResult> {
@@ -507,7 +538,15 @@ fn pinned_pull(db_state: &AppState, device_id: &str) -> CmdResult<PinnedPull> {
 /// written — what the phone does with a batch is its own one transaction, at
 /// the end.
 #[tauri::command]
-pub fn pairing_snapshot_request(
+pub async fn pairing_snapshot_request(
+    app: tauri::AppHandle,
+    input: SnapshotPullInput,
+    batch: u64,
+) -> CmdResult<SnapshotBatchResult> {
+    run_blocking(move || snapshot_request_blocking(app, input, batch)).await
+}
+
+fn snapshot_request_blocking(
     app: tauri::AppHandle,
     input: SnapshotPullInput,
     batch: u64,
@@ -560,7 +599,15 @@ pub fn pairing_snapshot_request(
 /// Acknowledge one staged batch. The desktop keeps the bookkeeping; the phone
 /// has still applied nothing (§8.4).
 #[tauri::command]
-pub fn pairing_snapshot_applied(
+pub async fn pairing_snapshot_applied(
+    app: tauri::AppHandle,
+    input: SnapshotPullInput,
+    batch: u64,
+) -> CmdResult<()> {
+    run_blocking(move || snapshot_applied_blocking(app, input, batch)).await
+}
+
+fn snapshot_applied_blocking(
     app: tauri::AppHandle,
     input: SnapshotPullInput,
     batch: u64,
@@ -599,7 +646,16 @@ pub fn pairing_snapshot_applied(
 /// unless every batch was acknowledged: the phone must not be able to call a
 /// partly-received snapshot adopted (§8.4).
 #[tauri::command]
-pub fn pairing_snapshot_adopted(
+pub async fn pairing_snapshot_adopted(
+    app: tauri::AppHandle,
+    input: SnapshotPullInput,
+    rows: u64,
+    tombstones: u64,
+) -> CmdResult<()> {
+    run_blocking(move || snapshot_adopted_blocking(app, input, rows, tombstones)).await
+}
+
+fn snapshot_adopted_blocking(
     app: tauri::AppHandle,
     input: SnapshotPullInput,
     rows: u64,
@@ -641,7 +697,17 @@ pub fn pairing_snapshot_adopted(
 /// secret. The desktop only stages the batch — its panel applies the whole
 /// upload in one transaction after the commit.
 #[tauri::command]
-pub fn pairing_upload_batch(
+pub async fn pairing_upload_batch(
+    app: tauri::AppHandle,
+    input: SnapshotPullInput,
+    batch: u64,
+    total: u64,
+    ops: Vec<serde_json::Value>,
+) -> CmdResult<()> {
+    run_blocking(move || upload_batch_blocking(app, input, batch, total, ops)).await
+}
+
+fn upload_batch_blocking(
     app: tauri::AppHandle,
     input: SnapshotPullInput,
     batch: u64,
@@ -682,7 +748,14 @@ pub fn pairing_upload_batch(
 /// unless all of them are staged, so a resolved commit means the desktop
 /// holds the whole upload — staged for its panel's one applying transaction.
 #[tauri::command]
-pub fn pairing_upload_commit(app: tauri::AppHandle, input: SnapshotPullInput) -> CmdResult<()> {
+pub async fn pairing_upload_commit(
+    app: tauri::AppHandle,
+    input: SnapshotPullInput,
+) -> CmdResult<()> {
+    run_blocking(move || upload_commit_blocking(app, input)).await
+}
+
+fn upload_commit_blocking(app: tauri::AppHandle, input: SnapshotPullInput) -> CmdResult<()> {
     let db_state = app
         .try_state::<AppState>()
         .ok_or_else(|| Refusal::new("rust.error.stateUnavailable"))?;

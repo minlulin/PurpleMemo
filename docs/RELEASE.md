@@ -71,6 +71,28 @@ The position, decided by the owner on 2026-11-16:
   or a chat, and never regenerated. Because the pair cannot be replaced without
   breaking every installed copy, custody is the whole of the protection rather
   than a first layer of it.
+- **File-system permissions are part of custody.** The key files and
+  `src-tauri/gen/android/key.properties` must grant only the owner,
+  Administrators and SYSTEM. After cloning or restoring the machine, run the
+  one step that covers the folder and every file in it:
+
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts/set-key-acls.ps1
+  ```
+
+  Then check it with `icacls .keys`, `icacls .keys\*` and
+  `icacls src-tauri/gen/android/key.properties`: each must list exactly those
+  three principals, with no `Authenticated Users` and no `Users` entry. They
+  ship with inherited `Authenticated Users: Modify`, which lets any local
+  account read or replace the trusted key (audit H1). The script grants by SID,
+  so it works on a non-English Windows — a by-name grant produced an empty
+  account entry in this audit's first attempt.
+- **A second keypair, `updater.key.unused-newpair`, is on disk.** It is a
+  different pair (key id `A5AB58F339F11F3…`) and it does **not** sign releases:
+  installs in the field verify against the pinned pubkey. It is the staged
+  rotation candidate if the trusted pair is ever lost, and its password is kept
+  with the owner's custody notes, not in this repository. If no rotation is
+  planned, delete both files with the ACL step above and record that here.
 - **The gate checks the property that matters.** `npm run check:signing-key`
   reads `plugins.updater.pubkey`, signs a throwaway file in a temp directory with
   an empty password, and **fails** when the key that signs is not that pair — or
@@ -177,8 +199,8 @@ The position, decided by the owner on 2026-11-16:
 
    ```bash
    node scripts/make-latest-json.mjs \
-     --version 0.4.0 \
-     --asset "src-tauri/target/release/bundle/nsis/Purple Memo_0.4.0_x64-setup.exe" \
+     --version 0.6.0 \
+     --asset "src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe" \
      --notes-file RELEASE_NOTES.md
    ```
 
@@ -199,11 +221,11 @@ The position, decided by the owner on 2026-11-16:
 8. **Publish** — with the GitHub CLI, or the web UI:
 
    ```bash
-   gh release create v0.4.0 \
-     --title "Purple Memo 0.4.0" \
+   gh release create v0.6.0 \
+     --title "Purple Memo 0.6.0" \
      --notes-file RELEASE_NOTES.md \
-     "src-tauri/target/release/bundle/nsis/Purple Memo_0.4.0_x64-setup.exe" \
-     "src-tauri/target/release/bundle/nsis/Purple Memo_0.4.0_x64-setup.exe.sig" \
+     "src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe" \
+     "src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe.sig" \
      "src-tauri/target/release/bundle/nsis/latest.json" \
      "src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
    ```
@@ -274,10 +296,10 @@ The position, decided by the owner on 2026-11-16:
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v23**: 48 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v26**: 53 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
   do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Of
-  the 48, 39 are carried in a backup and nine are device-local sync storage —
+  the 53, 44 are carried in a backup and nine are device-local sync storage —
   `sync_state`, `sync_outbox`,
   `sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`,
   `sync_peers`, `sync_row_stamps`, `sync_uid_aliases`,
@@ -401,8 +423,13 @@ The position, decided by the owner on 2026-11-16:
   exists, because the refusal message now names it.
 - **Backups hold at most 112 MiB of photos (128 MiB archive cap)** — the photo
   budget is `MAX_EXPORT_PHOTO_BYTES` in `src/lib/backup.ts`: the 128 MiB
-  `MAX_BACKUP_ARCHIVE_BYTES` less a 16 MiB allowance for the manifest and the
-  zip's own overhead. That cap was lowered from 256 MiB when the
+  `MAX_BACKUP_ARCHIVE_BYTES` less a 16 MiB margin for the zip's own overhead
+  and for text that does not compress. That 16 MiB is a margin, not a manifest
+  cap: the manifest is bounded by `MAX_BACKUP_EXPANDED_BYTES` (512 MiB, shared
+  with the photos), and `buildBackupZip` measures both the expanded total and
+  the finished archive before it returns. Do not add a smaller manifest-only
+  limit: audit H2 found that a 16 MiB one refused large text libraries that
+  restored fine. That cap was lowered from 256 MiB when the
   password-protected container was added, because a whole-buffer AES-GCM
   export measured ~1.26 GB of process RSS at 256 MiB on the reference
   machine. Changing it means re-measuring with

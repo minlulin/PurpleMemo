@@ -143,6 +143,20 @@ pub async fn photo_save_thumb(app: tauri::AppHandle, request: Request<'_>) -> Cm
     let source = header_str(&request, SOURCE_HEADER)?.to_string();
     let lease = lease_from_header(&request)?;
     let bytes = raw_body(&request)?;
+    // Same ceiling as `photo_save` (audit M4): this command used to accept any
+    // body, so a bug on the renderer side could fill the disk through the thumb
+    // path while the original path refused at 25 MiB.
+    if bytes.len() as u64 > MAX_SAVED_PHOTO_BYTES {
+        return Err(Refusal::new("rust.error.photoTooLarge")
+            .with(
+                "size",
+                format!("{:.1}", bytes.len() as f64 / (1024.0 * 1024.0)),
+            )
+            .with(
+                "limit",
+                format!("{:.0}", MAX_SAVED_PHOTO_BYTES as f64 / (1024.0 * 1024.0)),
+            ));
+    }
     // Same barrier as `photo_save` (E1) — this command used to check nothing
     // at all and was callable after the connection had been taken.
     let lifecycle = app.state::<Arc<Lifecycle>>();

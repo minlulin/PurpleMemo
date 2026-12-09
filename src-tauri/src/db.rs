@@ -1241,7 +1241,11 @@ fn reject_dangerous_statement(sql: &str) -> Result<(), String> {
         // the stored version disagree with the tables underneath, and the next
         // launch re-runs (or skips) migrations on that lie — the migration
         // runner is the only writer, over the raw connection.
-        if name == "USER_VERSION" && (args.starts_with('=') || args.starts_with('(')) {
+        // Any argument at all is a write: SQLite's grammar lets a comment sit
+        // between the name and `=`, so `user_version/*x*/=98` and
+        // `user_version--x\n=99` passed the old first-character check. A read
+        // is the bare pragma and has no argument.
+        if name == "USER_VERSION" && !args.trim().is_empty() {
             return Err(
                 "PRAGMA user_version is read-only here: the migration runner owns it".to_string(),
             );
@@ -6495,6 +6499,10 @@ mod tests {
             "PRAGMA user_version = 12",
             "PRAGMA user_version(0)",
             "pragma main.user_version = 0",
+            // Comment forms: SQLite accepts these and they write the stamp,
+            // while the old `=`/`(` check saw a leading `/` or `-`.
+            "PRAGMA user_version/*x*/=98",
+            "PRAGMA user_version--x\n=99",
         ] {
             let err = reject_dangerous_statement(smuggled)
                 .expect_err("user_version is read-only from the renderer");

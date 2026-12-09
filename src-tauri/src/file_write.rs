@@ -105,6 +105,10 @@ fn save_file(path: &Path, bytes: &[u8]) -> Result<(), Refusal> {
     }
     drop(temp);
     if let Err(e) = fs::rename(&tmp_path, path) {
+        // The copy is not the user's file yet: leaving it behind would hide a
+        // second, unowned copy of the library (a plaintext backup) beside the
+        // destination forever.
+        let _ = fs::remove_file(&tmp_path);
         return Err(Refusal::new("rust.error.replaceFailed")
             .with("path", path.display())
             .with("temp", tmp_path.display())

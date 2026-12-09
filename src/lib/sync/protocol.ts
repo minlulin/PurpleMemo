@@ -1,6 +1,6 @@
 // Sync protocol v1 — docs/ANDROID_SYNC_PROTOCOL.md (Phase C Session 1).
 //
-// The protocol's *pure* rules: the 20-table allowlist and the write authority
+// The protocol's *pure* rules: the 30-table allowlist and the write authority
 // each table grants, the clock-free version order that decides conflicts, the
 // handshake, tombstone collection and the first-pair adoption plan.
 //
@@ -37,10 +37,11 @@ export type SyncAuthority =
   | "desktop-owned"
   | "desktop-to-mobile";
 
-/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Twenty-five
+/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Thirty
  * tables: the original seventeen, `water_logs` (schema v15), `inbox_items`
  * (schema v18), `saved_filters` (schema v19) and `transfers` (schema v20),
- * plus schema v24's four health tables at the end.
+ * plus schema v24's four health tables, schema v25's additions and the six
+ * money tables (v20-v23) at the end.
  * A drink is a create/delete
  * row like a habit check-in, so it earns the same two-way authority; a capture
  * is the same shape, and its conversion stays the desktop's write. A saved

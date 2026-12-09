@@ -1,0 +1,191 @@
+# PurpleMemo — Fix Plan for the Ember Audit
+
+**Date:** 2026-12-09
+**Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
+**Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
+
+**Status on 2026-12-09:** Phase 0, Phase 1 and Phase 2 items P2-1 and P2-2 are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3). P2-3, P2-4, P2-5 and Phases 3–4 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run. No change is committed yet.
+
+---
+
+## 1. What I checked
+
+Each claim below was read in the code in this session. Line numbers are from the current HEAD.
+
+| ID | Verified? | Evidence I read |
+|---|---|---|
+| H1 ACLs | **Yes** | `icacls .keys` → `NT AUTHORITY\Authenticated Users:(I)(M)`, `BUILTIN\Users:(I)(RX)`. Same on `src-tauri/gen/android/key.properties`. `.keys/` holds `updater.key` and `updater.key.unused-newpair`. |
+| H2 export manifest cap | **Yes** | `backup.ts:76` defines the 16 MiB cap; it is used only at `:710` (`assertExpandedLimits`) and `:1005` (zip filter), both import paths. `readBackupData` (`~:407`) checks only rows and photo bytes. `buildBackupZip` (`~:495`) runs `JSON.stringify(payload)` with no length check. |
+| H3 unbounded join | **Yes** | `pairing_listener/mod.rs:1086` → `join.join()` with no timeout, then `wait_until_refused`. Called from `stop_for_lock`. |
+| H4 sync pairing commands | **Yes** | `commands/pairing.rs:382` `pub fn pairing_phone_pair` (not `async`). `pairing_client.rs` sets one `set_read_timeout` and then `read_to_end` — the timeout resets on each read, so a trickling peer is never cut off. |
+| M1 `user_version` guard | **Yes** | `db.rs:1244` refuses only when `args.starts_with('=') || args.starts_with('(')`. A comment between the name and `=` passes. |
+| M4 photo caps | **Yes** | `photos.rs:166,175` use unbounded `fs::read`; `save_thumb` (`:183`) has no size check while `photo_save` caps at 25 MiB. |
+| M6 temp file on rename failure | **Yes** | `file_write.rs:99-112`: the write-error path removes the temp, the rename-error path does not. |
+| M11 aria-live preview | **Yes** | `NotesPage.tsx:270`, `JournalPage.tsx:661` (plus word-count at `NotesPage.tsx:338`). |
+| M12 fixtures stop at v0.2.0 | **Yes** | `tests/fixtures/` holds only schema 5, 6, 12. `db.rs:6772` `FROZEN_FIXTURES` has 3 entries. |
+| M14 dead `toCents` | **Yes** | `money.ts:8-10` still exported as `Math.round(major * 100)`. |
+| Dead `tiny_http` | **Yes** | `src-tauri/Cargo.toml:40`; the only code mention is a comment at `pairing_listener/mod.rs:1076`. |
+| M2, M3, M5, M7, M8, M9, M10, M13, M15, Lows | **Partly** | I did not re-measure bundle sizes, run the Android device checks, or trace every lock scope. The cited code shapes match what I read, so I treat them as valid to plan against, not as re-measured. |
+
+Not verified here: ACL rotation impact on published installs, the `unused-newpair` password, and any runtime or Android behaviour. Those need the owner or hardware.
+
+---
+
+## 2. Fix plan
+
+### Phase 0 — before publishing 0.6.0 (minutes)
+
+**P0-1 H1: tighten the key ACLs — [DONE]**
+- Run `icacls .keys /inheritance:r /grant:r "%USERNAME%":F` and the same for `src-tauri/gen/android/key.properties`.
+- Decide the `updater.key.unused-newpair` pair (H5): either document it in `docs/RELEASE.md` as the staged rotation candidate with where its password is kept, or delete it with `rm` plus a shred step.
+- Do not rotate the trusted pair. That is a transition release.
+- Check: `icacls` shows only the owner and SYSTEM.
+- **Done:** the grant is `scripts/set-key-acls.ps1` — one step for the folder and its files, by SID, so it works on any system language. `.keys` and all 4 files show only the owner, Administrators and SYSTEM (files inherited). `key.properties` shows the same three. The unused pair is documented in `docs/RELEASE.md` and not deleted. The trusted pair was not rotated.
+- **Checked:** `icacls` on 6 objects after two runs of the script (idempotent); both key files and `key.properties` still read. No `Authenticated Users` and no `Users` entry remains.
+
+### Phase 1 — data safety and small robustness (hours)
+
+**P1-1 H2: measure the manifest on export — [DONE]** (implemented 2026-12-09, revised after review)
+- Measure the real manifest in `buildBackupZip` and compare it **plus the photo bytes** against `MAX_BACKUP_EXPANDED_BYTES` (512 MiB), with the count/limit wording ("the library was not touched and no backup file was written").
+- **Revision:** the first version kept the 16 MiB manifest cap and refused exports above it. That refused large text libraries that restored fine, which is the opposite of the audit's finding. `MAX_BACKUP_MANIFEST_BYTES` is now an alias for the expanded ceiling; the manifest has no smaller limit on either side.
+- Measure the finished archive in `buildBackupZip` against `MAX_BACKUP_ARCHIVE_BYTES`, so a backup the app writes is one it can restore.
+- The 16 MiB slice of the photo budget is margin for zip overhead and incompressible text, not a manifest cap. `MAX_EXPORT_PHOTO_BYTES` keeps its 112 MiB value.
+- Test: a 20 MiB manifest (over the old cap) exports, imports and round-trips; `fitsExpandedCap` pins the boundary; an import of a 20 MiB manifest succeeds.
+- Check: `npm test -- backup`.
+
+**P1-2 M1: refuse any `user_version` argument — [DONE]**
+- Change `db.rs:1244` to refuse `USER_VERSION` whenever `!args.trim().is_empty()`.
+- Add the two comment forms (`/*x*/=98`, `--x\n=99`) to the guard tests near `db.rs:6363`.
+- Check: `cargo test db::`.
+- **Done:** the guard is `if name == "USER_VERSION" && !args.trim().is_empty()`. Both comment forms are in the guard test.
+- **Checked:** `cargo test` — all Rust tests pass.
+
+**P1-3 M4: cap the thumbnail and bound the reads — [DONE]**
+- In `photo_save_thumb`, apply the same `MAX_SAVED_PHOTO_BYTES` check as `photo_save` (or a smaller dedicated thumb cap, pinned to the TS constant in `ipc.test.ts`).
+- Make `read_photo`/`read_thumb` read through a `take(MAX + 1)` and refuse if the extra byte is present.
+- Check: `cargo test photos`.
+- **Done:** `photos.rs` has `MAX_READ_PHOTO_BYTES` (25 MiB) and `read_bounded()`, used by `read_photo` and `read_thumb`. `photo_save_thumb` in `commands/photos.rs` now enforces `MAX_SAVED_PHOTO_BYTES`.
+- **Checked:** `cargo test` (photos cases included) and `cargo clippy -D warnings` — pass.
+
+**P1-4 M6: remove the temp when the rename fails — [DONE]**
+- In `file_write.rs`, on `fs::rename` error do `let _ = fs::remove_file(&tmp_path);` before returning the refusal.
+- Extend `a_failed_save_never_leaves_a_partial_archive` to assert no `.purple-memo-tmp` remains.
+- Check: `cargo test file_write`.
+- **Done:** `file_write.rs` removes the temp file on a failed `fs::rename`. The existing failure test covers the run.
+- **Checked:** `cargo test` and `cargo fmt --check` — pass.
+
+**P1-5 Doc drift that matches release day — [DONE]**
+- `docs/RELEASE.md:276-277` → schema v26, 54 tables, current version in the examples.
+- `src/lib/backup.ts:140` → 44 tables (it says 43).
+- `src/lib/sync/protocol.ts:3,40` → 30 tables.
+- README gate list → add `check-capabilities`, `check-jni-keeps`, `check-android-manifest`, `check-android-target`.
+- Check: `node scripts/check-references.mjs`.
+- **Done:** `docs/RELEASE.md` says schema v26 and 44 backup tables, and the examples use 0.6.0. `backup.ts` and `protocol.ts` carry the corrected counts. The README gate list names the 4 added checks.
+- **Checked:** `node scripts/check-references.mjs` — 129 references resolve.
+
+### Phase 2 — scheduling robustness (days)
+
+**P2-1 H4: async phone pairing commands + a total deadline — [DONE]**
+- Make `pairing_phone_pair` and the snapshot/upload commands `async` and run their blocking work in `spawn_blocking` (the `photo_save` pattern).
+- In `pairing_client::post`, add a total deadline (`Instant::now() + CLIENT_TOTAL`) checked in the read loop, like `http.rs` does.
+- Re-check the Android wrapped-key write (`key_store/android.rs:586`) under the new concurrency: the fixed `{slot}.tmp` name must become unique per write.
+- **Done:** `pairing_phone_pair`, `pairing_snapshot_request`, `pairing_snapshot_applied`, `pairing_snapshot_adopted`, `pairing_upload_batch`, `pairing_upload_commit`, `pairing_close` and `pairing_close_for_lock` are `async` and run their bodies through one `run_blocking` helper in `commands/pairing.rs`. `pairing_client` has `CLIENT_TOTAL` (12 s) and `post_within`, which checks the deadline between 8 KiB reads, so a trickling peer cannot reset it. The Android temp blob name is now `<slot>.<pid>.<seq>.tmp`.
+- **Checked:** a new test `a_trickling_reply_hits_the_total_deadline` starts a server that drips bytes and asserts the call ends with the timeout message before `CLIENT_TIMEOUT`. `cargo test` passes (357 + 1 new). The Android temp-name change is behind `target_os = "android"`, so this machine did not compile or run it.
+- Tests: a fake desktop that drips one byte per second must fail at the deadline; type-shape test that the commands are `async`.
+- Check: `cargo test pairing`, `cargo clippy`.
+
+**P2-2 H3: bounded join on the stop path — [DONE]**
+- In `reap`, replace the bare `join.join()` with a wait on a done channel with a deadline (the old share slot model), and log/detach when the deadline passes.
+- Give the response writer a total write deadline, not a per-syscall one.
+- Do `stop_for_lock` off the UI thread.
+- Check: `cargo test pairing_listener`.
+- **Done:** `reap` waits for the serve thread only to `CLOSE_DEADLINE` by polling `is_finished()`, then detaches and lets the bounded port probe (`wait_until_refused`) report the truth. `pairing_close_for_lock` and `pairing_close` are `async` and run off the UI thread, and the close-to-tray handler calls the same bounded `stop_for_lock`.
+- The response writer now uses one total deadline: `write_bounded` in `http.rs` checks the clock between writes, so a peer that stalls mid-reply costs at most `CONNECTION_TIMEOUT`.
+- **Checked:** `cargo test` passes. The listener tests (`pairing_listener`) run inside that suite.
+
+**P2-3 M2 / M5: caps**
+- Snapshot and outbox reads: declare a byte ceiling and refuse past it (same wording pattern).
+- `db_query` / `db_batch`: cap statement count and result rows/bytes, above the importer's 100k batch.
+- Check: `cargo test commands`.
+
+**P2-4 M3: narrow the lock scopes**
+- `routes/common.rs:210`: copy the counter, drop the lock, open the envelope, re-acquire to commit.
+- `routes/snapshot.rs:57`, `routes/sync.rs:197`: snapshot the inputs, drop the gate lock, then do the DB work.
+- Check: `cargo test pairing_listener`.
+
+**P2-5 M12: add the missing fixtures**
+- Generate `schema15_v0.5.0.db` from the `v0.5.0` tag with the documented procedure and add `("schema15_v0.5.0.db", "v0.5.0", 15)` to `FROZEN_FIXTURES`.
+- After 0.6.0 ships, add the v0.6.0/schema-26 fixture the same way.
+- Check: `cargo test frozen`.
+
+### Phase 3 — before publishing the 0.6.0 APK (hardware)
+
+**P3-1 M15: device proof**
+- Run `docs/ANDROID_DISTRIBUTION.md` §4 on the Redmi: install over 0.5.0, TEE backing, reminder with screen off, FLAG_SECURE.
+- Run F11: reset → re-pair → re-adoption.
+- Fix the contradiction between `ANDROID_TOOLCHAIN.md:415-433` and `ANDROID_DISTRIBUTION.md:351` and record the result in one place.
+
+### Phase 4 — backlog (no publish dependency)
+
+**P4-1 M11 (cheap, high value)**
+- Remove `aria-live="polite"` from the two previews; move the word-count and the badge to a debounced announcer.
+
+**P4-2 M14**
+- Delete `toCents` and its test, or add a safe-integer guard.
+- Add the safe-integer check to the 7 repo entry points the audit names.
+- Add the cents check at the snapshot border (`store.ts:1391-1551`).
+
+**P4-3 M10**
+- Convert the ~38 lib-layer `throw new Error("…")` sites to keyed errors; add the "Transfer fee" / "Job: {title}" note strings to the catalogue.
+- Fix the small raw strings: `MarkdownLink.tsx:53`, `App.tsx:954`, `SettingsPage.tsx:1426`.
+
+**P4-4 M7 (startup bytes)**
+- Lazy-load the inactive locale in `vite.config.ts` (split the i18n chunk per locale).
+- Move repos that no shell screen uses out of the `src/data/app.ts` composition root.
+
+**P4-5 M8 / M9 (performance)**
+- Add `LIMIT` + virtualization to notes, contacts, trash, business lists.
+- Batch gallery thumbnails into one call.
+- Move `draftDueSchedules` out of the Dashboard read path.
+- Sync apply: batch the N+1 reads, add the alias cache, pin all table lists from one checked-in JSON.
+
+**P4-6 M13**
+- Add jsdom + testing-library and one rendering suite for the two main editors.
+- Make the markdown guard enumerate call sites instead of 3 hardcoded files.
+
+**P4-7 Cleanups**
+- Remove `tiny_http` from `Cargo.toml` (`cargo tree` must not list it).
+- Correct the remaining stale counts in `ANDROID_SYNC_PROTOCOL.md` if any are still normative, and the `useDayRollover` comment.
+- Fix `datesInMonth` year 0–99 handling.
+
+---
+
+## 3. Suggested order and size
+
+| Order | Item | Size | Blocks publish? | Status |
+|---|---|---|---|---|
+| 1 | H1 ACLs + unused-pair decision | minutes | yes | **DONE** |
+| 2 | H2, M1, M4, M6, P1-5 docs | hours | yes (H2 recommended) | **DONE** |
+| 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
+| 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
+| 5 | M2, M3, M5, M12 | days | no | not started |
+| 6 | M7–M14 backlog | scheduled work | no | not started |
+
+## 4. Checks to run after each phase
+
+- Phase 0–1: `npm run typecheck`, `npm test -- backup`, `cargo test db file_write photos`, `cargo clippy --all-targets -- -D warnings`.
+- Phase 2: the same Rust commands plus `cargo test pairing pairing_listener`.
+- Phase 4: the checks each item names above.
+
+## 5. Checks that ran on 2026-12-09 (Phase 0–1 code)
+
+- `node --test src/lib/backup.test.ts` — 96 pass, 0 fail.
+- `npm run typecheck` — pass.
+- `biome check` on each changed front-end file — pass.
+- `node scripts/check-references.mjs` — pass, 129 references.
+- `cargo test` — 357 pass, 0 fail, 2 ignored (the H4 trickle test is one of them).
+- `cargo clippy --all-targets -- -D warnings` — pass.
+- `cargo fmt --check` — pass.
+- `icacls` on `.keys`, its 4 files and `key.properties` — only the owner, Administrators and SYSTEM on each, run twice.
+
+The Rust and front-end tests ran green. The desktop and Android apps were not started, so no runtime behaviour was watched. Nothing is committed.

@@ -14,7 +14,7 @@
 //! source, since its extension would contain two dots).
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -162,11 +162,31 @@ pub fn thumb_rel_path(rel_path: &str) -> Result<String, Refusal> {
     Ok(format!("{dir}/{hash}.thumb.jpg"))
 }
 
+/// The largest file these reads will load: the same 25 MiB ceiling a save
+/// accepts, so a file that reached disk by any other route cannot turn a read
+/// into an unbounded allocation.
+const MAX_READ_PHOTO_BYTES: u64 = 25 * 1024 * 1024;
+
+/// Read at most `MAX_READ_PHOTO_BYTES + 1` from `path`; the extra byte proves
+/// the file is over the ceiling and is refused rather than truncated.
+fn read_bounded(path: &Path) -> Result<Vec<u8>, Refusal> {
+    let file =
+        fs::File::open(path).map_err(|e| Refusal::new("rust.error.photoRead").with("detail", e))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_READ_PHOTO_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| Refusal::new("rust.error.photoRead").with("detail", e))?;
+    if bytes.len() as u64 > MAX_READ_PHOTO_BYTES {
+        return Err(Refusal::new("rust.error.photoTooLarge")
+            .with("limit", format!("{}", MAX_READ_PHOTO_BYTES)));
+    }
+    Ok(bytes)
+}
+
 /// Read photo bytes by relative path (traversal-guarded).
 pub fn read_photo(data_dir: &Path, rel_path: &str) -> Result<Vec<u8>, Refusal> {
     validate_rel_path(rel_path)?;
-    fs::read(data_dir.join(rel_path))
-        .map_err(|e| Refusal::new("rust.error.photoRead").with("detail", e))
+    read_bounded(&data_dir.join(rel_path))
 }
 
 /// Read the thumbnail of a stored photo. The caller passes the SOURCE path;
@@ -174,8 +194,7 @@ pub fn read_photo(data_dir: &Path, rel_path: &str) -> Result<Vec<u8>, Refusal> {
 /// (or a source that does not exist) — the frontend then generates one.
 pub fn read_thumb(data_dir: &Path, rel_path: &str) -> Result<Vec<u8>, Refusal> {
     let thumb = thumb_rel_path(rel_path)?;
-    fs::read(data_dir.join(&thumb))
-        .map_err(|e| Refusal::new("rust.error.photoRead").with("detail", e))
+    read_bounded(&data_dir.join(&thumb))
 }
 
 /// Write the thumbnail of a stored photo and return the derived thumb path.
