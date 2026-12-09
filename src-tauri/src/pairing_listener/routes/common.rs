@@ -118,13 +118,21 @@ pub(crate) fn admit(
         ));
     }
     let text = decode_frame(body).map_err(RefusalReply::malformed)?;
-    let mut last_counter = gate.last_counter.lock().unwrap_or_else(|e| e.into_inner());
+    // Audit M3: the counter is copied, not held, across the open. Opening is
+    // CPU work and the floor write below is disk work, and every route shares
+    // this lock — status, stop and the panel all waited for both. The counter
+    // is re-read before it moves, so a second message that advanced it in the
+    // meantime is caught below rather than overwritten.
+    let floor_seen = {
+        let last_counter = gate.last_counter.lock().unwrap_or_else(|e| e.into_inner());
+        *last_counter
+    };
     let opened = envelope::open(OpenInput {
         secret: &gate.local_secret,
         peer_public: &pin.public_key,
         local_device_id: &gate.local_device_id,
         expected_from: &pin.device_id,
-        last_counter: *last_counter,
+        last_counter: floor_seen,
         // §11.6.1's HKDF salt and info: the key is bound to this pairing.
         pairing_id: Some(gate.pairing_id.as_str()),
         raw: &text,
@@ -207,17 +215,29 @@ pub(crate) fn admit(
     // cannot be written refuses the admission outright; the window's
     // in-memory counter does not move either.
     let floor = opened.header.counter;
-    if let Err(reason) = crate::pairing_listener::raise_counter_floor(&gate.pairing_id, floor) {
-        return Err(RefusalReply::refused(
-            "replay-floor",
-            format!(
-                "the envelope was not accepted because the anti-replay record \
-                 could not be saved ({reason}); try again once the disk frees up"
-            ),
-        ));
+    {
+        let mut last_counter = gate.last_counter.lock().unwrap_or_else(|e| e.into_inner());
+        // Another admitted message moved the counter while this envelope was
+        // being opened, so this open was checked against a floor that is now
+        // stale. Refusing keeps the counter monotonic; the peer resends under
+        // a newer counter, which is the same outcome as an ordinary replay.
+        if *last_counter != floor_seen {
+            return Err(RefusalReply::refused(
+                "replay",
+                "another message was accepted while this one was being opened; send it again.",
+            ));
+        }
+        if let Err(reason) = crate::pairing_listener::raise_counter_floor(&gate.pairing_id, floor) {
+            return Err(RefusalReply::refused(
+                "replay-floor",
+                format!(
+                    "the envelope was not accepted because the anti-replay record \
+                     could not be saved ({reason}); try again once the disk frees up"
+                ),
+            ));
+        }
+        *last_counter = floor;
     }
-    *last_counter = floor;
-    drop(last_counter);
 
     // §11.1 (wave 1, N1): opening a hello under the staged candidate's key is
     // the proof of possession the panel waits for before offering Trust. It is

@@ -196,71 +196,14 @@ pub(crate) fn serve_sync_ops(
     })?;
     let mut sync = gate.sync.lock().unwrap_or_else(|e| e.into_inner());
     if sync.pull.is_none() {
-        let Some(source) = gate.sync_source.as_ref() else {
-            return Err(RefusalReply::refused(
-                "not-allowed",
-                "this window serves no sync operations of its own.",
-            ));
-        };
-        let rows = source(after_seq).map_err(|message| RefusalReply {
-            code: "internal",
-            message,
-            status: 500,
-            attempts_left: None,
-        })?;
-        // One batch even when it is empty: the end of a pull is a batch with
-        // nothing after it, never an error and never silence.
-        //
-        // Cut with the snapshot's discipline (§8.3): ops in seq order, a
-        // boundary BEFORE the op that would cross the budget. Before SW-04 the
-        // count-only cut let a batch's encoded body pass the frame cap, and the
-        // handler's `encode_frame` fallback answered 200 with an empty body —
-        // the phone read a malformed batch after its push had committed and
-        // wedged. A single op larger than the batch budget still travels alone
-        // (a record that cannot be sent is worse than a frame over target); one
-        // larger than the frame can carry is refused by name, never dropped.
-        let mut batches: Vec<Vec<JsonValue>> = Vec::new();
-        let mut current: Vec<JsonValue> = Vec::new();
-        let mut bytes = 0usize;
-        for row in rows {
-            let size = est_sync_op_bytes(&row);
-            if size > MAX_SYNC_OP_BYTES {
-                let names = json!({ "seq": row.get("seq").cloned().unwrap_or(JsonValue::Null),
-                                    "table": row.get("entity_table").cloned().unwrap_or(JsonValue::Null) });
-                return Err(RefusalReply::refused(
-                    "sync-op-too-large",
-                    format!(
-                        "op {names} is {size} bytes and cannot fit a {MAX_FRAME_BYTES}-byte pairing frame alone; it is refused by name rather than sent truncated (§8.3)."
-                    ),
-                ));
-            }
-            if !current.is_empty()
-                && (current.len() >= MAX_UPLOAD_BATCH_OPS || bytes + size > MAX_SYNC_BATCH_BYTES)
-            {
-                batches.push(std::mem::take(&mut current));
-                bytes = 0;
-            }
-            bytes += size;
-            current.push(row);
-        }
-        if !current.is_empty() || batches.is_empty() {
-            batches.push(current);
-        }
-        // F-2: the vault pair is read with the ops, once per held pull. A
-        // failed read serves no carriage rather than failing the pull: the
-        // carriage is state sync, retried by the next window, while a
-        // refused pull would wedge the ops themselves behind it.
-        let vault_meta = gate
-            .vault_meta_source
-            .as_ref()
-            .and_then(|source| source().ok())
-            .flatten();
-        sync.pull = Some(SyncPullStream {
-            after_seq: Some(after_seq),
-            batches,
-            vault_meta,
-            served: HashSet::new(),
-        });
+        // Audit M3: the whole pull is one library read, and cutting it is
+        // linear work. Both used to run under the gate lock, so status, stop
+        // and the panel waited for the read's whole duration. The read and the
+        // cut now happen first; the lock is taken again only to install the
+        // result, and the first install still wins.
+        drop(sync);
+        install_pull(gate, after_seq)?;
+        sync = gate.sync.lock().unwrap_or_else(|e| e.into_inner());
     }
     let Some(pull) = sync.pull.as_mut() else {
         return Err(RefusalReply::malformed("the sync read is not held."));
@@ -319,6 +262,81 @@ pub(crate) fn serve_sync_ops(
         "reason": "sync-ops",
         "envelope": wire,
     }))
+}
+
+/// Read this device's ops for one pull and install them as the window's held
+/// stream (audit M3: outside the gate lock; a concurrent install wins and this
+/// read is dropped).
+fn install_pull(gate: &Gate, after_seq: u64) -> Result<(), RefusalReply> {
+    let Some(source) = gate.sync_source.as_ref() else {
+        return Err(RefusalReply::refused(
+            "not-allowed",
+            "this window serves no sync operations of its own.",
+        ));
+    };
+    let rows = source(after_seq).map_err(|message| RefusalReply {
+        code: "internal",
+        message,
+        status: 500,
+        attempts_left: None,
+    })?;
+    // One batch even when it is empty: the end of a pull is a batch with
+    // nothing after it, never an error and never silence.
+    //
+    // Cut with the snapshot's discipline (§8.3): ops in seq order, a
+    // boundary BEFORE the op that would cross the budget. Before SW-04 the
+    // count-only cut let a batch's encoded body pass the frame cap, and the
+    // handler's `encode_frame` fallback answered 200 with an empty body —
+    // the phone read a malformed batch after its push had committed and
+    // wedged. A single op larger than the batch budget still travels alone
+    // (a record that cannot be sent is worse than a frame over target); one
+    // larger than the frame can carry is refused by name, never dropped.
+    let mut batches: Vec<Vec<JsonValue>> = Vec::new();
+    let mut current: Vec<JsonValue> = Vec::new();
+    let mut bytes = 0usize;
+    for row in rows {
+        let size = est_sync_op_bytes(&row);
+        if size > MAX_SYNC_OP_BYTES {
+            let names = json!({ "seq": row.get("seq").cloned().unwrap_or(JsonValue::Null),
+                                "table": row.get("entity_table").cloned().unwrap_or(JsonValue::Null) });
+            return Err(RefusalReply::refused(
+                "sync-op-too-large",
+                format!(
+                    "op {names} is {size} bytes and cannot fit a {MAX_FRAME_BYTES}-byte pairing frame alone; it is refused by name rather than sent truncated (§8.3)."
+                ),
+            ));
+        }
+        if !current.is_empty()
+            && (current.len() >= MAX_UPLOAD_BATCH_OPS || bytes + size > MAX_SYNC_BATCH_BYTES)
+        {
+            batches.push(std::mem::take(&mut current));
+            bytes = 0;
+        }
+        bytes += size;
+        current.push(row);
+    }
+    if !current.is_empty() || batches.is_empty() {
+        batches.push(current);
+    }
+    // F-2: the vault pair is read with the ops, once per held pull. A
+    // failed read serves no carriage rather than failing the pull: the
+    // carriage is state sync, retried by the next window, while a
+    // refused pull would wedge the ops themselves behind it.
+    let vault_meta = gate
+        .vault_meta_source
+        .as_ref()
+        .and_then(|source| source().ok())
+        .flatten();
+    let mut sync = gate.sync.lock().unwrap_or_else(|e| e.into_inner());
+    if sync.pull.is_none() {
+        sync.pull = Some(SyncPullStream {
+            after_seq: Some(after_seq),
+            batches,
+            vault_meta,
+            served: HashSet::new(),
+        });
+    }
+    Ok(())
 }
 
 /// The phone applied this device's ops through `throughSeq`. Recorded for the

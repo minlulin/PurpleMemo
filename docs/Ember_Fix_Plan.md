@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status on 2026-12-09:** Phase 0, Phase 1 and Phase 2 items P2-1 and P2-2 are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3). P2-4, P2-5 and Phases 3–4 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run. No change is committed yet.
+**Status on 2026-12-09:** Phase 0, Phase 1 and Phase 2 items P2-1 to P2-4 are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3, M2, M5, M3). P2-5 and Phases 3–4 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run. The P2-3 and P2-4 work is committed; P2-5 is not.
 
 ---
 
@@ -107,14 +107,18 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - Snapshot and outbox reads: declare a byte ceiling and refuse past it (same wording pattern).
 - `db_query` / `db_batch`: cap statement count and result rows/bytes, above the importer's 100k batch.
 - Check: `cargo test commands`.
-- **Done:** `db.rs` has `MAX_QUERY_ROWS` (200 000), `MAX_QUERY_BYTES` (64 MiB) and `MAX_BATCH_STATEMENTS` (250 000). `pairing_snapshot.rs` has `MAX_SNAPSHOT_ROWS` (200 000) and `MAX_SNAPSHOT_BYTES` (256 MiB). The outbox read in `commands/pairing.rs` has `MAX_OUTBOX_ROWS` (200 000) and `MAX_OUTBOX_BYTES` (64 MiB). Each refusal names the count and the limit.
+- **Done:** `db.rs` has `MAX_QUERY_ROWS` (200 000), `MAX_QUERY_BYTES` (768 MiB) and `MAX_BATCH_STATEMENTS` (250 000). `pairing_snapshot.rs` has `MAX_SNAPSHOT_ROWS` (200 000) and `MAX_SNAPSHOT_BYTES` (256 MiB). The outbox read in `commands/pairing.rs` has `MAX_OUTBOX_ROWS` (200 000) and `MAX_OUTBOX_BYTES` (64 MiB). Each refusal names the count and the limit.
 - **Checked:** `db_batch_refuses_more_statements_than_one_batch_may_hold` (refused before BEGIN), `db_query_refuses_more_rows_than_one_read_may_hold` (refused above the cap, exactly at the cap still answers), `query_bytes_are_capped_exactly_at_the_limit`, `json_size_tracks_the_encoded_length`, `snapshot_limits_are_exact_boundaries` and `outbox_limits_are_exact_boundaries`. `cargo test` passes (363).
 - **Review (2026-12-09):** the first byte cap was 64 MiB, which would have refused the backup export — `readBackupData` runs `SELECT * FROM <table>` for all 44 tables through `db_query`, and the manifest may reach 512 MiB. `MAX_QUERY_BYTES` is now 768 MiB, above that ceiling. The row cap is safe: the export refuses over `MAX_BACKUP_ROWS` (100 000) after it reads. The size arithmetic now lives in one helper, `json_entry_size`, used by the read path, the snapshot rows and the outbox. Each ceiling is one small function (`query_limit_error`, `batch_limit_error`, `snapshot_limit_error`, `outbox_limit_error`) so the boundary is testable without allocating the limit.
 
-**P2-4 M3: narrow the lock scopes**
+**P2-4 M3: narrow the lock scopes — [DONE]**
 - `routes/common.rs:210`: copy the counter, drop the lock, open the envelope, re-acquire to commit.
 - `routes/snapshot.rs:57`, `routes/sync.rs:197`: snapshot the inputs, drop the gate lock, then do the DB work.
 - Check: `cargo test pairing_listener`.
+- **Done:** `admit` copies `last_counter` into `floor_seen`, opens the envelope with no lock, then re-locks. If the counter moved in the meantime, the open was checked against a stale floor and the envelope is refused as `replay` (the peer resends under a newer counter); otherwise it raises the disk floor and moves the counter under the lock, as §7.2 requires.
+- `serve_batch` and `serve_sync_ops` take the gate lock only to look and to install. The read and the batch cut moved into `install_snapshot` (`routes/snapshot.rs`) and `install_pull` (`routes/sync.rs`), which run before the lock is taken again. The first install wins; a second request's read is dropped, and the install re-checks that nothing is held yet, so one stream per window still holds.
+- **Checked:** `cargo test pairing_listener` — 65 pass; `cargo test` — 363 pass, 0 fail, 2 ignored; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
+- Not covered by a test: the lost race itself (two admits, or two first requests, at once). The tests show the normal path still works; the new refusal paths are read, not exercised.
 
 **P2-5 M12: add the missing fixtures**
 - Generate `schema15_v0.5.0.db` from the `v0.5.0` tag with the documented procedure and add `("schema15_v0.5.0.db", "v0.5.0", 15)` to `FROZEN_FIXTURES`.
@@ -171,12 +175,12 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 2 | H2, M1, M4, M6, P1-5 docs | hours | yes (H2 recommended) | **DONE** |
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
-| 5 | M2, M3, M5, M12 | days | no | M2/M5 done; M3 and M12 not started |
+| 5 | M2, M3, M5, M12 | days | no | M2/M3/M5 done; M12 not started |
 | 6 | M7–M14 backlog | scheduled work | no | not started |
 
 ## 4. Checks to run after each phase
 
-- Phase 0–1: `npm run typecheck`, `npm test -- backup`, `cargo test db file_write photos`, `cargo clippy --all-targets -- -D warnings`.
+- Phase 0–1: `npm run typecheck`, `npm test -- backup`, `cargo test`, `cargo clippy --all-targets -- -D warnings`.
 - Phase 2: the same Rust commands plus `cargo test pairing pairing_listener`.
 - Phase 4: the checks each item names above.
 
@@ -191,4 +195,14 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - `cargo fmt --check` — pass.
 - `icacls` on `.keys`, its 4 files and `key.properties` — only the owner, Administrators and SYSTEM on each, run twice.
 
-The Rust and front-end tests ran green. The desktop and Android apps were not started, so no runtime behaviour was watched. Nothing is committed.
+The Rust and front-end tests ran green. The desktop and Android apps were not started, so no runtime behaviour was watched. This work is in commit `c7b0ffd`.
+
+## 6. Checks that ran on 2026-12-09 (Phase 2 caps and lock scopes)
+
+- `cargo test` — 363 pass, 0 fail, 2 ignored.
+- `cargo test pairing_listener` — 65 pass, 0 fail.
+- `cargo clippy --all-targets -- -D warnings` — pass.
+- `cargo fmt --check` — pass.
+- `node scripts/check-references.mjs` — pass, 146 references.
+
+The caps and scopes are tested by reading the code and by the tests above. No pairing window was opened against a real phone, so the narrowed lock paths ran only under the tests, not against a peer.

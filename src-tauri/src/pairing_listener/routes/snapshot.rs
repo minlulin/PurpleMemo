@@ -56,40 +56,13 @@ pub(crate) fn serve_batch(
 ) -> Result<JsonValue, RefusalReply> {
     let mut stream = gate.snapshot.lock().unwrap_or_else(|e| e.into_inner());
     if stream.pairing_id.is_none() {
-        let Some(source) = gate.snapshot_source.as_ref() else {
-            return Err(RefusalReply::refused(
-                "not-allowed",
-                "this pairing window serves no snapshot (§8.4).",
-            ));
-        };
-        // §8.4: one consistent read, taken on the first request and held for the
-        // life of the window. The lock is held across it on purpose — one
-        // streaming snapshot per window is the rule, not a race to be managed.
-        let snapshot = source().map_err(|message| RefusalReply {
-            code: "internal",
-            message: format!("the snapshot could not be read: {message}"),
-            status: 500,
-            attempts_left: None,
-        })?;
-        // §8.5: a record bigger than one servable batch does not travel, and
-        // pretending otherwise strands the pull on a frame the phone can never
-        // accept. Refused by name, before a single batch is cut, so the phone
-        // shows the record and the panel keeps the same words.
-        if let Some(row) = snapshot.unservable_row() {
-            let message = row.describe();
-            stream.note = Some(message.clone());
-            return Err(RefusalReply {
-                code: "record-too-large",
-                message,
-                status: 409,
-                attempts_left: None,
-            });
-        }
-        stream.batches = snapshot.batches(MAX_SNAPSHOT_BATCH_BYTES);
-        stream.pairing_id = Some(gate.pairing_id.clone());
-        stream.served.clear();
-        stream.acked.clear();
-        stream.adopted = false;
+        // Audit M3: the whole-library read used to run under the gate lock, so
+        // every other route (status, stop, the panel) waited for its whole
+        // duration. The read and the cut now happen first; the lock is taken
+        // again only to install the result, and the first install still wins.
+        drop(stream);
+        install_snapshot(gate)?;
+        stream = gate.snapshot.lock().unwrap_or_else(|e| e.into_inner());
     }
     // A request under a different pairing id while one snapshot streams is a
     // second window's pull arriving on this one: one streaming snapshot per
@@ -147,6 +120,50 @@ pub(crate) fn serve_batch(
         "total": batch.total,
         "envelope": wire,
     }))
+}
+
+/// Take the window's one consistent read and install it as its held stream.
+///
+/// §8.4: one read, taken on the first request and held for the life of the
+/// window. Two requests that race both read; the first to install wins and the
+/// other read is dropped, so the stream is still the one read per window.
+fn install_snapshot(gate: &Gate) -> Result<(), RefusalReply> {
+    let Some(source) = gate.snapshot_source.as_ref() else {
+        return Err(RefusalReply::refused(
+            "not-allowed",
+            "this pairing window serves no snapshot (§8.4).",
+        ));
+    };
+    let snapshot = source().map_err(|message| RefusalReply {
+        code: "internal",
+        message: format!("the snapshot could not be read: {message}"),
+        status: 500,
+        attempts_left: None,
+    })?;
+    let mut stream = gate.snapshot.lock().unwrap_or_else(|e| e.into_inner());
+    if stream.pairing_id.is_some() {
+        return Ok(());
+    }
+    // §8.5: a record bigger than one servable batch does not travel, and
+    // pretending otherwise strands the pull on a frame the phone can never
+    // accept. Refused by name, before a single batch is cut, so the phone
+    // shows the record and the panel keeps the same words.
+    if let Some(row) = snapshot.unservable_row() {
+        let message = row.describe();
+        stream.note = Some(message.clone());
+        return Err(RefusalReply {
+            code: "record-too-large",
+            message,
+            status: 409,
+            attempts_left: None,
+        });
+    }
+    stream.batches = snapshot.batches(MAX_SNAPSHOT_BATCH_BYTES);
+    stream.pairing_id = Some(gate.pairing_id.clone());
+    stream.served.clear();
+    stream.acked.clear();
+    stream.adopted = false;
+    Ok(())
 }
 
 /// The phone staged a batch. The desktop records it so a pull can be followed
