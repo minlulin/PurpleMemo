@@ -15,6 +15,28 @@ use crate::pairing_listener::{
     PAIRING_PORT, PROTOCOL_VERSION,
 };
 
+/// Ceilings on the outbox read that feeds one pairing window (audit M2).
+/// Generous: the outbox is pruned as peers acknowledge, so these only catch a
+/// read that would hold an unreasonable amount at once.
+const MAX_OUTBOX_ROWS: usize = 200_000;
+const MAX_OUTBOX_BYTES: usize = 64 * 1024 * 1024;
+
+/// The outbox ceilings as one rule, like the read, batch and snapshot ones;
+/// `None` means the window may serve this read.
+fn outbox_limit_error(rows: usize, bytes: usize) -> Option<String> {
+    if rows > MAX_OUTBOX_ROWS {
+        return Some(format!(
+            "this device holds more than {MAX_OUTBOX_ROWS} unsent changes, more than one pairing window can send; sync them first and open the window again."
+        ));
+    }
+    if bytes > MAX_OUTBOX_BYTES {
+        return Some(format!(
+            "this device's unsent changes are more than {MAX_OUTBOX_BYTES} bytes, more than one pairing window can send; sync them first and open the window again."
+        ));
+    }
+    None
+}
+
 /// Run one blocking command body off the UI thread (audit H4).
 ///
 /// Every command here that talks to the desktop can wait for a socket, so it is
@@ -245,9 +267,17 @@ pub fn pairing_open(
                 }))
             })
             .map_err(|error| Refusal::from(error.to_string()).diagnostic())?;
+        // Audit M2: the outbox read also holds every unsent change in memory,
+        // so it gets a ceiling for the same reason the snapshot does.
         let mut ops = Vec::new();
+        let mut bytes = 0usize;
         for row in rows {
-            ops.push(row.map_err(|error| Refusal::from(error.to_string()).diagnostic())?);
+            let op = row.map_err(|error| Refusal::from(error.to_string()).diagnostic())?;
+            bytes += crate::db::json_size(&op);
+            ops.push(op);
+            if let Some(refusal) = outbox_limit_error(ops.len(), bytes) {
+                return Err(refusal);
+            }
         }
         Ok(ops)
     });
@@ -1225,11 +1255,22 @@ pub fn pairing_identity_replace(
 
 #[cfg(test)]
 mod tests {
-    use super::{mark_re_pair_required, pairing_history, re_pair_required};
+    use super::{
+        mark_re_pair_required, outbox_limit_error, pairing_history, re_pair_required,
+        MAX_OUTBOX_BYTES, MAX_OUTBOX_ROWS,
+    };
     use crate::commands::lock_conn;
     use crate::commands::tests::{
         assert_async_one, assert_async_two, assert_dispatches_off_the_main_thread,
     };
+
+    /// Audit M2: the outbox ceilings refuse only past the limit, on each axis.
+    #[test]
+    fn outbox_limits_are_exact_boundaries() {
+        assert!(outbox_limit_error(MAX_OUTBOX_ROWS, MAX_OUTBOX_BYTES).is_none());
+        assert!(outbox_limit_error(MAX_OUTBOX_ROWS + 1, 0).is_some());
+        assert!(outbox_limit_error(0, MAX_OUTBOX_BYTES + 1).is_some());
+    }
 
     /// B3 part 2: the pairing status reads. Same two halves as the DB pin, so
     /// no edit can quietly move one of them back onto the main thread.

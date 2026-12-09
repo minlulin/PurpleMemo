@@ -68,6 +68,50 @@ pub const BATCH_WRAPPER_BYTES: usize = 128;
 /// emitting a frame the phone can never accept.
 pub const MAX_SERVABLE_ROW_BYTES: usize = MAX_SNAPSHOT_BATCH_BYTES - BATCH_WRAPPER_BYTES;
 
+/// Ceilings on one snapshot read (audit M2).
+///
+/// `read_snapshot` reads every synced table in one transaction and holds the
+/// result in memory for the window's life. Nothing bounded that, so an
+/// attacker with a paired identity — or a very large library — could make one
+/// window hold arbitrarily much. Generous on purpose: a decade of daily notes
+/// with photos is far below both numbers, so only a pathological read meets
+/// them.
+pub const MAX_SNAPSHOT_ROWS: usize = 200_000;
+pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
+
+/// The snapshot ceilings as one rule; `None` means the read may proceed.
+fn snapshot_limit_error(rows: usize, bytes: usize) -> Option<String> {
+    if rows > MAX_SNAPSHOT_ROWS {
+        return Some(format!(
+            "this library holds {rows} records, more than one pairing window can serve ({MAX_SNAPSHOT_ROWS}); nothing was sent."
+        ));
+    }
+    if bytes > MAX_SNAPSHOT_BYTES {
+        return Some(format!(
+            "this library's snapshot would be {bytes} bytes, more than one pairing window can hold ({MAX_SNAPSHOT_BYTES}); nothing was sent."
+        ));
+    }
+    None
+}
+
+/// What one snapshot row costs in memory, near enough to bound it.
+fn row_bytes(row: &SnapshotRow) -> usize {
+    row.table.len()
+        + row.uid.len()
+        + row.stamp.device_id.len()
+        + row.stamp.op_id.len()
+        + 32
+        + row
+            .fields
+            .iter()
+            .map(|(key, value)| crate::db::json_entry_size(key, value))
+            .sum::<usize>()
+}
+
+fn tombstone_bytes(tombstone: &SnapshotTombstone) -> usize {
+    tombstone.table.len() + tombstone.uid.len() + 64
+}
+
 /// The §4.2 stamp of the value a row holds — or of the write that deleted it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
@@ -355,6 +399,12 @@ fn read_all(conn: &Connection) -> Result<Snapshot, String> {
         rows.extend(read_table(conn, table, &device_id)?);
     }
     let tombstones = read_tombstones(conn)?;
+    // Audit M2: bound what one read is allowed to hold.
+    let bytes: usize = rows.iter().map(row_bytes).sum::<usize>()
+        + tombstones.iter().map(tombstone_bytes).sum::<usize>();
+    if let Some(refusal) = snapshot_limit_error(rows.len(), bytes) {
+        return Err(refusal);
+    }
     // F-2: the batch-level carriage, from the same read the rows attach.
     // A verifier with no readable generation is a pre-Stage-3 vault, which
     // the receiving side counts as generation 1 — the same default its own
@@ -625,6 +675,14 @@ fn json_value(value: ValueRef<'_>, table: &str, column: &str) -> Result<JsonValu
 mod tests {
     use super::*;
     use crate::envelope::{self, SealInput, KEY_BYTES};
+
+    /// Audit M2: both snapshot ceilings refuse only past the limit.
+    #[test]
+    fn snapshot_limits_are_exact_boundaries() {
+        assert!(snapshot_limit_error(MAX_SNAPSHOT_ROWS, MAX_SNAPSHOT_BYTES).is_none());
+        assert!(snapshot_limit_error(MAX_SNAPSHOT_ROWS + 1, 0).is_some());
+        assert!(snapshot_limit_error(0, MAX_SNAPSHOT_BYTES + 1).is_some());
+    }
     use crate::schema::BASELINE_SQL;
 
     const NOTE: &str = "11111111-1111-4111-8111-111111111111";

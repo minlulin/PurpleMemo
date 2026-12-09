@@ -27,6 +27,56 @@ const KEY_HEX_LEN: usize = 64;
 /// How long a write waits for a lock held elsewhere before giving up.
 pub const BUSY_TIMEOUT_SECS: u64 = 5;
 
+/// Result ceilings for one read (audit M5).
+///
+/// `db_query` is reachable from the webview with any read the repositories use,
+/// and a query with no `LIMIT` over a large table built a `Vec` of row objects
+/// with no bound. These are far above any real page (the biggest list is a
+/// gallery or a full-text scan, tens of thousands of rows), so a refusal here
+/// names a pathological query rather than a large library.
+pub const MAX_QUERY_ROWS: usize = 200_000;
+
+/// The read path serves the backup export too: `readBackupData` runs
+/// `SELECT * FROM <table>` for all 44 tables with no `LIMIT`, and the manifest
+/// it builds may hold up to 512 MiB (see `Ember_Fix_Plan.md`, H2). A byte cap
+/// below that would refuse the export of a library the backup format accepts.
+/// 768 MiB clears 512 MiB of text plus the column names and JSON around it.
+pub const MAX_QUERY_BYTES: usize = 768 * 1024 * 1024;
+
+/// Statement ceiling for one `db_batch` (audit M5). Set above the backup
+/// importer's 100 000-row batch, because a restore legitimately sends that
+/// many statements in one call; anything clearly larger is not a restore.
+pub const MAX_BATCH_STATEMENTS: usize = 250_000;
+
+/// Bytes one `key: value` pair costs inside a JSON object.
+///
+/// The one arithmetic every size estimate shares, so the row, snapshot and
+/// outbox ceilings cannot drift apart by a few bytes per field.
+pub(crate) fn json_entry_size(key: &str, value: &JsonValue) -> usize {
+    key.len() + 4 + json_size(value)
+}
+
+/// Approximate the bytes one JSON value costs on the wire, without encoding it.
+///
+/// A cap only needs the right order of magnitude, and this avoids serialising
+/// every row twice on the hot read path.
+pub(crate) fn json_size(value: &JsonValue) -> usize {
+    match value {
+        JsonValue::Null => 4,
+        JsonValue::Bool(true) => 4,
+        JsonValue::Bool(false) => 5,
+        JsonValue::Number(number) => number.to_string().len(),
+        JsonValue::String(text) => text.len() + 2,
+        JsonValue::Array(items) => 2 + items.iter().map(|item| json_size(item) + 1).sum::<usize>(),
+        JsonValue::Object(map) => {
+            2 + map
+                .iter()
+                .map(|(key, item)| json_entry_size(key, item))
+                .sum::<usize>()
+        }
+    }
+}
+
 /// A JSON object keyed by column name — one result row.
 pub type JsonObj = JsonMap<String, JsonValue>;
 
@@ -1310,17 +1360,39 @@ pub fn query_rows(
         .query(rusqlite::params_from_iter(params.iter()))
         .map_err(|e| format!("query failed: {e}"))?;
     let mut out = Vec::new();
+    let mut bytes = 0usize;
     while let Some(row) = rows.next().map_err(|e| format!("row fetch failed: {e}"))? {
         let mut obj = JsonObj::new();
         for (idx, col) in columns.iter().enumerate() {
             let value: SqlValue = row
                 .get(idx)
                 .map_err(|e| format!("column {col} read failed: {e}"))?;
-            obj.insert(col.clone(), sql_to_json(value));
+            let value = sql_to_json(value);
+            bytes += json_entry_size(col, &value);
+            obj.insert(col.clone(), value);
         }
+        bytes += 2;
         out.push(obj);
+        if let Some(refusal) = query_limit_error(out.len(), bytes) {
+            return Err(refusal);
+        }
     }
     Ok(out)
+}
+
+/// The read ceiling as one rule, so the boundary has one place to test.
+fn query_limit_error(rows: usize, bytes: usize) -> Option<String> {
+    if rows > MAX_QUERY_ROWS {
+        return Some(format!(
+            "this query returns more than {MAX_QUERY_ROWS} rows; add a LIMIT or a narrower filter"
+        ));
+    }
+    if bytes > MAX_QUERY_BYTES {
+        return Some(format!(
+            "this query returns more than {MAX_QUERY_BYTES} bytes of rows; add a LIMIT or a narrower filter"
+        ));
+    }
+    None
 }
 
 /// Run a single write statement **without** the statement guard.
@@ -1381,6 +1453,9 @@ fn rollback_after_failure(conn: &Connection, what: &str) -> String {
 
 /// Run several writes as a single transaction — all-or-nothing
 pub fn batch(conn: &Connection, statements: &[BatchStatement]) -> Result<(), String> {
+    if let Some(refusal) = batch_limit_error(statements.len()) {
+        return Err(refusal);
+    }
     for (idx, stmt) in statements.iter().enumerate() {
         reject_dangerous_statement(&stmt.sql)
             .map_err(|e| format!("batch statement {idx} rejected: {e}"))?;
@@ -1405,6 +1480,13 @@ pub fn batch(conn: &Connection, statements: &[BatchStatement]) -> Result<(), Str
         ));
     }
     Ok(())
+}
+
+/// The batch ceiling as one rule; `None` means the batch may run.
+fn batch_limit_error(count: usize) -> Option<String> {
+    (count > MAX_BATCH_STATEMENTS).then(|| {
+        format!("a batch holds at most {MAX_BATCH_STATEMENTS} statements; this one has {count}")
+    })
 }
 
 /// Start a manual transaction (short critical sections only — never held across UI awaits).
@@ -6150,6 +6232,89 @@ mod tests {
     }
 
     // -- db_batch atomicity, transactions, parameter binding ----------------
+
+    /// Audit M5: a batch can no longer be unbounded. The check runs before
+    /// BEGIN, so this costs one vector, not 250 000 executes.
+    #[test]
+    fn db_batch_refuses_more_statements_than_one_batch_may_hold() {
+        let (_dir, conn) = open_baseline("batch-cap");
+        let statements: Vec<BatchStatement> = (0..=MAX_BATCH_STATEMENTS)
+            .map(|_| BatchStatement {
+                sql: "SELECT 1".to_string(),
+                params: Vec::new(),
+            })
+            .collect();
+        let error = batch(&conn, &statements).expect_err("over the statement cap");
+        assert!(
+            error.contains(&MAX_BATCH_STATEMENTS.to_string()),
+            "the refusal names the cap: {error}"
+        );
+        assert!(
+            conn.is_autocommit(),
+            "a refused batch never opened a transaction"
+        );
+        // Exactly at the cap is allowed: the limit is a ceiling, not a ban.
+        assert!(batch_limit_error(MAX_BATCH_STATEMENTS).is_none());
+        assert!(batch_limit_error(MAX_BATCH_STATEMENTS + 1).is_some());
+    }
+
+    /// Audit M5: the byte ceiling is a boundary too, not only the row one.
+    #[test]
+    fn query_bytes_are_capped_exactly_at_the_limit() {
+        assert!(query_limit_error(0, MAX_QUERY_BYTES).is_none());
+        assert!(query_limit_error(0, MAX_QUERY_BYTES + 1).is_some());
+        assert!(query_limit_error(MAX_QUERY_ROWS, 0).is_none());
+        assert!(query_limit_error(MAX_QUERY_ROWS + 1, 0).is_some());
+    }
+
+    /// The estimate behind every cap: close to the encoded size, never far
+    /// below it, and exact on strings and numbers.
+    #[test]
+    fn json_size_tracks_the_encoded_length() {
+        for value in [
+            json!(null),
+            json!(true),
+            json!(-42),
+            json!("hello"),
+            json!([1, 2, 3]),
+            json!({"a": "b", "c": [true, null]}),
+        ] {
+            let encoded = serde_json::to_string(&value).expect("encode");
+            let estimated = json_size(&value);
+            assert!(
+                estimated >= encoded.len() - 1 && estimated <= encoded.len() + 8,
+                "{encoded} is {} bytes, estimated {estimated}",
+                encoded.len()
+            );
+        }
+    }
+
+    /// Audit M5: a read with no LIMIT over a large table is refused, not built.
+    #[test]
+    fn db_query_refuses_more_rows_than_one_read_may_hold() {
+        let (_dir, conn) = open_baseline("query-cap");
+        let sql = format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i <= {}) \
+             SELECT i FROM n",
+            MAX_QUERY_ROWS + 1
+        );
+        let error = query_rows(&conn, &sql, &[]).expect_err("over the row cap");
+        assert!(
+            error.contains(&MAX_QUERY_ROWS.to_string()),
+            "the refusal names the cap: {error}"
+        );
+        // Exactly at the cap still answers: the limit is a ceiling, not a ban.
+        // `i < cap` yields exactly `cap` rows: the recursive step also emits
+        // one row past the last `i` the filter admits.
+        let at_cap = format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {MAX_QUERY_ROWS}) \
+             SELECT i FROM n"
+        );
+        assert_eq!(
+            query_rows(&conn, &at_cap, &[]).expect("at the cap").len(),
+            MAX_QUERY_ROWS
+        );
+    }
 
     #[test]
     fn db_batch_is_atomic() {

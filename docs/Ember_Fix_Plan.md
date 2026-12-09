@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status on 2026-12-09:** Phase 0, Phase 1 and Phase 2 items P2-1 and P2-2 are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3). P2-3, P2-4, P2-5 and Phases 3–4 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run. No change is committed yet.
+**Status on 2026-12-09:** Phase 0, Phase 1 and Phase 2 items P2-1 and P2-2 are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3). P2-4, P2-5 and Phases 3–4 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run. No change is committed yet.
 
 ---
 
@@ -103,10 +103,13 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - The response writer now uses one total deadline: `write_bounded` in `http.rs` checks the clock between writes, so a peer that stalls mid-reply costs at most `CONNECTION_TIMEOUT`.
 - **Checked:** `cargo test` passes. The listener tests (`pairing_listener`) run inside that suite.
 
-**P2-3 M2 / M5: caps**
+**P2-3 M2 / M5: caps — [DONE]**
 - Snapshot and outbox reads: declare a byte ceiling and refuse past it (same wording pattern).
 - `db_query` / `db_batch`: cap statement count and result rows/bytes, above the importer's 100k batch.
 - Check: `cargo test commands`.
+- **Done:** `db.rs` has `MAX_QUERY_ROWS` (200 000), `MAX_QUERY_BYTES` (64 MiB) and `MAX_BATCH_STATEMENTS` (250 000). `pairing_snapshot.rs` has `MAX_SNAPSHOT_ROWS` (200 000) and `MAX_SNAPSHOT_BYTES` (256 MiB). The outbox read in `commands/pairing.rs` has `MAX_OUTBOX_ROWS` (200 000) and `MAX_OUTBOX_BYTES` (64 MiB). Each refusal names the count and the limit.
+- **Checked:** `db_batch_refuses_more_statements_than_one_batch_may_hold` (refused before BEGIN), `db_query_refuses_more_rows_than_one_read_may_hold` (refused above the cap, exactly at the cap still answers), `query_bytes_are_capped_exactly_at_the_limit`, `json_size_tracks_the_encoded_length`, `snapshot_limits_are_exact_boundaries` and `outbox_limits_are_exact_boundaries`. `cargo test` passes (363).
+- **Review (2026-12-09):** the first byte cap was 64 MiB, which would have refused the backup export — `readBackupData` runs `SELECT * FROM <table>` for all 44 tables through `db_query`, and the manifest may reach 512 MiB. `MAX_QUERY_BYTES` is now 768 MiB, above that ceiling. The row cap is safe: the export refuses over `MAX_BACKUP_ROWS` (100 000) after it reads. The size arithmetic now lives in one helper, `json_entry_size`, used by the read path, the snapshot rows and the outbox. Each ceiling is one small function (`query_limit_error`, `batch_limit_error`, `snapshot_limit_error`, `outbox_limit_error`) so the boundary is testable without allocating the limit.
 
 **P2-4 M3: narrow the lock scopes**
 - `routes/common.rs:210`: copy the counter, drop the lock, open the envelope, re-acquire to commit.
@@ -168,7 +171,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 2 | H2, M1, M4, M6, P1-5 docs | hours | yes (H2 recommended) | **DONE** |
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
-| 5 | M2, M3, M5, M12 | days | no | not started |
+| 5 | M2, M3, M5, M12 | days | no | M2/M5 done; M3 and M12 not started |
 | 6 | M7–M14 backlog | scheduled work | no | not started |
 
 ## 4. Checks to run after each phase
@@ -183,7 +186,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - `npm run typecheck` — pass.
 - `biome check` on each changed front-end file — pass.
 - `node scripts/check-references.mjs` — pass, 129 references.
-- `cargo test` — 357 pass, 0 fail, 2 ignored (the H4 trickle test is one of them).
+- `cargo test` — 359 pass, 0 fail, 2 ignored.
 - `cargo clippy --all-targets -- -D warnings` — pass.
 - `cargo fmt --check` — pass.
 - `icacls` on `.keys`, its 4 files and `key.properties` — only the owner, Administrators and SYSTEM on each, run twice.
