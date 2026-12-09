@@ -21,8 +21,8 @@ import { createNotesRepo } from "../notes.ts";
 import { createShoppingRepo } from "../shopping.ts";
 import { createTasksRepo } from "../tasks.ts";
 import { createTrashRepo, TRASH_CONFLICT_KIND } from "../trash.ts";
-import { applyOps, type PeerOp } from "./engine.ts";
-import type { Origin, VersionStamp } from "./protocol.ts";
+import { applyOps, type PeerOp, UNLOCKED_TABLES } from "./engine.ts";
+import { type Origin, SYNC_TABLES, type VersionStamp } from "./protocol.ts";
 import {
   ackStatements,
   collectTombstonesStatements,
@@ -383,6 +383,15 @@ test("applying the same op list twice changes nothing the second time", async ()
   );
 });
 
+test("every allowlisted table moves: UNLOCKED_TABLES matches SYNC_TABLES", () => {
+  // Arena audit B1 (2026-12-09): the six Batch 4 money tables were on the
+  // allowlist but missing here, so one desktop money write wedged sync.
+  assert.deepEqual(
+    [...UNLOCKED_TABLES].sort(),
+    Object.keys(SYNC_TABLES).sort(),
+  );
+});
+
 test("an op for a table outside the allowlist refuses the whole batch and writes nothing", async () => {
   const pair = await openPair();
   const notes = createNotesRepo(pair.a.driver);
@@ -391,7 +400,7 @@ test("an op for a table outside the allowlist refuses the whole batch and writes
   assert.equal(valid.length, 1);
 
   // §2.2: a row that never leaves its device. Since Stage 3 every one of the
-  // twenty synced tables moves, so the refusal has to be aimed at a table
+  // synced table moves, so the refusal has to be aimed at a table
   // that is not on the allowlist at all.
   const leaky = syntheticOp(
     await deviceOf(pair.a),

@@ -56,9 +56,12 @@ import {
 } from "./store.ts";
 
 /**
- * The tables sync moves: all twenty of §2.1's core (the original seventeen,
- * schema v15's `water_logs`, schema v18's `inbox_items`, and schema v19's
- * `saved_filters`).
+ * The tables sync moves: every table on §2.1's allowlist (`SYNC_TABLES` in
+ * protocol.ts) — the original seventeen, schema v15's `water_logs`, v18's
+ * `inbox_items`, v19's `saved_filters`, the six money tables of v20–v23,
+ * and v24's four health tables. A test pins this list to the allowlist, so
+ * a table added there can never silently fail to move (Arena audit B1,
+ * 2026-12-09: the money six were missing here and wedged sync).
  *
  * This is the ONE place the set lives — the engine's stage gate below and the
  * session's sender filter both read it, so a table can never travel without
@@ -87,6 +90,14 @@ export const UNLOCKED_TABLES = [
   "water_logs",
   "inbox_items",
   "saved_filters",
+  // Schema v20–v23 (Batch 4): the money module. Transfers append from either
+  // side; schedules, drafts, rules, splits and targets are desktop-owned.
+  "transfers",
+  "schedules",
+  "schedule_drafts",
+  "entry_rules",
+  "entry_splits",
+  "category_targets",
   // Schema v24 (Batch 5): the health module. The medicine list travels so the
   // phone can show what to take; its authority keeps the phone from writing it.
   "mood_logs",
@@ -358,7 +369,7 @@ function validate(op: PeerOp, request: ApplyRequest): void {
   const table = op.entity_table;
   if (!(UNLOCKED_TABLES as readonly string[]).includes(table)) {
     throw new Error(
-      `${name} names ${table}, which Stage 2 does not move (§12.1, §12.2).`,
+      `${name} names ${table}, which sync does not move (§12.1, §12.2).`,
     );
   }
   if (!OP_KINDS.includes(op.op)) {
