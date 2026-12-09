@@ -47,7 +47,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 
 **P1-1 H2: measure the manifest on export — [DONE]** (implemented 2026-12-09, revised after review)
 - Measure the real manifest in `buildBackupZip` and compare it **plus the photo bytes** against `MAX_BACKUP_EXPANDED_BYTES` (512 MiB), with the count/limit wording ("the library was not touched and no backup file was written").
-- **Revision:** the first version kept the 16 MiB manifest cap and refused exports above it. That refused large text libraries that restored fine, which is the opposite of the audit's finding. `MAX_BACKUP_MANIFEST_BYTES` is now an alias for the expanded ceiling; the manifest has no smaller limit on either side.
+- **Revision:** the first version kept the 16 MiB manifest cap and refused exports above it. That refused large text libraries that restored fine, which is the opposite of the audit's finding. The manifest now shares the expanded ceiling, `MAX_BACKUP_EXPANDED_BYTES`, and has no constant or smaller limit of its own on either side.
 - Measure the finished archive in `buildBackupZip` against `MAX_BACKUP_ARCHIVE_BYTES`, so a backup the app writes is one it can restore.
 - The 16 MiB slice of the photo budget is margin for zip overhead and incompressible text, not a manifest cap. `MAX_EXPORT_PHOTO_BYTES` keeps its 112 MiB value.
 - Test: a 20 MiB manifest (over the old cap) exports, imports and round-trips; `fitsExpandedCap` pins the boundary; an import of a 20 MiB manifest succeeds.

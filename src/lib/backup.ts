@@ -73,18 +73,13 @@ export const PHOTOS_ZIP_PREFIX = "photos/";
 export const MAX_BACKUP_ARCHIVE_BYTES = 128 * 1024 * 1024;
 export const MAX_BACKUP_EXPANDED_BYTES = 512 * 1024 * 1024;
 export const MAX_BACKUP_ENTRIES = 10_000;
-/**
- * The manifest ceiling, and it is the whole expanded budget on purpose.
- *
- * A 16 MiB manifest cap made the exporter refuse libraries whose text was
- * larger than that (audit H2) even though the archive was well inside every
- * other limit — the same app refusing its own backup, only earlier. The
- * manifest is one file, so the honest bound on it is the bound on everything
- * uncompressed, [`MAX_BACKUP_EXPANDED_BYTES`]. The export measures the real
- * manifest and the real photo bytes against that one number, so a backup this
- * app writes is always one it will import.
- */
-export const MAX_BACKUP_MANIFEST_BYTES = MAX_BACKUP_EXPANDED_BYTES;
+// There is no separate manifest cap. A 16 MiB one made the exporter refuse
+// libraries whose text was larger than that (audit H2) even though the archive
+// was well inside every other limit — the same app refusing its own backup,
+// only earlier. The manifest is one file, so its honest bound is
+// MAX_BACKUP_EXPANDED_BYTES. The export measures the real manifest and the real
+// photo bytes against that one number, so a backup this app writes is always one
+// it will import.
 export const MAX_BACKUP_PHOTOS = 5_000;
 export const MAX_BACKUP_PHOTO_BYTES = 25 * 1024 * 1024;
 
