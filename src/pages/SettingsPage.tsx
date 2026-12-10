@@ -1423,7 +1423,7 @@ export default function SettingsPage(p: SettingsPageProps) {
         <div className="dash-card-head">
           <h3 className="settings-heading">{t("settings.pairTitle")}</h3>
           <div className="dash-card-head-actions">
-            <span className="badge">Protocol v1</span>
+            <span className="badge">{t("settings.protocolBadge")}</span>
             <HelpTip text={t("pairing.listenNotice")} />
           </div>
         </div>

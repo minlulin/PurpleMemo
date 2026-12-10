@@ -7,6 +7,7 @@
 
 import type { DataDriver } from "../data/driver.ts";
 import { localISODateTime } from "./dates.ts";
+import { RefusalError } from "./refusal.ts";
 import type { SearchEntitySpec } from "./searchContract.ts";
 import { deleteStatements, outboxStatements } from "./sync/store.ts";
 import { newUid } from "./uid.ts";
@@ -78,13 +79,13 @@ export function normalizeSavedFilter(
   const name = normalizeSavedFilterName(input.name);
   const query = input.query.trim();
   if (query.length === 0) {
-    throw new Error("A saved search needs something to search for.");
+    throw new RefusalError("refusal.searchNeedsQuery");
   }
   const entityType = SAVED_FILTER_TYPES.includes(input.entityType)
     ? input.entityType
     : "all";
   if (input.since !== "" && input.until !== "" && input.since > input.until) {
-    throw new Error("A saved search cannot end before it starts.");
+    throw new RefusalError("refusal.searchDateOrder");
   }
   return {
     name,
@@ -100,12 +101,12 @@ export function normalizeSavedFilter(
 export function normalizeSavedFilterName(name: string): string {
   const clean = name.replace(/\s+/g, " ").trim();
   if (clean.length === 0) {
-    throw new Error("A saved search needs a name.");
+    throw new RefusalError("refusal.searchNeedsName");
   }
   if (clean.length > MAX_SAVED_FILTER_NAME) {
-    throw new Error(
-      `A saved search name may be at most ${MAX_SAVED_FILTER_NAME} characters.`,
-    );
+    throw new RefusalError("refusal.searchNameTooLong", {
+      max: MAX_SAVED_FILTER_NAME,
+    });
   }
   return clean;
 }

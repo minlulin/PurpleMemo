@@ -50,7 +50,7 @@ export function MarkdownLink({ href, children, title }: MarkdownLinkProps) {
         title ??
         (external === undefined
           ? undefined
-          : `Opens in your default app: ${external}`)
+          : t("markdown.linkTitle", { url: external }))
       }
       rel="noreferrer noopener"
     >

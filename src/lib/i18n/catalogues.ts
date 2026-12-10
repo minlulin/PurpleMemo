@@ -32,6 +32,7 @@ import { enNav, myNav } from "./nav.ts";
 import { enNotes, myNotes } from "./notes.ts";
 import { enOnboarding, myOnboarding } from "./onboarding.ts";
 import { enPairing, myPairing } from "./pairing.ts";
+import { enRefusal, myRefusal } from "./refusal.ts";
 import { enReminders, myReminders } from "./reminders.ts";
 import { enReset, myReset } from "./reset.ts";
 import { enRust, myRust } from "./rust.ts";
@@ -60,6 +61,7 @@ export const en = {
   ...enSearch,
   ...enLock,
   ...enInbox,
+  ...enRefusal,
   ...enTrash,
   ...enNotes,
   ...enDocuments,
@@ -106,6 +108,7 @@ export const my: Record<MessageKey, string> = {
   ...mySearch,
   ...myLock,
   ...myInbox,
+  ...myRefusal,
   ...myTrash,
   ...myNotes,
   ...myDocuments,

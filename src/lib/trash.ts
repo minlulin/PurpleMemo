@@ -6,6 +6,7 @@ import {
   LINKABLE_TYPES,
 } from "./entityLinks.ts";
 import { createKeyedMutex } from "./mutex.ts";
+import { RefusalError } from "./refusal.ts";
 import {
   isSyncTable,
   type Origin,
@@ -295,9 +296,7 @@ function asSnapshot(raw: string): TrashSnapshot {
   try {
     value = JSON.parse(raw);
   } catch {
-    throw new Error(
-      "This Trash item has a corrupt snapshot and cannot be restored.",
-    );
+    throw new RefusalError("refusal.trashCorrupt");
   }
   if (
     typeof value !== "object" ||
@@ -307,7 +306,7 @@ function asSnapshot(raw: string): TrashSnapshot {
     typeof (value as Record<string, unknown>).entity !== "object" ||
     (value as Record<string, unknown>).entity === null
   ) {
-    throw new Error("This Trash item uses an unsupported snapshot format.");
+    throw new RefusalError("refusal.trashUnsupported");
   }
   const snapshot = value as TrashSnapshot;
   for (const key of [
@@ -318,14 +317,12 @@ function asSnapshot(raw: string): TrashSnapshot {
     "inboxRefs",
   ] as const) {
     if (!Array.isArray(snapshot[key])) {
-      throw new Error("This Trash item is incomplete and cannot be restored.");
+      throw new RefusalError("refusal.trashIncomplete");
     }
   }
   const conflict = (value as { conflict?: unknown }).conflict;
   if (conflict !== undefined && !isConflictCopy(conflict)) {
-    throw new Error(
-      "This Trash item has a corrupt conflict marker and cannot be restored.",
-    );
+    throw new RefusalError("refusal.trashConflictCorrupt");
   }
   return snapshot;
 }
@@ -740,7 +737,7 @@ export function createTrashRepo(
       "SELECT * FROM trash_items WHERE id = ?",
       [trashId],
     );
-    if (!item) throw new Error("That Trash item no longer exists.");
+    if (!item) throw new RefusalError("refusal.itemGone");
     validateTrashPayload([item]);
     const snapshot = asSnapshot(item.snapshot);
     // §13.2: a conflict copy is restored differently from an ordinary Trash
@@ -750,12 +747,11 @@ export function createTrashRepo(
     const columns = COLUMNS[type];
     const sourceId = item.entity_id;
     if (Number(snapshot.entity.id) !== sourceId) {
-      throw new Error("This Trash item does not match its saved snapshot.");
+      throw new RefusalError("refusal.trashMismatch");
     }
 
     const [rootId] = await allocateIds(TABLES[type], [sourceId]);
-    if (rootId === undefined)
-      throw new Error("Could not allocate a restore ID.");
+    if (rootId === undefined) throw new RefusalError("refusal.trashNoId");
     const restored: Row = { ...snapshot.entity, id: rootId };
     if (conflict) {
       // §13.2: restoring a conflict copy creates a NEW record with a NEW uid.
@@ -779,9 +775,7 @@ export function createTrashRepo(
         [restored.collection_id],
       );
       if (!collections.length) {
-        throw new Error(
-          "The note's collection no longer exists, so this item cannot be restored safely.",
-        );
+        throw new RefusalError("refusal.trashCollectionGone");
       }
     }
     if (type === "journal_entry") {
@@ -790,9 +784,7 @@ export function createTrashRepo(
         [restored.entry_date],
       );
       if (dateRows.length) {
-        throw new Error(
-          "A journal entry already exists for that date. Remove or move it before restoring this item.",
-        );
+        throw new RefusalError("refusal.trashJournalDate");
       }
     }
 
@@ -808,7 +800,7 @@ export function createTrashRepo(
       for (const [index, channel] of snapshot.channels.entries()) {
         const channelId = channelIds[index];
         if (channelId === undefined)
-          throw new Error("A contact channel could not be mapped.");
+          throw new RefusalError("refusal.trashChildMap");
         statements.push(
           insertStatement(
             "contact_channels",
@@ -828,7 +820,7 @@ export function createTrashRepo(
       for (const [index, tag] of snapshot.tags.entries()) {
         const tagId = tagIds[index];
         if (tagId === undefined)
-          throw new Error("A contact tag could not be mapped.");
+          throw new RefusalError("refusal.trashChildMap");
         statements.push(
           insertStatement("contact_tags", ["id", "contact_id", "tag"], {
             ...tag,
@@ -847,16 +839,12 @@ export function createTrashRepo(
         );
         const photo = photos[0];
         if (!photo) {
-          throw new Error(
-            "A photo used by this item no longer exists, so it cannot be restored safely.",
-          );
+          throw new RefusalError("refusal.trashPhotoGone");
         }
         try {
           await driver.readPhoto(photo.rel_path);
         } catch {
-          throw new Error(
-            "A photo file used by this item is missing, so it cannot be restored safely.",
-          );
+          throw new RefusalError("refusal.trashPhotoFileGone");
         }
         statements.push({
           sql: "INSERT INTO photo_refs (photo_id, entity_type, entity_id) VALUES (?, ?, ?)",
@@ -967,9 +955,7 @@ export function createTrashRepo(
         }
         continue;
       }
-      throw new Error(
-        "A related item is neither live nor in Trash, so this item cannot be restored safely.",
-      );
+      throw new RefusalError("refusal.trashRelatedGone");
     }
 
     // M1: this item came back under a NEW number, and snapshots taken BEFORE

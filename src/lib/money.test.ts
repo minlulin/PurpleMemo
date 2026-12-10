@@ -13,14 +13,11 @@ import {
 } from "./money.ts";
 
 test("assertWholeCents refuses a value that is not a whole number", () => {
-  assert.doesNotThrow(() => assertWholeCents(0, "amount"));
-  assert.doesNotThrow(() => assertWholeCents(-5, "amount"));
+  assert.doesNotThrow(() => assertWholeCents(0));
+  assert.doesNotThrow(() => assertWholeCents(-5));
+  assert.throws(() => assertWholeCents(12.5), /whole number of cents/);
   assert.throws(
-    () => assertWholeCents(12.5, "amount"),
-    /whole number of cents/,
-  );
-  assert.throws(
-    () => assertWholeCents(Number.MAX_SAFE_INTEGER + 2, "amount"),
+    () => assertWholeCents(Number.MAX_SAFE_INTEGER + 2),
     /whole number of cents/,
   );
 });

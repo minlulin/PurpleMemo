@@ -133,7 +133,7 @@ test("updateLoan: a non-positive amount is refused, and an unknown loan too", as
   const missing = createMockDriver({ results: [[]] });
   await assert.rejects(
     () => createLoansRepo(missing).updateLoan(99, { amountCents: 100 }),
-    /not found/,
+    /no longer exists/,
   );
 });
 

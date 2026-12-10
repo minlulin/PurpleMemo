@@ -7,6 +7,7 @@ import type { DataDriver } from "../data/driver.ts";
 import { ledgerCreateEntry, ledgerInsertStatement } from "./budget.ts";
 import { addDays, todayLocal } from "./dates.ts";
 import { deleteLinkedEntity } from "./gallery.ts";
+import { getLocale, translate } from "./i18n.ts";
 import {
   applyPayment,
   assertWholeCents,
@@ -14,6 +15,7 @@ import {
   outstandingCents,
 } from "./money.ts";
 import { createKeyedMutex } from "./mutex.ts";
+import { RefusalError } from "./refusal.ts";
 import {
   deleteStatements,
   outboxStatements,
@@ -176,8 +178,7 @@ export function createBusinessRepo(driver: DataDriver) {
       "SELECT id FROM income_categories WHERE name = 'Business'",
     );
     const id = rows[0]?.id;
-    if (id === undefined)
-      throw new Error("Business income category is missing");
+    if (id === undefined) throw new RefusalError("refusal.dataMissing");
     return id;
   }
 
@@ -411,16 +412,16 @@ export function createBusinessRepo(driver: DataDriver) {
           changed.note = fields.note;
         }
         if (fields.totalCents !== undefined) {
-          assertWholeCents(fields.totalCents, "job total");
+          assertWholeCents(fields.totalCents);
           if (fields.totalCents <= 0) {
-            throw new Error("A job total must be greater than zero.");
+            throw new RefusalError("refusal.amountPositive");
           }
           const job = await this.getJob(id);
-          if (!job) throw new Error(`job ${id} not found`);
+          if (!job) throw new RefusalError("refusal.itemGone");
           if (fields.totalCents < job.paid_cents) {
-            throw new Error(
-              `This job has already been paid ${formatMMK(job.paid_cents)}, so its total cannot be lowered below that.`,
-            );
+            throw new RefusalError("refusal.totalBelowPaid", {
+              amount: formatMMK(job.paid_cents),
+            });
           }
           const status = job.paid_cents >= fields.totalCents ? "paid" : "open";
           sets.push("total_cents = ?");
@@ -589,7 +590,7 @@ export function createBusinessRepo(driver: DataDriver) {
     ): Promise<{ fullyPaid: boolean; appliedCents: number }> {
       return mutex.withLock(`job:${p.jobId}`, async () => {
         const job = await this.getJob(p.jobId);
-        if (!job) throw new Error(`job ${p.jobId} not found`);
+        if (!job) throw new RefusalError("refusal.itemGone");
         const { newPaidCents, appliedCents } = applyPayment(
           job.total_cents,
           job.paid_cents,
@@ -608,7 +609,9 @@ export function createBusinessRepo(driver: DataDriver) {
           categoryId: await this.businessCategoryId(),
           walletId: p.walletId,
           entryDate: p.date,
-          note: `Job: ${job.title}`,
+          note: translate(getLocale(), "business.jobIncomeNote", {
+            title: job.title,
+          }),
           uid: newUid(),
           createdAt: todayLocal(),
         };
@@ -714,7 +717,7 @@ export function createBusinessRepo(driver: DataDriver) {
         }
         if (fields.amountCents !== undefined) {
           if (fields.amountCents <= 0) {
-            throw new Error("A payable amount must be greater than zero.");
+            throw new RefusalError("refusal.amountPositive");
           }
           // Only the guard column is selected — typed to the projection, not
           // the full 8-column row (J1).
@@ -723,9 +726,7 @@ export function createBusinessRepo(driver: DataDriver) {
             [id],
           );
           if (rows[0]?.paid === 1) {
-            throw new Error(
-              "This payable is already paid, and its amount is recorded in the Budget as an expense. Change that expense entry instead.",
-            );
+            throw new RefusalError("refusal.payablePaid");
           }
           sets.push("amount_cents = ?");
           params.push(fields.amountCents);
@@ -767,7 +768,7 @@ export function createBusinessRepo(driver: DataDriver) {
           [p.payableId],
         );
         const payable = rows[0];
-        if (!payable) throw new Error(`payable ${p.payableId} not found`);
+        if (!payable) throw new RefusalError("refusal.itemGone");
         if (payable.paid === 1) return;
         // The payable itself is §2.2 and records nothing; the expense entry it
         // books is a synced row, so that row's create records (§6.1).

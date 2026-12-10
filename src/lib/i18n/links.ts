@@ -11,6 +11,7 @@ export const enLinks = {
 
   "markdown.linkFailed":
     "Could not open {url} — this system has no handler for it.",
+  "markdown.linkTitle": "Opens in your default app: {url}",
 } as const;
 
 export const myLinks: Record<keyof typeof enLinks, string> = {
@@ -25,4 +26,5 @@ export const myLinks: Record<keyof typeof enLinks, string> = {
   "links.unlink": "ချိတ်ဆက်မှု ဖြုတ်မည်",
 
   "markdown.linkFailed": "{url} ကို ဖွင့်၍မရပါ — ဤစနစ်တွင် ကိုင်တွယ်သည့် အက်ပ်မရှိပါ။",
+  "markdown.linkTitle": "သင့် ပုံသေ အက်ပ်တွင် ဖွင့်မည် — {url}",
 };

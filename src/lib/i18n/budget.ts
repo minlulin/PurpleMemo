@@ -59,6 +59,8 @@ export const enBudget = {
   "budget.transferFeeCategoryAria": "Expense category the fee belongs to",
   "budget.transferDateAria": "Transfer date",
   "budget.transferFeeLine": "Fee {amount}",
+  "budget.transferFeeNote": "Transfer fee",
+  "budget.transferFeeNoteWith": "Transfer fee — {note}",
   "budget.transferFeeNeedsCategory":
     "A fee needs the expense category it belongs to — pick one, or clear the fee.",
   "budget.transferIncomplete":
@@ -326,6 +328,8 @@ export const myBudget: Record<keyof typeof enBudget, string> = {
   "budget.transferFeeCategoryAria": "အခကြေးငွေ ကျသင့်သော အသုံးစရိတ် အမျိုးအစား",
   "budget.transferDateAria": "လွှဲပြောင်း ရက်စွဲ",
   "budget.transferFeeLine": "အခကြေး {amount}",
+  "budget.transferFeeNote": "လွှဲပြောင်း အခကြေးငွေ",
+  "budget.transferFeeNoteWith": "လွှဲပြောင်း အခကြေးငွေ — {note}",
   "budget.transferFeeNeedsCategory":
     "အခကြေးငွေအတွက် ၎င်း ကျသင့်သော အသုံးစရိတ် အမျိုးအစား လိုသည် — တစ်ခု ရွေးပါ သို့မဟုတ် အခကြေးငွေကို ဖျက်ပါ။",
   "budget.transferIncomplete":

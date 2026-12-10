@@ -6,6 +6,7 @@ import type { DataDriver } from "../data/driver.ts";
 import { todayLocal } from "./dates.ts";
 import { applyPayment, assertWholeCents, formatMMK } from "./money.ts";
 import { createKeyedMutex } from "./mutex.ts";
+import { RefusalError } from "./refusal.ts";
 import {
   deleteStatements,
   outboxStatements,
@@ -55,7 +56,7 @@ export function createLoansRepo(driver: DataDriver) {
     },
 
     async createLoan(input: LoanInput): Promise<number> {
-      assertWholeCents(input.amountCents, "loan amount");
+      assertWholeCents(input.amountCents);
       // Cross-device UID at creation (docs/ANDROID_DESIGN.md, Phase A
       // contract) — a loan created offline on the phone carries its identity
       // before it ever pairs.
@@ -122,14 +123,14 @@ export function createLoansRepo(driver: DataDriver) {
         }
         if (fields.amountCents !== undefined) {
           if (fields.amountCents <= 0) {
-            throw new Error("A loan amount must be greater than zero.");
+            throw new RefusalError("refusal.amountPositive");
           }
           const loan = await this.getLoan(id);
-          if (!loan) throw new Error(`loan ${id} not found`);
+          if (!loan) throw new RefusalError("refusal.itemGone");
           if (fields.amountCents < loan.repaid_cents) {
-            throw new Error(
-              `This loan has already been repaid ${formatMMK(loan.repaid_cents)}, so its amount cannot be lowered below that.`,
-            );
+            throw new RefusalError("refusal.totalBelowRepaid", {
+              amount: formatMMK(loan.repaid_cents),
+            });
           }
           sets.push("amount_cents = ?");
           params.push(fields.amountCents);
@@ -173,7 +174,7 @@ export function createLoansRepo(driver: DataDriver) {
     async recordRepayment(id: number, amountCents: number): Promise<number> {
       return mutex.withLock(`loan:${id}`, async () => {
         const loan = await this.getLoan(id);
-        if (!loan) throw new Error(`loan ${id} not found`);
+        if (!loan) throw new RefusalError("refusal.itemGone");
         const { newPaidCents, appliedCents } = applyPayment(
           loan.amount_cents,
           loan.repaid_cents,

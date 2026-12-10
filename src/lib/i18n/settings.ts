@@ -82,6 +82,7 @@ export const enSettings = {
   "settings.keySaved":
     "Encryption key saved to {path}. Store it separately from backups.",
   "settings.pairTitle": "Pair a phone",
+  "settings.protocolBadge": "Protocol v1",
   "settings.signedReleases": "Signed releases",
   "settings.checkUpdates": "Check for updates",
   "settings.downloading": "Downloading…",
@@ -260,6 +261,7 @@ export const mySettings: Record<keyof typeof enSettings, string> = {
   "settings.keySaved":
     "ကုဒ်ဝှက်သော့ကို {path} တွင် သိမ်းပြီးပါပြီ။ အရန်သိမ်းဆည်းမှုများနှင့် သီးခြား သိမ်းထားပါ။",
   "settings.pairTitle": "ဖုန်း တွဲချိတ်မည်",
+  "settings.protocolBadge": "ပရိုတိုကော v1",
   "settings.signedReleases": "လက်မှတ်ထိုးထားသော ထုတ်ဝေမှုများ",
   "settings.checkUpdates": "အပ်ဒိတ်များ စစ်ဆေးမည်",
   "settings.downloading": "ဒေါင်းလုဒ်လုပ်နေသည်…",

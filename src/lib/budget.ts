@@ -15,8 +15,10 @@ import {
   todayLocal,
   yearRange,
 } from "./dates.ts";
+import { getLocale, translate } from "./i18n.ts";
 import { assertWholeCents } from "./money.ts";
 import { createKeyedMutex } from "./mutex.ts";
+import { RefusalError } from "./refusal.ts";
 import {
   deleteStatements,
   type OutboxEntry,
@@ -935,7 +937,7 @@ export function createBudgetRepo(driver: DataDriver) {
     const params: unknown[] = [];
     const changed: Record<string, unknown> = {};
     if (fields.amountCents !== undefined) {
-      assertWholeCents(fields.amountCents, "entry amount");
+      assertWholeCents(fields.amountCents);
       sets.push("amount_cents = ?");
       params.push(fields.amountCents);
       changed.amount_cents = fields.amountCents;
@@ -1020,7 +1022,7 @@ export function createBudgetRepo(driver: DataDriver) {
       openingBalanceCents = 0,
     ): Promise<number> {
       if (!Number.isSafeInteger(openingBalanceCents)) {
-        throw new Error("An opening balance must be a whole amount of kyat.");
+        throw new RefusalError("refusal.wholeKyat");
       }
       const created = todayLocal();
       const uid = newUid();
@@ -1097,8 +1099,9 @@ export function createBudgetRepo(driver: DataDriver) {
       );
       const uses = rows[0]?.uses ?? 0;
       if (uses > 0) {
-        throw new Error(
-          `This wallet has ${uses} entr${uses === 1 ? "y" : "ies"} recorded against it. Rename it instead, or delete those entries first.`,
+        throw new RefusalError(
+          uses === 1 ? "refusal.walletInUseOne" : "refusal.walletInUse",
+          { count: uses },
         );
       }
       const uid = await readRowUid(driver, "wallets", id);
@@ -1174,26 +1177,20 @@ export function createBudgetRepo(driver: DataDriver) {
      */
     async createTransfer(input: TransferInput): Promise<number> {
       if (input.fromWalletId === input.toWalletId) {
-        throw new Error(
-          "A transfer needs two different wallets — pick another wallet to move the money into.",
-        );
+        throw new RefusalError("refusal.transferSameWallet");
       }
       if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
-        throw new Error("A transfer must be a whole amount greater than zero.");
+        throw new RefusalError("refusal.amountPositive");
       }
       const fee = input.feeCents ?? 0;
       if (!Number.isSafeInteger(fee) || fee < 0) {
-        throw new Error("A transfer fee must be a whole amount, zero or more.");
+        throw new RefusalError("refusal.feeWholeOrZero");
       }
       if (fee > 0 && (input.feeCategoryId ?? null) === null) {
-        throw new Error(
-          "A transfer with a fee needs the expense category the fee belongs to — that is what keeps the month's spending right.",
-        );
+        throw new RefusalError("budget.transferFeeNeedsCategory");
       }
       if (fee === 0 && (input.feeCategoryId ?? null) !== null) {
-        throw new Error(
-          "A transfer with no fee cannot name a fee category — remove it or enter the fee.",
-        );
+        throw new RefusalError("refusal.feeWithoutCategory");
       }
       const uid = newUid();
       const created = todayLocal();
@@ -1248,8 +1245,10 @@ export function createBudgetRepo(driver: DataDriver) {
           entryDate: input.transferDate,
           note:
             input.note === undefined || input.note === ""
-              ? "Transfer fee"
-              : `Transfer fee — ${input.note}`,
+              ? translate(getLocale(), "budget.transferFeeNote")
+              : translate(getLocale(), "budget.transferFeeNoteWith", {
+                  note: input.note,
+                }),
           uid: feeUid,
           createdAt: created,
         };
@@ -1296,9 +1295,7 @@ export function createBudgetRepo(driver: DataDriver) {
         goalDate !== undefined &&
         isValidISODate(goalDate);
       if (monthlySet === goalSet) {
-        throw new Error(
-          "Give the category one plan: a monthly amount, or a save-by date and its amount.",
-        );
+        throw new RefusalError("refusal.planOneShape");
       }
       const existing = (
         await driver.query<CategoryTargetRow>(
@@ -1391,9 +1388,7 @@ export function createBudgetRepo(driver: DataDriver) {
       toCategoryId: number,
     ): Promise<void> {
       if (fromCategoryId === toCategoryId) {
-        throw new Error(
-          "Choose two different categories to move money between.",
-        );
+        throw new RefusalError("refusal.sameCategory");
       }
       const rows = await driver.query<CategoryTargetRow>(
         "SELECT * FROM category_targets WHERE category_id IN (?, ?)",
@@ -1407,9 +1402,7 @@ export function createBudgetRepo(driver: DataDriver) {
         from.target_cents === null ||
         to.target_cents === null
       ) {
-        throw new Error(
-          "Both categories need a monthly target before money can move between them.",
-        );
+        throw new RefusalError("refusal.planRequired");
       }
       const moved = moveTargets(
         from.target_cents,
@@ -1417,9 +1410,7 @@ export function createBudgetRepo(driver: DataDriver) {
         amountCents,
       );
       if (!moved) {
-        throw new Error(
-          "Enter a whole amount greater than zero that leaves the first category a plan above zero.",
-        );
+        throw new RefusalError("refusal.moveAmount");
       }
       await driver.batch([
         {
@@ -1477,9 +1468,7 @@ export function createBudgetRepo(driver: DataDriver) {
     }): Promise<number> {
       const matchText = input.matchText.trim().toLowerCase();
       if (matchText === "") {
-        throw new Error(
-          "A rule needs the word or words the note should contain.",
-        );
+        throw new RefusalError("refusal.ruleNeedsText");
       }
       const uid = newUid();
       const created = todayLocal();
@@ -1545,7 +1534,7 @@ export function createBudgetRepo(driver: DataDriver) {
      * first date a draft is owed for, which the draft job walks from.
      */
     async createSchedule(input: ScheduleInput): Promise<number> {
-      assertWholeCents(input.amountCents, "schedule amount");
+      assertWholeCents(input.amountCents);
       const created = todayLocal();
       const uid = newUid();
       const pattern: SchedulePattern = {
@@ -1647,9 +1636,7 @@ export function createBudgetRepo(driver: DataDriver) {
       );
       const owed = pending[0]?.n ?? 0;
       if (owed > 0) {
-        throw new Error(
-          `This schedule still has ${owed} draft${owed === 1 ? "" : "s"} to approve or skip. Decide those first, then delete it.`,
-        );
+        throw new RefusalError("refusal.scheduleHasDrafts", { count: owed });
       }
       const uid = await readRowUid(driver, "schedules", id);
       await driver.batch([
@@ -1797,7 +1784,7 @@ export function createBudgetRepo(driver: DataDriver) {
           [id],
         );
         const draft = rows[0];
-        if (!draft) throw new Error(`schedule draft ${id} not found`);
+        if (!draft) throw new RefusalError("refusal.itemGone");
         if (draft.status !== "pending") return;
         const created = todayLocal();
         const entryUid = newUid();
@@ -1850,7 +1837,7 @@ export function createBudgetRepo(driver: DataDriver) {
           [id],
         );
         const draft = rows[0];
-        if (!draft) throw new Error(`schedule draft ${id} not found`);
+        if (!draft) throw new RefusalError("refusal.itemGone");
         if (draft.status !== "pending") {
           throw new Error(
             "This draft is already settled — it can no longer be changed.",
@@ -1912,7 +1899,7 @@ export function createBudgetRepo(driver: DataDriver) {
           [id],
         );
         const draft = rows[0];
-        if (!draft) throw new Error(`schedule draft ${id} not found`);
+        if (!draft) throw new RefusalError("refusal.itemGone");
         if (draft.status !== "pending") return;
         await driver.batch([
           {
@@ -2202,7 +2189,7 @@ export function createBudgetRepo(driver: DataDriver) {
       id: number,
       input: EntryInput,
     ): Promise<void> {
-      assertWholeCents(input.amountCents, "converted entry amount");
+      assertWholeCents(input.amountCents);
       const toKind: LedgerKind = from === "income" ? "expense" : "income";
       const fromTable = ledgerTable(from);
       const toTable = ledgerTable(toKind);
@@ -2507,7 +2494,7 @@ export function createBudgetRepo(driver: DataDriver) {
     },
 
     async setLimit(categoryId: number, limitCents: number): Promise<void> {
-      assertWholeCents(limitCents, "spending limit");
+      assertWholeCents(limitCents);
       await driver.execute(
         `INSERT INTO expense_limits (category_id, limit_cents) VALUES (?, ?)
          ON CONFLICT(category_id) DO UPDATE SET limit_cents = excluded.limit_cents`,
@@ -2618,7 +2605,7 @@ export function createBudgetRepo(driver: DataDriver) {
     },
 
     async createRecurring(input: RecurringInput): Promise<number> {
-      assertWholeCents(input.amountCents, "recurring payment amount");
+      assertWholeCents(input.amountCents);
       const r = await driver.execute(
         `INSERT INTO recurring_payments
            (title, amount_cents, category_id, wallet_id, frequency, next_due_date, note, active, created_at)
@@ -2683,7 +2670,7 @@ export function createBudgetRepo(driver: DataDriver) {
         }
         if (fields.amountCents !== undefined) {
           if (fields.amountCents <= 0) {
-            throw new Error("A recurring amount must be greater than zero.");
+            throw new RefusalError("refusal.amountPositive");
           }
           sets.push("amount_cents = ?");
           params.push(fields.amountCents);

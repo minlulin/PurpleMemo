@@ -151,9 +151,13 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - **Checked:** 4 new tests — `assertWholeCents` boundaries, the snapshot border (a float and a past-2^53 value refused, a table with no cents column still builds), one test for the 5 budget entry points, and one each for `createLoan` and `updateJob`, each asserting that nothing was written. `node --test` on the 5 changed test files — 150 pass; `npm test` — 1546 pass, 0 fail; `npm run typecheck`, `npx biome check` on the 10 changed files, `node scripts/dead-code.mjs`, `node scripts/token-lint.mjs` and `node scripts/check-references.mjs` — pass.
 - Not changed: the Dashboard draft-amount edit that still checks only `Number.isSafeInteger` (audit M14 item 3). The plan did not list it; it is a separate edit.
 
-**P4-3 M10**
+**P4-3 M10 — [DONE]**
 - Convert the ~38 lib-layer `throw new Error("…")` sites to keyed errors; add the "Transfer fee" / "Job: {title}" note strings to the catalogue.
 - Fix the small raw strings: `MarkdownLink.tsx:53`, `App.tsx:954`, `SettingsPage.tsx:1426`.
+- **Done:** new `RefusalError` (`src/lib/refusal.ts`, the `InboxError` shape) carries a message key and params, so `errText` renders it in the locale active when it is shown. 50 throws are now keyed, in budget, business, loans, trash, savedFilters, entityLinks and backupContainer, and `assertWholeCents` throws a key too. New namespace `src/lib/i18n/refusal.ts` (37 keys) holds the sentences in both languages; one existing key (`budget.transferFeeNeedsCategory`) is reused. The stored notes are localized at write time: "Transfer fee" / "Transfer fee — {note}" (`budget.transferFeeNote`) and "Job: {title}" (`business.jobIncomeNote`). The 3 raw UI strings now use keys: `markdown.linkTitle`, `lock.setup.question` (reused) and `settings.protocolBadge`.
+- Scope: the "Backup contains …" messages in `trash.ts` (import-integrity refusals) stay English; they are backup import errors, which this item does not cover.
+- **The new Burmese text is my own and needs a native read before release.** Every key is present in both catalogues and the placeholder-parity tests pass, but MinLulin should read the `refusal.*` sentences once.
+- **Checked:** `npm run typecheck`, `npx biome check` on the changed files, `npm test` — 1546 pass, 0 fail (8 test regexes updated to the new English sentences), `token-lint`, `dead-code` (1625 exports, all referenced).
 
 **P4-4 M7 (startup bytes)**
 - Lazy-load the inactive locale in `vite.config.ts` (split the i18n chunk per locale).

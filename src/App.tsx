@@ -93,7 +93,12 @@ import type { PinHash } from "./lib/crypto.ts";
 import { localISODateTime, todayLocal } from "./lib/dates.ts";
 import { errText } from "./lib/errors.ts";
 import type { SearchResult } from "./lib/globalSearch.ts";
-import { detectInitialLocale, type MessageKey, setLocale } from "./lib/i18n.ts";
+import {
+  detectInitialLocale,
+  type MessageKey,
+  setLocale,
+  translate,
+} from "./lib/i18n.ts";
 import {
   type MedReminderPlan,
   medAlarmRow,
@@ -951,7 +956,7 @@ function AppShell() {
         question:
           typeof question === "string" && question.length > 0
             ? question
-            : "Security question",
+            : translate(activeLocale, "lock.setup.question"),
         theme: nextTheme,
         autoLockMinutes: minutes ?? DEFAULT_AUTO_LOCK_MINUTES,
       });

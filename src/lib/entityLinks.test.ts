@@ -223,11 +223,11 @@ test("a self-link and an unknown type are refused before any SQL runs", async ()
         { type: "journal", id: 1 } as unknown as LinkableEntity,
         note(1),
       ),
-    /Cannot link a journal/,
+    /journal cannot be linked/,
   );
   await assert.rejects(
     () => repo.createLink(note(1), { type: "note", id: 0 }),
-    /without a row/,
+    /no saved row/,
   );
 });
 

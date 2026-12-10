@@ -1808,7 +1808,7 @@ test("moving money between plans conserves the total and writes no entry", async
   );
   await assert.rejects(
     () => budget.moveTarget(10_000, 1, 3),
-    /monthly target/,
+    /monthly plan/,
     "both categories need a monthly plan",
   );
   await budget.setTarget({
@@ -1818,7 +1818,7 @@ test("moving money between plans conserves the total and writes no entry", async
   });
   await assert.rejects(
     () => budget.moveTarget(10_000, 1, 3),
-    /monthly target/,
+    /monthly plan/,
     "a save-by date is not a monthly plan",
   );
 });

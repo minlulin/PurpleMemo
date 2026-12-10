@@ -28,6 +28,7 @@ import {
   PBKDF2_ITERATIONS,
   randomBytes,
 } from "./crypto.ts";
+import { RefusalError } from "./refusal.ts";
 
 export const BACKUP_CONTAINER_MAGIC = "PURPLEBK";
 export const BACKUP_CONTAINER_VERSION = 1;
@@ -198,7 +199,7 @@ export async function sealBackupContainer(
   password: string,
 ): Promise<Uint8Array> {
   if (password === "") {
-    throw new Error("A backup password cannot be empty.");
+    throw new RefusalError("refusal.backupPasswordEmpty");
   }
   const header = encodeContainerHeader({
     version: BACKUP_CONTAINER_VERSION,

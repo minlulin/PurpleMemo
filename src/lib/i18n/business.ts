@@ -15,6 +15,9 @@ export const enBusiness = {
     "That job is no longer in this view — it may have changed or been deleted.",
   "business.payableMissing":
     "That payable is no longer in this view — it may have changed or been deleted.",
+  // The note a job's payment writes into the ledger. Stored in the writer's
+  // language, like every other note. `{title}` is the job's own name.
+  "business.jobIncomeNote": "Job: {title}",
 
   "business.saving": "Saving…",
 
@@ -143,6 +146,7 @@ export const myBusiness: Record<keyof typeof enBusiness, string> = {
     "ထို အလုပ် ဤ မြင်ကွင်းတွင် မရှိတော့ပါ — ပြောင်းလဲခြင်း သို့မဟုတ် ဖျက်ခြင်း ဖြစ်နိုင်သည်။",
   "business.payableMissing":
     "ထို ပေးရန်ကျန်ငွေ ဤ မြင်ကွင်းတွင် မရှိတော့ပါ — ပြောင်းလဲခြင်း သို့မဟုတ် ဖျက်ခြင်း ဖြစ်နိုင်သည်။",
+  "business.jobIncomeNote": "အလုပ် — {title}",
 
   "business.saving": "သိမ်းနေသည်…",
 

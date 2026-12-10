@@ -22,6 +22,7 @@
 import type { BatchStatement, DataDriver } from "../data/driver.ts";
 import { todayLocal } from "./dates.ts";
 import { type MessageKey, type MessageParams, translate } from "./i18n.ts";
+import { RefusalError } from "./refusal.ts";
 import type {
   LinkableEntity,
   LinkableEntityType,
@@ -107,10 +108,12 @@ function isValidId(id: number): boolean {
 
 export function assertLinkableEntity(entity: LinkableEntity): void {
   if (!isLinkableType(entity.type)) {
-    throw new Error(`Cannot link a ${String(entity.type)}.`);
+    throw new RefusalError("refusal.cannotLink", {
+      type: String(entity.type),
+    });
   }
   if (!isValidId(entity.id)) {
-    throw new Error("Cannot link an entity without a row.");
+    throw new RefusalError("refusal.cannotLinkNoRow");
   }
 }
 
@@ -230,7 +233,7 @@ export function createEntityLinksRepo(driver: DataDriver) {
     assertLinkableEntity(a);
     assertLinkableEntity(b);
     if (isSelfLink(a, b)) {
-      throw new Error("An item cannot be linked to itself.");
+      throw new RefusalError("refusal.selfLink");
     }
     const statement = createLinkStatement(a, b);
     const outcome = await driver.execute(statement.sql, statement.params);

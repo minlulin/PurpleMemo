@@ -175,7 +175,7 @@ test("recordJobPayment: unknown job throws", async () => {
       walletId: 1,
       date: "2026-10-10",
     }),
-    /not found/,
+    /no longer exists/,
   );
 });
 
@@ -582,7 +582,7 @@ test("updateJob: an unknown job is refused rather than silently updating nothing
   const driver = createMockDriver({ results: [[]] });
   await assert.rejects(
     () => createBusinessRepo(driver).updateJob(99, { totalCents: 100 }),
-    /not found/,
+    /no longer exists/,
   );
 });
 

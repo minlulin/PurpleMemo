@@ -3,6 +3,7 @@
 // negative — promises and unpaid balances are never income.
 
 import { getLocale, type Locale } from "./i18n.ts";
+import { RefusalError } from "./refusal.ts";
 
 /**
  * Largest amount this app records, in cents (10 trillion major units).
@@ -30,11 +31,12 @@ export const MAX_AMOUNT_CENTS = 1_000_000_000_000_000;
  * `12.5`, or a value already rounded past 2^53 — binds as a SQLite `REAL` in a
  * column every total, comparison and export treats as integer cents.
  *
- * `what` names the amount in the refusal, e.g. "schedule amount".
+ * The refusal is keyed: the sentence a person reads comes from the catalogue
+ * (audit M10), in the locale active when it is shown.
  */
-export function assertWholeCents(value: number, what: string): void {
+export function assertWholeCents(value: number): void {
   if (!Number.isSafeInteger(value)) {
-    throw new Error(`The ${what} must be a whole number of cents.`);
+    throw new RefusalError("refusal.wholeCents");
   }
 }
 
