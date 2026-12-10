@@ -258,11 +258,12 @@ Review pass over the Phase 4 commits: the `RefusalError` shape matches `isMessag
 - `npm run verify` — pass (the whole gate: hooks, references, signing key, Android APK/manifest, JNI keeps, capabilities, versions, lint, token-lint, dead-code, typecheck, tests, Rust tests, clippy, fmt, Android target, build).
 - `npm test` — 1546 pass, 0 fail.
 - Desktop: `npm run tauri build` with `TAURI_SIGNING_PRIVATE_KEY` read from `.keys/updater.key` — pass, both installers and both signatures written:
-  - `src-tauri/target/release/bundle/msi/Purple Memo_0.6.0_x64_en-US.msi` (6.07 MiB) + `.sig`
-  - `src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe` (4.58 MiB) + `.sig`
+  - `src-tauri/target/release/bundle/msi/Purple Memo_0.6.0_x64_en-US.msi` (6.09 MiB, 6,381,568 bytes) + `.sig`
+  - `src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe` (4.59 MiB, 4,816,218 bytes) + `.sig`
+  - Rebuilt after P4-4 and P4-5 on 2026-12-10.
 - Android: `npx tauri android build --apk --target aarch64` — pass.
   - APK: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`
-  - `npm run check:android-apk` — pass: release key, `versionCode 6000`, `versionName 0.6.0`, arm64-v8a only, 0 undefined EVP/CRYPTO/OPENSSL symbols. APK SHA-256 `4F851CF66B8E443C64D600B95796D1E283F5EE090B2C8754FA2B7F53EA2B17E2`.
+  - `npm run check:android-apk` — pass: release key, `versionCode 6000`, `versionName 0.6.0`, arm64-v8a only, 0 undefined EVP/CRYPTO/OPENSSL symbols. APK SHA-256 `6A0C96AA704C013E8BA341459EB4F469538AEE78A4ADCE3A6688D3DA190DE8E0` (13,055,342 bytes), rebuilt after P4-4 and P4-5 on 2026-12-10.
   - The build needed the two documented environment steps: a fresh Perl module copy at `%TEMP%\android-perl\lib` (the old copy was gone), and the `scripts/android-make-shim` launcher first on PATH with the `MAKEFLAGS` toolchain override.
 
 Neither app was launched, so no screen was viewed. The APK and the installers are build output only; the device checks stay with the owner (Phase 3).
