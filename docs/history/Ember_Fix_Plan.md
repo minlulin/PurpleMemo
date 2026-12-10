@@ -1,7 +1,7 @@
 # PurpleMemo — Fix Plan for the Ember Audit
 
 **Date:** 2026-12-09
-**Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
+**Source:** `docs/history/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
 **Status (2026-12-10):** Phase 0, Phase 1, all of Phase 2 (P2-1 to P2-5) are **done**. Phase 3 (M15 device proof) is left to the owner with the Redmi. In Phase 4, P4-1, P4-2, P4-3, P4-4, P4-6 (guard only) and P4-7 are **done**; **P4-5 (M8/M9 performance) is done** — bounded paging on the four lists, batched gallery thumbnails, the Dashboard drafting pass off the read path, and the sync apply's per-op reads replaced by one prefetch per table. Each finished item starts with `[DONE]` and names what was changed and what was run.
