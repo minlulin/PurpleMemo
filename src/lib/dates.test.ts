@@ -68,6 +68,9 @@ test("datesInMonth lists every day of the month oldest first", () => {
   assert.equal(feb[0], "2026-02-01");
   assert.equal(feb[feb.length - 1], "2026-02-28");
   assert.equal(datesInMonth("2024-02").length, 29, "leap year");
+  // Years 0–99 must not borrow 1900's calendar (audit M14 / dates low).
+  assert.equal(datesInMonth("0099-02").length, 28, "99 is not a leap year");
+  assert.equal(datesInMonth("0004-02").length, 29, "4 is a leap year");
   assert.deepEqual(datesInMonth("bogus"), []);
 });
 

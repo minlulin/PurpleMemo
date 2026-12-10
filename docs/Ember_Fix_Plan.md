@@ -173,10 +173,12 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - Add jsdom + testing-library and one rendering suite for the two main editors.
 - Make the markdown guard enumerate call sites instead of 3 hardcoded files.
 
-**P4-7 Cleanups**
+**P4-7 Cleanups — [DONE]**
 - Remove `tiny_http` from `Cargo.toml` (`cargo tree` must not list it).
 - Correct the remaining stale counts in `ANDROID_SYNC_PROTOCOL.md` if any are still normative, and the `useDayRollover` comment.
 - Fix `datesInMonth` year 0–99 handling.
+- **Done:** `tiny_http` is gone from `Cargo.toml`; `cargo check --all-targets` regenerated `Cargo.lock` and removed 31 lines (the crate and its helpers), and `tiny_http` no longer appears in the lock. The three "20-table" lines in `ANDROID_SYNC_PROTOCOL.md` say 30. The `useDayRollover` header no longer claims every page stays mounted. `datesInMonth` counts its days from a table and a leap-year rule instead of `new Date(y, m, 0)`, so year 4 is leap and year 99 is not; a month outside 1–12 answers empty.
+- **Checked:** `cargo check --all-targets`, `node --test src/lib/dates.test.ts` — 21 pass, `npx biome check` on the 3 files, `node scripts/check-references.mjs`.
 
 ---
 

@@ -190,8 +190,12 @@ export function daysBetween(a: string, b: string): number {
 /** Inclusive list of ISO dates in the month of `yyyy-mm`, oldest first. */
 export function datesInMonth(yearMonth: string): string[] {
   const [y, m] = yearMonth.split("-").map(Number);
-  if (!y || !m) return [];
-  const count = new Date(y, m, 0).getDate();
+  if (!y || !m || m < 1 || m > 12) return [];
+  // Counted, never `new Date(y, m, 0).getDate()`: that constructor maps years
+  // 0–99 to 1900+y, the bug `shiftYearMonth` already documents and avoids.
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const count =
+    [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] ?? 0;
   const out: string[] = [];
   for (let d = 1; d <= count; d++) {
     out.push(`${yearMonth}-${String(d).padStart(2, "0")}`);

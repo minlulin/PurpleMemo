@@ -1,11 +1,11 @@
 // One day-rollover tick for pages that stay mounted across midnight.
 //
-// The shell keeps every page mounted, so nothing re-renders a parked page when
-// the local date changes: a page showing "today" would keep yesterday's date
-// label, overdue badges and habit check-ins until the user happened to tap
-// something. Five pages each carried their own `setInterval(…, 60_000)` for
-// this, in two different styles (state compared, or a ref the page had to keep
-// in sync). The rule lives here once.
+// A page left open across midnight keeps its old date unless something wakes
+// it: a page showing "today" would hold yesterday's date label, overdue badges
+// and habit check-ins until the user happened to tap something. Five pages each
+// carried their own `setInterval(…, 60_000)` for this, in two different styles
+// (state compared, or a ref the page had to keep in sync). The rule lives here
+// once.
 //
 // The handler receives the new local date, so a page can re-anchor its state
 // without reading the clock a second time and landing on a different day than

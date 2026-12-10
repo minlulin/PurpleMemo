@@ -41,7 +41,7 @@ its effects are durable.
 | per-side "last successful sync" watermark | §6.4 per-peer cursors advanced in the same transaction as effects | — |
 | "same field → LWW, no prompt" | §4.2/§4.3: LWW only as the last component of a deterministic total order, never by wall clock | "no prompt" survives: the user is never asked to resolve a conflict |
 | losing version to trash before overwrite | §5.5/§13.2: a conflict loser copy is device-local, for Notes/Tasks/Shopping only, and `trash_items` never syncs | the user can recover a losing copy |
-| manual sync, QR + numeric pairing, same network, no relay, 20-table allowlist | — | unchanged (design decisions 1–4, 8) |
+| manual sync, QR + numeric pairing, same network, no relay, 30-table allowlist | — | unchanged (design decisions 1–4, 8) |
 
 #### §0.3 Out of scope for this session
 
@@ -1211,7 +1211,7 @@ phone would arm them too and both devices would fire.
 
 | Option | What it means | Cost |
 |---|---|---|
-| **A (recommended)** | Definitions are two-way. Both devices hold every reminder; a device arms and notifies **only** the reminders whose `created_by_device_id` is its own. | A `created_by_device_id` column on `reminders`; a delivery filter on both sides. Keeps decision 9 literally true and keeps `reminders` inside the 20-table core. |
+| **A (recommended)** | Definitions are two-way. Both devices hold every reminder; a device arms and notifies **only** the reminders whose `created_by_device_id` is its own. | A `created_by_device_id` column on `reminders`; a delivery filter on both sides. Keeps decision 9 literally true and keeps `reminders` inside the 30-table core. |
 | B | Definitions stay desktop-owned (desktop→phone read-only). A phone-created reminder never syncs; it lives and notifies on the phone only. | The phone shows desktop reminders but must not arm them — the same column or an equivalent marker is still needed. A reminder set on the phone is invisible on the desktop, which the user may not expect. |
 
 **Decided: A (2026-11-10, MinLulin's call — "2 way လုပ်လို့ရရင် လုပ်မယ်").** Definitions are two-way: both devices hold every reminder, and a device arms and notifies only the reminders whose `created_by_device_id` is its own.
@@ -1281,7 +1281,7 @@ For the two peers, after quiescence:
    including whose stamp won;
 3. the same tombstone set, minus tombstones every known peer has acknowledged
    and collected (§5.4);
-4. no record outside the 20-table allowlist anywhere (§2.2).
+4. no record outside the 30-table allowlist anywhere (§2.2).
 
 Local row ids, cursors, trash contents and wall-clock columns are **not**
 compared: they are device-local by design (§10.3), and comparing them would fail

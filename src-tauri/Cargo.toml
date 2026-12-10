@@ -37,7 +37,6 @@ hkdf = "0.13.0"
 # rather than adding one.
 libc = "0.2"
 getrandom = "0.4.3"
-tiny_http = "0.12.0"
 tauri-plugin-dialog = "2.8.2"
 
 # Desktop only: the OS credential store (`keyring`) has no Android backend -
