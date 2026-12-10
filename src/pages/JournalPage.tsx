@@ -45,6 +45,7 @@ import {
 import { myanmarDaysOn } from "../lib/myanmarCalendar.ts";
 import { BUILT_IN_TEMPLATES, seedContent } from "../lib/templates.ts";
 import { useDayRollover } from "../lib/useDayRollover.ts";
+import { useSettledMessage } from "../lib/useSettledMessage.ts";
 
 export default function JournalPage({
   focusDate = null,
@@ -238,6 +239,10 @@ export default function JournalPage({
   }, [activeDate, loadEntry]);
 
   const dirty = !loading && content !== savedContent;
+  // The only thing a screen reader hears while typing: the unsaved state,
+  // once the writing pauses (M11). The preview below is a plain region — a
+  // live one re-announced the whole entry per keystroke.
+  const announcement = useSettledMessage(dirty ? t("journal.unsaved") : "");
 
   /**
    * Single keystroke path: update state and mirror a draft against the entry
@@ -581,10 +586,11 @@ export default function JournalPage({
           </div>
           <span className="toolbar-spacer" />
           {dirty && (
-            <span className="badge badge-warn" aria-live="polite">
-              {t("journal.unsaved")}
-            </span>
+            <span className="badge badge-warn">{t("journal.unsaved")}</span>
           )}
+          <span className="visually-hidden" role="status">
+            {announcement}
+          </span>
           {dirty && (
             <button
               type="button"
@@ -658,7 +664,7 @@ export default function JournalPage({
             </div>
             <div className="editor-pane-box">
               <span className="editor-pane-label">{t("journal.preview")}</span>
-              <div className="editor-preview markdown" aria-live="polite">
+              <div className="editor-preview markdown">
                 {content.trim().length === 0 ? (
                   <p className="empty-state">{t("journal.previewEmpty")}</p>
                 ) : (

@@ -65,6 +65,7 @@ import {
 import { SEARCH_DEBOUNCE_MS } from "../lib/searchContract.ts";
 import { BUILT_IN_TEMPLATES, seedContent } from "../lib/templates.ts";
 import type { CollectionRow, LinkableEntity, NoteRow } from "../lib/types.ts";
+import { useSettledMessage } from "../lib/useSettledMessage.ts";
 
 interface EditorProps {
   title: string;
@@ -130,6 +131,12 @@ function NoteEditor(p: EditorProps) {
   const words = useMemo(
     () => countWords(p.content, locale),
     [p.content, locale],
+  );
+  // The only thing a screen reader hears while typing: the count and the
+  // unsaved state, once the writing pauses (M11). The preview below is a
+  // plain region — a live one re-announced the whole document per keystroke.
+  const announcement = useSettledMessage(
+    p.dirty ? `${t("notes.unsaved")} ${plural("notes.wordCount", words)}` : "",
   );
 
   return (
@@ -267,7 +274,7 @@ function NoteEditor(p: EditorProps) {
           <span className="editor-pane-label">
             <IconEye className="icon" /> {t("notes.livePreview")}
           </span>
-          <div className="editor-preview markdown" aria-live="polite">
+          <div className="editor-preview markdown">
             {p.content.trim().length === 0 ? (
               <p className="empty-state">{t("notes.previewEmpty")}</p>
             ) : (
@@ -293,9 +300,7 @@ function NoteEditor(p: EditorProps) {
           {p.saving ? t("notes.saving") : t("notes.save")}
         </button>
         {p.dirty && (
-          <span className="badge badge-warn" aria-live="polite">
-            {t("notes.unsaved")}
-          </span>
+          <span className="badge badge-warn">{t("notes.unsaved")}</span>
         )}
         {p.dirty && (
           <button
@@ -335,8 +340,11 @@ function NoteEditor(p: EditorProps) {
           {t("notes.history")}
         </button>
         <span className="toolbar-spacer" />
-        <span className="editor-word-count" aria-live="polite">
+        <span className="editor-word-count">
           {plural("notes.wordCount", words)}
+        </span>
+        <span className="visually-hidden" role="status">
+          {announcement}
         </span>
         <ConfirmButton
           className="btn btn-danger"

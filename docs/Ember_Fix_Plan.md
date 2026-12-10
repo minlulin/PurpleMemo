@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status:** Phase 0, Phase 1 and all of Phase 2 (P2-1 to P2-5) are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3, M2, M5, M3, M12). Phase 3 needs the Redmi phone. Phase 4 is **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run.
+**Status:** Phase 0, Phase 1 and all of Phase 2 (P2-1 to P2-5) are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3, M2, M5, M3, M12). Phase 3 needs the Redmi phone. In Phase 4, P4-1 is **done** and P4-2 to P4-7 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run.
 
 ---
 
@@ -138,8 +138,10 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 
 ### Phase 4 — backlog (no publish dependency)
 
-**P4-1 M11 (cheap, high value)**
+**P4-1 M11 (cheap, high value) — [DONE]**
 - Remove `aria-live="polite"` from the two previews; move the word-count and the badge to a debounced announcer.
+- **Done:** both previews are plain regions again (`NotesPage.tsx`, `JournalPage.tsx`), and the visible unsaved badges and the word count carry no live attribute. One hidden `role="status"` region per editor reads a settled message from the new hook `src/lib/useSettledMessage.ts`: the notes editor says the unsaved state and the word count, the journal says the unsaved state. The hook waits `ANNOUNCE_DELAY_MS` (800 ms) after the last change, and an unchanged message is not re-announced. No new strings: the existing `notes.unsaved`, `notes.wordCount` and `journal.unsaved` keys are reused.
+- **Checked:** `npm run typecheck`, `npx biome check` on the 3 changed files, `node scripts/token-lint.mjs`, `node scripts/dead-code.mjs` and `npm test` (see §7). Not checked: the announcement in a real screen reader, and no desktop or Android app was started.
 
 **P4-2 M14**
 - Delete `toCents` and its test, or add a safe-integer guard.
@@ -180,7 +182,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
 | 5 | M2, M3, M5, M12 | days | no | **DONE** |
-| 6 | M7–M14 backlog | scheduled work | no | not started |
+| 6 | M7–M14 backlog | scheduled work | no | M11 done; the rest not started |
 
 ## 4. Checks to run after each phase
 
@@ -210,3 +212,13 @@ The Rust and front-end tests ran green. The desktop and Android apps were not st
 - `node scripts/check-references.mjs` — pass, 146 references.
 
 The caps and scopes are tested by reading the code and by the tests above. No pairing window was opened against a real phone, so the narrowed lock paths ran only under the tests, not against a peer.
+
+## 7. Checks that ran on 2026-12-10 (Phase 4, M11)
+
+- `npm run typecheck` — pass.
+- `npx biome check src/lib/useSettledMessage.ts src/pages/NotesPage.tsx src/pages/JournalPage.tsx` — pass.
+- `node scripts/token-lint.mjs` — pass, 362 files.
+- `node scripts/dead-code.mjs` — pass, 1622 exports.
+- `npm test` — 1542 pass, 0 fail.
+
+The editors were not opened and no screen reader was run, so the announcement itself was not heard. The change is that typing no longer feeds a live region; the settled message is the only text a screen reader can pick up from the new region.
