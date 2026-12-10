@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status:** Phase 0, Phase 1 and all of Phase 2 (P2-1 to P2-5) are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3, M2, M5, M3, M12). Phase 3 needs the Redmi phone. In Phase 4, P4-1 and P4-2 are **done**, and P4-3 to P4-7 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run.
+**Status (2026-12-10):** Phase 0, Phase 1, all of Phase 2 (P2-1 to P2-5) are **done**. Phase 3 (M15 device proof) is left to the owner with the Redmi. In Phase 4, P4-1, P4-2, P4-3, P4-6 (guard only) and P4-7 are **done**; **P4-4 (M7 startup bytes) and P4-5 (M8/M9 performance) are not started** — both are larger, measured changes that should not land unverified on the eve of a release build. Each finished item starts with `[DONE]` and names what was changed and what was run.
 
 ---
 
@@ -193,7 +193,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
 | 5 | M2, M3, M5, M12 | days | no | **DONE** |
-| 6 | M7–M14 backlog | scheduled work | no | M11 and M14 done; the rest not started |
+| 6 | M7–M14 backlog | scheduled work | no | M10, M11, M13 (guard), M14 done; M7, M8, M9 not started |
 
 ## 4. Checks to run after each phase
 
