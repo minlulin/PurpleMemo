@@ -1,6 +1,6 @@
 # Frozen migration fixtures
 
-Three SQLCipher databases written by released versions of Purple Memo. They
+Four SQLCipher databases written by released versions of Purple Memo. They
 exist so the migration chain in `src-tauri/src/schema.rs` is tested against
 databases that an old install really produced, instead of only against shapes
 hand-built by a test in `src-tauri/src/db.rs`.
@@ -32,6 +32,7 @@ constant in `src-tauri/src/db.rs`.
 | `schema5_v0.1.0.db` | `v0.1.0` | `f608e0234d64aa3b0e59b2c17aa3ac2791ae3d3c` | 5 | 31 regular + `notes_fts` |
 | `schema6_v0.1.1.db` | `v0.1.1` | `2a373910eba8101d83ac227896e875592eea0019` | 6 | 31 regular + `notes_fts` |
 | `schema12_v0.2.0.db` | `v0.2.0` | `40b724c8ecae25288d58f209afc0e8b3a7a5c2e3` | 12 | 40 regular + `notes_fts` |
+| `schema15_v0.5.0.db` | `v0.5.0` | `ed7a726b4974872517abdd4dd2cef12dfa8c0cb6` | 15 | 40 regular + `notes_fts` |
 
 The versions are the ones each tag's own `schema.rs` declares
 (`pub const SCHEMA_VERSION`), not an assumption about what a release number
@@ -61,7 +62,7 @@ No DDL in these files was retyped, reformatted, or adapted. The generator opens
 the database without WAL and leaves `journal_mode = delete`, so each fixture is
 one file with no `-wal`/`-shm` sibling.
 
-Regenerate all three (needs the tags locally — `git fetch --tags` first):
+Regenerate all four (needs the tags locally — `git fetch --tags` first):
 
 ```
 cargo test --manifest-path src-tauri/Cargo.toml regenerate_frozen_migration_fixtures -- --ignored
@@ -78,7 +79,7 @@ every run; the assertions only depend on those.
 
 Inserted after the tagged baseline, so the seeded wallets and categories the
 baseline creates are still present (5 wallets, 7 expense categories, 4 income
-categories). `{V}` is the fixture's schema version — `5`, `6` or `12` — so the
+categories). `{V}` is the fixture's schema version — `5`, `6`, `12` or `15` — so the
 titles differ per file.
 
 At v5 and v6 the tables have no `uid` column yet:
@@ -94,8 +95,8 @@ INSERT INTO income_entries (id, amount_cents, category_id, wallet_id, entry_date
   VALUES (1, 1234567, 1, 1, '2026-03-03', 'fixture-v{V} income', '2026-03-03');
 ```
 
-At v12 the same four rows carry the fixed v4 uids the release's create paths
-would have minted:
+At v12 and v15 the same four rows carry the fixed v4 uids the release's create
+paths would have minted:
 
 ```sql
 INSERT INTO collections (id, uid, name, created_at)
@@ -114,6 +115,9 @@ version that wrote them; the income row is the "money row where the schema has
 one". No photos or blobs.
 
 ## Adding a fixture for a future release
+
+Both later fixtures use the same four-row seed: the generator writes it for
+every version from 7 on, and no column it names changed between v12 and v15.
 
 1. Add `(file, tag, version)` to `FROZEN_FIXTURES` in `src-tauri/src/db.rs`.
 2. Run the regeneration command above.

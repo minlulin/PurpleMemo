@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status on 2026-12-09:** Phase 0, Phase 1 and Phase 2 items P2-1 to P2-4 are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3, M2, M5, M3). P2-5 and Phases 3–4 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run. The P2-3 and P2-4 work is committed; P2-5 is not.
+**Status:** Phase 0, Phase 1 and all of Phase 2 (P2-1 to P2-5) are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3, M2, M5, M3, M12). Phase 3 needs the Redmi phone. Phase 4 is **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run.
 
 ---
 
@@ -22,7 +22,7 @@ Each claim below was read in the code in this session. Line numbers are from the
 | M4 photo caps | **Yes** | `photos.rs:166,175` use unbounded `fs::read`; `save_thumb` (`:183`) has no size check while `photo_save` caps at 25 MiB. |
 | M6 temp file on rename failure | **Yes** | `file_write.rs:99-112`: the write-error path removes the temp, the rename-error path does not. |
 | M11 aria-live preview | **Yes** | `NotesPage.tsx:270`, `JournalPage.tsx:661` (plus word-count at `NotesPage.tsx:338`). |
-| M12 fixtures stop at v0.2.0 | **Yes** | `tests/fixtures/` holds only schema 5, 6, 12. `db.rs:6772` `FROZEN_FIXTURES` has 3 entries. |
+| M12 fixtures stop at v0.2.0 | **Yes** | `tests/fixtures/` held only schema 5, 6, 12. `FROZEN_FIXTURES` had 3 entries. A schema-15 fixture from `v0.5.0` is now added (P2-5). |
 | M14 dead `toCents` | **Yes** | `money.ts:8-10` still exported as `Math.round(major * 100)`. |
 | Dead `tiny_http` | **Yes** | `src-tauri/Cargo.toml:40`; the only code mention is a comment at `pairing_listener/mod.rs:1076`. |
 | M2, M3, M5, M7, M8, M9, M10, M13, M15, Lows | **Partly** | I did not re-measure bundle sizes, run the Android device checks, or trace every lock scope. The cited code shapes match what I read, so I treat them as valid to plan against, not as re-measured. |
@@ -121,10 +121,13 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - Not covered by a test: the lost race itself (two admits, or two first requests, at once). The tests show the normal path still works; the new refusal paths are read, not exercised.
 - **Review (2026-12-09, after the push):** `admit` keeps the one-stream rules — the counter is copied, the envelope opened with no lock, and the re-lock refuses a moved counter as `replay`, so the floor write and the counter move stay one step. Every later message on a held stream takes the lock, reads the held batches and never calls the source: `a_pull_serves_only_rows_after_its_position_and_reads_once` and `an_interrupted_pull_re_takes_the_snapshot_from_the_start` assert one read per window. `SyncPullStream.served` was written but never read (the pull is guarded by `after_seq`, not by which batches left), so it is removed.
 
-**P2-5 M12: add the missing fixtures**
+**P2-5 M12: add the missing fixtures — [DONE]**
 - Generate `schema15_v0.5.0.db` from the `v0.5.0` tag with the documented procedure and add `("schema15_v0.5.0.db", "v0.5.0", 15)` to `FROZEN_FIXTURES`.
 - After 0.6.0 ships, add the v0.6.0/schema-26 fixture the same way.
 - Check: `cargo test frozen`.
+- **Done:** `FROZEN_FIXTURES` has the v0.5.0 entry (tag commit `ed7a72b`, its own `SCHEMA_VERSION = 15`). The generator wrote `tests/fixtures/schema15_v0.5.0.db` from that tag's `BASELINE_SQL` with the usual four seed rows. No seed change was needed: columns from v12 to v15 did not move for these tables, so the v7-onward statement already fits. The new test `frozen_schema15_from_v0_5_0_migrates_to_current_and_keeps_its_rows` runs the same survival and baseline-structure checks as the other three. The fixtures README and the release notes now list four files.
+- The same run rewrote the three older fixtures (regeneration is not byte-identical), so those were restored; the v15 file is the only new one.
+- **Checked:** `cargo test frozen` — 4 pass.
 
 ### Phase 3 — before publishing the 0.6.0 APK (hardware)
 
@@ -176,7 +179,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 2 | H2, M1, M4, M6, P1-5 docs | hours | yes (H2 recommended) | **DONE** |
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
-| 5 | M2, M3, M5, M12 | days | no | M2/M3/M5 done; M12 not started |
+| 5 | M2, M3, M5, M12 | days | no | **DONE** |
 | 6 | M7–M14 backlog | scheduled work | no | not started |
 
 ## 4. Checks to run after each phase

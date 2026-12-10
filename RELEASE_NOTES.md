@@ -197,9 +197,9 @@ not recognise stays ordinary text instead of causing an error.
 
 ## Upgrades tested against real old databases
 
-The test suite now carries three databases written by released versions —
-0.1.0, 0.1.1 and 0.2.0 — and migrates a copy of each on every run of the local
-gate. So the upgrade path from those releases is exercised against the file
+The test suite now carries four databases written by released versions —
+0.1.0, 0.1.1, 0.2.0 and 0.5.0 — and migrates a copy of each on every run of the
+local gate. So the upgrade path from those releases is exercised against the file
 that release actually produced, not a hand-built approximation, and a test
 fails if the committed fixtures are ever modified instead of copied.
 

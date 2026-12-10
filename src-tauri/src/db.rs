@@ -6941,11 +6941,15 @@ mod tests {
     /// really ships `SCHEMA_VERSION = 12`, and a frozen fixture has to be the
     /// database an old release produced rather than the version a prompt
     /// assumed. The 10 → 11 and 11 → 12 steps still run, because the v5 and v6
-    /// fixtures walk through them on their way to 14.
-    const FROZEN_FIXTURES: [(&str, &str, i64); 3] = [
+    /// fixtures walk through them on their way to the current version.
+    ///
+    /// `v0.5.0` is the release real users upgrade from at the time of 0.6.0,
+    /// so its database is the one the 15 → 26 steps must be proved against.
+    const FROZEN_FIXTURES: [(&str, &str, i64); 4] = [
         ("schema5_v0.1.0.db", "v0.1.0", 5),
         ("schema6_v0.1.1.db", "v0.1.1", 6),
         ("schema12_v0.2.0.db", "v0.2.0", 12),
+        ("schema15_v0.5.0.db", "v0.5.0", 15),
     ];
 
     fn frozen_fixture_path(file: &str) -> PathBuf {
@@ -7310,6 +7314,12 @@ mod tests {
     fn frozen_schema12_from_v0_2_0_migrates_to_current_and_keeps_its_rows() {
         let (_dir, conn) = migrate_frozen_fixture("schema12_v0.2.0.db", 12);
         assert_frozen_fixture_survives(&conn, "schema12_v0.2.0.db", 12);
+    }
+
+    #[test]
+    fn frozen_schema15_from_v0_5_0_migrates_to_current_and_keeps_its_rows() {
+        let (_dir, conn) = migrate_frozen_fixture("schema15_v0.5.0.db", 15);
+        assert_frozen_fixture_survives(&conn, "schema15_v0.5.0.db", 15);
     }
 }
 
