@@ -1018,6 +1018,20 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
   // the tables that joined later). If SYNC_TABLES is ever reordered, a child
   // could be written before its parent and the subselect would resolve to NULL
   // — so the two lists are pinned together.
+  // One checked-in list, read by this suite AND by schema.rs' own test, so a
+  // table added to only one side of the pairing fails a check instead of
+  // wedging sync silently later (Ember audit M9).
+  const checkedIn: string[] = JSON.parse(
+    readFileSync(
+      new URL("../../../docs/sync-tables.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(
+    Object.keys(SYNC_TABLES),
+    checkedIn,
+    "SYNC_TABLES must keep docs/sync-tables.json's parents-first order",
+  );
   const declared =
     /pub const SYNCED_TABLES: \[&str; 30\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
@@ -1026,9 +1040,9 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
     (match) => match[1],
   );
   assert.deepEqual(
-    Object.keys(SYNC_TABLES),
     rustTables,
-    "SYNC_TABLES must stay in SYNCED_TABLES' parents-first order",
+    checkedIn,
+    "SYNCED_TABLES must keep docs/sync-tables.json's parents-first order",
   );
 
   // And the byte budget is one number on both sides: 30 KiB, hex-sealed into

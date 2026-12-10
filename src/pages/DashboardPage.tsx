@@ -262,13 +262,9 @@ export default function DashboardPage(p: DashboardPageProps) {
         tasksRepo.doneInRange(window.from, window.to),
         budgetRepo.rangeMoneyTotals(window.from, window.to),
         inboxRepo.listOpen(),
-        // Draft every cycle the standing bills owe first, then read what
-        // awaits a decision — the drafts this pass just made are on the card
-        // in the same open, not the next one (owner decision D1).
-        (async () => {
-          await budgetRepo.draftDueSchedules(day);
-          return budgetRepo.listPendingDrafts();
-        })(),
+        // A read: what awaited a decision before this open. The drafting pass
+        // is a WRITE and runs after the paint (M8) — see the end of this try.
+        budgetRepo.listPendingDrafts(),
       ]);
       setOpenTasks(tasks);
       setReminders(rems);
@@ -286,12 +282,12 @@ export default function DashboardPage(p: DashboardPageProps) {
           week: p.week,
         })),
       );
+      setPendingDrafts(draftRows);
       setInboxWaiting(openCaptures.length);
       setMemories(upcoming);
       setBirthdays(birthdayContacts);
       setFired(firedRows);
       setRecurring(upcomingRecurring(recurringRows, day));
-      setPendingDrafts(draftRows);
       setOnThisDayItems(onThisDay(journalOnDay, notesOnDay, day));
       // Check-ins ride along in the habit batch pass: every done date is
       // already in hand, so the window is applied here, not in a query per
@@ -337,6 +333,20 @@ export default function DashboardPage(p: DashboardPageProps) {
       // The rows and the day they belong to land in the same batch.
       setToday(day);
       setError(null);
+      // Draft every cycle the standing bills owe, AFTER the reads above have
+      // painted (audit M8): drafting is a write, and holding the first paint
+      // for it made the whole card wait on the budget module. The drafts it
+      // makes are on the card in the same open (owner decision D1) — the card
+      // is re-read once, and only when there was something to draft.
+      void (async () => {
+        try {
+          const drafted = await budgetRepo.draftDueSchedules(day);
+          if (drafted > 0)
+            setPendingDrafts(await budgetRepo.listPendingDrafts());
+        } catch (e) {
+          setError(errText(e));
+        }
+      })();
     } catch (e) {
       setError(errText(e));
     } finally {

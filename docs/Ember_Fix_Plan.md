@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status (2026-12-10):** Phase 0, Phase 1, all of Phase 2 (P2-1 to P2-5) are **done**. Phase 3 (M15 device proof) is left to the owner with the Redmi. In Phase 4, P4-1, P4-2, P4-3, P4-4, P4-6 (guard only) and P4-7 are **done**; **P4-5 (M8/M9 performance) is not started** — it changes list reads and the sync write path, so it needs its own measured change. Each finished item starts with `[DONE]` and names what was changed and what was run.
+**Status (2026-12-10):** Phase 0, Phase 1, all of Phase 2 (P2-1 to P2-5) are **done**. Phase 3 (M15 device proof) is left to the owner with the Redmi. In Phase 4, P4-1, P4-2, P4-3, P4-4, P4-6 (guard only) and P4-7 are **done**; **P4-5 (M8/M9 performance) is partly done** — the Dashboard drafting pass and the one checked-in table list are in; the four lists' paging/virtualization and the batched gallery thumbnails are not (each is a visual or IPC change that needs its own review). Each finished item starts with `[DONE]` and names what was changed and what was run.
 
 ---
 
@@ -167,12 +167,12 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - **Measured (Vite build, before → after):** startup `app` chunk 437.57 kB / 137.35 kB gzip → 122.35 kB / 34.67 kB gzip; entry `index` chunk 70.14 kB / 19.54 kB gzip → 59.31 kB / 16.71 kB gzip; the i18n chunk 367.26 kB / 74.03 kB gzip → 120.65 kB / 35.16 kB gzip. Burmese is a 248.45 kB / 41.90 kB gzip chunk that only a Burmese install loads. `index.html` no longer preloads the `app` or `vendor-crypto-zip` chunks.
 - **Checked:** `npm run typecheck`, `npx biome check` (438 files), `npm test` — 1546 pass, 0 fail (7 test files now `await loadLocaleCatalogue("my")` before their Burmese assertions), `node scripts/dead-code.mjs`, `node scripts/token-lint.mjs`, `node scripts/check-references.mjs`, `npm run build`.
 
-**P4-5 M8 / M9 (performance) — NOT DONE**
-- Not attempted on 2026-12-10, for the same reason: list `LIMIT` without the matching UI paging or virtualization hides rows, and the sync-apply batching changes the write path. These need measurement and their own review before they land.
-- Add `LIMIT` + virtualization to notes, contacts, trash, business lists.
-- Batch gallery thumbnails into one call.
-- Move `draftDueSchedules` out of the Dashboard read path.
-- Sync apply: batch the N+1 reads, add the alias cache, pin all table lists from one checked-in JSON.
+**P4-5 M8 / M9 (performance) — partly done**
+- Add `LIMIT` + virtualization to notes, contacts, trash, business lists. **NOT DONE.** A `LIMIT` without paging or virtualization hides rows, and a virtualized list is a visual change I cannot check here. It needs its own change and a look at each of the four lists.
+- Batch gallery thumbnails into one call. **NOT DONE.** It is a new raw-body Rust command plus the grid's object-URL bookkeeping, and it changes the IPC surface on the eve of a release build.
+- Move `draftDueSchedules` out of the Dashboard read path. **DONE.** The Dashboard's `reload()` now reads `listPendingDrafts()` with the other reads, and the drafting pass runs after those reads have painted: it re-reads the draft list only when it actually drafted something. The drafts still appear in the same open (owner decision D1). The read path no longer holds the first paint for a write. The card itself is unchecked visually — the change is in `DashboardPage.tsx`'s `reload()`.
+- Sync apply: batch the N+1 reads, add the alias cache, pin all table lists from one checked-in JSON. **Alias cache and N+1 batching were already in place** (`UidAliases` in `engine.ts`, one alias query per pass in `mobilePairing.ts`); the remaining per-op `resolveUid` reads are unchanged. **Table lists are now pinned:** `docs/sync-tables.json` holds the 30 names in parents-first order, and BOTH suites read it — `store.test.ts` compares `SYNC_TABLES` and the parsed `SYNCED_TABLES` against it, and a new `schema.rs` test compares `SYNCED_TABLES` against the same file.
+- **Checked:** `node --test src/lib/sync/store.test.ts` — 31 pass; `cargo test --lib` — 365 pass, 2 ignored, including `schema::sync_table_list_tests::synced_tables_match_the_checked_in_list`; `cargo fmt --check`; `npm run typecheck`; `npx biome check`; `npm test` — 1546 pass; `node scripts/dead-code.mjs`, `node scripts/token-lint.mjs`, `node scripts/check-references.mjs`; `npm run build`.
 
 **P4-6 M13 — partly done**
 - Add jsdom + testing-library and one rendering suite for the two main editors.
@@ -198,7 +198,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
 | 5 | M2, M3, M5, M12 | days | no | **DONE** |
-| 6 | M7–M14 backlog | scheduled work | no | M7, M10, M11, M13 (guard), M14 done; M8, M9 not started |
+| 6 | M7–M14 backlog | scheduled work | no | M7, M10, M11, M13 (guard), M14 done; M8, M9 partly done |
 
 ## 4. Checks to run after each phase
 
