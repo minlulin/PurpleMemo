@@ -6,6 +6,7 @@ import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconBusiness, IconCalendar } from "../components/icons.tsx";
+import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useT } from "../components/useTranslation.ts";
 import { budgetRepo, businessRepo } from "../data/app.ts";
@@ -27,6 +28,7 @@ import {
   isPartialAmount,
   parseMMK,
 } from "../lib/money.ts";
+import { LIST_PAGE_SIZE, moreRows } from "../lib/paging.ts";
 import type {
   ExpenseCategoryRow,
   JobRow,
@@ -1016,6 +1018,8 @@ function HistoryView({
 }) {
   const t = useT();
   const [jobs, setJobs] = useState<JobRow[]>([]);
+  /** Bounded history read (audit M8): grown by "Show more". */
+  const [historyLimit, setHistoryLimit] = useState(LIST_PAGE_SIZE);
   const [shops, setShops] = useState<ShopRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1033,7 +1037,7 @@ function HistoryView({
   const load = useCallback(async () => {
     try {
       const [js, ss] = await Promise.all([
-        businessRepo.listHistory(),
+        businessRepo.listHistory(historyLimit),
         businessRepo.listShops(),
       ]);
       setJobs(js);
@@ -1044,7 +1048,7 @@ function HistoryView({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [historyLimit]);
 
   useEffect(() => {
     void load();
@@ -1244,6 +1248,13 @@ function HistoryView({
           ))}
         </ul>
       )}
+      {!loading ? (
+        <LoadMore
+          shown={jobs.length}
+          limit={historyLimit}
+          onMore={() => setHistoryLimit(moreRows(historyLimit))}
+        />
+      ) : null}
     </section>
   );
 }
@@ -1261,6 +1272,8 @@ function PayablesView({
   const t = useT();
   const today = todayLocal();
   const [payables, setPayables] = useState<PayableRow[]>([]);
+  /** Bounded browse read (audit M8): grown by "Show more". */
+  const [limit, setLimit] = useState(LIST_PAGE_SIZE);
   const [shops, setShops] = useState<ShopRow[]>([]);
   const [wallets, setWallets] = useState<WalletRow[]>([]);
   const [expenseCats, setExpenseCats] = useState<ExpenseCategoryRow[]>([]);
@@ -1286,7 +1299,7 @@ function PayablesView({
   const reload = useCallback(async () => {
     try {
       const [ps, ss, ws, ec] = await Promise.all([
-        businessRepo.listPayables(showPaid),
+        businessRepo.listPayables(showPaid, limit),
         businessRepo.listShops(),
         budgetRepo.listWallets(),
         budgetRepo.listExpenseCategories(),
@@ -1301,7 +1314,7 @@ function PayablesView({
     } finally {
       setLoading(false);
     }
-  }, [showPaid]);
+  }, [limit, showPaid]);
 
   useEffect(() => {
     void reload();
@@ -1602,6 +1615,13 @@ function PayablesView({
           })}
         </ul>
       )}
+      {!loading ? (
+        <LoadMore
+          shown={payables.length}
+          limit={limit}
+          onMore={() => setLimit(moreRows(limit))}
+        />
+      ) : null}
 
       <form
         className="entry-form"

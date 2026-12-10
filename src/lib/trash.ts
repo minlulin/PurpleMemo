@@ -666,9 +666,15 @@ export function createTrashRepo(
     }
   }
 
-  async function list(): Promise<TrashListItem[]> {
+  /**
+   * Newest deletions first, at most `limit` of them (audit M8). The page grows
+   * the cap from "Show more"; unset answers the whole list, which is what the
+   * tests and the export paths ask for.
+   */
+  async function list(limit?: number): Promise<TrashListItem[]> {
     const rows = await driver.query<TrashItemRow>(
-      "SELECT * FROM trash_items ORDER BY deleted_at DESC, id DESC",
+      `SELECT * FROM trash_items ORDER BY deleted_at DESC, id DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+      limit !== undefined ? [limit] : undefined,
     );
     validateTrashPayload(rows);
     return rows.map((row) => {

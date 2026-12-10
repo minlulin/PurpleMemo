@@ -64,7 +64,12 @@ export function buildMatchQuery(input: string): string {
 export async function searchNotes(
   driver: DataDriver,
   input: string,
-  opts: { includeArchived?: boolean; collectionId?: number } = {},
+  opts: {
+    includeArchived?: boolean;
+    collectionId?: number;
+    /** Row cap, applied in SQL (audit M8). Unset answers every match. */
+    limit?: number;
+  } = {},
 ): Promise<NoteListRow[]> {
   const match = buildMatchQuery(input);
   if (match === "") return [];
@@ -80,12 +85,14 @@ export async function searchNotes(
     clauses.push("n.collection_id = ?");
     params.push(opts.collectionId);
   }
+  const cap = opts.limit !== undefined ? " LIMIT ?" : "";
+  if (opts.limit !== undefined) params.push(opts.limit);
   const sql = `
     SELECT n.id, n.title, substr(n.content, 1, ${LIST_CONTENT_CHARS}) AS content, n.tags, n.collection_id, n.pinned, n.archived, n.created_at, n.updated_at
     FROM notes_fts
     JOIN notes n ON n.id = notes_fts.rowid
     WHERE ${clauses.join(" AND ")}
-    ORDER BY rank, n.updated_at DESC, n.id DESC
+    ORDER BY rank, n.updated_at DESC, n.id DESC${cap}
   `;
   return driver.query<NoteListRow>(sql, params);
 }

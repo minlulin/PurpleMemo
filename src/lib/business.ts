@@ -481,15 +481,17 @@ export function createBusinessRepo(driver: DataDriver) {
       });
     },
 
-    async listJobs(status?: JobStatus): Promise<JobRow[]> {
-      return status
-        ? driver.query<JobRow>(
-            "SELECT * FROM jobs WHERE status = ? ORDER BY job_date DESC, id DESC",
-            [status],
-          )
-        : driver.query<JobRow>(
-            "SELECT * FROM jobs ORDER BY job_date DESC, id DESC",
-          );
+    /**
+     * Jobs, newest first, at most `limit` of them (audit M8). The page grows
+     * the cap from "Show more"; unset answers the whole list.
+     */
+    async listJobs(status?: JobStatus, limit?: number): Promise<JobRow[]> {
+      const where = status ? " WHERE status = ?" : "";
+      const params = status ? [status] : [];
+      return driver.query<JobRow>(
+        `SELECT * FROM jobs${where} ORDER BY job_date DESC, id DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+        limit !== undefined ? [...params, limit] : params,
+      );
     },
 
     /** Open jobs with remaining balance — the Receivable view. */
@@ -556,9 +558,14 @@ export function createBusinessRepo(driver: DataDriver) {
     },
 
     /** Paid/closed jobs — the read-only History view. */
-    async listHistory(): Promise<JobRow[]> {
+    /**
+     * Completed jobs, newest first, at most `limit` (audit M8). The history
+     * page grows the cap from "Show more"; unset answers the whole list.
+     */
+    async listHistory(limit?: number): Promise<JobRow[]> {
       return driver.query<JobRow>(
-        "SELECT * FROM jobs WHERE status = 'paid' ORDER BY job_date DESC, id DESC",
+        `SELECT * FROM jobs WHERE status = 'paid' ORDER BY job_date DESC, id DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+        limit !== undefined ? [limit] : undefined,
       );
     },
 
@@ -652,14 +659,15 @@ export function createBusinessRepo(driver: DataDriver) {
      * it. The unpaid list is the one the app reads, and it now seeks and comes
      * out ordered instead of seeking and sorting every row.
      */
-    async listPayables(includePaid = false): Promise<PayableRow[]> {
-      return includePaid
-        ? driver.query<PayableRow>(
-            "SELECT * FROM payables ORDER BY due_date NULLS LAST, id",
-          )
-        : driver.query<PayableRow>(
-            "SELECT * FROM payables WHERE paid = 0 ORDER BY due_date NULLS LAST, id",
-          );
+    async listPayables(
+      includePaid = false,
+      limit?: number,
+    ): Promise<PayableRow[]> {
+      const where = includePaid ? "" : " WHERE paid = 0";
+      return driver.query<PayableRow>(
+        `SELECT * FROM payables${where} ORDER BY due_date NULLS LAST, id${limit !== undefined ? " LIMIT ?" : ""}`,
+        limit !== undefined ? [limit] : undefined,
+      );
     },
 
     async createPayable(input: PayableInput): Promise<number> {

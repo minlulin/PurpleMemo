@@ -383,6 +383,57 @@ test("applying the same op list twice changes nothing the second time", async ()
   );
 });
 
+test("the apply prefetches aliases, held rows and tombstones once per table (M8)", async () => {
+  // Before this, every op asked three questions of the database — its alias,
+  // the row it holds, its tombstone — so a 200-op batch made hundreds of
+  // round trips. The reads are now one per table, whatever the op count.
+  const pair = await openPair();
+  const notes = createNotesRepo(pair.a.driver);
+  for (let i = 0; i < 3; i += 1) {
+    await notes.createNote({ title: `Prefetch ${i}`, content: "" });
+  }
+  const ops = await opsOf(pair.a);
+
+  const queries: string[] = [];
+  const runQuery = pair.b.driver.query;
+  const counting = {
+    ...pair.b.driver,
+    query: (async (sql: string, params?: unknown[]) => {
+      queries.push(sql);
+      return runQuery(sql, params);
+    }) as typeof pair.b.driver.query,
+  };
+  const statements = await applyOps(counting, {
+    peerId: await deviceOf(pair.a),
+    origin: "desktop",
+    ops,
+  });
+  await pair.b.driver.batch(statements);
+
+  const count = (pattern: RegExp) =>
+    queries.filter((sql) => pattern.test(sql)).length;
+  assert.equal(
+    count(/FROM sync_uid_aliases/),
+    1,
+    "one alias read for the batch, not one per op",
+  );
+  assert.equal(
+    count(/SELECT \* FROM "notes" WHERE uid IN/),
+    1,
+    "one held-row read for the batch, not one per op",
+  );
+  assert.equal(
+    count(/FROM sync_tombstones WHERE entity_table = \? AND entity_uid IN/),
+    1,
+    "one tombstone read for the batch, not one per op",
+  );
+  assert.equal(
+    count(/FROM "notes" WHERE uid = \?/),
+    0,
+    "no per-op held-row read is left",
+  );
+});
+
 test("every allowlisted table moves: UNLOCKED_TABLES matches SYNC_TABLES", () => {
   // Arena audit B1 (2026-12-09): the six Batch 4 money tables were on the
   // allowlist but missing here, so one desktop money write wedged sync.

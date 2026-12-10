@@ -127,6 +127,33 @@ test("readThumbBytes: a stored thumbnail reads back; a missing one rejects", asy
   ]);
 });
 
+test("readThumbBatch: one read for the group, absent thumbs left out", async () => {
+  // The grid made one round trip per tile; the batch is one read per group
+  // (audit M8). A photo with no stored thumbnail is simply absent, which the
+  // page answers by generating one.
+  const driver = createMockDriver({
+    results: [
+      [
+        { id: 4, rel_path: "photos/2026/10/aa.jpg" },
+        { id: 5, rel_path: "photos/2026/10/bb.jpg" },
+      ],
+    ],
+  });
+  const seen: string[][] = [];
+  driver.readPhotoThumbs = async (paths) => {
+    seen.push([...paths]);
+    return [Uint8Array.from([7]), undefined];
+  };
+  const gallery = createGalleryRepo(driver);
+  const found = await gallery.readThumbBatch([4, 5]);
+  assert.deepEqual([...found.keys()], [4]);
+  assert.deepEqual(seen, [["photos/2026/10/aa.jpg", "photos/2026/10/bb.jpg"]]);
+  assert.match(
+    String(driver.callsTo("query")[0]?.args[0]),
+    /WHERE id IN \(\?, \?\)/,
+  );
+});
+
 test("saveThumb writes the thumbnail against the photo's own path", async () => {
   const driver = createMockDriver({
     results: [[{ id: 4, rel_path: `photos/2026/10/${"a".repeat(64)}.jpg` }]],

@@ -47,7 +47,6 @@ import {
   type HeldConflictRow,
   LOCAL_FOREIGN_KEYS,
   NATURAL_KEYS,
-  readUidAlias,
   readVaultMetadata,
   splitVaultMetadata,
   uidAliasStatements,
@@ -161,6 +160,10 @@ interface StampRow {
 interface LocalRowStampRow extends StampRow {
   field_stamps: string;
 }
+
+/** The prefetch reads many rows at once, so they also carry their uid. */
+type RowStampRow = LocalRowStampRow & { entity_uid: string };
+type TombstoneRow = StampRow & { entity_uid: string };
 
 function toStamp(row: StampRow): VersionStamp {
   return { counter: row.counter, deviceId: row.device_id, opId: row.op_id };
@@ -466,14 +469,13 @@ type Identity =
 async function identityOf(
   driver: DataDriver,
   table: SyncTable,
-  op: PeerOp,
   fields: Record<string, unknown>,
+  /** Whether the batch's prefetch found this uid already held (M8). */
+  heldByUid: boolean,
 ): Promise<Identity> {
-  const [byUid] = await driver.query<{ one: number }>(
-    `SELECT 1 AS one FROM "${table}" WHERE uid = ?`,
-    [op.entity_uid],
-  );
-  if (byUid !== undefined) return { kind: "held" };
+  // The prefetch already answered "is this uid here?" — asking again was the
+  // third per-op read of every create.
+  if (heldByUid) return { kind: "held" };
 
   const key = NATURAL_KEYS[table];
   if (key === undefined) return { kind: "new" };
@@ -687,21 +689,143 @@ function foldAliasStatements(
 }
 
 /** Follow this device's resolutions to a uid nothing else outranks. */
-async function resolveUid(
-  driver: DataDriver,
+function resolveUid(
   aliases: UidAliases,
   table: SyncTable,
   uid: string,
-): Promise<string> {
+): string {
   let current = uid;
   for (let hop = 0; hop < 8; hop += 1) {
-    const cached = aliases.get(batchKey(table, current));
-    const winner = cached ?? (await readUidAlias(driver, table, current));
+    const winner = aliases.get(batchKey(table, current));
     if (winner === undefined || winner === current) return current;
-    aliases.set(batchKey(table, current), winner);
     current = winner;
   }
   return current;
+}
+
+/**
+ * Every alias row in one read, before the batch starts (audit M8).
+ *
+ * `resolveUid` used to ask the database once per op — and again per foreign
+ * key — so a 200-op batch made hundreds of identical lookups. The table holds
+ * one small row per fold, so one read replaces all of them; the map is then
+ * kept current by the batch's own folds, exactly as before.
+ */
+async function loadAllAliases(driver: DataDriver): Promise<UidAliases> {
+  const rows = await driver.query<{
+    entity_table: string;
+    loser_uid: string;
+    winner_uid: string;
+  }>("SELECT entity_table, loser_uid, winner_uid FROM sync_uid_aliases");
+  const aliases: UidAliases = new Map();
+  for (const row of rows) {
+    aliases.set(batchKey(row.entity_table, row.loser_uid), row.winner_uid);
+  }
+  return aliases;
+}
+
+/** What the batch preloaded: the row and the tombstone per (table, uid). */
+interface ApplyReads {
+  held: Map<string, HeldRow | undefined>;
+  tombstones: Map<string, VersionStamp | undefined>;
+}
+
+/** SQLite's bound-variable ceiling is far below a batch's op count. */
+const PREFETCH_CHUNK = 400;
+
+/**
+ * Read, per table and uid, what this device holds and what its tombstone says
+ * — in one query each instead of two per op (audit M8).
+ *
+ * Only the uids the batch names are read. A row reached by a natural-key fold
+ * is not in this map and falls back to the single read in `heldFor`.
+ */
+async function preloadReads(
+  driver: DataDriver,
+  ops: readonly PeerOp[],
+): Promise<ApplyReads> {
+  const reads: ApplyReads = { held: new Map(), tombstones: new Map() };
+  const byTable = new Map<SyncTable, Set<string>>();
+  for (const op of ops) {
+    const table = op.entity_table as SyncTable;
+    const uids = byTable.get(table) ?? new Set<string>();
+    uids.add(op.entity_uid);
+    byTable.set(table, uids);
+  }
+  for (const [table, uidSet] of byTable) {
+    const uids = [...uidSet];
+    for (let start = 0; start < uids.length; start += PREFETCH_CHUNK) {
+      const chunk = uids.slice(start, start + PREFETCH_CHUNK);
+      const marks = chunk.map(() => "?").join(", ");
+      const rows = await driver.query<Record<string, unknown>>(
+        `SELECT * FROM "${table}" WHERE uid IN (${marks})`,
+        chunk,
+      );
+      const stamps = await driver.query<RowStampRow>(
+        `SELECT entity_uid, counter, device_id, op_id, field_stamps FROM sync_row_stamps WHERE entity_table = ? AND entity_uid IN (${marks})`,
+        [table, ...chunk],
+      );
+      const stampOf = new Map(stamps.map((s) => [s.entity_uid, s]));
+      const tombs = await driver.query<TombstoneRow>(
+        `SELECT entity_uid, counter, device_id, op_id FROM sync_tombstones WHERE entity_table = ? AND entity_uid IN (${marks})`,
+        [table, ...chunk],
+      );
+      const tombOf = new Map(tombs.map((t) => [t.entity_uid, t]));
+      // D-4: the collector may have pruned a tombstone already, and the GC log
+      // is then the only record of the delete.
+      const pruned = chunk.filter((uid) => !tombOf.has(uid));
+      const logged =
+        pruned.length > 0
+          ? await driver.query<TombstoneRow>(
+              `SELECT entity_uid, counter, device_id, op_id FROM sync_tombstone_gc_log WHERE entity_table = ? AND entity_uid IN (${pruned.map(() => "?").join(", ")})`,
+              [table, ...pruned],
+            )
+          : [];
+      const logOf = new Map(logged.map((t) => [t.entity_uid, t]));
+      for (const uid of chunk) {
+        const key = batchKey(table, uid);
+        const row = rows.find((candidate) => candidate.uid === uid);
+        const stampRow = stampOf.get(uid);
+        reads.held.set(
+          key,
+          row === undefined
+            ? undefined
+            : {
+                row,
+                stamp: stampRow ? toStamp(stampRow) : undefined,
+                fieldStamps: stampRow ? stampsOf(stampRow.field_stamps) : {},
+              },
+        );
+        const tomb = tombOf.get(uid) ?? logOf.get(uid);
+        reads.tombstones.set(key, tomb ? toStamp(tomb) : undefined);
+      }
+    }
+  }
+  return reads;
+}
+
+/** The prefetched row for one record, or the single read when it is absent. */
+async function heldFor(
+  driver: DataDriver,
+  reads: ApplyReads,
+  table: SyncTable,
+  uid: string,
+): Promise<HeldRow | undefined> {
+  const key = batchKey(table, uid);
+  if (reads.held.has(key)) return reads.held.get(key);
+  return readHeld(driver, table, uid);
+}
+
+/** The prefetched tombstone for one record, or the single read when absent. */
+async function tombstoneFor(
+  driver: DataDriver,
+  reads: ApplyReads,
+  table: SyncTable,
+  uid: string,
+): Promise<VersionStamp | undefined> {
+  const key = batchKey(table, uid);
+  if (reads.tombstones.has(key)) return reads.tombstones.get(key);
+  return readTombstone(driver, table, uid);
 }
 
 /** What one op contributed: its effects, and the §13.2 copy it earned. */
@@ -878,6 +1002,7 @@ async function composeVaultOp(
   op: PeerOp,
   now: string,
   overlay: Map<string, BatchEntry>,
+  reads: ApplyReads,
   adopt: boolean,
 ): Promise<OpOutcome> {
   const table = "vault_items" as const;
@@ -892,14 +1017,14 @@ async function composeVaultOp(
       ? "held" in prior
         ? prior.held
         : undefined
-      : await readHeld(driver, table, op.entity_uid);
+      : await heldFor(driver, reads, table, op.entity_uid);
   const tombstone = adopt
     ? undefined
     : prior !== undefined
       ? "gone" in prior
         ? prior.gone
         : undefined
-      : await readTombstone(driver, table, op.entity_uid);
+      : await tombstoneFor(driver, reads, table, op.entity_uid);
 
   if (op.op === "delete") {
     if (tombstone !== undefined && tombstone.opId === op.op_id) {
@@ -971,7 +1096,6 @@ async function composeVaultOp(
  * a value, never an identity.
  */
 async function resolveParentUids(
-  driver: DataDriver,
   aliases: UidAliases,
   table: SyncTable,
   fields: Record<string, unknown>,
@@ -982,7 +1106,7 @@ async function resolveParentUids(
   for (const [field, parent] of Object.entries(parents)) {
     const value = fields[field];
     if (typeof value !== "string") continue;
-    const winner = await resolveUid(driver, aliases, parent, value);
+    const winner = resolveUid(aliases, parent, value);
     if (winner === value) continue;
     resolved ??= { ...fields };
     resolved[field] = winner;
@@ -1054,23 +1178,19 @@ async function composeOp(
   now: string,
   overlay: Map<string, BatchEntry>,
   aliases: UidAliases,
+  reads: ApplyReads,
   origin: Origin,
   adopt = false,
 ): Promise<OpOutcome> {
   const table = op.entity_table as SyncTable;
   if (table === "vault_items") {
-    return composeVaultOp(driver, op, now, overlay, adopt);
+    return composeVaultOp(driver, op, now, overlay, reads, adopt);
   }
   const stamp = opStamp(op);
   const delivered = parseFieldStamps(op);
   // A payload names its parents by uid, and a uid this batch has folded is a
   // loser: resolve it to the winner before anything is composed with it.
-  const fields = await resolveParentUids(
-    driver,
-    aliases,
-    table,
-    parsePayload(op),
-  );
+  const fields = await resolveParentUids(aliases, table, parsePayload(op));
   const key = batchKey(table, op.entity_uid);
   const prior = overlay.get(key);
 
@@ -1082,13 +1202,13 @@ async function composeOp(
       ? "held" in prior
         ? prior.held
         : undefined
-      : await readHeld(driver, table, op.entity_uid);
+      : await heldFor(driver, reads, table, op.entity_uid);
   const tombstone =
     prior !== undefined
       ? "gone" in prior
         ? prior.gone
         : undefined
-      : await readTombstone(driver, table, op.entity_uid);
+      : await tombstoneFor(driver, reads, table, op.entity_uid);
 
   if (op.op === "delete") {
     if (tombstone !== undefined && tombstone.opId === op.op_id) {
@@ -1135,7 +1255,12 @@ async function composeOp(
     if (op.op !== "create") {
       return droppedOpOutcome(op, fields, ABSENT_ROW_COPY_LABEL);
     }
-    const identity = await identityOf(driver, table, op, fields);
+    const identity = await identityOf(
+      driver,
+      table,
+      fields,
+      held !== undefined,
+    );
     // §7.2: a create for a record this device already holds BY UID writes
     // nothing — that delivery is the same write arriving twice.
     if (identity.kind === "held") return EMPTY_OUTCOME;
@@ -1144,7 +1269,7 @@ async function composeOp(
       // `id` never changes, so every child already written against it stays
       // attached — and a child op that names the incoming uid now resolves,
       // because that uid is the row's from here on.
-      const held = await readHeld(driver, table, identity.localUid);
+      const held = await heldFor(driver, reads, table, identity.localUid);
       if (held !== undefined) {
         // Ruling 1 (Phase C exit gate): the surviving uid is the §4 winner's.
         // Both devices compare these same two stamps and reach the same answer,
@@ -1279,8 +1404,13 @@ export async function applyOps(
   let highestCounter = 0;
 
   const overlay = new Map<string, BatchEntry>();
-  /** Ruling 1's decisions so far: loser uid → winner uid, per table. */
-  const aliases: UidAliases = new Map();
+  /**
+   * Ruling 1's decisions so far: loser uid → winner uid, per table. Loaded
+   * whole, and the batch's own folds join it (audit M8).
+   */
+  const aliases: UidAliases = await loadAllAliases(driver);
+  /** What this device holds and its tombstones, for every uid the batch names. */
+  const reads: ApplyReads = await preloadReads(driver, ops);
   /**
    * The password generation this device holds (§12.3 decision 1), read at most
    * once per batch — only a batch carrying vault ops needs it.
@@ -1347,7 +1477,7 @@ export async function applyOps(
 
     // An op naming a uid this batch has already folded is an op about the
     // winner: the loser uid is only the name the sender still had for it.
-    const foldedUid = await resolveUid(driver, aliases, table, op.entity_uid);
+    const foldedUid = resolveUid(aliases, table, op.entity_uid);
     const effective: PeerOp =
       foldedUid === op.entity_uid ? op : { ...op, entity_uid: foldedUid };
 
@@ -1357,6 +1487,7 @@ export async function applyOps(
       now,
       overlay,
       aliases,
+      reads,
       origin,
       adopt,
     );

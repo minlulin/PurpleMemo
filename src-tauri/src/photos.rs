@@ -162,6 +162,36 @@ pub fn thumb_rel_path(rel_path: &str) -> Result<String, Refusal> {
     Ok(format!("{dir}/{hash}.thumb.jpg"))
 }
 
+/// Standard base64 with padding — what `atob` decodes.
+///
+/// The batch thumbnail read sends many small images in one JSON reply, and a
+/// JSON array of numbers would cost about four bytes per image byte. No base64
+/// crate is in the tree for one table and four lines of arithmetic, so this is
+/// written here and pinned by its own test.
+pub fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
+        let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            ALPHABET[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
 /// The largest file these reads will load: the same 25 MiB ceiling a save
 /// accepts, so a file that reached disk by any other route cannot turn a read
 /// into an unbounded allocation.
@@ -305,6 +335,18 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    /// The batch thumbnail read sends base64, and the WebView decodes it with
+    /// `atob` — so the alphabet and the padding have to be the standard ones.
+    #[test]
+    fn base64_matches_the_standard_vectors() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+        assert_eq!(base64_encode(&[0xff, 0x00, 0x80]), "/wCA");
+    }
 
     struct TempDir(PathBuf);
 

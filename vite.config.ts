@@ -16,8 +16,12 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              // The English catalogue and the shared lookup. The Burmese half
+              // (`*.my.ts` + `myCatalogues.ts`) is deliberately NOT here: it is
+              // a dynamic import, so it becomes its own chunk and an English
+              // install never downloads it (audit M7).
               name: "i18n",
-              test: /[\\/]src[\\/]lib[\\/]i18n(\.ts|[\\/])/,
+              test: /[\\/]src[\\/]lib[\\/]i18n(\.ts|[\\/](?!.*\.my\.ts$|myCatalogues\.ts$))/,
             },
             {
               name: "vendor-react",

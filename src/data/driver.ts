@@ -103,6 +103,21 @@ function photoSourceHeader(sourceRelPath: string): string {
   return sourceRelPath;
 }
 
+/**
+ * A base64 reply from the batch thumbnail read, decoded to bytes.
+ *
+ * `atob` is the WebView's own decoder; `node --test` has had it as a global
+ * since Node 16, so the same helper runs in both places.
+ */
+function base64ToBytes(encoded: string): Uint8Array {
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
 /** One result row: column name -> JSON value (blob -> array of byte numbers). */
 export type Row = Record<string, unknown>;
 
@@ -401,6 +416,15 @@ export interface DataDriver {
    * one and `savePhotoThumb` it".
    */
   readPhotoThumb(sourceRelPath: string): Promise<Uint8Array>;
+  /**
+   * Many thumbnails in one round trip (audit M8), aligned with the input: an
+   * entry is `undefined` when no thumbnail is stored for that path. Optional
+   * so a test double that answers only the single read still works; the
+   * gallery falls back to one read per photo when it is absent.
+   */
+  readPhotoThumbs?(
+    sourceRelPaths: readonly string[],
+  ): Promise<(Uint8Array | undefined)[]>;
   /**
    * Save a thumbnail, addressed by the SOURCE photo's relative path.
    *
@@ -735,6 +759,14 @@ export function createTauriDriver(): DataDriver & PairingDriver {
       new Uint8Array(
         await invoke<ArrayBuffer>("photo_read_thumb", { sourceRelPath }),
       ),
+    readPhotoThumbs: async (sourceRelPaths) => {
+      const encoded = await invoke<(string | null)[]>("photo_read_thumbs", {
+        sourceRelPaths: [...sourceRelPaths],
+      });
+      return encoded.map((base64) =>
+        base64 === null ? undefined : base64ToBytes(base64),
+      );
+    },
     savePhotoThumb: async (sourceRelPath, bytes, lease) => {
       const sourceHeader = photoSourceHeader(sourceRelPath);
       return invoke("photo_save_thumb", bytes, {

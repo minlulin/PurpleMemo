@@ -23,6 +23,8 @@ export const myRust: Record<keyof typeof enRust, string> = {
   "rust.error.photoPath":
     "ထိုသည် Purple Memo ရေးခဲ့သော ဓာတ်ပုံလမ်းကြောင်း မဟုတ်ပါ — {path}",
   "rust.error.photoRead": "ဓာတ်ပုံကို ဖတ်၍ မရပါ — {detail}",
+  "rust.error.photoThumbBatch":
+    "တစ်ကြိမ်တည်း ဓာတ်ပုံငယ် အလွန်များစွာ တောင်းထားသည် — {count} ခု (ကန့်သတ်ချက် {limit} ခု)။",
   "rust.error.photoWrite": "ဓာတ်ပုံကို သိမ်း၍ မရပါ — {detail}",
   "rust.error.photoDelete": "ဓာတ်ပုံကို ဖျက်၍ မရပါ — {detail}",
   "rust.error.desktopOnly": "Purple Memo ၏ ဤအပိုင်းသည် ကွန်ပျူတာ အက်ပ်တွင်သာ ရှိသည်။",

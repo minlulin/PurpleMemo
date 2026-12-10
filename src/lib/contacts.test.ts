@@ -2,17 +2,16 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import type { DataDriver } from "../data/driver.ts";
 import { createMockDriver } from "../data/mock-driver.ts";
 import {
   birthdayLabel,
   contactInitial,
   createContactsRepo,
   normalizeMonthDay,
-  searchContacts,
   upcomingBirthday,
 } from "./contacts.ts";
 import { formatBirthday } from "./format.ts";
-import type { ContactRow } from "./types.ts";
 
 test("upcomingBirthday: within the window, same year", () => {
   assert.equal(upcomingBirthday("1990-10-20", "2026-10-10", 14), true);
@@ -199,47 +198,31 @@ test("normalizeMonthDay: rejects impossible or malformed values", () => {
   assert.equal(normalizeMonthDay(""), null);
 });
 
-test("searchContacts: case-insensitive match on name/address/notes", () => {
-  const rows: ContactRow[] = [
-    {
-      id: 1,
-      name: "Aye Chan",
-      address: "12 Main St",
-      birthday: null,
-      notes: "works at the market",
-      created_at: "2026-10-01",
-      org: "",
-      title: "",
-      nickname: "",
-      photo: "",
-    },
-    {
-      id: 2,
-      name: "Ko Ko",
-      address: "3 River Rd",
-      birthday: "10-20",
-      notes: "dentist",
-      created_at: "2026-10-01",
-      org: "",
-      title: "",
-      nickname: "",
-      photo: "",
-    },
-  ];
-  assert.deepEqual(
-    searchContacts(rows, "  main ").map((c) => c.id),
-    [1],
-  );
-  assert.deepEqual(
-    searchContacts(rows, "DENTIST").map((c) => c.id),
-    [2],
-  );
-  assert.deepEqual(searchContacts(rows, "nobody"), []);
-  assert.deepEqual(
-    searchContacts(rows, "").map((c) => c.id),
-    [1, 2],
-    "blank query lists all",
-  );
+test("searchContactsIn: one LIKE per searched field and a bounded read", async () => {
+  // The directory search moved into SQL so a paged list can still search the
+  // whole table (audit M8). This pins the shape the page relies on: the three
+  // fields it used to filter in memory, one lowered pattern, and the LIMIT the
+  // page passes.
+  const calls: { sql: string; params?: unknown[] }[] = [];
+  const base = createMockDriver({ results: [[{ id: 1 }]] });
+  const runQuery = base.query;
+  const driver: DataDriver = {
+    ...base,
+    query: (async (sql: string, params?: unknown[]) => {
+      calls.push({ sql, params });
+      return runQuery(sql, params);
+    }) as DataDriver["query"],
+  };
+  const repo = createContactsRepo(driver);
+  const rows = await repo.searchContactsIn("  MAIN ", 25);
+  assert.deepEqual(rows, [{ id: 1 }]);
+  const call = calls.at(0);
+  assert.ok(call, "the search must read through the driver");
+  assert.match(call.sql, /lower\(name\) LIKE \?/);
+  assert.match(call.sql, /lower\(address\) LIKE \?/);
+  assert.match(call.sql, /lower\(notes\) LIKE \?/);
+  assert.match(call.sql, /ORDER BY name, id LIMIT \?$/);
+  assert.deepEqual(call.params, ["%main%", "%main%", "%main%", 25]);
 });
 
 // `birthdayLabel` grew a second implementation, so the

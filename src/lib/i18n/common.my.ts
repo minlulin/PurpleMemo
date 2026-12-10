@@ -8,6 +8,7 @@ export const myCommon: Record<keyof typeof enCommon, string> = {
   "common.save": "သိမ်းမည်",
   "common.saveChanges": "ပြောင်းလဲမှုများ သိမ်းမည်",
   "common.cancelEdit": "ပြင်ဆင်မှု ပယ်ဖျက်",
+  "common.showMore": "နောက်ထပ် ပြမည်",
   "common.none": "မရှိ",
   "common.moveToTrash": "အမှိုက်ပုံးသို့ ပို့မည်",
   "common.close": "ပိတ်မည်",

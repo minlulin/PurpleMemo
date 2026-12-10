@@ -21,6 +21,7 @@ import {
   IconSearch,
 } from "../components/icons.tsx";
 import { LinksSection } from "../components/LinksSection.tsx";
+import { LoadMore } from "../components/LoadMore.tsx";
 import {
   MarkdownDocument,
   markdownComponents,
@@ -62,6 +63,7 @@ import {
   type NotesViewMode,
   toggleViewMode,
 } from "../lib/notesView.ts";
+import { LIST_PAGE_SIZE, moreRows } from "../lib/paging.ts";
 import { SEARCH_DEBOUNCE_MS } from "../lib/searchContract.ts";
 import { BUILT_IN_TEMPLATES, seedContent } from "../lib/templates.ts";
 import type { CollectionRow, LinkableEntity, NoteRow } from "../lib/types.ts";
@@ -380,6 +382,8 @@ export default function NotesPage(p: NotesPageProps) {
     "all",
   );
   const [notes, setNotes] = useState<NoteRow[]>([]);
+  // Bounded browse read (audit M8): one page per read, grown by "Show more".
+  const [limit, setLimit] = useState(LIST_PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   // What the loader actually queries. Typing updates `search` on every
@@ -620,10 +624,12 @@ export default function NotesPage(p: NotesPageProps) {
           ? notesRepo.search(searchTerm, {
               includeArchived: showArchived,
               collectionId,
+              limit,
             })
           : notesRepo.listNotes({
               collectionId,
               includeArchived: showArchived,
+              limit,
             });
       // Parallelize the two independent reads instead of awaiting them in
       // sequence (perf: cold load no longer waits for collections first).
@@ -639,7 +645,7 @@ export default function NotesPage(p: NotesPageProps) {
     } finally {
       if (listGuard.isCurrent(token)) setLoading(false);
     }
-  }, [activeCollection, listGuard, searchTerm, showArchived]);
+  }, [activeCollection, limit, listGuard, searchTerm, showArchived]);
 
   // Debounce: the first keystroke schedules the query, later keystrokes
   // cancel and reschedule it, and a pause of SEARCH_DEBOUNCE_MS settles the
@@ -1235,6 +1241,11 @@ export default function NotesPage(p: NotesPageProps) {
             <ul className="note-list" aria-label={t("notes.noteListAria")}>
               {listBody}
             </ul>
+            <LoadMore
+              shown={notes.length}
+              limit={limit}
+              onMore={() => setLimit(moreRows(limit))}
+            />
             <div className="editor-and-links">
               <section
                 className="editor-pane animate-fade-in"

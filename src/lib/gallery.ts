@@ -438,6 +438,46 @@ export function createGalleryRepo(driver: DataDriver) {
       return driver.readPhotoThumb(photo.rel_path);
     },
 
+    /**
+     * The stored thumbnails for many photos in one round trip (audit M8).
+     *
+     * One IPC call for the whole group, not one per tile: the grid used to
+     * make a round trip per photo on every visit. A photo with no stored
+     * thumbnail is simply absent from the answer, which is the same fact
+     * `readThumbBytes` rejects with, and the caller generates one.
+     */
+    async readThumbBatch(
+      ids: readonly number[],
+    ): Promise<Map<number, Uint8Array>> {
+      const found = new Map<number, Uint8Array>();
+      if (ids.length === 0) return found;
+      // Ids come from the list the grid is drawing, never from input, but they
+      // are still bound rather than interpolated.
+      const rows = await driver.query<{ id: number; rel_path: string }>(
+        `SELECT id, rel_path FROM photos WHERE id IN (${ids.map(() => "?").join(", ")})`,
+        [...ids],
+      );
+      if (rows.length === 0) return found;
+      if (driver.readPhotoThumbs === undefined) {
+        // A test double with only the single read: same answer, more calls.
+        for (const row of rows) {
+          const bytes = await driver
+            .readPhotoThumb(row.rel_path)
+            .catch(() => undefined);
+          if (bytes !== undefined) found.set(row.id, bytes);
+        }
+        return found;
+      }
+      const blobs = await driver.readPhotoThumbs(
+        rows.map((row) => row.rel_path),
+      );
+      rows.forEach((row, index) => {
+        const bytes = blobs[index];
+        if (bytes !== undefined) found.set(row.id, bytes);
+      });
+      return found;
+    },
+
     /** Persist a thumbnail the page generated (canvas downscale). */
     async saveThumb(id: number, bytes: Uint8Array): Promise<void> {
       const photo = await this.getPhoto(id);

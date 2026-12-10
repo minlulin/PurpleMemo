@@ -6,6 +6,7 @@ export const enCommon = {
   "common.save": "Save",
   "common.saveChanges": "Save changes",
   "common.cancelEdit": "Cancel edit",
+  "common.showMore": "Show more",
   "common.none": "None",
   "common.moveToTrash": "Move to Trash",
   "common.close": "Close",

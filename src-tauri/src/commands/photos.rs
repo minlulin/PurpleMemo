@@ -133,6 +133,46 @@ pub async fn photo_read_thumb(
     .map_err(|e| Refusal::from(e.to_string()))?
 }
 
+/// The most thumbnails one read may carry (audit M8). The grid asks in small
+/// groups; a larger request is a caller bug, and refusing it keeps one reply
+/// from holding a whole library in memory.
+const MAX_THUMBS_PER_READ: usize = 32;
+
+/// Read several thumbnails in ONE round trip (audit M8).
+///
+/// The grid used to issue one `photo_read_thumb` per tile, so a library of a
+/// few thousand photos meant a few thousand round trips on every visit. Each
+/// entry here is the thumbnail as base64, or `None` when none is stored (or it
+/// cannot be read) — the caller then generates one from the full bytes, which
+/// is exactly what `photo_read_thumb`'s refusal told it to do.
+///
+/// JSON rather than a raw body: a raw body is one blob, and this reply is many
+/// small ones. Base64 costs a third more bytes and keeps the reply one message.
+#[tauri::command]
+pub async fn photo_read_thumbs(
+    app: tauri::AppHandle,
+    source_rel_paths: Vec<String>,
+) -> CmdResult<Vec<Option<String>>> {
+    if source_rel_paths.len() > MAX_THUMBS_PER_READ {
+        return Err(Refusal::new("rust.error.photoThumbBatch")
+            .with("count", source_rel_paths.len().to_string())
+            .with("limit", MAX_THUMBS_PER_READ.to_string()));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        Ok(source_rel_paths
+            .iter()
+            .map(|path| {
+                photos::read_thumb(&state.data_dir, path)
+                    .ok()
+                    .map(|bytes| photos::base64_encode(&bytes))
+            })
+            .collect::<Vec<Option<String>>>())
+    })
+    .await
+    .map_err(|e| Refusal::from(e.to_string()))?
+}
+
 /// Store the thumbnail of a photo (raw bytes; the source photo path travels
 /// in the `x-photo-source` header). Returns the derived thumbnail path.
 ///

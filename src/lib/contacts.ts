@@ -134,32 +134,37 @@ export function contactInitial(name: string): string {
   return "?";
 }
 
-/**
- * Case-insensitive contact filter over name, address and notes (tags live in
- * their own table and are not loaded here — the search box filters the list
- * that is already on screen). A blank query returns everything unchanged.
- */
-export function searchContacts(
-  contacts: ContactRow[],
-  query: string,
-): ContactRow[] {
-  const q = query.trim().toLowerCase();
-  if (q.length === 0) return contacts;
-  return contacts.filter((c) =>
-    [c.name, c.address, c.notes].some((field) =>
-      field.toLowerCase().includes(q),
-    ),
-  );
-}
-
 export function createContactsRepo(
   driver: DataDriver,
   trash = createTrashRepo(driver),
 ) {
   return {
     // -- Contacts ------------------------------------------------------------------
-    async listContacts(): Promise<ContactRow[]> {
-      return driver.query<ContactRow>("SELECT * FROM contacts ORDER BY name");
+    async listContacts(limit?: number): Promise<ContactRow[]> {
+      return driver.query<ContactRow>(
+        `SELECT * FROM contacts ORDER BY name, id${limit !== undefined ? " LIMIT ?" : ""}`,
+        limit !== undefined ? [limit] : undefined,
+      );
+    },
+
+    /**
+     * The directory search, in SQL so a bounded page can still search the whole
+     * table (audit M8). It filters exactly the three fields `searchContacts`
+     * filters — name, address, notes — and keeps the same name order.
+     */
+    async searchContactsIn(
+      query: string,
+      limit?: number,
+    ): Promise<ContactRow[]> {
+      const pattern = `%${query.trim().toLowerCase()}%`;
+      return driver.query<ContactRow>(
+        `SELECT * FROM contacts
+          WHERE lower(name) LIKE ? OR lower(address) LIKE ? OR lower(notes) LIKE ?
+          ORDER BY name, id${limit !== undefined ? " LIMIT ?" : ""}`,
+        limit !== undefined
+          ? [pattern, pattern, pattern, limit]
+          : [pattern, pattern, pattern],
+      );
     },
 
     async getContact(id: number): Promise<ContactRow | undefined> {

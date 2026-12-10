@@ -2161,3 +2161,19 @@ UPDATE wallets SET uid = lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) |
 UPDATE expense_categories SET uid = lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random() % 4)), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))) WHERE uid IS NULL;
 UPDATE income_categories SET uid = lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random() % 4)), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))) WHERE uid IS NULL;
 "#;
+
+#[cfg(test)]
+mod sync_table_list_tests {
+    use super::SYNCED_TABLES;
+
+    /// The pairing table order is checked in as `docs/sync-tables.json` and
+    /// read by the TypeScript suite too (Ember audit M9). A table added on one
+    /// side of the pairing now fails a check instead of drifting silently.
+    #[test]
+    fn synced_tables_match_the_checked_in_list() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/sync-tables.json");
+        let text = std::fs::read_to_string(path).expect("docs/sync-tables.json is readable");
+        let names: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
+        assert_eq!(SYNCED_TABLES.to_vec(), names);
+    }
+}

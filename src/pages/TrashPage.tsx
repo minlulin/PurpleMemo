@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { IconSpinner, IconTrash } from "../components/icons.tsx";
+import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
@@ -9,6 +10,7 @@ import { trashRepo } from "../data/app.ts";
 import { errText } from "../lib/errors.ts";
 import { formatDateTime, formatNumber } from "../lib/format.ts";
 import type { MessageKey } from "../lib/i18n.ts";
+import { LIST_PAGE_SIZE, moreRows } from "../lib/paging.ts";
 import {
   TRASH_MAX_ITEMS,
   TRASH_RETENTION_DAYS,
@@ -30,6 +32,9 @@ export default function TrashPage() {
   const t = useT();
   const locale = useLocale();
   const [items, setItems] = useState<TrashListItem[]>([]);
+  // Bounded browse read (audit M8): the page grows the cap, it never hides a
+  // row behind it.
+  const [limit, setLimit] = useState(LIST_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,14 +42,14 @@ export default function TrashPage() {
 
   const reload = useCallback(async () => {
     try {
-      setItems(await trashRepo.list());
+      setItems(await trashRepo.list(limit));
       setError(null);
     } catch (cause) {
       setError(errText(cause));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [limit]);
 
   useEffect(() => {
     void reload();
@@ -166,6 +171,13 @@ export default function TrashPage() {
           ))}
         </ul>
       )}
+      {!loading && items.length > 0 ? (
+        <LoadMore
+          shown={items.length}
+          limit={limit}
+          onMore={() => setLimit(moreRows(limit))}
+        />
+      ) : null}
     </div>
   );
 }

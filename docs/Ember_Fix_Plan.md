@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status (2026-12-10):** Phase 0, Phase 1, all of Phase 2 (P2-1 to P2-5) are **done**. Phase 3 (M15 device proof) is left to the owner with the Redmi. In Phase 4, P4-1, P4-2, P4-3, P4-4, P4-6 (guard only) and P4-7 are **done**; **P4-5 (M8/M9 performance) is partly done** — the Dashboard drafting pass and the one checked-in table list are in; the four lists' paging/virtualization and the batched gallery thumbnails are not (each is a visual or IPC change that needs its own review). Each finished item starts with `[DONE]` and names what was changed and what was run.
+**Status (2026-12-10):** Phase 0, Phase 1, all of Phase 2 (P2-1 to P2-5) are **done**. Phase 3 (M15 device proof) is left to the owner with the Redmi. In Phase 4, P4-1, P4-2, P4-3, P4-4, P4-6 (guard only) and P4-7 are **done**; **P4-5 (M8/M9 performance) is done** — bounded paging on the four lists, batched gallery thumbnails, the Dashboard drafting pass off the read path, and the sync apply's per-op reads replaced by one prefetch per table. Each finished item starts with `[DONE]` and names what was changed and what was run.
 
 ---
 
@@ -167,12 +167,16 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - **Measured (Vite build, before → after):** startup `app` chunk 437.57 kB / 137.35 kB gzip → 122.35 kB / 34.67 kB gzip; entry `index` chunk 70.14 kB / 19.54 kB gzip → 59.31 kB / 16.71 kB gzip; the i18n chunk 367.26 kB / 74.03 kB gzip → 120.65 kB / 35.16 kB gzip. Burmese is a 248.45 kB / 41.90 kB gzip chunk that only a Burmese install loads. `index.html` no longer preloads the `app` or `vendor-crypto-zip` chunks.
 - **Checked:** `npm run typecheck`, `npx biome check` (438 files), `npm test` — 1546 pass, 0 fail (7 test files now `await loadLocaleCatalogue("my")` before their Burmese assertions), `node scripts/dead-code.mjs`, `node scripts/token-lint.mjs`, `node scripts/check-references.mjs`, `npm run build`.
 
-**P4-5 M8 / M9 (performance) — partly done**
-- Add `LIMIT` + virtualization to notes, contacts, trash, business lists. **NOT DONE.** A `LIMIT` without paging or virtualization hides rows, and a virtualized list is a visual change I cannot check here. It needs its own change and a look at each of the four lists.
-- Batch gallery thumbnails into one call. **NOT DONE.** It is a new raw-body Rust command plus the grid's object-URL bookkeeping, and it changes the IPC surface on the eve of a release build.
-- Move `draftDueSchedules` out of the Dashboard read path. **DONE.** The Dashboard's `reload()` now reads `listPendingDrafts()` with the other reads, and the drafting pass runs after those reads have painted: it re-reads the draft list only when it actually drafted something. The drafts still appear in the same open (owner decision D1). The read path no longer holds the first paint for a write. The card itself is unchecked visually — the change is in `DashboardPage.tsx`'s `reload()`.
-- Sync apply: batch the N+1 reads, add the alias cache, pin all table lists from one checked-in JSON. **Alias cache and N+1 batching were already in place** (`UidAliases` in `engine.ts`, one alias query per pass in `mobilePairing.ts`); the remaining per-op `resolveUid` reads are unchanged. **Table lists are now pinned:** `docs/sync-tables.json` holds the 30 names in parents-first order, and BOTH suites read it — `store.test.ts` compares `SYNC_TABLES` and the parsed `SYNCED_TABLES` against it, and a new `schema.rs` test compares `SYNCED_TABLES` against the same file.
-- **Checked:** `node --test src/lib/sync/store.test.ts` — 31 pass; `cargo test --lib` — 365 pass, 2 ignored, including `schema::sync_table_list_tests::synced_tables_match_the_checked_in_list`; `cargo fmt --check`; `npm run typecheck`; `npx biome check`; `npm test` — 1546 pass; `node scripts/dead-code.mjs`, `node scripts/token-lint.mjs`, `node scripts/check-references.mjs`; `npm run build`.
+**P4-5 M8 / M9 (performance) — [DONE]**
+- Add `LIMIT` + virtualization to notes, contacts, trash, business lists.
+- Batch gallery thumbnails into one call.
+- Move `draftDueSchedules` out of the Dashboard read path.
+- Sync apply: batch the N+1 reads, add the alias cache, pin all table lists from one checked-in JSON.
+- **Done — bounded lists:** `LIST_PAGE_SIZE = 50` in `src/lib/paging.ts`, and each repo read takes an optional row cap: `notes.listNotes`/`notes.search` (SQL `LIMIT`), `contacts.listContacts`, `contacts.searchContactsIn` (new; the directory search is now SQL over name/address/notes so a page still searches the whole table instead of the rows it happens to hold), `trash.list`, `business.listJobs`/`listPayables`/`listHistory`. A shared `LoadMore` control grows the cap by one page and hides itself when the read came back short, so no row is hidden. The four pages (Notes, Contacts, Trash, the Business history and payables lists) pass the cap and render the control. This is paging by a growing cap, not virtualization — the plan allowed either, and a growing cap needs no row-height assumptions.
+- **Done — gallery thumbnails:** a new `photo_read_thumbs` command answers up to 32 thumbnails in one reply (base64 entries, `null` where none is stored). The grid now reads in groups of eight (`THUMB_BATCH_SIZE`) instead of one IPC read per tile, and a tile with no stored thumbnail still generates one from the full bytes and saves it. `driver.readPhotoThumbs` is optional, so the single-read path and every existing test double still work. Rust's own base64 encoder is pinned by `photos::tests::base64_matches_the_standard_vectors`.
+- **Done — Dashboard drafting:** `reload()` reads `listPendingDrafts()` with the other reads and runs `draftDueSchedules` after the reads have painted, re-reading the draft list only when it drafted something. The drafts still appear in the same open (owner decision D1).
+- **Done — sync apply reads:** the batch now loads every alias row once (`loadAllAliases`), then preloads the held row and the tombstone (plus its GC-log fallback) for every uid the batch names, one query per table (`preloadReads`). Per-op alias, held-row and tombstone reads are gone; `identityOf` reuses the prefetched answer instead of asking again. The remaining per-op reads are the natural-key lookup on a create and the parent-existence check. The alias cache was already in `engine.ts`; the table list is pinned in `docs/sync-tables.json`, read by `store.test.ts` (against `SYNC_TABLES` and the parsed `SYNCED_TABLES`) and by a `schema.rs` test.
+- **Checked:** `npm run verify` — pass (lint, token-lint, dead-code, typecheck, 1547 JS tests, 367 Rust tests, clippy, fmt, Android target, build). New tests: the apply's read counts (`engine.test.ts`: one alias read, one held-row read, one tombstone read, zero per-op uid reads for a three-op batch), the batched thumbnail read (`gallery.test.ts`), the SQL contact search (`contacts.test.ts`), the base64 vectors (Rust). The “Show more” buttons themselves were not viewed — no app was launched.
 
 **P4-6 M13 — partly done**
 - Add jsdom + testing-library and one rendering suite for the two main editors.
@@ -198,7 +202,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
 | 5 | M2, M3, M5, M12 | days | no | **DONE** |
-| 6 | M7–M14 backlog | scheduled work | no | M7, M10, M11, M13 (guard), M14 done; M8, M9 partly done |
+| 6 | M7–M14 backlog | scheduled work | no | M7, M8, M9, M10, M11, M13 (guard), M14 done |
 
 ## 4. Checks to run after each phase
 

@@ -22,6 +22,8 @@ export const enRust = {
     "That photo date is not one Purple Memo writes: {value}",
   "rust.error.photoPath": "That is not a photo path Purple Memo wrote: {path}",
   "rust.error.photoRead": "The photo could not be read: {detail}",
+  "rust.error.photoThumbBatch":
+    "Too many thumbnails were asked for at once: {count} (the limit is {limit}).",
   "rust.error.photoWrite": "The photo could not be saved: {detail}",
   "rust.error.photoDelete": "The photo could not be deleted: {detail}",
   "rust.error.desktopOnly":

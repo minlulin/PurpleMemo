@@ -192,6 +192,7 @@ pub fn run() {
             commands::photo_save,
             commands::photo_read,
             commands::photo_read_thumb,
+            commands::photo_read_thumbs,
             commands::photo_save_thumb,
             commands::photo_delete,
             commands::db_key_save,

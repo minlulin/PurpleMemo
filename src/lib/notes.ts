@@ -40,7 +40,8 @@ export interface NoteFilter {
   /**
    * Row cap, applied in SQL. The LAN share only publishes 20 excerpts, so it
    * asks for 20 rows instead of loading every note body and discarding the
-   * rest. Browsing leaves it unset.
+   * rest. Browsing passes `LIST_PAGE_SIZE` and grows it from "Show more"
+   * (audit M8).
    */
   limit?: number;
   /**
@@ -593,7 +594,12 @@ export function createNotesRepo(
      */
     async search(
       input: string,
-      opts: { includeArchived?: boolean; collectionId?: number } = {},
+      opts: {
+        includeArchived?: boolean;
+        collectionId?: number;
+        /** Row cap, applied in SQL (audit M8). */
+        limit?: number;
+      } = {},
     ): Promise<NoteListRow[]> {
       return searchNotes(driver, input, opts);
     },

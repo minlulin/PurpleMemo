@@ -15,6 +15,7 @@ import {
   IconUpload,
 } from "../components/icons.tsx";
 import { LinksSection } from "../components/LinksSection.tsx";
+import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
@@ -24,13 +25,14 @@ import {
   birthdayLabel,
   contactInitial,
   normalizeMonthDay,
-  searchContacts,
 } from "../lib/contacts.ts";
 import { readImportFile } from "../lib/csv.ts";
 import { isValidISODate } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import { createLoadGuard } from "../lib/loads.ts";
+import { LIST_PAGE_SIZE, moreRows } from "../lib/paging.ts";
+import { SEARCH_DEBOUNCE_MS } from "../lib/searchContract.ts";
 import type {
   ContactChannelKind,
   ContactChannelRow,
@@ -137,6 +139,10 @@ export default function ContactsPage(p: ContactsPageProps) {
     tags: string[];
   } | null>(null);
   const [search, setSearch] = useState("");
+  /** The debounced query the read uses; `search` is what the box shows. */
+  const [query, setQuery] = useState("");
+  /** Bounded browse read (audit M8): grown by "Show more", never a hidden row. */
+  const [limit, setLimit] = useState(LIST_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
@@ -191,14 +197,21 @@ export default function ContactsPage(p: ContactsPageProps) {
 
   const reload = useCallback(async () => {
     try {
-      setContacts(await contactsRepo.listContacts());
+      // The search runs in SQL over the whole table, so a bounded page still
+      // searches every contact (audit M8) — a filter over the loaded page
+      // would report "no match" for a contact on a later page.
+      setContacts(
+        query.length > 0
+          ? await contactsRepo.searchContactsIn(query, limit)
+          : await contactsRepo.listContacts(limit),
+      );
       setError(null);
     } catch (e) {
       setError(errText(e));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [limit, query]);
 
   /**
    * Refresh the open contact.
@@ -246,6 +259,15 @@ export default function ContactsPage(p: ContactsPageProps) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // One debounced query for the read: typing must not fire a search per key.
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setQuery(search.trim()),
+      SEARCH_DEBOUNCE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const select = async (id: number) => {
     setSelectedId(id);
@@ -505,7 +527,7 @@ export default function ContactsPage(p: ContactsPageProps) {
     }
   };
 
-  const visible = searchContacts(contacts, search);
+  const visible = contacts;
   const selectedContact = detail?.contact ?? null;
 
   const channelKindLabel = (kind: ContactChannelKind): string => {
@@ -613,6 +635,13 @@ export default function ContactsPage(p: ContactsPageProps) {
               ))}
             </ul>
           )}
+          {!loading ? (
+            <LoadMore
+              shown={visible.length}
+              limit={limit}
+              onMore={() => setLimit(moreRows(limit))}
+            />
+          ) : null}
         </aside>
 
         <section className="contacts-detail">

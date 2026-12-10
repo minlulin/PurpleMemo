@@ -29,7 +29,6 @@ import {
   memoriesRepo,
   notesRepo,
 } from "../data/app.ts";
-import { mapConcurrent } from "../lib/concurrency.ts";
 import { errText } from "../lib/errors.ts";
 import {
   assertPickablePhotoSize,
@@ -49,11 +48,11 @@ import type {
 } from "../lib/types.ts";
 
 /**
- * How many thumbnails the grid loads at once. Small enough that the photo
- * command host is never asked for a burst of large reads, large enough that a
- * full grid is not one round trip per tile.
+ * How many thumbnails ride in one IPC read (audit M8). The grid used to make
+ * one round trip per tile; a group of eight is about 240 kB of base64, small
+ * enough to keep the reply bounded and large enough to cut the calls eightfold.
  */
-const THUMB_CONCURRENCY = 4;
+const THUMB_BATCH_SIZE = 8;
 
 const ENTITY_LABELS: Record<PhotoRefEntity, MessageKey> = {
   note: "gallery.entity.note",
@@ -158,29 +157,28 @@ export default function GalleryPage() {
 
   const loadThumbs = useCallback(
     async (list: PhotoRow[], isCancelled?: () => boolean) => {
-      // Four tiles at a time: thumbnails used to load strictly one after the
-      // other, so a 60-photo grid waited on 60 serial round trips
-      //. The bound keeps the queue from holding every
-      // read at once; tile order is preserved by id, not by arrival.
-      const loaded = await mapConcurrent(
-        list,
-        THUMB_CONCURRENCY,
-        async (photo) => {
-          if (isCancelled?.()) return null;
+      const next = new Map<number, string>();
+      // One read per group, not per tile (audit M8). A tile whose thumbnail is
+      // not stored yet pays its own generation — that is the rare path, and it
+      // stores the result so the next visit is a batched read again.
+      for (let start = 0; start < list.length; start += THUMB_BATCH_SIZE) {
+        const group = list.slice(start, start + THUMB_BATCH_SIZE);
+        if (isCancelled?.()) return;
+        const stored = await galleryRepo
+          .readThumbBatch(group.map((photo) => photo.id))
+          .catch(() => new Map<number, Uint8Array>());
+        for (const photo of group) {
+          if (isCancelled?.()) {
+            thumbUrls.revokeAll(next.values());
+            return;
+          }
           try {
-            return {
-              id: photo.id,
-              url: thumbUrls.create(await thumbBytesFor(photo)),
-            };
+            const bytes = stored.get(photo.id) ?? (await thumbBytesFor(photo));
+            next.set(photo.id, thumbUrls.create(bytes));
           } catch {
             // Missing or undecodable: a placeholder tile — never break the grid.
-            return null;
           }
-        },
-      );
-      const next = new Map<number, string>();
-      for (const tile of loaded) {
-        if (tile !== null) next.set(tile.id, tile.url);
+        }
       }
       if (isCancelled?.()) {
         // These URLs were never tracked, so the book cannot know about them.
