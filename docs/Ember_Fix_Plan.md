@@ -169,9 +169,11 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - Move `draftDueSchedules` out of the Dashboard read path.
 - Sync apply: batch the N+1 reads, add the alias cache, pin all table lists from one checked-in JSON.
 
-**P4-6 M13**
+**P4-6 M13 — partly done**
 - Add jsdom + testing-library and one rendering suite for the two main editors.
 - Make the markdown guard enumerate call sites instead of 3 hardcoded files.
+- **Done:** the markdown guard walks every `.tsx` under `src/` and checks each file that renders `<ReactMarkdown>`: `urlTransform={markdownUrlTransform}` and a `<MarkdownDocument>` scope. A new preview joins the check by existing; the phone's `components/mobile/notes.tsx` is covered now.
+- **Not done: jsdom + testing-library.** `npm test` runs `node --test "src/**/*.test.ts"` and Node cannot load `.tsx` without a transform. The project already recorded that trap (`MarkdownLink.test.ts` header: a `.tsx` test once matched nothing and never ran). Adding a JSX loader would change the test runner on the eve of a release build, so the render tests stay in the existing `renderToString` style, and the editors still have no mounting suite. This needs its own change with the runner.
 
 **P4-7 Cleanups — [DONE]**
 - Remove `tiny_http` from `Cargo.toml` (`cargo tree` must not list it).

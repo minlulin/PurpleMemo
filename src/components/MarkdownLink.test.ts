@@ -19,7 +19,7 @@
 // and translations; the strings it must contain are wiring, not behavior.
 
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { ReactElement, ReactNode } from "react";
 import { createElement } from "react";
@@ -31,12 +31,29 @@ const linkSrc = readFileSync(
   "utf8",
 );
 
-function pageSrc(name: string): string {
-  return readFileSync(new URL(`../pages/${name}`, import.meta.url), "utf8");
+/**
+ * Every `.tsx` file under `src/`, found by walking — not a hand-kept list.
+ *
+ * The A4 tripwire used to name 3 files, so the phone's preview
+ * (`components/mobile/notes.tsx`) was never checked. A new preview now joins
+ * the check by existing.
+ */
+function tsxFiles(dir: URL): URL[] {
+  const found: URL[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const child = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+    if (entry.isDirectory()) found.push(...tsxFiles(child));
+    else if (entry.name.endsWith(".tsx")) found.push(child);
+  }
+  return found;
 }
 
-function dialogSrc(name: string): string {
-  return readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
+/** The file's path under `src/`, for a failure message a reader can act on. */
+function srcName(url: URL): string {
+  const marker = "/src/";
+  const at = url.pathname.lastIndexOf(marker);
+  return at === -1 ? url.pathname : url.pathname.slice(at + marker.length);
 }
 
 type Heading = (typeof headingComponents)["h1"];
@@ -61,14 +78,25 @@ const jumpToIntroduction = createElement(
 );
 
 test("every ReactMarkdown site wires the tel:-preserving urlTransform (M5)", () => {
-  for (const [label, src] of [
-    ["NotesPage", pageSrc("NotesPage.tsx")],
-    ["JournalPage", pageSrc("JournalPage.tsx")],
-    ["NoteReaderDialog", dialogSrc("NoteReaderDialog.tsx")],
-  ] as const) {
+  const sites = tsxFiles(new URL("../", import.meta.url)).filter((url) =>
+    readFileSync(url, "utf8").includes("<ReactMarkdown"),
+  );
+  assert.ok(
+    sites.length >= 4,
+    `expected the 4 markdown call sites, found ${sites.length}`,
+  );
+  for (const url of sites) {
+    const src = readFileSync(url, "utf8");
     assert.ok(
       src.includes("urlTransform={markdownUrlTransform}"),
-      `${label}: its ReactMarkdown must pass urlTransform so tel: links survive`,
+      `${srcName(url)}: its ReactMarkdown must pass urlTransform so tel: links survive`,
+    );
+    // A4: a preview without its own scope shares another document's heading
+    // ids. The render tests below prove the scope works; this proves every
+    // call site asks for one.
+    assert.ok(
+      src.includes("<MarkdownDocument"),
+      `${srcName(url)}: its preview must sit inside a MarkdownDocument scope`,
     );
   }
   assert.ok(
