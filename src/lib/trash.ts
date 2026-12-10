@@ -608,7 +608,7 @@ export function createTrashRepo(
       }
       while (occupied.has(next) || reserved.has(next)) next += 1;
       if (!Number.isSafeInteger(next) || next <= 0) {
-        throw new Error(`Could not allocate a restore ID for ${table}.`);
+        throw new RefusalError("refusal.trashNoId");
       }
       reserved.add(next);
       return next++;

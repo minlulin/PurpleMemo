@@ -159,11 +159,13 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - **The new Burmese text is my own and needs a native read before release.** Every key is present in both catalogues and the placeholder-parity tests pass, but MinLulin should read the `refusal.*` sentences once.
 - **Checked:** `npm run typecheck`, `npx biome check` on the changed files, `npm test` — 1546 pass, 0 fail (8 test regexes updated to the new English sentences), `token-lint`, `dead-code` (1625 exports, all referenced).
 
-**P4-4 M7 (startup bytes)**
+**P4-4 M7 (startup bytes) — NOT DONE**
+- Not attempted on 2026-12-10. Both bullets change module structure: the Burmese catalogue lives beside its English keys in 42 files, so splitting the i18n chunk per locale needs those files split first, and moving repos out of the composition root needs a per-screen audit. On the eve of a release build this needs its own change and a measured before/after, not a rushed edit. The i18n chunk is now 367.26 kB (74.03 kB gzip) after the M10 keys.
 - Lazy-load the inactive locale in `vite.config.ts` (split the i18n chunk per locale).
 - Move repos that no shell screen uses out of the `src/data/app.ts` composition root.
 
-**P4-5 M8 / M9 (performance)**
+**P4-5 M8 / M9 (performance) — NOT DONE**
+- Not attempted on 2026-12-10, for the same reason: list `LIMIT` without the matching UI paging or virtualization hides rows, and the sync-apply batching changes the write path. These need measurement and their own review before they land.
 - Add `LIMIT` + virtualization to notes, contacts, trash, business lists.
 - Batch gallery thumbnails into one call.
 - Move `draftDueSchedules` out of the Dashboard read path.
@@ -245,3 +247,19 @@ The editors were not opened and no screen reader was run, so the announcement it
 - `node scripts/check-references.mjs` — pass, 146 references.
 
 The guards were tested by calling the repos and the snapshot border with a float and a past-2^53 amount. No screen or app was opened, so no refusal text was read on screen.
+
+## 9. Review and builds on 2026-12-10 (Phase 4)
+
+Review pass over the Phase 4 commits: the `RefusalError` shape matches `isMessageKeyError` (name, `messageKey`, `params`), every new key exists in both catalogues, `assertWholeCents` has one reader path (the repos), the snapshot cents check runs before any statement, the announcer's effect cannot loop, and the markdown guard walks `src/` rather than a list. One last English throw in `trash.ts` (`Could not allocate a restore ID`) was found in that pass and keyed.
+
+- `npm run verify` — pass (the whole gate: hooks, references, signing key, Android APK/manifest, JNI keeps, capabilities, versions, lint, token-lint, dead-code, typecheck, tests, Rust tests, clippy, fmt, Android target, build).
+- `npm test` — 1546 pass, 0 fail.
+- Desktop: `npm run tauri build` with `TAURI_SIGNING_PRIVATE_KEY` read from `.keys/updater.key` — pass, both installers and both signatures written:
+  - `src-tauri/target/release/bundle/msi/Purple Memo_0.6.0_x64_en-US.msi` (6.07 MiB) + `.sig`
+  - `src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe` (4.58 MiB) + `.sig`
+- Android: `npx tauri android build --apk --target aarch64` — pass.
+  - APK: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`
+  - `npm run check:android-apk` — pass: release key, `versionCode 6000`, `versionName 0.6.0`, arm64-v8a only, 0 undefined EVP/CRYPTO/OPENSSL symbols. APK SHA-256 `4F851CF66B8E443C64D600B95796D1E283F5EE090B2C8754FA2B7F53EA2B17E2`.
+  - The build needed the two documented environment steps: a fresh Perl module copy at `%TEMP%\android-perl\lib` (the old copy was gone), and the `scripts/android-make-shim` launcher first on PATH with the `MAKEFLAGS` toolchain override.
+
+Neither app was launched, so no screen was viewed. The APK and the installers are build output only; the device checks stay with the owner (Phase 3).
