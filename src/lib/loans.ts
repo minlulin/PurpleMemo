@@ -4,7 +4,7 @@
 
 import type { DataDriver } from "../data/driver.ts";
 import { todayLocal } from "./dates.ts";
-import { applyPayment, formatMMK } from "./money.ts";
+import { applyPayment, assertWholeCents, formatMMK } from "./money.ts";
 import { createKeyedMutex } from "./mutex.ts";
 import {
   deleteStatements,
@@ -55,6 +55,7 @@ export function createLoansRepo(driver: DataDriver) {
     },
 
     async createLoan(input: LoanInput): Promise<number> {
+      assertWholeCents(input.amountCents, "loan amount");
       // Cross-device UID at creation (docs/ANDROID_DESIGN.md, Phase A
       // contract) — a loan created offline on the phone carries its identity
       // before it ever pairs.

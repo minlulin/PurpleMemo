@@ -4,11 +4,6 @@
 
 import { getLocale, type Locale } from "./i18n.ts";
 
-/** Major units -> integer cents (`toCents = Math.round(v*100)`). */
-export function toCents(major: number): number {
-  return Math.round(major * 100);
-}
-
 /**
  * Largest amount this app records, in cents (10 trillion major units).
  *
@@ -25,6 +20,23 @@ export function toCents(major: number): number {
  * payload.
  */
 export const MAX_AMOUNT_CENTS = 1_000_000_000_000_000;
+
+/**
+ * Refuse a cents value that is not a whole number (audit A3 / M14).
+ *
+ * `parseMMK` already refuses a value past {@link MAX_AMOUNT_CENTS} at the display
+ * edge, but the repository layer is the last point before SQL and not every
+ * caller comes through a form. A number here that is not a safe integer —
+ * `12.5`, or a value already rounded past 2^53 — binds as a SQLite `REAL` in a
+ * column every total, comparison and export treats as integer cents.
+ *
+ * `what` names the amount in the refusal, e.g. "schedule amount".
+ */
+export function assertWholeCents(value: number, what: string): void {
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`The ${what} must be a whole number of cents.`);
+  }
+}
 
 const AMOUNT_GRAMMAR_DIGITS = /^\d+$/;
 

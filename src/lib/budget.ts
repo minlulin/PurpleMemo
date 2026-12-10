@@ -15,6 +15,7 @@ import {
   todayLocal,
   yearRange,
 } from "./dates.ts";
+import { assertWholeCents } from "./money.ts";
 import { createKeyedMutex } from "./mutex.ts";
 import {
   deleteStatements,
@@ -934,6 +935,7 @@ export function createBudgetRepo(driver: DataDriver) {
     const params: unknown[] = [];
     const changed: Record<string, unknown> = {};
     if (fields.amountCents !== undefined) {
+      assertWholeCents(fields.amountCents, "entry amount");
       sets.push("amount_cents = ?");
       params.push(fields.amountCents);
       changed.amount_cents = fields.amountCents;
@@ -1543,6 +1545,7 @@ export function createBudgetRepo(driver: DataDriver) {
      * first date a draft is owed for, which the draft job walks from.
      */
     async createSchedule(input: ScheduleInput): Promise<number> {
+      assertWholeCents(input.amountCents, "schedule amount");
       const created = todayLocal();
       const uid = newUid();
       const pattern: SchedulePattern = {
@@ -2199,6 +2202,7 @@ export function createBudgetRepo(driver: DataDriver) {
       id: number,
       input: EntryInput,
     ): Promise<void> {
+      assertWholeCents(input.amountCents, "converted entry amount");
       const toKind: LedgerKind = from === "income" ? "expense" : "income";
       const fromTable = ledgerTable(from);
       const toTable = ledgerTable(toKind);
@@ -2503,6 +2507,7 @@ export function createBudgetRepo(driver: DataDriver) {
     },
 
     async setLimit(categoryId: number, limitCents: number): Promise<void> {
+      assertWholeCents(limitCents, "spending limit");
       await driver.execute(
         `INSERT INTO expense_limits (category_id, limit_cents) VALUES (?, ?)
          ON CONFLICT(category_id) DO UPDATE SET limit_cents = excluded.limit_cents`,
@@ -2613,6 +2618,7 @@ export function createBudgetRepo(driver: DataDriver) {
     },
 
     async createRecurring(input: RecurringInput): Promise<number> {
+      assertWholeCents(input.amountCents, "recurring payment amount");
       const r = await driver.execute(
         `INSERT INTO recurring_payments
            (title, amount_cents, category_id, wallet_id, frequency, next_due_date, note, active, created_at)

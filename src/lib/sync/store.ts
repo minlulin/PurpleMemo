@@ -1404,6 +1404,21 @@ function snapshotColumns(op: SnapshotOp): {
         `a snapshot must not carry ${op.table}'s local id; the uid is its identity (§8.4).`,
       );
     }
+    // A cents column is whole by contract (audit A3 / M14). The sync engine
+    // checks its own ops, but the first-pairing snapshot is a different border:
+    // a peer's `12.5` would bind here as a SQLite REAL and every SUM,
+    // comparison and export over that column would drift from then on. Refused
+    // before a statement is built, so the whole batch adopts nothing.
+    if (
+      key.endsWith("_cents") &&
+      value !== null &&
+      value !== undefined &&
+      (typeof value !== "number" || !Number.isSafeInteger(value))
+    ) {
+      throw new Error(
+        `the snapshot sent ${op.table}.${key} as ${JSON.stringify(value)}, which is not a whole number of cents (§8.4).`,
+      );
+    }
     const parent = foreignKeys[key];
     if (parent !== undefined) {
       assertIdentifier(parent, op.table);

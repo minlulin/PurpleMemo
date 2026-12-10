@@ -23,6 +23,16 @@ function argsOf(driver: MockDriver, method: keyof DataDriver): unknown[] {
 /** The uid a job row carries in the payment tests, so its op can be asserted. */
 const JOB_UID = "11111111-1111-4111-8111-111111111111";
 
+test("updateJob refuses a part-cent total (M14)", async () => {
+  const driver = createMockDriver();
+  await assert.rejects(
+    () => createBusinessRepo(driver).updateJob(1, { totalCents: 12.5 }),
+    /whole number of cents/,
+  );
+  assert.deepEqual(driver.callsTo("query"), [], "no read on refusal");
+  assert.deepEqual(driver.callsTo("batch"), [], "nothing written on refusal");
+});
+
 test("recordJobPayment: partial payment keeps the job open and records income (cash basis)", async () => {
   const driver = createMockDriver({
     results: [

@@ -30,6 +30,7 @@ import {
   restoreStatements,
   revokePeerStatements,
   type SnapshotOp,
+  snapshotRowStatements,
   snapshotStatements,
   uploadStatements,
 } from "./store.ts";
@@ -843,6 +844,36 @@ function snapshotOp(
 ): SnapshotOp {
   return { table, uid, stamp: { ...DESKTOP_STAMP, counter }, fields };
 }
+
+test("a snapshot row with a part-cent amount is refused before a statement is built", () => {
+  // The first-pairing border had no cents check (audit M14): a peer's 12.5
+  // would land as a SQLite REAL and every SUM over that column would drift.
+  for (const amount of [12.5, Number.MAX_SAFE_INTEGER + 2]) {
+    assert.throws(
+      () =>
+        snapshotRowStatements(
+          snapshotOp("expense_entries", UID_CHILD, 9, {
+            amount_cents: amount,
+            category_uid: UID_PARENT,
+            wallet_uid: UID_PARENT,
+            entry_date: "2026-11-10",
+            note: "",
+            created_at: "2026-11-10",
+          }),
+        ),
+      /not a whole number of cents/,
+    );
+  }
+  // NULL is how a cents column says "nothing recorded" — it stays allowed.
+  assert.doesNotThrow(() =>
+    snapshotRowStatements(
+      snapshotOp("collections", UID_CHILD, 9, {
+        name: "No cents here",
+        created_at: "2026-11-10",
+      }),
+    ),
+  );
+});
 
 test("a snapshot's child row lands linked to its parent, in the same batch", async () => {
   const { db, driver } = openStore();

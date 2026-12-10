@@ -362,6 +362,53 @@ test("listDayEntries UNIONs both kinds for the daily view", async () => {
   assert.deepEqual(params, ["2026-10-10", "2026-10-10"]);
 });
 
+test("every money entry point refuses a part-cent amount (M14)", async () => {
+  // The UI parses through `parseMMK`, so these are refusals of a caller that
+  // skipped it. Each one must fire before a read or a write.
+  const driver = createMockDriver();
+  const budget = createBudgetRepo(driver);
+  await assert.rejects(() => budget.setLimit(3, 12.5), /whole number of cents/);
+  await assert.rejects(
+    () =>
+      budget.createSchedule({
+        name: "Rent",
+        amountCents: 12.5,
+        categoryId: 1,
+        walletId: 1,
+        dayKind: "monthly",
+        dayOfMonth: 1,
+        startDate: "2026-11-01",
+      }),
+    /whole number of cents/,
+  );
+  await assert.rejects(
+    () =>
+      budget.createRecurring({
+        title: "Internet",
+        amountCents: 12.5,
+        frequency: "monthly",
+        nextDueDate: "2026-11-01",
+      }),
+    /whole number of cents/,
+  );
+  await assert.rejects(
+    () => budget.updateExpenseEntry(1, { amountCents: 12.5 }),
+    /whole number of cents/,
+  );
+  await assert.rejects(
+    () =>
+      budget.convertEntry("expense", 1, {
+        amountCents: 12.5,
+        categoryId: 1,
+        walletId: 1,
+        entryDate: "2026-11-01",
+      }),
+    /whole number of cents/,
+  );
+  assert.deepEqual(driver.callsTo("batch"), [], "nothing written on refusal");
+  assert.deepEqual(driver.callsTo("execute"), [], "nothing written on refusal");
+});
+
 test("setLimit upserts on category", async () => {
   const driver = createMockDriver();
   const budget = createBudgetRepo(driver);

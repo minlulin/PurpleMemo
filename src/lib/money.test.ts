@@ -3,21 +3,26 @@ import { test } from "node:test";
 
 import {
   applyPayment,
+  assertWholeCents,
   formatMMK,
   fromCents,
   isPartialAmount,
   MAX_AMOUNT_CENTS,
   outstandingCents,
   parseMMK,
-  toCents,
 } from "./money.ts";
 
-test("toCents converts major units to integer cents", () => {
-  assert.equal(toCents(12.5), 1250);
-  assert.equal(toCents(19.99), 1999);
-  assert.equal(toCents(0.29), 29);
-  assert.equal(toCents(125000), 12_500_000);
-  assert.equal(toCents(0), 0);
+test("assertWholeCents refuses a value that is not a whole number", () => {
+  assert.doesNotThrow(() => assertWholeCents(0, "amount"));
+  assert.doesNotThrow(() => assertWholeCents(-5, "amount"));
+  assert.throws(
+    () => assertWholeCents(12.5, "amount"),
+    /whole number of cents/,
+  );
+  assert.throws(
+    () => assertWholeCents(Number.MAX_SAFE_INTEGER + 2, "amount"),
+    /whole number of cents/,
+  );
 });
 
 test("fromCents converts cents back to major units", () => {

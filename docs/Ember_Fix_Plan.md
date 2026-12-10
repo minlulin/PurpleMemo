@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status:** Phase 0, Phase 1 and all of Phase 2 (P2-1 to P2-5) are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3, M2, M5, M3, M12). Phase 3 needs the Redmi phone. In Phase 4, P4-1 is **done** and P4-2 to P4-7 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run.
+**Status:** Phase 0, Phase 1 and all of Phase 2 (P2-1 to P2-5) are **done** (H1, H2, M1, M4, M6, P1-5, H4, H3, M2, M5, M3, M12). Phase 3 needs the Redmi phone. In Phase 4, P4-1 and P4-2 are **done**, and P4-3 to P4-7 are **not started**. Each finished item below starts with `[DONE]` and names what was changed and what was run.
 
 ---
 
@@ -23,7 +23,7 @@ Each claim below was read in the code in this session. Line numbers are from the
 | M6 temp file on rename failure | **Yes** | `file_write.rs:99-112`: the write-error path removes the temp, the rename-error path does not. |
 | M11 aria-live preview | **Yes** | `NotesPage.tsx:270`, `JournalPage.tsx:661` (plus word-count at `NotesPage.tsx:338`). |
 | M12 fixtures stop at v0.2.0 | **Yes** | `tests/fixtures/` held only schema 5, 6, 12. `FROZEN_FIXTURES` had 3 entries. A schema-15 fixture from `v0.5.0` is now added (P2-5). |
-| M14 dead `toCents` | **Yes** | `money.ts:8-10` still exported as `Math.round(major * 100)`. |
+| M14 dead `toCents` | **Yes** | `money.ts:8-10` was still exported as `Math.round(major * 100)`. Deleted, with the 7 repo guards and the snapshot border added (P4-2). |
 | Dead `tiny_http` | **Yes** | `src-tauri/Cargo.toml:40`; the only code mention is a comment at `pairing_listener/mod.rs:1076`. |
 | M2, M3, M5, M7, M8, M9, M10, M13, M15, Lows | **Partly** | I did not re-measure bundle sizes, run the Android device checks, or trace every lock scope. The cited code shapes match what I read, so I treat them as valid to plan against, not as re-measured. |
 
@@ -143,10 +143,13 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - **Done:** both previews are plain regions again (`NotesPage.tsx`, `JournalPage.tsx`), and the visible unsaved badges and the word count carry no live attribute. One hidden `role="status"` region per editor reads a settled message from the new hook `src/lib/useSettledMessage.ts`: the notes editor says the unsaved state and the word count, the journal says the unsaved state. The hook waits `ANNOUNCE_DELAY_MS` (800 ms) after the last change, and an unchanged message is not re-announced. No new strings: the existing `notes.unsaved`, `notes.wordCount` and `journal.unsaved` keys are reused.
 - **Checked:** `npm run typecheck`, `npx biome check` on the 3 changed files, `node scripts/token-lint.mjs`, `node scripts/dead-code.mjs` and `npm test` (see §7). Not checked: the announcement in a real screen reader, and no desktop or Android app was started.
 
-**P4-2 M14**
+**P4-2 M14 — [DONE]**
 - Delete `toCents` and its test, or add a safe-integer guard.
 - Add the safe-integer check to the 7 repo entry points the audit names.
 - Add the cents check at the snapshot border (`store.ts:1391-1551`).
+- **Done:** `toCents` and its test are deleted; nothing reads it now. One helper, `assertWholeCents(value, what)` in `money.ts`, refuses a value that is not a safe integer with "The {what} must be a whole number of cents.". It is called at all 7 sites the audit names: `createSchedule`, `createRecurring`, `setLimit`, `updateEntry` (through `updateExpenseEntry`/`updateIncomeEntry`), `convertEntry`, `createLoan` and `updateJob`'s total. Each call is before any read or write. The first-pairing border (`snapshotColumns` in `sync/store.ts`) now refuses any `*_cents` field that is not a safe integer, before a statement is built, so the whole batch adopts nothing.
+- **Checked:** 4 new tests — `assertWholeCents` boundaries, the snapshot border (a float and a past-2^53 value refused, a table with no cents column still builds), one test for the 5 budget entry points, and one each for `createLoan` and `updateJob`, each asserting that nothing was written. `node --test` on the 5 changed test files — 150 pass; `npm test` — 1546 pass, 0 fail; `npm run typecheck`, `npx biome check` on the 10 changed files, `node scripts/dead-code.mjs`, `node scripts/token-lint.mjs` and `node scripts/check-references.mjs` — pass.
+- Not changed: the Dashboard draft-amount edit that still checks only `Number.isSafeInteger` (audit M14 item 3). The plan did not list it; it is a separate edit.
 
 **P4-3 M10**
 - Convert the ~38 lib-layer `throw new Error("…")` sites to keyed errors; add the "Transfer fee" / "Job: {title}" note strings to the catalogue.
@@ -182,7 +185,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
 | 5 | M2, M3, M5, M12 | days | no | **DONE** |
-| 6 | M7–M14 backlog | scheduled work | no | M11 done; the rest not started |
+| 6 | M7–M14 backlog | scheduled work | no | M11 and M14 done; the rest not started |
 
 ## 4. Checks to run after each phase
 
@@ -222,3 +225,15 @@ The caps and scopes are tested by reading the code and by the tests above. No pa
 - `npm test` — 1542 pass, 0 fail.
 
 The editors were not opened and no screen reader was run, so the announcement itself was not heard. The change is that typing no longer feeds a live region; the settled message is the only text a screen reader can pick up from the new region.
+
+## 8. Checks that ran on 2026-12-10 (Phase 4, M14)
+
+- `npm run typecheck` — pass.
+- `npx biome check` on the 10 changed files — pass.
+- `node --test` on `money`, `budget`, `loans`, `business` and `sync/store` — 150 pass, 0 fail.
+- `npm test` — 1546 pass, 0 fail.
+- `node scripts/dead-code.mjs` — pass, 1622 exports (no dead `toCents`).
+- `node scripts/token-lint.mjs` — pass, 362 files.
+- `node scripts/check-references.mjs` — pass, 146 references.
+
+The guards were tested by calling the repos and the snapshot border with a float and a past-2^53 amount. No screen or app was opened, so no refusal text was read on screen.

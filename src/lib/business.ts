@@ -7,7 +7,12 @@ import type { DataDriver } from "../data/driver.ts";
 import { ledgerCreateEntry, ledgerInsertStatement } from "./budget.ts";
 import { addDays, todayLocal } from "./dates.ts";
 import { deleteLinkedEntity } from "./gallery.ts";
-import { applyPayment, formatMMK, outstandingCents } from "./money.ts";
+import {
+  applyPayment,
+  assertWholeCents,
+  formatMMK,
+  outstandingCents,
+} from "./money.ts";
 import { createKeyedMutex } from "./mutex.ts";
 import {
   deleteStatements,
@@ -406,6 +411,7 @@ export function createBusinessRepo(driver: DataDriver) {
           changed.note = fields.note;
         }
         if (fields.totalCents !== undefined) {
+          assertWholeCents(fields.totalCents, "job total");
           if (fields.totalCents <= 0) {
             throw new Error("A job total must be greater than zero.");
           }

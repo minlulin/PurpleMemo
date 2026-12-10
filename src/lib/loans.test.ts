@@ -11,6 +11,20 @@ function loan(
   return { amount_cents: 100_000, repaid_cents: 0, due_date: null, ...fields };
 }
 
+test("createLoan refuses a part-cent amount (M14)", async () => {
+  const driver = createMockDriver();
+  await assert.rejects(
+    () =>
+      createLoansRepo(driver).createLoan({
+        counterparty: "U Kyaw",
+        direction: "lent",
+        amountCents: 12.5,
+      }),
+    /whole number of cents/,
+  );
+  assert.deepEqual(driver.callsTo("batch"), [], "nothing written on refusal");
+});
+
 test("deriveLoanState: open when nothing repaid and no due date", () => {
   assert.equal(deriveLoanState(loan({}), "2026-10-10"), "open");
 });
