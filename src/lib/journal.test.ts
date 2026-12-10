@@ -6,10 +6,14 @@ import { test } from "node:test";
 import { createMockDriver } from "../data/mock-driver.ts";
 import {
   type Locale,
+  loadLocaleCatalogue,
   type MessageKey,
   type MessageParams,
   translateFor,
 } from "./i18n.ts";
+
+await loadLocaleCatalogue("my");
+
 import {
   buildMonthGrid,
   createJournalRepo,

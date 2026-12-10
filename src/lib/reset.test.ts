@@ -24,7 +24,10 @@ import type {
   ResetComponentStatus,
 } from "../data/driver.ts";
 import { hashPin } from "./crypto.ts";
-import { en, type MessageKey, my } from "./i18n.ts";
+import { en, loadLocaleCatalogue, type MessageKey, my } from "./i18n.ts";
+
+await loadLocaleCatalogue("my");
+
 import {
   bodyKey,
   hasBlockedComponent,

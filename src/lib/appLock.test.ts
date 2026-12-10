@@ -23,7 +23,15 @@ import {
   showReloadWarning,
   UNREADABLE_PIN_REASON,
 } from "./appLock.ts";
-import { LOCALES, placeholdersIn, translateFor } from "./i18n.ts";
+import {
+  LOCALES,
+  loadLocaleCatalogue,
+  placeholdersIn,
+  translateFor,
+} from "./i18n.ts";
+
+// Burmese is a dynamic import now (M7): load it before the assertions read it.
+await loadLocaleCatalogue("my");
 
 // The lock gate must fail CLOSED (the PIN is required and cannot be
 // skipped). A partially-written settings row — a corrupt value, or a backup

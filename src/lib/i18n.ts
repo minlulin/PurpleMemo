@@ -13,10 +13,40 @@
 // release build falls back to English, then to the key itself, because a blank
 // button is worse than an English one.
 
-import { en, type MessageKey, my } from "./i18n/catalogues.ts";
+import { en, type MessageKey } from "./i18n/catalogues.ts";
 
 export type { MessageKey };
-export { en, my };
+export { en };
+
+/**
+ * The Burmese catalogue, loaded on demand (audit M7: startup bytes).
+ *
+ * The keys live in `i18n/<subject>.my.ts` and are merged by
+ * `i18n/myCatalogues.ts`, which is a DYNAMIC import — an English install never
+ * downloads or parses it. Until it lands, `my` is empty and `translateFor`
+ * falls back to English, so an early call answers rather than failing.
+ *
+ * Typed as the full record: after `loadLocaleCatalogue("my")` it is complete
+ * (the per-namespace `Record<keyof typeof en*, string>` types guarantee it),
+ * and every caller that reads it either loads it first or accepts the
+ * fallback.
+ */
+export const my = {} as Record<MessageKey, string>;
+
+let loadingMy: Promise<void> | null = null;
+
+/**
+ * Load a locale's catalogue if it is not in memory yet. English is built in;
+ * Burmese arrives once, from its own chunk.
+ */
+export function loadLocaleCatalogue(locale: Locale): Promise<void> {
+  if (locale !== "my") return Promise.resolve();
+  if (Object.keys(my).length > 0) return Promise.resolve();
+  loadingMy ??= import("./i18n/myCatalogues.ts").then((module) => {
+    Object.assign(my, module.my);
+  });
+  return loadingMy;
+}
 
 export const LOCALES = ["en", "my"] as const;
 

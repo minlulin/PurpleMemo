@@ -1,0 +1,25 @@
+import type { enCommon } from "./common.ts";
+
+export const myCommon: Record<keyof typeof enCommon, string> = {
+  "common.cancel": "ပယ်ဖျက်",
+  "common.undo": "ပြန်လုပ်မည်",
+  "common.delete": "ဖျက်မည်",
+  "common.edit": "ပြင်မည်",
+  "common.save": "သိမ်းမည်",
+  "common.saveChanges": "ပြောင်းလဲမှုများ သိမ်းမည်",
+  "common.cancelEdit": "ပြင်ဆင်မှု ပယ်ဖျက်",
+  "common.none": "မရှိ",
+  "common.moveToTrash": "အမှိုက်ပုံးသို့ ပို့မည်",
+  "common.close": "ပိတ်မည်",
+  "common.closeDialog": "ဒိုင်ယာလော့ဂ်ကို ပိတ်မည်",
+  "common.tryAgain": "ထပ်စမ်းကြည့်မည်",
+  "common.retrying": "ပြန်စမ်းနေသည်…",
+  "common.back": "နောက်သို့",
+  "common.wait": "စောင့်ပါ…",
+  "common.checking": "စစ်ဆေးနေသည်…",
+  "common.dismiss": "ပိတ်မည်",
+  "common.dismissNotification": "အသိပေးချက်ကို ပိတ်မည်",
+  "common.deleteWhat": "{what} ကို ဖျက်မည်",
+  "common.somethingWentWrong": "တစ်ခုခုမှားသွားပါသည်",
+  "help.label": "အကူအညီ",
+};

@@ -27,28 +27,3 @@ export const enJournal = {
   "journal.recentEntries": "Recent entries",
   "journal.noEntries": "No entries yet.",
 } as const;
-
-export const myJournal: Record<keyof typeof enJournal, string> = {
-  "journal.calendar": "ပြက္ခဒိန်",
-  "journal.monthGrid": "လ ဇယားကွက်",
-  "journal.holidayLegend": "ရုံးပိတ်ရက်",
-  "journal.fullMoonLegend": "လပြည့်နေ့",
-  "journal.today": "ယနေ့",
-  "journal.entryAria": "ဂျာနယ် မှတ်တမ်း",
-  "journal.missing": "ထို ဂျာနယ် မှတ်တမ်း မရှိတော့ပါ — ဖျက်လိုက်ခြင်း ဖြစ်နိုင်သည်။",
-  "journal.saved": "သိမ်းပြီး",
-  "journal.unsaved": "မသိမ်းရသေးသော မူကြမ်း",
-  "journal.discard": "မူကြမ်း ပယ်ဖျက်",
-  "journal.discardTitle": "မသိမ်းရသေးသော မူကြမ်းကို ပယ်ပြီး သိမ်းထားသည့် မှတ်တမ်းကို ပြန်ဖွင့်မည်",
-  "journal.save": "မှတ်တမ်း သိမ်းမည်",
-  "journal.saving": "သိမ်းနေသည်…",
-  "journal.deleteWhat": "အမှိုက်ပုံးသို့ ပို့မည့် ဂျာနယ် မှတ်တမ်း",
-  "journal.reflection": "နေ့စဉ် ဆင်ခြင်မှတ်စု",
-  "journal.history": "သမိုင်း",
-  "journal.placeholder": "ယနေ့ မှတ်တမ်းကို markdown ဖြင့် ရေးပါ…",
-  "journal.contentAria": "ဂျာနယ် မှတ်တမ်း အကြောင်းအရာ (markdown)",
-  "journal.preview": "တိုက်ရိုက် အစမ်းကြည့်ရှုမှု",
-  "journal.previewEmpty": "တိုက်ရိုက် အစမ်းကြည့်ရှုမှုကို ဤနေရာတွင် ပြမည်။",
-  "journal.recentEntries": "လတ်တလော မှတ်တမ်းများ",
-  "journal.noEntries": "မှတ်တမ်း မရှိသေးပါ။",
-};

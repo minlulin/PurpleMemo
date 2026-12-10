@@ -4,7 +4,7 @@
 **Source:** `docs/Ember_Audit.md` (audit of `dev` HEAD `f8ddfa5`, v0.6.0, schema v26)
 **Scope:** the code and data findings. **C1 is out of scope** — the local gate is handled separately by the owner.
 
-**Status (2026-12-10):** Phase 0, Phase 1, all of Phase 2 (P2-1 to P2-5) are **done**. Phase 3 (M15 device proof) is left to the owner with the Redmi. In Phase 4, P4-1, P4-2, P4-3, P4-6 (guard only) and P4-7 are **done**; **P4-4 (M7 startup bytes) and P4-5 (M8/M9 performance) are not started** — both are larger, measured changes that should not land unverified on the eve of a release build. Each finished item starts with `[DONE]` and names what was changed and what was run.
+**Status (2026-12-10):** Phase 0, Phase 1, all of Phase 2 (P2-1 to P2-5) are **done**. Phase 3 (M15 device proof) is left to the owner with the Redmi. In Phase 4, P4-1, P4-2, P4-3, P4-4, P4-6 (guard only) and P4-7 are **done**; **P4-5 (M8/M9 performance) is not started** — it changes list reads and the sync write path, so it needs its own measured change. Each finished item starts with `[DONE]` and names what was changed and what was run.
 
 ---
 
@@ -159,10 +159,13 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 - **The new Burmese text is my own and needs a native read before release.** Every key is present in both catalogues and the placeholder-parity tests pass, but MinLulin should read the `refusal.*` sentences once.
 - **Checked:** `npm run typecheck`, `npx biome check` on the changed files, `npm test` — 1546 pass, 0 fail (8 test regexes updated to the new English sentences), `token-lint`, `dead-code` (1625 exports, all referenced).
 
-**P4-4 M7 (startup bytes) — NOT DONE**
-- Not attempted on 2026-12-10. Both bullets change module structure: the Burmese catalogue lives beside its English keys in 42 files, so splitting the i18n chunk per locale needs those files split first, and moving repos out of the composition root needs a per-screen audit. On the eve of a release build this needs its own change and a measured before/after, not a rushed edit. The i18n chunk is now 367.26 kB (74.03 kB gzip) after the M10 keys.
+**P4-4 M7 — [DONE]**
 - Lazy-load the inactive locale in `vite.config.ts` (split the i18n chunk per locale).
 - Move repos that no shell screen uses out of the `src/data/app.ts` composition root.
+- **Done:** each of the 42 `src/lib/i18n/*.ts` catalogues is split into `<x>.ts` (English) and `<x>.my.ts` (Burmese). A new `src/lib/i18n/myCatalogues.ts` merges the Burmese halves, and `src/lib/i18n.ts` reaches it only through `loadLocaleCatalogue(locale)` (`import()`), so English never requests it. The boot path (`App.tsx` → `loadSecurity`) awaits the catalogue for the stored locale before the first paint, and the Settings language switch awaits it before `setLocale`. `vite.config.ts` keeps `*.my.ts` and `myCatalogues.ts` out of the static `i18n` group so they land in the lazy chunk.
+- The composition root is split: `src/data/boot.ts` holds the driver, the boot handshake (`readBootStatus`, `waitForBoot`, `retryBoot`, `publishUiLocale`), the shell's repos (settings, vault, trash, inbox, tasks, habits, water, health, pairing) and the durable-pairing helpers. `src/data/app.ts` keeps the page repos and re-exports the boot names, so a page still has one import. `App.tsx` and `LockScreens.tsx` import `boot.ts`; the Ctrl+K `GlobalSearchDialog` is lazy now, because it was the last eager edge into `app.ts`.
+- **Measured (Vite build, before → after):** startup `app` chunk 437.57 kB / 137.35 kB gzip → 122.35 kB / 34.67 kB gzip; entry `index` chunk 70.14 kB / 19.54 kB gzip → 59.31 kB / 16.71 kB gzip; the i18n chunk 367.26 kB / 74.03 kB gzip → 120.65 kB / 35.16 kB gzip. Burmese is a 248.45 kB / 41.90 kB gzip chunk that only a Burmese install loads. `index.html` no longer preloads the `app` or `vendor-crypto-zip` chunks.
+- **Checked:** `npm run typecheck`, `npx biome check` (438 files), `npm test` — 1546 pass, 0 fail (7 test files now `await loadLocaleCatalogue("my")` before their Burmese assertions), `node scripts/dead-code.mjs`, `node scripts/token-lint.mjs`, `node scripts/check-references.mjs`, `npm run build`.
 
 **P4-5 M8 / M9 (performance) — NOT DONE**
 - Not attempted on 2026-12-10, for the same reason: list `LIMIT` without the matching UI paging or virtualization hides rows, and the sync-apply batching changes the write path. These need measurement and their own review before they land.
@@ -195,7 +198,7 @@ Not verified here: ACL rotation impact on published installs, the `unused-newpai
 | 3 | M15 Redmi §4 + F11 | hours on hardware | yes, for the APK | not started (needs the phone) |
 | 4 | H3, H4 | 1–2 days | no, but do before the next Android release | **DONE** (Android temp name unbuilt here) |
 | 5 | M2, M3, M5, M12 | days | no | **DONE** |
-| 6 | M7–M14 backlog | scheduled work | no | M10, M11, M13 (guard), M14 done; M7, M8, M9 not started |
+| 6 | M7–M14 backlog | scheduled work | no | M7, M10, M11, M13 (guard), M14 done; M8, M9 not started |
 
 ## 4. Checks to run after each phase
 

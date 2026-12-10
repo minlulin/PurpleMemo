@@ -9,7 +9,11 @@ import { strict as assert } from "node:assert";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { MAX_BACKUP_PHOTO_BYTES } from "../lib/backup.ts";
-import { en, LOCALES, my } from "../lib/i18n.ts";
+import { en, LOCALES, loadLocaleCatalogue, my } from "../lib/i18n.ts";
+
+// Burmese is a dynamic import now (M7): load it before the assertions read it.
+await loadLocaleCatalogue("my");
+
 import {
   BACKUP_PATH_HEADER,
   createTauriDriver,

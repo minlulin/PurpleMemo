@@ -1,0 +1,26 @@
+import type { enTemplates } from "./templates.ts";
+
+export const myTemplates: Record<keyof typeof enTemplates, string> = {
+  "templates.pickJournal": "အစပျိုးစာများ",
+  "templates.pickNote": "အစပျိုးစာများ",
+  "templates.pickHint":
+    "အစပျိုးစာသည် စာသားကို စတင်ပေးရုံသာ — ပြင်ပါ၊ သို့မဟုတ် ၎င်းရေးလိုက်သည်ကို ဖျက်ပါ။",
+  "templates.settingsHeading": "ဒိုင်ယာရီနှင့် မှတ်စု အစပျိုးစာများ",
+  "templates.settingsHint":
+    "ဤစာများသည် ဒိုင်ယာရီတစ်ခု သို့မဟုတ် မှတ်စုတစ်ခုကို စတင်ပေးသည်။ အမျိုးအစားတစ်ခု၏ အစပျိုးစာအားလုံးကို ဖျက်ပါက ရွေးရန် မကျန်တော့ပါ — မူလအစုသည် အလိုအလျောက် ပြန်မလာပါ။",
+  "templates.addPlaceholder": "အစပျိုးစာ အသစ်…",
+  "templates.add": "အစပျိုးစာ ထည့်မည်",
+  "templates.remove": "အစပျိုးစာ ဖျက်မည်",
+  "templates.removeWhat": "အစပျိုးစာ “{prompt}”",
+  "templates.empty": "ဤအမျိုးအစား၏ အစပျိုးစာ မရှိပါ — အပေါ်တွင် တစ်ခု ထည့်ပါ။",
+  "templates.invalid": "အစပျိုးစာတွင် စာသား ရှိရမည်၊ စာလုံး 120 ထက် မကျော်ရပါ။",
+  "templates.duplicate": "ထို အစပျိုးစာသည် စာရင်းတွင် ရှိပြီးဖြစ်သည်။",
+  "templates.full": "စာရင်းတစ်ခုတွင် အစပျိုးစာ အများဆုံး {max} ခု ရှိနိုင်သည်။",
+  "templates.saved": "သိမ်းပြီးပါပြီ။",
+  "templates.journal.learned": "ယနေ့ ကျွန်ုပ် သိလိုက်ရသည်မှာ…",
+  "templates.journal.goodThings": "ယနေ့၏ ကောင်းသော အချက် သုံးခု…",
+  "templates.journal.tomorrow": "မနက်ဖြန်၏ အဓိက လုပ်ငန်းမှာ…",
+  "templates.note.idea": "အကြံဉာဏ် — …",
+  "templates.note.decision": "ကျွန်ုပ် ဆုံးဖြတ်လိုက်သည်နှင့် အကြောင်းရင်း…",
+  "templates.note.reading": "ဖတ်လိုက်ရာမှ ရသည်မှာ…",
+};

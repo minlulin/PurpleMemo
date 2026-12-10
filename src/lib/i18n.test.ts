@@ -15,6 +15,7 @@ import {
   isLocale,
   isMessageKeyError,
   LOCALES,
+  loadLocaleCatalogue,
   localeFromLanguageTag,
   type MessageKey,
   missingMessageKeys,
@@ -26,6 +27,10 @@ import {
   translateFor,
   translatePluralFor,
 } from "./i18n.ts";
+
+// Burmese is a dynamic import now (M7), so it has to be in memory before the
+// catalogue assertions below can read it.
+await loadLocaleCatalogue("my");
 
 test("both catalogues cover exactly the same keys", () => {
   // The typing already requires `my` to be a Record of every English key. This

@@ -1,7 +1,10 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { errText } from "./errors.ts";
-import { setLocale } from "./i18n.ts";
+import { loadLocaleCatalogue, setLocale } from "./i18n.ts";
+
+// Burmese is a dynamic import now (M7): load it before the assertions read it.
+await loadLocaleCatalogue("my");
 
 /** A duck-typed MessageKeyError, the shape `isMessageKeyError` accepts. */
 function keyed(

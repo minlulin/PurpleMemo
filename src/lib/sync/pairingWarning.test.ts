@@ -17,7 +17,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { translateFor } from "../i18n.ts";
+import { loadLocaleCatalogue, translateFor } from "../i18n.ts";
+
+await loadLocaleCatalogue("my");
+
 import { holdsLocalData, warnBeforeTrust } from "./pairingWarning.ts";
 import { openBaselineStore } from "./testSchema.ts";
 

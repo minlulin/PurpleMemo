@@ -68,6 +68,7 @@ import {
   LOCALE_LABELS,
   LOCALES,
   type Locale,
+  loadLocaleCatalogue,
   type MessageKey,
   setLocale,
 } from "../lib/i18n.ts";
@@ -343,6 +344,9 @@ export default function SettingsPage(p: SettingsPageProps) {
    */
   const changeLocale = async (next: Locale) => {
     if (!isLocale(next)) return;
+    // Burmese lives in its own chunk (M7): load it before the switch, so the
+    // page never paints one English frame for a Burmese reader.
+    await loadLocaleCatalogue(next);
     setLocale(next);
     // The tray and the boot-failure dialogs cannot read this catalogue, so
     // they are told the choice (D7) — before the write, because the switch is

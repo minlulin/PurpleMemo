@@ -30,32 +30,3 @@ export const enMemories = {
   "memories.missing":
     "That memory no longer exists — it may have been deleted.",
 } as const;
-
-export const myMemories: Record<keyof typeof enMemories, string> = {
-  "memories.title": "အမှတ်တရများနှင့် မှတ်တိုင်များ",
-  "memories.subtitle":
-    "အရေးကြီးသော ရက်များ၊ နှစ်ပတ်လည်များ၊ ဒီနေ့ ပြန်လည်အမှတ်ရမှုများနှင့် ဆက်သွယ်ရန် မွေးနေ့များ",
-  "memories.viewsAria": "အမှတ်တရ ကြည့်ရှုမှုများ",
-  "memories.view.upcoming": "လာမည့်",
-  "memories.view.onthisday": "ဒီနေ့ ပြန်ကြည့်",
-  "memories.view.month": "လ",
-  "memories.view.all": "အားလုံး",
-  "memories.newTitle": "အမှတ်တရ အသစ်",
-  "memories.editTitle": "အမှတ်တရ ပြင်မည်",
-  "memories.titleLabel": "ခေါင်းစဉ်",
-  "memories.titlePlaceholder": "ဘာဖြစ်ခဲ့သလဲ။",
-  "memories.dateLabel": "ရက်စွဲ",
-  "memories.noteLabel": "မှတ်စု",
-  "memories.notePlaceholder": "ဆင်ခြင်မှတ်စု သို့မဟုတ် အဖြစ်အပျက် (ဖြည့်လိုပါက)…",
-  "memories.add": "အမှတ်တရ ထည့်မည်",
-  "memories.empty": "ဤနေရာတွင် မရှိပါ။",
-  "memories.deleteWhat": "အမှိုက်ပုံးသို့ ပို့မည့် အမှတ်တရ",
-  "memories.next14": "လာမည့် 14 ရက်",
-  "memories.birthdaysNext14": "လာမည့် 14 ရက်အတွင်း မွေးနေ့များ",
-  "memories.noUpcomingBirthdays": "လာမည့် မွေးနေ့ မရှိပါ။",
-  "memories.onThisDay": "ဒီနေ့ ပြန်ကြည့် (မည်သည့်နှစ်မဆို)",
-  "memories.birthdaysToday": "ယနေ့ မွေးနေ့များ",
-  "memories.noBirthdaysToday": "ယနေ့ မွေးနေ့ မရှိပါ။",
-  "memories.all": "အမှတ်တရ အားလုံး",
-  "memories.missing": "ထို အမှတ်တရ မရှိတော့ပါ — ဖျက်လိုက်ခြင်း ဖြစ်နိုင်သည်။",
-};

@@ -5,7 +5,7 @@
 // answer. There is NO online recovery and the UI says so plainly
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { settingsRepo } from "../data/app.ts";
+import { settingsRepo } from "../data/boot.ts";
 import {
   type BiometricStatus,
   biometricAuthenticate,

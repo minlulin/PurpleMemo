@@ -1,4 +1,8 @@
 import { strict as assert } from "node:assert";
+import { loadLocaleCatalogue } from "./i18n.ts";
+
+await loadLocaleCatalogue("my");
+
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";

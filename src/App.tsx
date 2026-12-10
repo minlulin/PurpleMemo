@@ -13,7 +13,6 @@ import {
   useState,
 } from "react";
 import { Dialog } from "./components/Dialog.tsx";
-import { GlobalSearchDialog } from "./components/GlobalSearchDialog.tsx";
 import { HelpTip } from "./components/HelpTip.tsx";
 import {
   IconBudget,
@@ -67,7 +66,7 @@ import {
   vaultRepo,
   waitForBoot,
   waterRepo,
-} from "./data/app.ts";
+} from "./data/boot.ts";
 import {
   ANDROID_REMINDER_SYNC_MS,
   isAndroidPlatform,
@@ -95,6 +94,7 @@ import { errText } from "./lib/errors.ts";
 import type { SearchResult } from "./lib/globalSearch.ts";
 import {
   detectInitialLocale,
+  loadLocaleCatalogue,
   type MessageKey,
   setLocale,
   translate,
@@ -138,6 +138,15 @@ import {
 const MobileShell = lazy(() =>
   import("./components/MobileShell.tsx").then((module) => ({
     default: module.MobileShell,
+  })),
+);
+
+// The search dialog reads the saved-filter repo and the whole search module,
+// but it opens only on Ctrl+K or a tap. Lazying it keeps those out of startup
+// (audit M7) — it paints before the user can finish typing.
+const GlobalSearchDialog = lazy(() =>
+  import("./components/GlobalSearchDialog.tsx").then((module) => ({
+    default: module.GlobalSearchDialog,
   })),
 );
 
@@ -931,6 +940,9 @@ function AppShell() {
       // detected at startup. Rust learns it too (D7): the tray and the
       // boot-failure dialogs are built before this catalogue exists.
       const activeLocale = locale ?? detectInitialLocale();
+      // A Burmese install needs its catalogue before the shell paints (M7).
+      // English is built in, so this resolves at once for most users.
+      await loadLocaleCatalogue(activeLocale);
       setLocale(activeLocale);
       publishUiLocale(activeLocale);
       const nextTheme = theme ?? "dark";
@@ -1732,10 +1744,12 @@ function AppShell() {
         </Dialog>
       )}
       {searchOpen && (
-        <GlobalSearchDialog
-          onClose={() => setSearchOpen(false)}
-          onOpen={openSearchResult}
-        />
+        <Suspense fallback={null}>
+          <GlobalSearchDialog
+            onClose={() => setSearchOpen(false)}
+            onOpen={openSearchResult}
+          />
+        </Suspense>
       )}
       {shortcutsOpen && (
         <Dialog
