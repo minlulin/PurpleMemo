@@ -470,23 +470,26 @@ export function SettingsScreen({
         ) : null}
       </div>
 
-      <p className="mobile-section-kicker">
-        {t("mobile.settings.securityHeading")}
-      </p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">
+          {t("mobile.settings.securityHeading")}
+        </p>
+        <HelpTip
+          text={`${t("mobile.settings.encryption")} ${t("mobile.settings.keyLoss")}`}
+        />
+      </div>
       <ul className="mobile-list">
         {pinText !== "" ? <li className="mobile-row-text">{pinText}</li> : null}
         <li className="mobile-row-text">{t("mobile.settings.screenshots")}</li>
-        <li className="mobile-row-text">{t("mobile.settings.encryption")}</li>
-        <li className="mobile-row-text">{t("mobile.settings.keyLoss")}</li>
       </ul>
       {/* The phone's Settings is the Android shell (App.tsx picks MobileShell
           on the same platform signal), so desktop never renders this block. */}
       {isAndroidPlatform() && biometric !== null ? (
         <div className="mobile-card">
-          <p className="mobile-fact-term">{t("settings.biometric.label")}</p>
-          <p className="mobile-row-text">
-            {t("settings.biometric.description")}
-          </p>
+          <div className="mobile-section-head">
+            <p className="mobile-fact-term">{t("settings.biometric.label")}</p>
+            <HelpTip text={t("settings.biometric.description")} />
+          </div>
           {biometricBlock !== null ? (
             <>
               <p className="mobile-row-text">
@@ -549,11 +552,6 @@ export function SettingsScreen({
             </>
           ) : (
             <>
-              <p className="mobile-row-text">
-                {biometricOn
-                  ? t("settings.biometric.on")
-                  : t("settings.biometric.off")}
-              </p>
               <button
                 type="button"
                 className={biometricOn ? "btn is-on" : "btn"}
