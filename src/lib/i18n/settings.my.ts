@@ -11,7 +11,7 @@ export const mySettings: Record<keyof typeof enSettings, string> = {
   "settings.section.lock": "အက်ပ် လော့ခ်နှင့် PIN",
   "settings.section.notifications": "အသိပေးချက်များ",
   "settings.section.vault": "လျှို့ဝှက်သေတ္တာ",
-  "settings.section.keyExport": "သော့ ထုတ်ယူမှု",
+  "settings.section.keyExport": "စာဝှက် သော့",
   "settings.section.backup": "အရန်သိမ်းဆည်းမှု",
   "settings.section.pairing": "တွဲချိတ်ခြင်း",
   "settings.section.pairedPhone": "တွဲချိတ်ထားသော ဖုန်း",

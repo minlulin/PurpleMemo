@@ -9,7 +9,7 @@ export const enSettings = {
   "settings.section.lock": "App lock & PIN",
   "settings.section.notifications": "Notifications",
   "settings.section.vault": "Vault",
-  "settings.section.keyExport": "Key export",
+  "settings.section.keyExport": "Encryption key",
   "settings.section.backup": "Backup",
   "settings.section.pairing": "Pairing",
   "settings.section.pairedPhone": "Paired phone",

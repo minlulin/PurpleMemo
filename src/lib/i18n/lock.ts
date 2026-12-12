@@ -5,7 +5,7 @@ export const enLock = {
     "Set a local PIN to protect your workspace. The PIN is required — there is no online recovery. Your security question below is the only way back in if you forget your PIN, and anyone who knows its answer can set a new PIN with it — so choose something only you know.",
   "lock.setup.choosePin": "Choose a PIN",
   "lock.setup.pinNote":
-    "At least {count} characters. Stored as a salted hash — it is never written in plain text.",
+    "At least {count} characters. The PIN itself is never stored.",
   "lock.setup.pinLabel": "PIN (at least {count} characters)",
   "lock.setup.confirmPin": "Confirm PIN",
   "lock.setup.recoveryTitle": "Set your recovery question",

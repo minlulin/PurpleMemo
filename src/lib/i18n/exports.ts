@@ -14,9 +14,9 @@ export const enExports = {
   "exports.export": "Export readable ZIP",
   "exports.whatToExport": "What to export",
   "exports.readableCopy":
-    "This is a readable copy, not a restorable backup. Photo files, Vault ciphertext, settings and Trash are never included.",
+    "This is a readable copy, not a restorable backup. Photo files, Vault secrets, settings and Trash are never included.",
   "exports.oneFile":
-    "One UTF-8 ZIP file. CSV uses RFC 4180 quoting and CRLF; Markdown and vCard text keep their Unicode.",
+    "One ZIP file with plain-text tables and notes, readable anywhere.",
   "exports.fieldMapping": "Field mapping",
   "exports.sameTable":
     "The same table is written into every archive as EXPORT-FIELDS.md.",
