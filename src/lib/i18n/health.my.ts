@@ -3,7 +3,6 @@ import type { enHealth } from "./health.ts";
 export const myHealth: Record<keyof typeof enHealth, string> = {
   "nav.health": "ကျန်းမာရေး",
   "health.title": "ကျန်းမာရေး",
-  "health.subtitle": "အခြေအနေ မှတ်တမ်း၊ ဆေးဝါးများနှင့် မှတ်ထားသင့်သည်များ။",
   "health.checkinName": "အခြေအနေ မှတ်တမ်း",
   "health.checkinHeading": "ယနေ့ အခြေအနေ",
   "health.checkinHint": "တစ်နေ့လျှင် တစ်ကြိမ်။ စာမရေးလည်း ရပါသည် — ခလုတ်ငါးခုသာ ဖြည့်ရမည်။",

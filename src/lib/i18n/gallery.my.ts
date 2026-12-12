@@ -2,8 +2,6 @@ import type { enGallery } from "./gallery.ts";
 
 export const myGallery: Record<keyof typeof enGallery, string> = {
   "gallery.title": "ဓာတ်ပုံပြခန်း",
-  "gallery.subtitle":
-    "မှတ်စုများ၊ အမှတ်တရများနှင့် အလုပ်များကို ချိတ်ဆက်ထားသည့် စက်တွင်း ဓာတ်ပုံပြခန်း",
   "gallery.add": "ဓာတ်ပုံများ ထည့်မည်",
   "gallery.saving": "သိမ်းနေသည်…",
   "gallery.stored": "သိမ်းထားသော ဓာတ်ပုံများ",

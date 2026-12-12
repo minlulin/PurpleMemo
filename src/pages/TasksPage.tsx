@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { IconCalendar, IconTasks, IconUpload } from "../components/icons.tsx";
 import { LinksSection } from "../components/LinksSection.tsx";
@@ -322,8 +323,8 @@ export default function TasksPage({
             </span>
             <div>
               <h2 className="editor-title">{t("tasks.title")}</h2>
-              <p className="page-subtitle">{t("tasks.subtitle")}</p>
             </div>
+            <HelpTip text={t("tasks.alertsHint")} />
           </div>
         </div>
         <div className="page-actions">

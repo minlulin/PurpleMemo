@@ -2,8 +2,6 @@ import type { enInbox } from "./inbox.ts";
 
 export const myInbox: Record<keyof typeof enInbox, string> = {
   "inbox.title": "ဝင်စာ",
-  "inbox.subtitle":
-    "စဉ်းစားမိသည့် အခိုက်အတန့်တွင် ချရေးပါ။ ၎င်းသည် ဘာဖြစ်လာမည်ကို နောက်မှ ဆုံးဖြတ်ပါ။",
   "inbox.newMemo": "မှတ်စုအသစ်",
   "inbox.placeholder":
     "ရိုက်ထည့်ပါ။ Enter ဖြင့် ဖမ်းယူပြီး Shift+Enter ဖြင့် လိုင်းအသစ် စတင်ပါ။",

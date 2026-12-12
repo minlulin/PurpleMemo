@@ -7,8 +7,6 @@ export const myBudget: Record<keyof typeof enBudget, string> = {
   // the words around them are translated.
   "budget.added": "မှတ်တမ်း ထည့်ပြီးပါပြီ။",
   "budget.title": "ဘတ်ဂျက် ခြေရာခံစနစ်",
-  "budget.subtitle":
-    "ငွေသားအခြေခံ ကိုယ်ရေးကိုယ်တာ ဘဏ္ဍာရေး၊ ပိုက်ဆံအိတ် လက်ကျန်နှင့် လစဉ် အမျိုးအစား ကန့်သတ်ချက်များ",
   "budget.viewsAria": "ဘတ်ဂျက် မြင်ကွင်းများ",
   "budget.view.entries": "မှတ်တမ်းများ",
   "budget.view.month": "လ",

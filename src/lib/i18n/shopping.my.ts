@@ -4,8 +4,6 @@ export const myShopping: Record<keyof typeof enShopping, string> = {
   // Shopping — mirrors the English block above key for key ({name}, {done},
   // {total}).
   "shopping.title": "ဈေးဝယ် စာရင်းများ",
-  "shopping.subtitle":
-    "အမှန်ခြစ် မှတ်နိုင်သော ဈေးဝယ်နှင့် ပစ္စည်းထုပ်ပိုး စာရင်းများ — ကိုယ်တိုင် ဦးစားပေး အစီအစဉ် သတ်မှတ်နိုင်သည်",
   "shopping.newListAria": "စာရင်း အမည် အသစ်",
   "shopping.newListPlaceholder": "စာရင်း အသစ် (ဥပမာ ဈေး)",
   "shopping.addList": "စာရင်း ထည့်မည်",

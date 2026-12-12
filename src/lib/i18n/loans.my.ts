@@ -4,8 +4,6 @@ export const myLoans: Record<keyof typeof enLoans, string> = {
   // Loans — mirrors the English block above key for key ({repaid}, {total},
   // {amount}, {date}, {name}).
   "loans.title": "ချေးငွေနှင့် အကြွေး",
-  "loans.subtitle":
-    "ချေးထားခြင်းနှင့် ချေးယူထားခြင်း — ပြန်ဆပ်မှုနှင့် ကျသင့်ရက် အခြေအနေကို အလိုအလျောက် ခြေရာခံသည်",
   "loans.lentTotal": "ချေးထားသည် (သင့်ထံ ရရန်)",
   "loans.borrowedTotal": "ချေးယူထားသည် (သင် ပေးရန်)",
   "loans.activeCount": "လက်ရှိ ချေးငွေများ",

@@ -1,8 +1,6 @@
 export const enMobile = {
   "mobile.moreTab": "More",
   "mobile.more.title": "More tools",
-  "mobile.more.subtitle":
-    "The remaining tools open from here — Notes, Business, Loans, Habits, Vault and Settings.",
   "mobile.more.close": "Close the tools sheet",
   "mobile.fab.open": "Create something",
   "mobile.fab.close": "Close the create menu",

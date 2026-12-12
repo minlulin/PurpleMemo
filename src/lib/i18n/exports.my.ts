@@ -2,7 +2,6 @@ import type { enExports } from "./exports.ts";
 
 export const myExports: Record<keyof typeof enExports, string> = {
   "exports.title": "ထုတ်ယူမှုများ",
-  "exports.subtitle": "Markdown၊ CSV နှင့် vCard ကို ZIP တစ်ခုတည်းအဖြစ် လူဖတ်နိုင်သော ဖိုင်များ",
   "exports.chooseOne": "ထုတ်ယူရန် အနည်းဆုံး အမျိုးအစား တစ်ခု ရွေးပါ။",
   "exports.saveTitle": "Purple Memo ဖတ်နိုင်သော ထုတ်ယူချက် သိမ်းမည်",
   "exports.zipFilter": "ZIP ဖိုင်",

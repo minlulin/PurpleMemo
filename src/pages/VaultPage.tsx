@@ -456,7 +456,6 @@ export default function VaultPage() {
               <IconLock className="icon" />
             </span>
             <h2 className="editor-title">{t("vault.lockedHeading")}</h2>
-            <p className="page-subtitle">{t("vault.lockedSubtitle")}</p>
           </div>
           <label>
             {t("vault.password")}

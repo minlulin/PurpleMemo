@@ -3,8 +3,6 @@ export const enExports = {
   // EXPORT-FIELDS.md. Schema names, column names and paths stay literal; the
   // prose around them comes from the same keys the page shows.
   "exports.title": "Exports",
-  "exports.subtitle":
-    "Human-readable Markdown, CSV and vCard in one ZIP archive",
   "exports.chooseOne": "Choose at least one group to export.",
   "exports.saveTitle": "Save Purple Memo readable export",
   "exports.zipFilter": "ZIP archive",

@@ -3,8 +3,6 @@ export const enMemories = {
   // month arrows are the shared `month.previous`/`month.next` chrome; the feed
   // itself is a list, so there is no weekday grid here.
   "memories.title": "Memories & Milestones",
-  "memories.subtitle":
-    "Important dates, anniversaries, on-this-day flashbacks & contact birthdays",
   "memories.viewsAria": "Memory views",
   "memories.view.upcoming": "Upcoming",
   "memories.view.onthisday": "On this day",

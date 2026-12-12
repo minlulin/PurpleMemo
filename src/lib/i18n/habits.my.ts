@@ -4,8 +4,6 @@ export const myHabits: Record<keyof typeof enHabits, string> = {
   // Habits — mirrors the English block above key for key ({current}, {best},
   // {name}). Numbers stay as stored, the way amounts do elsewhere.
   "habits.title": "အလေ့အထနှင့် ဆက်တိုက်မှု",
-  "habits.subtitle":
-    "နောက်ဆုံး 7 ရက် မှတ်တမ်းတင်မှုနှင့် လစဉ် မှတ်တမ်းဖြင့် နေ့စဉ် စဉ်ဆက်မပြတ် လုပ်ဆောင်မှု တည်ဆောက်ပါ",
   "habits.newNameAria": "အလေ့အထ အမည် အသစ်",
   "habits.namePlaceholder": "ဥပမာ မိနစ် 20 ဖတ်မည်",
   "habits.add": "အလေ့အထ ထည့်မည်",

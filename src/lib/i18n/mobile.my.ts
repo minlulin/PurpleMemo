@@ -3,8 +3,6 @@ import type { enMobile } from "./mobile.ts";
 export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.moreTab": "အခြား",
   "mobile.more.title": "ကိရိယာများ",
-  "mobile.more.subtitle":
-    "ကျန်သည့်ကိရိယာများကို ဤနေရာမှ ဖွင့်သည် — မှတ်စုများ၊ လုပ်ငန်း၊ ချေးငွေ၊ အလေ့အထ၊ Vault နှင့် ဆက်တင်များ။",
   "mobile.more.close": "ကိရိယာစာရွက်ကို ပိတ်ပါ",
   "mobile.fab.open": "အသစ်ဖန်တီးရန်",
   "mobile.fab.close": "ဖန်တီးမီနူးကို ပိတ်ပါ",

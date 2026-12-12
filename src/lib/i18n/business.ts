@@ -3,8 +3,6 @@ export const enBusiness = {
   // namespace per page, same shape as Budget: the view tabs, the five
   // sub-views, and the confirmation nouns all read from here.
   "business.title": "Business Tracker",
-  "business.subtitle":
-    "Customer jobs, receivables, repair warranties & supplier payables",
   "business.viewsAria": "Business views",
   "business.view.jobs": "Jobs",
   "business.view.receivable": "Receivable",

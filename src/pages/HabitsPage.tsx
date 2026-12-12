@@ -262,7 +262,6 @@ export default function HabitsPage() {
             </span>
             <div>
               <h2 className="editor-title">{t("habits.title")}</h2>
-              <p className="page-subtitle">{t("habits.subtitle")}</p>
               <HelpTip text={t("habits.upgradesHint")} />
             </div>
           </div>

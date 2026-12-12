@@ -4,8 +4,6 @@ export const enBudget = {
   // namespace per page: the view tabs, the six sub-views, and the confirmation
   // nouns all read from here, so the language switch reaches the whole page.
   "budget.title": "Budget Tracker",
-  "budget.subtitle":
-    "Cash-basis personal finance, wallet balances & monthly category caps",
   "budget.viewsAria": "Budget views",
   "budget.view.entries": "Entries",
   "budget.view.month": "Month",

@@ -3,8 +3,6 @@ export const enHabits = {
   // streak line and the grid's month toggle all read from here; the month
   // headings and weekday names come from `month.*` and `weekday.*`.
   "habits.title": "Habits & Streaks",
-  "habits.subtitle":
-    "Build daily consistency with check-ins over the last 7 days and monthly history",
   "habits.newNameAria": "New habit name",
   "habits.namePlaceholder": "e.g. Read 20 minutes",
   "habits.add": "Add habit",

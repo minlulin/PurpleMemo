@@ -3,8 +3,6 @@ export const enLoans = {
   // derived in the page, so the badge words live here rather than in a
   // Record of English labels.
   "loans.title": "Loans & Debts",
-  "loans.subtitle":
-    "Money lent and borrowed with automatic repayment & due-state tracking",
   "loans.lentTotal": "Lent (Owed to you)",
   "loans.borrowedTotal": "Borrowed (You owe)",
   "loans.activeCount": "Active Loans",

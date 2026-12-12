@@ -363,7 +363,6 @@ export default function MemoriesPage({
             </span>
             <div>
               <h2 className="editor-title">{t("memories.title")}</h2>
-              <p className="page-subtitle">{t("memories.subtitle")}</p>
             </div>
           </div>
         </div>

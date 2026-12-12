@@ -388,7 +388,6 @@ export default function InboxPage(p: InboxPageProps) {
             </span>
             <div>
               <h2 className="editor-title">{t("inbox.title")}</h2>
-              <p className="page-subtitle">{t("inbox.subtitle")}</p>
             </div>
           </div>
         </div>

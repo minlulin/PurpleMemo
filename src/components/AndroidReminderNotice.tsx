@@ -9,7 +9,7 @@
 //   inexact path, which can be minutes late. The app must never imply an exact
 //   reminder when it scheduled an inexact one.
 //
-// Nothing renders on desktop: the existing subtitle already tells that truth.
+// Nothing renders on desktop: the Tasks page HelpTip tells that truth.
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";

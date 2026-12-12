@@ -2,7 +2,6 @@ import type { enCalendar } from "./calendar.ts";
 
 export const myCalendar: Record<keyof typeof enCalendar, string> = {
   "calendar.title": "ပြက္ခဒိန်",
-  "calendar.subtitle": "သိမ်းထားသမျှကို တစ်လချင်း ကြည့်ရန်",
   "calendar.gridAria": "လစဉ် ပြက္ခဒိန်",
   "calendar.hint":
     "တစ်နေ့တာတွင် လုပ်ဆောင်ခဲ့သမျှကို ပြသည် — ရက်ချိန်းရှိ လုပ်ငန်းများ၊ ဒိုင်ယာရီ၊ အလေ့အထ မှတ်တမ်းများ၊ ငွေကြေးနှင့် ရေသောက်ရည်မှတ် ပြည့်မပြည့်။ ရက်တစ်ရက်ကို ရွေးပြီး ထိုနေ့စာရင်းကို ဖတ်ပါ။",

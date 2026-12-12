@@ -545,7 +545,6 @@ export default function ContactsPage(p: ContactsPageProps) {
             </span>
             <div>
               <h2 className="editor-title">{t("contacts.title")}</h2>
-              <p className="page-subtitle">{t("contacts.subtitle")}</p>
             </div>
           </div>
         </div>

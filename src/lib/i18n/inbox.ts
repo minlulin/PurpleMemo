@@ -1,7 +1,5 @@
 export const enInbox = {
   "inbox.title": "Inbox",
-  "inbox.subtitle":
-    "Write it down the moment you think of it. Decide later what it becomes.",
   "inbox.newMemo": "New memo",
   "inbox.placeholder":
     "Type it. Enter captures, Shift+Enter starts a new line.",

@@ -4,7 +4,6 @@
 
 export const enCalendar = {
   "calendar.title": "Calendar",
-  "calendar.subtitle": "One month across everything you keep",
   "calendar.gridAria": "Month calendar",
   "calendar.hint":
     "Each day shows what you did: tasks due, a journal entry, habit check-ins, money, and whether your water goal was met. Pick a day to read its list.",

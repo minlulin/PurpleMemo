@@ -121,7 +121,6 @@ export default function BudgetPage() {
             </span>
             <div>
               <h2 className="editor-title">{t("budget.title")}</h2>
-              <p className="page-subtitle">{t("budget.subtitle")}</p>
             </div>
           </div>
         </div>

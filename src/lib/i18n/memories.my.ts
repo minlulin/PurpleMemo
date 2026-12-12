@@ -2,8 +2,6 @@ import type { enMemories } from "./memories.ts";
 
 export const myMemories: Record<keyof typeof enMemories, string> = {
   "memories.title": "အမှတ်တရများနှင့် မှတ်တိုင်များ",
-  "memories.subtitle":
-    "အရေးကြီးသော ရက်များ၊ နှစ်ပတ်လည်များ၊ ဒီနေ့ ပြန်လည်အမှတ်ရမှုများနှင့် ဆက်သွယ်ရန် မွေးနေ့များ",
   "memories.viewsAria": "အမှတ်တရ ကြည့်ရှုမှုများ",
   "memories.view.upcoming": "လာမည့်",
   "memories.view.onthisday": "ဒီနေ့ ပြန်ကြည့်",

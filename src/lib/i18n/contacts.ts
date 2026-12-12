@@ -1,7 +1,5 @@
 export const enContacts = {
   "contacts.title": "Address Book",
-  "contacts.subtitle":
-    "Personal & business contacts, channels, tags & birthdays",
   "contacts.importFile": "Import CSV or vCard",
   "contacts.importTitle": "Import contacts from CSV or vCard",
   "contacts.importHint":

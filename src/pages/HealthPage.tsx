@@ -122,7 +122,6 @@ export default function HealthPage() {
             </span>
             <div>
               <h2 className="editor-title">{t("health.title")}</h2>
-              <p className="page-subtitle">{t("health.subtitle")}</p>
             </div>
           </div>
         </div>

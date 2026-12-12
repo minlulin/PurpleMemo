@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { HelpTip } from "../components/HelpTip.tsx";
 import { IconSpinner, IconTrash } from "../components/icons.tsx";
 import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
@@ -95,13 +96,13 @@ export default function TrashPage() {
             </span>
             <div>
               <h2 className="editor-title">{t("trash.title")}</h2>
-              <p className="page-subtitle">
-                {t("trash.subtitle", {
-                  days: TRASH_RETENTION_DAYS,
-                  max: formatNumber(locale, TRASH_MAX_ITEMS),
-                })}
-              </p>
             </div>
+            <HelpTip
+              text={t("trash.subtitle", {
+                days: TRASH_RETENTION_DAYS,
+                max: formatNumber(locale, TRASH_MAX_ITEMS),
+              })}
+            />
           </div>
         </div>
       </header>

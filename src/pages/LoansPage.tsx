@@ -232,7 +232,6 @@ export default function LoansPage({
             </span>
             <div>
               <h2 className="editor-title">{t("loans.title")}</h2>
-              <p className="page-subtitle">{t("loans.subtitle")}</p>
             </div>
           </div>
         </div>

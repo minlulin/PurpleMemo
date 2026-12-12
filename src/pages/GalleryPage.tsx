@@ -393,7 +393,6 @@ export default function GalleryPage() {
             </span>
             <div>
               <h2 className="editor-title">{t("gallery.title")}</h2>
-              <p className="page-subtitle">{t("gallery.subtitle")}</p>
             </div>
           </div>
         </div>

@@ -19,7 +19,6 @@ export const myVault: Record<keyof typeof enVault, string> = {
   "vault.settingUp": "သတ်မှတ်နေသည်…",
   "vault.setPassword": "စကားဝှက် သတ်မှတ်မည်",
   "vault.lockedHeading": "လျှို့ဝှက်သေတ္တာ သော့ခတ်ထားသည်",
-  "vault.lockedSubtitle": "လျှို့ဝှက်အချက်အလက်များကို ဖွင့်ရန် သင့်လျှို့ဝှက်သေတ္တာစကားဝှက်ကို ထည့်ပါ။",
   "vault.password": "စကားဝှက်",
   "vault.unlocking": "ဖွင့်နေသည်…",
   "vault.unlock": "ဖွင့်မည်",

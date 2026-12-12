@@ -152,7 +152,6 @@ export default function ExportsPage() {
             </span>
             <div>
               <h2 className="editor-title">{t("exports.title")}</h2>
-              <p className="page-subtitle">{t("exports.subtitle")}</p>
             </div>
           </div>
         </div>

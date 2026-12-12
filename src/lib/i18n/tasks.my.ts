@@ -2,8 +2,8 @@ import type { enTasks } from "./tasks.ts";
 
 export const myTasks: Record<keyof typeof enTasks, string> = {
   "tasks.title": "လုပ်ငန်းများနှင့် သတိပေးချက်များ",
-  "tasks.subtitle":
-    "လုပ်ဆောင်ရန် ကျန်ရှိသော အလုပ်များနှင့် ထပ်ခါတလဲလဲ အချိန်ဇယားများ။ သတိပေးချက်များသည် Purple Memo ဖွင့်ထားပြီး လော့ခ်ဖွင့်ထားစဉ်တွင်သာ ပေါ်လာမည်။",
+  "tasks.alertsHint":
+    "သတိပေးချက်များသည် Purple Memo ဖွင့်ထားပြီး လော့ခ်ဖွင့်ထားစဉ်တွင်သာ ပေါ်လာမည်။",
   "tasks.openAria": "ကျန်ရှိသော လုပ်ငန်းများ",
   "tasks.open": "ကျန်ရှိသော လုပ်ငန်းများ",
   "tasks.showDone": "ပြီးစီးသူများ ပြမည်",

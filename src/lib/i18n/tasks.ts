@@ -1,7 +1,7 @@
 export const enTasks = {
   "tasks.title": "Tasks & Reminders",
-  "tasks.subtitle":
-    "Actionable to-dos & repeating schedules. Alerts appear only while Purple Memo is open and unlocked.",
+  "tasks.alertsHint":
+    "Alerts appear only while Purple Memo is open and unlocked.",
   "tasks.openAria": "Open tasks",
   "tasks.open": "Open tasks",
   "tasks.showDone": "Show done",

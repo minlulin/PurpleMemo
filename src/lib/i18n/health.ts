@@ -8,8 +8,6 @@
 export const enHealth = {
   "nav.health": "Health",
   "health.title": "Health",
-  "health.subtitle":
-    "A short check-in, the medicines, and the small things worth noting.",
   "health.checkinName": "check-in",
   "health.checkinHeading": "How today is",
   "health.checkinHint":

@@ -77,7 +77,6 @@ export default function BusinessPage({
             </span>
             <div>
               <h2 className="editor-title">{t("business.title")}</h2>
-              <p className="page-subtitle">{t("business.subtitle")}</p>
             </div>
           </div>
         </div>

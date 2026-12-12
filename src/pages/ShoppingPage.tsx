@@ -255,7 +255,6 @@ export default function ShoppingPage({
             </span>
             <div>
               <h2 className="editor-title">{t("shopping.title")}</h2>
-              <p className="page-subtitle">{t("shopping.subtitle")}</p>
             </div>
           </div>
         </div>

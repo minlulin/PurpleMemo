@@ -3,8 +3,6 @@ export const enGallery = {
   // and dates are user data; what is here is the chrome around them, plus the
   // numbered fallback an untitled photo or an unlinked row shows.
   "gallery.title": "Photo Gallery",
-  "gallery.subtitle":
-    "Content-addressed local photo library linked to notes, memories & jobs",
   "gallery.add": "Add photos",
   "gallery.saving": "Saving…",
   "gallery.stored": "Stored Photos",

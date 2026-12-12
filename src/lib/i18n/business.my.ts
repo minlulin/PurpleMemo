@@ -5,8 +5,6 @@ export const myBusiness: Record<keyof typeof enBusiness, string> = {
   // ({amount}, {paid}, {total}, {date}, {title}, {name}, {id}, {view},
   // {error}) keep their names so the tests can compare them across languages.
   "business.title": "လုပ်ငန်း ခြေရာခံစနစ်",
-  "business.subtitle":
-    "ဖောက်သည် အလုပ်များ၊ ရရန်ကျန်ငွေများ၊ ပြုပြင်မှု အာမခံနှင့် ပေးသွင်းသူ ပေးရန်ကျန်ငွေများ",
   "business.viewsAria": "လုပ်ငန်း မြင်ကွင်းများ",
   "business.view.jobs": "အလုပ်များ",
   "business.view.receivable": "ရရန်ကျန်ငွေ",

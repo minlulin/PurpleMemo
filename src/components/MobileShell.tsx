@@ -261,9 +261,7 @@ export function MobileShell({
             onResetFinished={onResetFinished}
           />
         ) : route.tab === "more" ? (
-          <section className="mobile-page">
-            <EmptyState>{t("mobile.more.subtitle")}</EmptyState>
-          </section>
+          <section className="mobile-page"></section>
         ) : (
           <SectionBody
             page={route.tab}

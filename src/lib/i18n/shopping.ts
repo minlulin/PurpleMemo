@@ -3,8 +3,6 @@ export const enShopping = {
   // (user data), so only the chrome around them is here: the two create forms,
   // the rename row, the per-item moves and the delete nouns.
   "shopping.title": "Shopping Lists",
-  "shopping.subtitle":
-    "Checkable shopping & packing lists with manual priority ordering",
   "shopping.newListAria": "New list name",
   "shopping.newListPlaceholder": "New list (e.g. Market)",
   "shopping.addList": "Add list",

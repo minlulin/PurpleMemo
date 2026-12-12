@@ -18,8 +18,6 @@ export const enVault = {
   "vault.settingUp": "Setting up…",
   "vault.setPassword": "Set password",
   "vault.lockedHeading": "Vault locked",
-  "vault.lockedSubtitle":
-    "Enter your vault password to decrypt and manage secrets.",
   "vault.password": "Password",
   "vault.unlocking": "Unlocking…",
   "vault.unlock": "Unlock",

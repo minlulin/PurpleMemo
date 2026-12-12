@@ -63,10 +63,6 @@ export default function MorePage({
             </span>
             <div>
               <h2 className="editor-title">More</h2>
-              <p className="page-subtitle">
-                Personal trackers, address book, memories, media gallery &amp;
-                encrypted vault
-              </p>
             </div>
           </div>
         </div>

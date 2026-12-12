@@ -2,8 +2,6 @@ import type { enContacts } from "./contacts.ts";
 
 export const myContacts: Record<keyof typeof enContacts, string> = {
   "contacts.title": "ဆက်သွယ်ရန် စာရင်း",
-  "contacts.subtitle":
-    "ကိုယ်ရေးနှင့် လုပ်ငန်း ဆက်သွယ်ရန်များ၊ ဆက်သွယ်ရေး လမ်းကြောင်းများ၊ တက်ဂ်များနှင့် မွေးနေ့များ",
   "contacts.importFile": "CSV သို့မဟုတ် vCard တင်သွင်းမည်",
   "contacts.importTitle": "CSV သို့မဟုတ် vCard မှ ဆက်သွယ်ရန်များ တင်သွင်းမည်",
   "contacts.importHint":
