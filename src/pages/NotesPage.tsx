@@ -383,6 +383,13 @@ interface NotesPageProps {
    */
   focusId: number | null;
   focusToken?: number;
+  /**
+   * The shell's Ctrl/Cmd+N ask, as a token: non-null means "create a note
+   * now", through the same `handleNew` the New note button runs. Consumed
+   * the moment it is acted on, so a later visit creates nothing unasked.
+   */
+  createIntentToken?: number | null;
+  onCreateIntentConsumed?: (token: number) => void;
   onOpenEntity: (entity: LinkableEntity) => void;
   /** A backlink that points at a journal day: land on that day. */
   onOpenJournalDay?: (date: string) => void;
@@ -558,7 +565,10 @@ export default function NotesPage(p: NotesPageProps) {
    */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "e") return;
+      // No Shift: Ctrl/Cmd+Shift+E is the shell's new-expense chord, and it
+      // must not also flip this page's view mode on its way past.
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return;
+      if (e.key.toLowerCase() !== "e") return;
       if (selectedId === null) return;
       const target = e.target as HTMLElement | null;
       if (target === null || !pageRootRef.current?.contains(target)) return;
@@ -905,6 +915,17 @@ export default function NotesPage(p: NotesPageProps) {
       setCreatingNote(false);
     }
   }
+
+  // Ctrl/Cmd+N from anywhere: the shell hands the ask over as a token, and
+  // this page runs the exact create its New note button runs. Consumed
+  // before the create starts, so a remount mid-create cannot ask twice;
+  // `handleNew`'s own guard refuses a second press while one is in flight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the token is the trigger; handleNew reads the page as it stands
+  useEffect(() => {
+    if (p.createIntentToken == null) return;
+    p.onCreateIntentConsumed?.(p.createIntentToken);
+    void handleNew();
+  }, [p.createIntentToken]);
 
   async function handleSave(): Promise<void> {
     if (selectedId === null) return;

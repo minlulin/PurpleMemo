@@ -28,4 +28,17 @@ export const enShell = {
   "shortcuts.esc": "Close a dialog",
   "shortcuts.tab": "Move inside a dialog, never behind it",
   "shortcuts.tabFirst": "First stop skips straight to the content",
+  "shortcuts.newExpense": "New expense",
+  "shortcuts.journalToday": "Today's journal",
+  "shortcuts.syncNow": "Sync now",
+  "shortcuts.refresh": "Refresh this page",
+  "shortcuts.back": "Go back",
+  "shortcuts.forward": "Go forward",
+  "shortcuts.editNote": "Edit or read this note",
+  "shortcuts.syncReady": "Ready — your phone can connect and sync now.",
+  "shortcuts.syncNoPhone":
+    "No phone is paired yet. Pair your phone in Settings first.",
+  "shortcuts.syncOff":
+    "Phone connection is turned off in Settings, so sync cannot start.",
+  "shortcuts.syncFailed": "Could not get ready to sync. Try again in a moment.",
 } as const;

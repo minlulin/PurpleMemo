@@ -64,6 +64,13 @@ interface TasksPageProps {
    */
   focusId: number | null;
   focusToken?: number;
+  /**
+   * The shell's Ctrl/Cmd+Shift+T ask, as a token: non-null means "put me in
+   * the new-task form", which is the title field below — the same form the
+   * page already shows. Consumed the moment it is acted on.
+   */
+  createIntentToken?: number | null;
+  onCreateIntentConsumed?: (token: number) => void;
   onOpenEntity: (entity: LinkableEntity) => void;
 }
 
@@ -72,6 +79,8 @@ export default function TasksPage({
   remindersFired,
   focusId,
   focusToken = 0,
+  createIntentToken = null,
+  onCreateIntentConsumed,
   onOpenEntity,
 }: TasksPageProps) {
   const t = useT();
@@ -105,6 +114,8 @@ export default function TasksPage({
   const [saving, setSaving] = useState(false);
 
   const [title, setTitle] = useState("");
+  /** The new-task title field: where Ctrl/Cmd+Shift+T lands. */
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const [dueDate, setDueDate] = useState("");
   const [repeat, setRepeat] = useState<Repeat>("none");
   const [note, setNote] = useState("");
@@ -212,6 +223,16 @@ export default function TasksPage({
     if (focusedId === null) return;
     focusedRef.current?.scrollIntoView({ block: "center" });
   }, [focusedId, tasks]);
+
+  // Ctrl/Cmd+Shift+T from anywhere: land in the new-task form's title
+  // field, ready to type. A half-typed draft is left exactly as it stands —
+  // the shortcut moves the person, it does not clear their words.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the token is the trigger
+  useEffect(() => {
+    if (createIntentToken === null) return;
+    onCreateIntentConsumed?.(createIntentToken);
+    titleInputRef.current?.focus();
+  }, [createIntentToken]);
 
   /** The focused task's relationships, or nothing when none is focused. */
   const focusedTask = tasks.find((t) => t.id === focusedId) ?? null;
@@ -481,6 +502,7 @@ export default function TasksPage({
           <label>
             {t("tasks.titleLabel")}
             <input
+              ref={titleInputRef}
               value={title}
               placeholder={t("tasks.titlePlaceholder")}
               onChange={(e) => setTitle(e.target.value)}

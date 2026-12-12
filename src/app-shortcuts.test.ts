@@ -16,6 +16,18 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const APP = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+const NOTES_PAGE = readFileSync(
+  new URL("./pages/NotesPage.tsx", import.meta.url),
+  "utf8",
+);
+const TASKS_PAGE = readFileSync(
+  new URL("./pages/TasksPage.tsx", import.meta.url),
+  "utf8",
+);
+const BUDGET_PAGE = readFileSync(
+  new URL("./pages/BudgetPage.tsx", import.meta.url),
+  "utf8",
+);
 
 /** The body of the shell's keydown handler, by brace matching. */
 function shortcutHandler(): string {
@@ -36,39 +48,36 @@ function shortcutHandler(): string {
 const HANDLER = shortcutHandler();
 
 test("the capture shortcut fires on Ctrl+Shift+M alone, not a chord", () => {
-  const branch = HANDLER.slice(HANDLER.indexOf('=== "m"'));
+  const branch = HANDLER.slice(HANDLER.indexOf('key === "m"'));
   assert.ok(branch.length > 0, "no capture shortcut in the handler");
   // The regression: `&&` between the two modifier flags. Ctrl+Meta is Cmd+Ctrl,
-  // which nothing sends together on Windows or macOS.
+  // which nothing sends together on Windows or macOS. Nowhere in the handler
+  // may the two flags be ANDed, for any binding.
   assert.doesNotMatch(
-    branch,
+    HANDLER,
     /e\.ctrlKey\s*&&\s*e\.metaKey/,
-    "the capture shortcut demands Ctrl AND Meta, so it never fires on desktop",
+    "a shortcut demands Ctrl AND Meta, so it never fires on desktop",
   );
   assert.match(
-    branch,
-    /\(e\.ctrlKey \|\| e\.metaKey\)\s*&&\s*e\.shiftKey/,
+    HANDLER,
+    /const mod = \(e\.ctrlKey \|\| e\.metaKey\) && !e\.altKey;/,
+    "mod must be (Ctrl or Cmd) without Alt, stated once for every branch",
+  );
+  assert.match(
+    HANDLER,
+    /mod && e\.shiftKey && key === "m"/,
     "capture must be (Ctrl or Cmd) + Shift",
   );
 });
 
-test("the lock shortcut accepts Ctrl OR Cmd", () => {
-  const start = HANDLER.indexOf('=== "l"');
-  assert.ok(start > -1, "no lock shortcut in the handler");
-  const branch = HANDLER.slice(start, start + 220);
-  assert.match(
-    branch,
-    /e\.ctrlKey \|\| e\.metaKey/,
-    "locking must work with Cmd on macOS as well as Ctrl",
-  );
+test("the lock shortcut accepts Ctrl OR Cmd, without Shift", () => {
+  // Without Shift, so a future Ctrl+Shift+L editor chord cannot lock the app.
+  assert.match(HANDLER, /mod && !e\.shiftKey && key === "l"/);
+  assert.match(HANDLER, /mod && !e\.shiftKey && key === "k"/);
 });
 
 test("Ctrl+K opens the global search dialog", () => {
-  const start = HANDLER.indexOf('=== "k"');
-  assert.ok(start > -1, "no global search shortcut in the handler");
-  const branch = HANDLER.slice(start, start + 260);
-  assert.match(branch, /e\.ctrlKey \|\| e\.metaKey/);
-  assert.match(branch, /setSearchOpen\(true\)/);
+  assert.match(HANDLER, /key === "k"[\s\S]{0,120}setSearchOpen\(true\)/);
   assert.match(APP, /data-shortcut="Ctrl\+K"[\s\S]{0,250}Search/);
   assert.match(APP, /<GlobalSearchDialog/);
 });
@@ -76,65 +85,210 @@ test("Ctrl+K opens the global search dialog", () => {
 test("every shortcut the help overlay lists is handled, and vice versa", () => {
   // `data-shortcut` is what the overlay scrapes, so a label with no handler is
   // a promise the app does not keep, and a handler with no label is a shortcut
-  // nobody can find.
+  // nobody can find. The seven sidebar sections carry theirs from the nav
+  // table itself (`Ctrl+${index + 1}`), so they are pinned separately below;
+  // every other binding is a literal label in the shell.
   const labels = [...APP.matchAll(/data-shortcut="([^"]+)"/g)].map(
     (m) => m[1] ?? "",
   );
-  assert.ok(
-    labels.length >= 4,
-    `expected the four shell shortcuts, got ${labels.length}`,
-  );
-  const handled: { label: string; key: string; ctrl: boolean }[] = [
-    { label: "Ctrl+L", key: "l", ctrl: true },
-    { label: "Ctrl+K", key: "k", ctrl: true },
-    { label: "Ctrl+Shift+M", key: "m", ctrl: true },
-    { label: "?", key: "?", ctrl: false },
+  const handled: { label: string; key: string }[] = [
+    { label: "?", key: "?" },
+    { label: "Ctrl+L", key: "l" },
+    { label: "Ctrl+K", key: "k" },
+    { label: "Ctrl+Shift+M", key: "m" },
+    { label: "Ctrl+,", key: "," },
+    { label: "Ctrl+[", key: "[" },
+    { label: "Ctrl+]", key: "]" },
+    { label: "Ctrl+N", key: "n" },
+    { label: "Ctrl+Shift+T", key: "t" },
+    { label: "Ctrl+Shift+E", key: "e" },
+    { label: "Ctrl+Shift+J", key: "j" },
+    { label: "Ctrl+Shift+B", key: "b" },
+    { label: "Ctrl+Shift+S", key: "s" },
+    { label: "Ctrl+R", key: "r" },
+    { label: "F5", key: "F5" },
+    // Ctrl+E is handled by the Notes page, not the shell; pinned below.
+    { label: "Ctrl+E", key: "e" },
   ];
+  assert.deepEqual(
+    [...labels].sort(),
+    handled.map((h) => h.label).sort(),
+    "the overlay's labels and the handled bindings must be the same set — add both together",
+  );
   for (const shortcut of handled) {
+    if (shortcut.label === "Ctrl+E") continue;
+    // A plain substring, not a regex: `?`, `[` and `]` are the literal keys
+    // the handler compares, and building a pattern from them would escape
+    // away their meaning.
     assert.ok(
-      labels.includes(shortcut.label),
-      `${shortcut.label} is handled but nothing carries data-shortcut, so the help overlay cannot list it`,
+      HANDLER.includes(`key === "${shortcut.key}"`) ||
+        HANDLER.includes(`e.key === "${shortcut.key}"`),
+      `the overlay lists ${shortcut.label} but the handler never compares that key`,
     );
   }
-  for (const label of labels) {
-    const shortcut = handled.find((h) => h.label === label);
-    assert.ok(
-      shortcut,
-      `${label} is advertised in the overlay but this test knows no handler for it — add both together`,
-    );
-    // A plain substring, not a regex: `?` is the literal key the handler
-    // compares, and building a pattern from it would escape away its meaning.
-    assert.ok(
-      HANDLER.includes(`=== "${shortcut.key}"`),
-      `the overlay lists ${label} but the handler never compares that key`,
-    );
-    if (shortcut.ctrl) {
-      assert.match(
-        HANDLER,
-        /e\.ctrlKey \|\| e\.metaKey/,
-        `${label} is labelled with Ctrl but no branch tests a modifier`,
-      );
-    }
-  }
+});
+
+test("Ctrl+1..7 walk the sidebar's own table, and list themselves from it", () => {
+  assert.match(
+    HANDLER,
+    /mod && !e\.shiftKey && \/\^\[1-7\]\$\/\.test\(key\)/,
+    "navigation digits must be Ctrl/Cmd+1..7 without Shift",
+  );
+  assert.match(
+    HANDLER,
+    /NAV_ITEMS\[Number\(key\) - 1\]/,
+    "the digit must index the sidebar table, not a second hardcoded list",
+  );
+  assert.match(
+    APP,
+    /data-shortcut=\{`Ctrl\+\$\{index \+ 1\}`\}/,
+    "each sidebar button carries its digit, so the overlay lists Ctrl+1..7",
+  );
+  const navItems = APP.slice(
+    APP.indexOf("const NAV_ITEMS"),
+    APP.indexOf("];", APP.indexOf("const NAV_ITEMS")),
+  );
+  assert.equal(
+    [...navItems.matchAll(/key: "/g)].length,
+    7,
+    "Ctrl+1..7 assumes exactly seven sidebar sections",
+  );
+});
+
+test("navigation, history and create chords reach their shell actions", () => {
+  assert.match(HANDLER, /key === ","[\s\S]{0,120}navigate\("settings"\)/);
+  assert.match(HANDLER, /key === "\["[\s\S]{0,120}stepHistory\("back"\)/);
+  assert.match(HANDLER, /key === "\]"[\s\S]{0,120}stepHistory\("forward"\)/);
+  assert.match(HANDLER, /key === "n"[\s\S]{0,120}startCreate\("note"\)/);
+  assert.match(
+    HANDLER,
+    /e\.shiftKey && key === "t"[\s\S]{0,120}startCreate\("task"\)/,
+  );
+  assert.match(
+    HANDLER,
+    /e\.shiftKey && key === "e"[\s\S]{0,120}startCreate\("expense"\)/,
+  );
+  assert.match(
+    HANDLER,
+    /e\.shiftKey && key === "j"[\s\S]{0,160}openJournalDay\(todayLocal\(\)\)/,
+    "Shift+J lands on today's journal through the existing intent",
+  );
+  assert.match(HANDLER, /e\.shiftKey && key === "b"[\s\S]{0,120}backUpNow\(\)/);
+  assert.match(HANDLER, /e\.shiftKey && key === "s"[\s\S]{0,120}syncNow\(\)/);
+});
+
+test("create intents are consumed by the pages that own the forms", () => {
+  // The shell hands each page its token; the page runs the same flow its own
+  // button or form runs, and consumes the token so a revisit creates nothing.
+  assert.match(APP, /createIntent\?\.kind === "note"/);
+  assert.match(APP, /createIntent\?\.kind === "task"/);
+  assert.match(APP, /createIntent\?\.kind === "expense"/);
+  assert.match(NOTES_PAGE, /createIntentToken/);
+  assert.match(
+    NOTES_PAGE,
+    /onCreateIntentConsumed\?\.\(p\.createIntentToken\);[\s\S]{0,80}void handleNew\(\)/,
+    "Ctrl+N must run the New note button's own create",
+  );
+  assert.match(TASKS_PAGE, /titleInputRef\.current\?\.focus\(\)/);
+  assert.match(BUDGET_PAGE, /amountInputRef\.current\?\.focus\(\)/);
+  assert.match(
+    BUDGET_PAGE,
+    /setKind\("expense"\)/,
+    "the expense shortcut must open the form as an expense, not income",
+  );
+});
+
+test("Ctrl+E is listed, handled on the Notes page, and yields to Shift+E", () => {
+  assert.match(APP, /data-shortcut="Ctrl\+E"/);
+  assert.match(NOTES_PAGE, /e\.key\.toLowerCase\(\) !== "e"/);
+  assert.match(
+    NOTES_PAGE,
+    /e\.shiftKey\) return;/,
+    "Ctrl+Shift+E is new-expense; the view toggle must not also fire",
+  );
+});
+
+test("backup now is the shared export, loaded lazily out of startup", () => {
+  assert.match(
+    APP,
+    /await import\("\.\/lib\/backupExport\.ts"\)/,
+    "the backup module must stay out of the shell's startup graph (M7)",
+  );
+  assert.match(APP, /exportBackupToFile\(\{/);
+  assert.doesNotMatch(
+    APP,
+    /^import .*backupExport/m,
+    "a static backup import would pull the backup module into startup",
+  );
+});
+
+test("sync now readies the paired phone, or says plainly why not", () => {
+  assert.match(APP, /ensurePairedPhoneReachableNow\(\)/);
+  assert.match(APP, /outcome === "no-pin"[\s\S]{0,120}shortcuts\.syncNoPhone/);
+  assert.match(APP, /outcome === "off"[\s\S]{0,120}shortcuts\.syncOff/);
+  assert.match(APP, /shortcuts\.syncReady/);
+});
+
+test("refresh remounts the page instead of reloading the WebView", () => {
+  assert.match(HANDLER, /e\.key === "F5"/);
+  assert.match(HANDLER, /mod && !e\.shiftKey && key === "r"/);
+  assert.match(HANDLER, /setRefreshToken\(\(token\) => token \+ 1\)/);
+  assert.match(
+    APP,
+    /key=\{`\$\{page\}:\$\{refreshToken\}`\}/,
+    "the refresh token must be part of main's key or nothing remounts",
+  );
 });
 
 test("a shortcut never fires while the user is typing", () => {
-  // Checked before any branch, so a capture shortcut cannot eat a keystroke
-  // typed into the capture box itself.
+  // Checked before the branches, so a capture shortcut cannot eat a keystroke
+  // typed into the capture box itself. Refresh alone is handled earlier —
+  // only to swallow the keystroke (below), never to act on it.
   const typing = HANDLER.indexOf("const typing =");
-  const firstBranch = HANDLER.indexOf("if (");
   const typingReturn = HANDLER.indexOf("if (typing) return;");
   assert.ok(typing > -1 && typingReturn > -1, "the typing guard is gone");
+  for (const branch of ['e.key === "?"', 'key === "n"', 'key === "1"']) {
+    const at = HANDLER.indexOf(branch);
+    if (at > -1) {
+      assert.ok(
+        typingReturn < at,
+        `the typing guard must come before the ${branch} branch`,
+      );
+    }
+  }
   assert.ok(
-    typing < firstBranch && typingReturn < HANDLER.length,
-    "the typing guard must come before the branches",
+    typingReturn < HANDLER.indexOf("/^[1-7]$/"),
+    "navigation digits must sit behind the typing guard",
   );
+  assert.match(HANDLER, /target\?\.tagName === "INPUT"/);
+  assert.match(HANDLER, /target\?\.tagName === "TEXTAREA"/);
+  assert.match(HANDLER, /target\?\.tagName === "SELECT"/);
+  assert.match(HANDLER, /target\?\.isContentEditable === true/);
 });
 
-test("a modal shortcut refuses to stack a second dialog", () => {
+test("refresh is swallowed while typing, so the WebView cannot reload", () => {
+  // F5/Ctrl+R left alone reloads the app to the lock screen, draft and all.
+  // The branch runs before the typing guard returns, always preventDefaults,
+  // and only acts when not typing and no dialog is open.
+  const refresh = HANDLER.indexOf('e.key === "F5"');
+  const typingReturn = HANDLER.indexOf("if (typing) return;");
+  assert.ok(refresh > -1 && refresh < typingReturn);
+  const branch = HANDLER.slice(refresh, typingReturn);
+  assert.match(branch, /e\.preventDefault\(\)/);
+  assert.match(branch, /if \(!typing && !dialogOpen\)/);
+});
+
+test("global shortcuts do nothing while a dialog is open", () => {
+  // No stacking a second dialog, and no navigating or locking out from
+  // behind one; Escape/Tab belong to the dialog itself.
   assert.match(
     HANDLER,
-    /document\.querySelector\("\[role=dialog\]"\) === null/,
-    "the ?-overlay branch must not open on top of an open dialog; the capture dialog is one",
+    /const dialogOpen = document\.querySelector\("\[role=dialog\]"\) !== null;/,
+  );
+  const guard = HANDLER.indexOf("if (dialogOpen) return;");
+  assert.ok(guard > -1, "the dialog guard is gone");
+  assert.ok(
+    guard < HANDLER.indexOf('e.key === "?"'),
+    "the dialog guard must come before every branch it protects",
   );
 });

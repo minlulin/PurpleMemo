@@ -95,7 +95,16 @@ import {
   planMedReminder,
   shouldNotifyMed,
 } from "./lib/medReminder.ts";
-import { ENTITY_PAGE, focusedRowFor, type PageKey } from "./lib/navigation.ts";
+import {
+  EMPTY_PAGE_HISTORY,
+  ENTITY_PAGE,
+  focusedRowFor,
+  type PageHistory,
+  type PageKey,
+  pageHistoryBack,
+  pageHistoryForward,
+  recordPageVisit,
+} from "./lib/navigation.ts";
 import type { ResetAttempt } from "./lib/reset.ts";
 import { specFor } from "./lib/searchContract.ts";
 import {
@@ -657,16 +666,90 @@ function AppShell() {
   const [focusToken, setFocusToken] = useState(0);
   const [searchTarget, setSearchTarget] = useState<SearchResult | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const openEntity = useCallback((entity: LinkableEntity) => {
-    setFocusToken((token) => token + 1);
-    setSearchTarget(null);
-    setFocus(entity);
-    setPage(ENTITY_PAGE[entity.type]);
+  /**
+   * Page history for Ctrl/Cmd+[ and ]: the pages behind and ahead of the
+   * current one. A ref, not state — nothing renders from it, and the
+   * navigation callbacks below read and replace it synchronously, the same
+   * reason `pageRef` mirrors `page` for them.
+   */
+  const historyRef = useRef<PageHistory>(EMPTY_PAGE_HISTORY);
+  const pageRef = useRef<PageKey>("dashboard");
+  /**
+   * The one way the shell changes page. Every ordinary move records the page
+   * being left, so back/forward retraces sidebar presses, relationship
+   * clicks and search jumps alike; a move to the page already showing
+   * records nothing.
+   */
+  const showPage = useCallback((key: PageKey) => {
+    historyRef.current = recordPageVisit(
+      historyRef.current,
+      pageRef.current,
+      key,
+    );
+    pageRef.current = key;
+    setPage(key);
   }, []);
-  const navigate = useCallback((key: PageKey) => {
+  /**
+   * A create shortcut's intent, held in the shell like `focus`: the page that
+   * owns the form may not be mounted yet (its chunk may still be loading), so
+   * the ask waits here and the page consumes it on arrival. The token makes
+   * each press a fresh ask; consumption (or any ordinary navigation) clears
+   * it, so revisiting the page later never creates a second item unasked.
+   */
+  const [createIntent, setCreateIntent] = useState<{
+    kind: "note" | "task" | "expense";
+    token: number;
+  } | null>(null);
+  const createTokenRef = useRef(0);
+  const startCreate = useCallback(
+    (kind: "note" | "task" | "expense") => {
+      createTokenRef.current += 1;
+      setCreateIntent({ kind, token: createTokenRef.current });
+      setFocus(null);
+      setSearchTarget(null);
+      showPage(
+        kind === "note" ? "notes" : kind === "task" ? "tasks" : "budget",
+      );
+    },
+    [showPage],
+  );
+  const consumeCreateIntent = useCallback((token: number) => {
+    setCreateIntent((current) => (current?.token === token ? null : current));
+  }, []);
+  /** Bumped by the refresh shortcut; part of `<main>`'s key, so the page remounts and re-reads. */
+  const [refreshToken, setRefreshToken] = useState(0);
+  const openEntity = useCallback(
+    (entity: LinkableEntity) => {
+      setFocusToken((token) => token + 1);
+      setSearchTarget(null);
+      setCreateIntent(null);
+      setFocus(entity);
+      showPage(ENTITY_PAGE[entity.type]);
+    },
+    [showPage],
+  );
+  const navigate = useCallback(
+    (key: PageKey) => {
+      setFocus(null);
+      setSearchTarget(null);
+      setCreateIntent(null);
+      showPage(key);
+    },
+    [showPage],
+  );
+  /** One Ctrl/Cmd+[ or ] step: the page alone, no focus intent rides along. */
+  const stepHistory = useCallback((direction: "back" | "forward") => {
+    const step =
+      direction === "back"
+        ? pageHistoryBack(historyRef.current, pageRef.current)
+        : pageHistoryForward(historyRef.current, pageRef.current);
+    if (step === null) return;
+    historyRef.current = step.history;
+    pageRef.current = step.page;
     setFocus(null);
     setSearchTarget(null);
-    setPage(key);
+    setCreateIntent(null);
+    setPage(step.page);
   }, []);
   /**
    * A day a backlink or a wiki link points at: the journal page, on that day.
@@ -674,13 +757,17 @@ function AppShell() {
    * the journal page can only read an intent handed to it on arrival.
    */
   const [journalFocusDate, setJournalFocusDate] = useState<string | null>(null);
-  const openJournalDay = useCallback((date: string) => {
-    setFocusToken((token) => token + 1);
-    setFocus(null);
-    setSearchTarget(null);
-    setJournalFocusDate(date);
-    setPage("journal");
-  }, []);
+  const openJournalDay = useCallback(
+    (date: string) => {
+      setFocusToken((token) => token + 1);
+      setFocus(null);
+      setSearchTarget(null);
+      setCreateIntent(null);
+      setJournalFocusDate(date);
+      showPage("journal");
+    },
+    [showPage],
+  );
   /** A note a wiki link named, from the Journal preview. */
   const openNoteById = useCallback(
     (id: number) => openEntity({ type: "note", id }),
@@ -697,10 +784,11 @@ function AppShell() {
       if (page === undefined) return;
       setFocusToken((token) => token + 1);
       setFocus(null);
+      setCreateIntent(null);
       setSearchTarget(result);
-      setPage(page);
+      showPage(page);
     },
-    [openEntity],
+    [openEntity, showPage],
   );
   const [notifyNote, setNotifyNote] = useState<string | null>(null);
   /**
@@ -806,6 +894,69 @@ function AppShell() {
       setCapturing(false);
     }
   };
+
+  /**
+   * Back up now (Ctrl/Cmd+Shift+B): the same one-tap export Today's banner
+   * runs — save dialog, archive, record — through the shared
+   * `exportBackupToFile`. The password choice stays a Settings decision; this
+   * is the plain backup. Imported lazily so the backup module stays out of
+   * the shell's startup graph (audit M7), the way the search dialog is.
+   */
+  const backingUpRef = useRef(false);
+  const backUpNow = useCallback(async () => {
+    if (backingUpRef.current) return;
+    backingUpRef.current = true;
+    try {
+      const { exportBackupToFile } = await import("./lib/backupExport.ts");
+      const exported = await exportBackupToFile({
+        title: t("settings.saveBackupTitle"),
+        filterName: t("settings.backupFilter"),
+      });
+      // A cancelled dialog wrote nothing, so there is nothing to announce.
+      if (exported === null) return;
+      toast.success(
+        t("settings.backupSaved", {
+          path: exported.path,
+          rows: exported.rows,
+          photos: exported.photos,
+        }),
+      );
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      backingUpRef.current = false;
+    }
+  }, [t, toast]);
+
+  /**
+   * Sync now (Ctrl/Cmd+Shift+S). The desktop is the side that listens — the
+   * phone connects and syncs — so the desktop's half of "sync now" is making
+   * sure the paired phone's window is up, the same reachability call unlock
+   * makes, and saying plainly what stands in the way when it cannot be.
+   */
+  const syncingRef = useRef(false);
+  const syncNow = useCallback(async () => {
+    if (syncingRef.current) return;
+    syncingRef.current = true;
+    try {
+      const outcome = await ensurePairedPhoneReachableNow();
+      if (outcome === "opened" || outcome === "busy") {
+        toast.info(t("shortcuts.syncReady"));
+      } else if (outcome === "no-pin") {
+        toast.info(t("shortcuts.syncNoPhone"));
+      } else if (outcome === "off") {
+        toast.info(t("shortcuts.syncOff"));
+      } else if (outcome === "failed") {
+        toast.error(t("shortcuts.syncFailed"));
+      }
+      // "mobile" cannot happen here: this handler is desktop-only, and the
+      // phone shell owns its own sync surface.
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      syncingRef.current = false;
+    }
+  }, [t, toast]);
 
   /**
    * Shared text becomes a capture — but only once the workspace is unlocked.
@@ -1065,7 +1216,10 @@ function AppShell() {
    */
   const retryReset = () => {
     setResetAttempt(null);
-    setPage("settings");
+    showPage("settings");
+    // The workspace behind the result screen is not a place back should
+    // return to; history starts again from Settings.
+    historyRef.current = EMPTY_PAGE_HISTORY;
   };
 
   /**
@@ -1287,10 +1441,23 @@ function AppShell() {
     );
   }, [shortcutsOpen]);
 
-  // Shortcuts: `?` opens the list, Ctrl/Cmd+L locks,
-  // Ctrl/Cmd+Shift+M captures a memo from anywhere. All are ignored while typing
-  // in a field, and the overlays are Dialogs, so Escape/Tab/focus-restore come
-  // for free. `data-shortcut` on the sidebar buttons is what the help overlay
+  // Shortcuts: `?` opens the list, Ctrl/Cmd+1..7 walk the sidebar,
+  // Ctrl/Cmd+, is Settings, Ctrl/Cmd+[ and ] step through page history, the
+  // create chords (N, Shift+T/E/J) open the same forms their pages open,
+  // Shift+B backs up, Shift+S gets ready to sync, F5/Ctrl+R refreshes the
+  // page, Ctrl/Cmd+L locks, Ctrl/Cmd+Shift+M captures a memo from anywhere.
+  //
+  // All are ignored while typing in a field — the create/app chords follow
+  // the Ctrl+Shift+M precedent rather than firing mid-sentence — and all do
+  // nothing while a dialog is open, so no shortcut stacks a second dialog or
+  // navigates out from under one (Escape/Tab belong to the dialog itself).
+  // Refresh is the one exception to the typing rule: F5 and Ctrl+R are
+  // always swallowed, because left alone the WebView reloads the whole app
+  // back to the lock screen, draft and all; while typing or in a dialog the
+  // swallow is all that happens.
+  //
+  // `data-shortcut` on the sidebar buttons (and the row source beside them
+  // for shortcuts with no button of their own) is what the help overlay
   // reads, so a shortcut cannot exist without being listed.
   //
   // Modifiers are `||`, never `&&`: Ctrl+Meta is a chord no desktop keyboard
@@ -1305,33 +1472,89 @@ function AppShell() {
         target?.tagName === "TEXTAREA" ||
         target?.tagName === "SELECT" ||
         target?.isContentEditable === true;
+      const dialogOpen = document.querySelector("[role=dialog]") !== null;
+      const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+      const key = e.key.toLowerCase();
+      // Refresh first, before the typing guard, so the WebView never gets
+      // the keystroke. The phone shell owns its own surface, so on Android
+      // even this stays out of the way.
+      if (
+        !isAndroidPlatform() &&
+        (e.key === "F5" || (mod && !e.shiftKey && key === "r"))
+      ) {
+        e.preventDefault();
+        if (!typing && !dialogOpen) {
+          setRefreshToken((token) => token + 1);
+        }
+        return;
+      }
       if (typing) return;
-      // Don't stack a second dialog on top of an open one.
-      if (e.key === "?" && document.querySelector("[role=dialog]") === null) {
+      // Don't stack a second dialog on top of an open one, or act behind it.
+      if (dialogOpen) return;
+      if (e.key === "?") {
         e.preventDefault();
         setShortcutsOpen(true);
-      } else if (e.key.toLowerCase() === "l" && (e.ctrlKey || e.metaKey)) {
+      } else if (mod && !e.shiftKey && key === "l") {
         e.preventDefault();
         lockNow();
-      } else if (
-        e.key.toLowerCase() === "k" &&
-        (e.ctrlKey || e.metaKey) &&
-        document.querySelector("[role=dialog]") === null
-      ) {
+      } else if (mod && !e.shiftKey && key === "k") {
         e.preventDefault();
         setSearchOpen(true);
-      } else if (
-        e.key.toLowerCase() === "m" &&
-        (e.ctrlKey || e.metaKey) &&
-        e.shiftKey
-      ) {
+      } else if (mod && e.shiftKey && key === "m") {
         e.preventDefault();
         openCapture();
+      } else if (isAndroidPlatform()) {
+        // Everything below is the desktop shell's: the phone has its tabs
+        // and FAB, and its page state is not this shell's to move.
+        return;
+      } else if (mod && !e.shiftKey && /^[1-7]$/.test(key)) {
+        // The sidebar's own table, in its own order — no second list to drift.
+        const item = NAV_ITEMS[Number(key) - 1];
+        if (item === undefined) return;
+        e.preventDefault();
+        navigate(item.key);
+      } else if (mod && !e.shiftKey && key === ",") {
+        e.preventDefault();
+        navigate("settings");
+      } else if (mod && !e.shiftKey && key === "[") {
+        e.preventDefault();
+        stepHistory("back");
+      } else if (mod && !e.shiftKey && key === "]") {
+        e.preventDefault();
+        stepHistory("forward");
+      } else if (mod && !e.shiftKey && key === "n") {
+        e.preventDefault();
+        startCreate("note");
+      } else if (mod && e.shiftKey && key === "t") {
+        e.preventDefault();
+        startCreate("task");
+      } else if (mod && e.shiftKey && key === "e") {
+        e.preventDefault();
+        startCreate("expense");
+      } else if (mod && e.shiftKey && key === "j") {
+        e.preventDefault();
+        openJournalDay(todayLocal());
+      } else if (mod && e.shiftKey && key === "b") {
+        e.preventDefault();
+        void backUpNow();
+      } else if (mod && e.shiftKey && key === "s") {
+        e.preventDefault();
+        void syncNow();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [workspaceLive, lockNow, openCapture]);
+  }, [
+    workspaceLive,
+    lockNow,
+    openCapture,
+    navigate,
+    stepHistory,
+    startCreate,
+    openJournalDay,
+    backUpNow,
+    syncNow,
+  ]);
 
   // Every branch below comes from `shellStage`, so the order in which the
   // shell prefers screens — a failed security read ahead of every lock screen,
@@ -1474,7 +1697,7 @@ function AppShell() {
           </div>
         </div>
         <nav className="app-nav" aria-label={t("shell.sections")}>
-          {NAV_ITEMS.map((tab) => {
+          {NAV_ITEMS.map((tab, index) => {
             const active = activeNavKey(page) === tab.key;
             return (
               <button
@@ -1482,6 +1705,7 @@ function AppShell() {
                 type="button"
                 className={active ? "nav-item is-active" : "nav-item"}
                 aria-current={active ? "page" : undefined}
+                data-shortcut={`Ctrl+${index + 1}`}
                 onClick={() => navigate(tab.key)}
               >
                 <tab.Icon className="icon" />
@@ -1534,13 +1758,36 @@ function AppShell() {
             <span className="nav-label">{t("shell.shortcuts")}</span>
           </button>
         </div>
+        {/* Row source for the shortcuts with no sidebar button of their own:
+            the help overlay scrapes `data-shortcut`, so these spans are how
+            a binding with no control still lists itself — a shortcut cannot
+            exist without appearing there. Hidden from sight and from
+            assistive tech; the dialog is the listing. */}
+        <div className="visually-hidden" aria-hidden="true">
+          <span data-shortcut="Ctrl+,">{t("nav.settings")}</span>
+          <span data-shortcut="Ctrl+[">{t("shortcuts.back")}</span>
+          <span data-shortcut="Ctrl+]">{t("shortcuts.forward")}</span>
+          <span data-shortcut="Ctrl+N">{t("notes.newNote")}</span>
+          <span data-shortcut="Ctrl+Shift+T">{t("tasks.newTask")}</span>
+          <span data-shortcut="Ctrl+Shift+E">{t("shortcuts.newExpense")}</span>
+          <span data-shortcut="Ctrl+Shift+J">
+            {t("shortcuts.journalToday")}
+          </span>
+          <span data-shortcut="Ctrl+Shift+B">{t("dashboard.backUpNow")}</span>
+          <span data-shortcut="Ctrl+Shift+S">{t("shortcuts.syncNow")}</span>
+          <span data-shortcut="Ctrl+R">{t("shortcuts.refresh")}</span>
+          <span data-shortcut="F5">{t("shortcuts.refresh")}</span>
+          <span data-shortcut="Ctrl+E">{t("shortcuts.editNote")}</span>
+        </div>
       </aside>
-      {/* Keyed by page so the workspace re-fades on every route change (13.8). */}
+      {/* Keyed by page so the workspace re-fades on every route change
+          (13.8), and by refresh token so F5/Ctrl+R remounts the page and it
+          re-reads its data instead of the WebView reloading the app. */}
       <main
         className="app-main animate-fade-in"
         id="main-content"
         tabIndex={-1}
-        key={page}
+        key={`${page}:${refreshToken}`}
       >
         {/* A reload that failed while this session is open: not fatal now, but
             it must not be invisible, and the next lock lands on the error
@@ -1569,6 +1816,10 @@ function AppShell() {
             <NotesPage
               focusToken={focusToken}
               focusId={focusedRowFor(focus, "note")}
+              createIntentToken={
+                createIntent?.kind === "note" ? createIntent.token : null
+              }
+              onCreateIntentConsumed={consumeCreateIntent}
               onOpenEntity={openEntity}
               onOpenJournalDay={openJournalDay}
             />
@@ -1584,7 +1835,12 @@ function AppShell() {
           ) : page === "calendar" ? (
             <CalendarPage />
           ) : page === "budget" ? (
-            <BudgetPage />
+            <BudgetPage
+              createIntentToken={
+                createIntent?.kind === "expense" ? createIntent.token : null
+              }
+              onCreateIntentConsumed={consumeCreateIntent}
+            />
           ) : page === "business" ? (
             <BusinessPage
               focusToken={focusToken}
@@ -1619,6 +1875,10 @@ function AppShell() {
               notifyNote={notifyNote}
               remindersFired={remindersFired}
               focusId={focusedRowFor(focus, "task")}
+              createIntentToken={
+                createIntent?.kind === "task" ? createIntent.token : null
+              }
+              onCreateIntentConsumed={consumeCreateIntent}
               onOpenEntity={openEntity}
             />
           ) : page === "shopping" ? (

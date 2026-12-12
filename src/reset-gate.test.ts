@@ -352,9 +352,12 @@ test("the shell holds the attempt in top-level state; the terminal screen outran
   const retry = handlerSource(SHELL, "retryReset");
   assert.match(
     retry,
-    /setResetAttempt\(null\);\s*setPage\("settings"\);/,
+    /setResetAttempt\(null\);\s*showPage\("settings"\);/,
     "the retry must drop the attempt and land on Settings' Danger zone",
   );
+  // And the workspace behind the result screen is not a place Ctrl+[ should
+  // return to: page history starts again from Settings.
+  assert.match(retry, /historyRef\.current = EMPTY_PAGE_HISTORY;/);
   assert.doesNotMatch(SHELL, /appRestart/);
 });
 

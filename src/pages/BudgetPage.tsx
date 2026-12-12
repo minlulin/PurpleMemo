@@ -107,9 +107,26 @@ function kindNoun(t: Translate, kind: "wallet" | "expense" | "income"): string {
   );
 }
 
-export default function BudgetPage() {
+export default function BudgetPage({
+  createIntentToken = null,
+  onCreateIntentConsumed,
+}: {
+  /**
+   * The shell's Ctrl/Cmd+Shift+E ask, as a token: non-null means "put me in
+   * a fresh expense form". This page switches to the entries view; the form
+   * itself consumes the token. Consumed the moment it is acted on.
+   */
+  createIntentToken?: number | null;
+  onCreateIntentConsumed?: (token: number) => void;
+} = {}) {
   const [view, setView] = useState<BudgetView>("entries");
   const t = useT();
+
+  // The expense form lives in the entries view; a shortcut press while
+  // looking at the month or the limits still lands on the form.
+  useEffect(() => {
+    if (createIntentToken !== null) setView("entries");
+  }, [createIntentToken]);
 
   return (
     <div className="budget-page">
@@ -140,7 +157,10 @@ export default function BudgetPage() {
       </header>
 
       {view === "entries" ? (
-        <EntriesView />
+        <EntriesView
+          createIntentToken={createIntentToken}
+          onCreateIntentConsumed={onCreateIntentConsumed}
+        />
       ) : view === "month" ? (
         <MonthView />
       ) : view === "year" ? (
@@ -1188,7 +1208,13 @@ function ManageView() {
 }
 
 /** Daily entries: day navigation, income/expense entry form + CRUD, limit warning. */
-function EntriesView() {
+function EntriesView({
+  createIntentToken = null,
+  onCreateIntentConsumed,
+}: {
+  createIntentToken?: number | null;
+  onCreateIntentConsumed?: (token: number) => void;
+} = {}) {
   const t = useT();
   const [date, setDate] = useState(() => todayLocal());
   const [entries, setEntries] = useState<DayEntry[]>([]);
@@ -1201,6 +1227,8 @@ function EntriesView() {
 
   const [kind, setKind] = useState<"income" | "expense">("expense");
   const [amountRaw, setAmountRaw] = useState("");
+  /** The amount field: where Ctrl/Cmd+Shift+E lands. */
+  const amountInputRef = useRef<HTMLInputElement>(null);
   const [categoryId, setCategoryId] = useState<number | "">("");
   const [walletId, setWalletId] = useState<number | "">("");
   const [note, setNote] = useState("");
@@ -1357,6 +1385,20 @@ function EntriesView() {
     setParts([]);
     quick.reset();
   };
+
+  // Ctrl/Cmd+Shift+E from anywhere: a fresh expense form for today, amount
+  // field focused. Fresh means fresh — an edit in progress is left behind
+  // (its row is untouched) and the day returns to today, so the expense
+  // cannot land silently on a past day the person was only browsing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the token is the trigger; resetForm reads the form as it stands
+  useEffect(() => {
+    if (createIntentToken === null) return;
+    onCreateIntentConsumed?.(createIntentToken);
+    resetForm();
+    setKind("expense");
+    setDate(todayLocal());
+    amountInputRef.current?.focus();
+  }, [createIntentToken]);
 
   /** The split rows as amounts, keeping only the ones that were filled in. */
   const splitParts = (): SplitPart[] =>
@@ -1683,6 +1725,7 @@ function EntriesView() {
             {t("budget.amount")}
             <span className="input-affix">
               <input
+                ref={amountInputRef}
                 inputMode="decimal"
                 placeholder="0.00"
                 value={amountRaw}
