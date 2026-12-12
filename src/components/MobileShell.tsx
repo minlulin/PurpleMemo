@@ -31,6 +31,7 @@ import { EmptyState } from "./EmptyState.tsx";
 import {
   IconBudget,
   IconBusiness,
+  IconChevronLeft,
   IconClose,
   IconDashboard,
   IconHabits,
@@ -38,6 +39,7 @@ import {
   IconLock,
   IconMore,
   IconNotes,
+  IconPlus,
   IconSettings,
   IconShopping,
   IconTasks,
@@ -109,6 +111,10 @@ export function MobileShell({
   const [route, setRoute] = useState<MobileRoute>(MOBILE_LANDING);
   const [fabOpen, setFabOpen] = useState(false);
   const sheetCloseRef = useRef<HTMLButtonElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  // 0 = no navigation of the user's own, 1 = forward, -1 = back. The screen
+  // transition only runs for 1 and -1.
+  const direction = useRef<0 | 1 | -1>(0);
 
   // History is the back stack. The generated Android activity already turns the
   // system back gesture into `goBack()` whenever the webview can go back
@@ -124,6 +130,7 @@ export function MobileShell({
     setRoute(routeFromHistoryState(history.state));
     const onPop = (event: PopStateEvent) => {
       setFabOpen(false);
+      direction.current = -1;
       setRoute(routeFromHistoryState(event.state));
     };
     window.addEventListener("popstate", onPop);
@@ -132,6 +139,7 @@ export function MobileShell({
 
   const go = useCallback((next: MobileRoute) => {
     setFabOpen(false);
+    direction.current = 1;
     history.pushState(historyStateFor(next), "");
     setRoute(next);
   }, []);
@@ -139,6 +147,26 @@ export function MobileShell({
   const goBack = useCallback(() => {
     history.back();
   }, []);
+
+  // Screen transition (Phase 3): a 200 ms push/pop, the length Material 3
+  // gives a screen change. The element is animated where it stands, so nothing
+  // remounts and the scroll position is kept. `--dur-mobile` and
+  // `--ease-emphasized` in tokens.css carry the same two values; the Web
+  // Animations API needs them as plain numbers, so they are repeated here.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `route` is the trigger — the effect animates the screen each time the route changes; the callback reads a ref, not `route`.
+  useEffect(() => {
+    const step = direction.current;
+    direction.current = 0;
+    if (step === 0) return;
+    const el = mainRef.current;
+    if (el === null || typeof el.animate !== "function") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const from = step === 1 ? "1.5rem" : "-1.5rem";
+    el.animate(
+      [{ transform: `translateX(${from})` }, { transform: "translateX(0)" }],
+      { duration: 200, easing: "cubic-bezier(0.05, 0.7, 0.1, 1)" },
+    );
+  }, [route]);
 
   // 1-minute background grace (decision 6): away for less than a minute and the
   // session is still open; at or past a minute the PIN screen returns. Caches are
@@ -223,7 +251,7 @@ export function MobileShell({
             aria-label={t("common.back")}
             onClick={goBack}
           >
-            <span aria-hidden="true">‹</span>
+            <IconChevronLeft className="icon" />
           </button>
         ) : (
           <span className="mobile-header-spacer" aria-hidden="true" />
@@ -240,7 +268,12 @@ export function MobileShell({
         </button>
       </header>
 
-      <main className="mobile-main" id="main-content" tabIndex={-1}>
+      <main
+        className="mobile-main"
+        id="main-content"
+        ref={mainRef}
+        tabIndex={-1}
+      >
         {route.noteId !== null ? (
           <NoteReaderScreen
             noteId={route.noteId}
@@ -348,9 +381,11 @@ export function MobileShell({
         aria-label={fabOpen ? t("mobile.fab.close") : t("mobile.fab.open")}
         onClick={() => setFabOpen((open) => !open)}
       >
-        <span className="mobile-fab-glyph" aria-hidden="true">
-          {fabOpen ? "×" : "+"}
-        </span>
+        {fabOpen ? (
+          <IconClose className="icon" />
+        ) : (
+          <IconPlus className="icon" />
+        )}
       </button>
 
       <nav className="mobile-tabs" aria-label={t("shell.sections")}>
@@ -370,7 +405,9 @@ export function MobileShell({
                 go(routeForTab(tab.key));
               }}
             >
-              <Icon className="icon" />
+              <span className="mobile-tab-icon">
+                <Icon className="icon" />
+              </span>
               <span className="mobile-tab-label">{t(tab.label)}</span>
             </button>
           );

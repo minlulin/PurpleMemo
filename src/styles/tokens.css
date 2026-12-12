@@ -113,6 +113,9 @@
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
   --radius-full: 999px;
+  /* The phone keeps two steps from the Material 3 radius scale: 12 and 28. */
+  --radius-mobile: 0.75rem;
+  --radius-mobile-large: 1.75rem;
 
   /* Elevation (soft, tinted with the base purple) */
   --shadow-sm: 0 1px 2px rgba(6, 4, 15, 0.45);
@@ -181,6 +184,11 @@
   --dur-slow: 300ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Phone motion follows Material 3 Expressive: a spatial spring (damping 0.8,
+   * stiffness 380) settles without overshoot, so it is written as its settle
+   * curve, and a screen change takes 200 ms. */
+  --dur-mobile: 200ms;
+  --ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
 
   /* Select affordance: an encoded SVG so the arrow never inherits the OS
    * theme. Lives here because a data URI is a colour value in disguise. */

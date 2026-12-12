@@ -4,7 +4,7 @@ How Purple Memo moves from a decorated, template-looking interface to a quiet
 one that reads as designed. Desktop (Tauri) and Android share the goal but not
 the answer: the desktop is a dense tool, the phone must feel native to Android.
 
-Status: Phases 1 and 2 applied (2026-12-12). Phases 3 and 4 are open.
+Status: Phases 1, 2 and 3 applied (2026-12-12). Phase 4 is open.
 
 ## The rule
 
@@ -113,17 +113,32 @@ Scope: `src/styles/tokens.css`, plus the heading rules in `app.css`,
   fix is a stack that names the face the system draws. No font file, no CSP
   change (`font-src 'self' data:` still allows one later).
 
-## Phase 3 — Android depth
+## Phase 3 — Android depth (applied)
 
-- Two radius steps only, taken from the M3 scale (12 and 28).
-- M3 springs: spatial damping 0.8 / stiffness 380, effects 1.0 / 1600.
-- Replace the FAB gradient with a solid accent; use the M3 large shape.
-- Replace `‹`, `+`, `×` with the icons in `src/components/icons.tsx`.
-- Tab labels at 12 px, with a pill indicator for the active tab.
-- A 200 ms push/pop transition between screens.
-- Flat list rows, 56 dp for one line and 72 dp for two, dividers instead of
-  borders on every row.
-- Check predictive back with the real gesture and edge-to-edge insets.
+Scope: `src/styles/mobile.css`, `src/styles/tokens.css` and the phone shell
+markup in `src/components/MobileShell.tsx`.
+
+- Two radius steps only: `--radius-mobile` (12) and `--radius-mobile-large`
+  (28). Every phone shape that had 8, 12 or 16 uses one of them or a pill.
+- Phone motion tokens: `--dur-mobile` (200 ms) and `--ease-emphasized`, the
+  settle curve of the M3 spatial spring (damping 0.8, stiffness 380), which
+  does not overshoot.
+- The FAB is a solid `--color-accent-gradient-end` square with the M3 large
+  shape, not a gradient circle. It grows 56 → 64 px, so the 28 px corner reads.
+  White on that fill is a tested pair in `contrast.test.ts`.
+- `‹`, `+`, `×` are gone. The header back control is `IconChevronLeft`, and the
+  FAB swaps `IconPlus` for `IconClose`.
+- Tab labels are 12 px. The 62% dimming is gone: an inactive tab reads by muted
+  colour, and the active tab gets an accent-soft pill behind its icon.
+- A 200 ms push/pop slides the screen 1.5 rem in from the side it arrives from.
+  The direction comes from how the route changed; the element is animated in
+  place, so nothing remounts and the scroll position survives. Reduced motion
+  turns it off.
+- Rows are flat: 56 dp on one line, 72 dp when the row carries a second line,
+  closed by a divider instead of a border and radius on every row. Cards keep
+  one shade of surface and lose their border. Chips are pills.
+- Still to check on the Redmi: predictive back with the real gesture, and the
+  edge-to-edge insets. Neither can be proved from the desktop.
 
 ## Phase 4 — structure
 
