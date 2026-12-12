@@ -1,0 +1,142 @@
+# Premium UI plan
+
+How Purple Memo moves from a decorated, template-looking interface to a quiet
+one that reads as designed. Desktop (Tauri) and Android share the goal but not
+the answer: the desktop is a dense tool, the phone must feel native to Android.
+
+Status: Phases 1 and 2 applied (2026-12-12). Phases 3 and 4 are open.
+
+## The rule
+
+Premium apps are quiet by default and spend one strong signal per screen.
+Decoration that fires everywhere reads as generated. That is the whole
+principle; the rest of this file is how to apply it here.
+
+## What the reference apps do
+
+- **Linear** cut chrome: it dimmed the sidebar, shrank the tab bar, used smaller
+  icons and removed colored icon backplates. Density stayed; the work won.
+  <https://linear.app/blog/how-we-redesigned-the-linear-ui>
+  <https://linear.app/now/behind-the-latest-design-refresh>
+- **Things 3** removed ornament and made the app look like paper; details stay
+  hidden until needed. <https://culturedcode.com/things/blog/2017/11/hello-x/>
+- **Raycast** made list rows smaller, not larger, and keeps one outline icon
+  style. <https://www.raycast.com/blog/a-fresh-look-and-feel>
+- **Superhuman** layers five grays instead of using shadows, and treats 100 ms
+  as the "feels instant" limit.
+  <https://blog.superhuman.com/how-to-design-delightful-dark-themes/>
+  <https://blog.superhuman.com/how-to-design-for-flow/>
+- **Obsidian** publishes a 4 px spacing grid and line heights of 1.5 and 1.3.
+  <https://docs.obsidian.md/Reference/CSS+variables/Foundations/Typography>
+- **Apple HIG** asks for scannable lists, succinct rows and clear selection.
+  <https://developer.apple.com/design/human-interface-guidelines/lists-and-tables>
+- **Material 3 Expressive** uses a radius scale (4, 8, 12, 16, 20, 28, 32, 48 dp),
+  springs instead of fixed curves, 48 dp touch targets, and list rows of
+  56/72/88 dp. <https://m3.material.io/styles/shape/corner-radius-scale>
+  <https://m3.material.io/styles/motion/overview/specs>
+  <https://m3.material.io/components/lists/specs>
+
+No source publishes one "premium" recipe of radii, shadows and timings. The
+supportable advice is narrower: make each visual effect earn its place.
+
+## What Purple Memo does today
+
+These are the tells that make the app read as generated:
+
+1. Every effect fires together: a purple glow on every secondary button on
+   hover, an overshoot curve on every press, a shine gradient on every card and
+   on the sidebar, an ambient radial glow on the page.
+2. A tinted, bordered, glowing 40 px square behind every icon
+   (`.page-icon-badge`, `.kpi-icon`), with three color variants.
+3. Uppercase tracked micro-labels everywhere (`.kpi-label`,
+   `.nav-group-label`, `.mobile-section-kicker`, and six more).
+4. Card soup: on the phone every row is a raised card with a border.
+5. Seven themes, each re-declaring about 40 tokens by hand.
+6. No type system: Inter is named first but is not bundled, so Windows renders
+   Segoe UI; letter-spacing is set ad hoc; body text is 17.5 px.
+7. The phone draws its back, add and close controls as text glyphs (`‹`, `+`,
+   `×`) next to a full SVG icon set, has no screen transition, and dims
+   inactive tabs to 62% opacity.
+8. Nineteen navigation items in four groups, all visible at once.
+
+## Phase 1 — remove, do not add (applied)
+
+Scope: `src/styles/app.css`, `src/styles/mobile.css`, `src/styles/water.css`.
+The only markup change is dropping the `kpi-card-variation` class from the four
+Dashboard KPI cards; every other change is CSS.
+
+- Drop `--shadow-button-glow` from the shared `.btn:hover`; the primary button
+  keeps its own stronger hover. The token itself is deleted from every theme,
+  because nothing reads it now.
+- Remove the press scale from `.btn:active` and the `transform` step from the
+  button transition. The pressed inset shadow stays.
+- Remove `--gradient-card-shine` from the sidebar and from every card surface
+  except `.wallet-card-gradient`, which keeps it as the one featured card.
+  Surfaces now read by layering and a hairline border only.
+- Remove the icon wells: `.page-icon-badge` and `.kpi-icon` become bare 20 px
+  icons that keep their status color (income, expense, warn).
+- Remove the hairline accent bar on `.kpi-card-variation`.
+- Make small labels sentence case with medium weight and no tracking:
+  `.nav-group-label`, `.kpi-label`, `.dashboard-section-title`, `.side-heading`,
+  `.wallet-card-head`, `.editor-pane-label`, `.global-search-group-legend`,
+  `.week-head .day-head`, `.mobile-section-kicker`, `.water-title`.
+  Dense numeric table headers (`.year-table thead th`) keep uppercase, because
+  there they aid scanning.
+
+Reason this comes first: it is the largest visual gain for the smallest risk,
+and every later phase builds on a calmer base.
+
+## Phase 2 — a real type scale (applied)
+
+Scope: `src/styles/tokens.css`, plus the heading rules in `app.css`,
+`mobile.css` and `water.css`. No markup change.
+
+- `tokens.css` now has semantic steps next to the numbered scale:
+  `--text-title` (1.75rem), `--text-subtitle` (1.125rem), `--text-body`
+  (1rem) and `--text-meta` (12px), with `--text-display` kept for the one
+  welcome headline.
+- Page titles, editor titles, note reader titles, KPI figures, large amounts
+  and the phone balance all read `--text-title`; settings headings and the
+  phone header read `--text-subtitle`. A heading no longer picks a size by
+  guess.
+- `--tracking-tight: -0.02em` is a token now. Every inline `-0.02em`,
+  `-0.015em` and `-0.01em` in the heading and figure rules is replaced by it.
+- `--text-base` is 1rem (was 1.09375rem, 17.5px) and body copy uses the new
+  `--leading-body: 1.5`, as Obsidian's body ratio. `--leading-normal` (1.6)
+  stays for multi-line paragraphs.
+- **Font decision: drop the faces, do not bundle one.** `--font-sans` starts
+  with `system-ui` (Segoe UI on Windows, Roboto on Android) and keeps the
+  Myanmar fallbacks; `--font-mono` drops `"JetBrains Mono"`. Inter and
+  JetBrains Mono were named but never shipped, so Windows silently fell back
+  to Segoe UI and Android to Roboto. Bundling a variable font would add a
+  binary that cannot cover the Myanmar script in the same file, so the honest
+  fix is a stack that names the face the system draws. No font file, no CSP
+  change (`font-src 'self' data:` still allows one later).
+
+## Phase 3 — Android depth
+
+- Two radius steps only, taken from the M3 scale (12 and 28).
+- M3 springs: spatial damping 0.8 / stiffness 380, effects 1.0 / 1600.
+- Replace the FAB gradient with a solid accent; use the M3 large shape.
+- Replace `‹`, `+`, `×` with the icons in `src/components/icons.tsx`.
+- Tab labels at 12 px, with a pill indicator for the active tab.
+- A 200 ms push/pop transition between screens.
+- Flat list rows, 56 dp for one line and 72 dp for two, dividers instead of
+  borders on every row.
+- Check predictive back with the real gesture and edge-to-edge insets.
+
+## Phase 4 — structure
+
+- Cut the sidebar to 6-7 top-level items plus search; the phone already hides
+  the rest behind "More".
+- Keep dark, light and OLED. Retire midnight, forest, sepia and clean, or
+  rebuild them as one accent swap instead of a full token set.
+
+## How to check each phase
+
+- `npm run token-lint` — no literal colors or px outside `tokens.css`.
+- `npm run test` — `src/styles/contrast.test.ts` fails if a text or accent pair
+  drops below AA.
+- `npm run typecheck` and `npm run build`.
+- Look at Dashboard, Notes and Settings on the desktop, and the phone shell on
+  a device, before moving on.

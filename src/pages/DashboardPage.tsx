@@ -879,7 +879,7 @@ export default function DashboardPage(p: DashboardPageProps) {
       {/* Executive KPI Strip */}
       <h2 className="dashboard-section-title">{t("dashboard.overview")}</h2>
       <div className="kpi-grid">
-        <div className="kpi-card reveal-on-scroll delay-1 kpi-card-variation is-income">
+        <div className="kpi-card reveal-on-scroll delay-1 is-income">
           <div className="kpi-head">
             <span className="kpi-label">{t("dashboard.moneyIn")}</span>
             <span className="kpi-icon is-income">
@@ -899,7 +899,7 @@ export default function DashboardPage(p: DashboardPageProps) {
           </span>
         </div>
 
-        <div className="kpi-card reveal-on-scroll delay-2 kpi-card-variation is-expense">
+        <div className="kpi-card reveal-on-scroll delay-2 is-expense">
           <div className="kpi-head">
             <span className="kpi-label">{t("dashboard.moneyOut")}</span>
             <span className="kpi-icon is-expense">
@@ -925,7 +925,7 @@ export default function DashboardPage(p: DashboardPageProps) {
           </span>
         </div>
 
-        <div className="kpi-card reveal-on-scroll delay-3 kpi-card-variation">
+        <div className="kpi-card reveal-on-scroll delay-3">
           <div className="kpi-head">
             <span className="kpi-label">{t("dashboard.totalReceivable")}</span>
             <span className="kpi-icon">
@@ -940,7 +940,7 @@ export default function DashboardPage(p: DashboardPageProps) {
           </span>
         </div>
 
-        <div className="kpi-card reveal-on-scroll delay-4 kpi-card-variation is-warn">
+        <div className="kpi-card reveal-on-scroll delay-4 is-warn">
           <div className="kpi-head">
             <span className="kpi-label">{t("dashboard.actionItems")}</span>
             <span

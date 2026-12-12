@@ -58,7 +58,7 @@
   min-width: 0;
   overflow: hidden;
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-subtitle);
   font-weight: var(--weight-semibold);
   text-align: center;
   text-overflow: ellipsis;
@@ -83,8 +83,7 @@
   margin: 0;
   color: var(--color-text-muted, var(--color-text));
   font-size: var(--text-xs);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
+  font-weight: var(--weight-medium);
   opacity: 0.7;
 }
 
@@ -487,9 +486,9 @@
 
 .mobile-balance {
   margin: 0;
-  font-size: var(--text-2xl);
+  font-size: var(--text-title);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-tight, normal);
+  letter-spacing: var(--tracking-tight);
 }
 
 .mobile-wallet-line {

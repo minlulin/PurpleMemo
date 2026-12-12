@@ -120,7 +120,6 @@
   --shadow-lg: 0 18px 42px rgba(6, 4, 15, 0.55);
   --shadow-focus: 0 0 0 3px var(--color-accent-ring);
   --shadow-focus-danger: 0 0 0 3px var(--color-danger-border);
-  --shadow-button-glow: 0 0 1rem rgba(121, 77, 255, 0.24);
   --shadow-modal-glow: 0 0 2rem rgba(121, 77, 255, 0.18);
   /* Pressed/inset surfaces (active chips, toggles, sunken wells). */
   --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.15);
@@ -128,31 +127,45 @@
   --shadow-lock-glow: 0 0 2.5rem rgba(121, 77, 255, 0.15);
 
   /* Typography */
-  /* The Myanmar names are the ones Windows ("Myanmar Text"), Android
+  /* The app ships no font files and runs offline, so the stack names only
+   * faces the system has. system-ui comes first: Segoe UI on Windows, Roboto
+   * on Android. "Inter" and "JetBrains Mono" were listed here but never
+   * bundled, so the app silently rendered the OS face; they are gone so the
+   * declaration matches what is drawn (Phase 2, docs/DESIGN_PREMIUM_PLAN.md).
+   * The Myanmar names are the ones Windows ("Myanmar Text"), Android
    * ("Noto Sans Myanmar"), iOS ("Myanmar Sangam MN") and Linux ("Padauk")
-   * actually ship: an offline app bundles no font files, so a script the
-   * system lacks has no glyphs at all. Latin stays first, so an English line
-   * looks the same. */
+   * actually ship; without them a script the system lacks has no glyphs. */
   --font-sans:
-    "Inter", "Segoe UI", "Myanmar Text", "Noto Sans Myanmar",
-    "Myanmar Sangam MN", "Pyidaungsu", "Padauk", system-ui, -apple-system,
-    "Helvetica Neue", sans-serif;
-  --font-mono:
-    "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+    system-ui, -apple-system, "Segoe UI", "Myanmar Text", "Noto Sans Myanmar",
+    "Myanmar Sangam MN", "Pyidaungsu", "Padauk", "Helvetica Neue", sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  /* Size ladder. The numbered steps are the raw scale; the semantic steps
+   * name the job so a heading never picks a size by luck. */
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
-  --text-base: 1.09375rem;
+  /* 1rem = 16px. Was 1.09375rem (17.5px), which read as blown-up body text. */
+  --text-base: 1rem;
   --text-md: var(--text-base);
   --text-lg: 1.125rem;
   --text-xl: 1.5rem;
   --text-2xl: 1.75rem;
   --text-display: 2.25rem;
+  /* Semantic steps: page and editor titles, card headings, body, labels. */
+  --text-title: 1.75rem;
+  --text-subtitle: 1.125rem;
+  --text-body: var(--text-base);
+  --text-meta: var(--text-xs);
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
   --leading-tight: 1.25;
   --leading-normal: 1.6;
+  /* Body copy sits at 1.5 (Obsidian's body ratio), not 1.6. */
+  --leading-body: 1.5;
+  /* Negative tracking belongs to large text only; small text stays at 0. */
+  --tracking-tight: -0.02em;
   --tracking-wide: 0.06em;
 
   /* Layout */
@@ -275,7 +288,6 @@
   --shadow-md: 0 6px 18px rgba(27, 19, 48, 0.08);
   --shadow-lg: 0 18px 40px rgba(27, 19, 48, 0.12);
   --shadow-inset: inset 0 1px 2px rgba(27, 19, 48, 0.08);
-  --shadow-button-glow: 0 0 1rem rgba(99, 51, 240, 0.14);
   --shadow-modal-glow: 0 0 2rem rgba(99, 51, 240, 0.12);
   --gradient-app-glow: radial-gradient(
     64rem 36rem at 50% -15%,
@@ -365,7 +377,6 @@
   --color-text: #eef1fb;
   --color-text-muted: #b3bcd9;
   --color-text-subtle: #8a94b5;
-  --shadow-button-glow: 0 0 1rem rgba(59, 110, 246, 0.24);
   --shadow-modal-glow: 0 0 2rem rgba(59, 110, 246, 0.18);
   --shadow-lock-glow: 0 0 2.5rem rgba(59, 110, 246, 0.15);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2393a5cc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -419,7 +430,6 @@
   --color-text: #ecf5ee;
   --color-text-muted: #b3ccbc;
   --color-text-subtle: #8aa896;
-  --shadow-button-glow: 0 0 1rem rgba(46, 184, 113, 0.24);
   --shadow-modal-glow: 0 0 2rem rgba(46, 184, 113, 0.18);
   --shadow-lock-glow: 0 0 2.5rem rgba(46, 184, 113, 0.15);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2393b8a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -487,7 +497,6 @@
   --shadow-md: 0 6px 18px rgba(101, 67, 33, 0.08);
   --shadow-lg: 0 18px 40px rgba(101, 67, 33, 0.12);
   --shadow-inset: inset 0 1px 2px rgba(101, 67, 33, 0.08);
-  --shadow-button-glow: 0 0 1rem rgba(180, 110, 30, 0.14);
   --shadow-modal-glow: 0 0 2rem rgba(180, 110, 30, 0.12);
   --shadow-lock-glow: 0 0 2.5rem rgba(180, 110, 30, 0.12);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2365503a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -555,7 +564,6 @@
   --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.12);
   --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-button-glow: 0 0 1rem rgba(0, 113, 227, 0.12);
   --shadow-modal-glow: 0 0 2rem rgba(0, 113, 227, 0.1);
   --shadow-lock-glow: 0 0 2.5rem rgba(0, 113, 227, 0.1);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f5f66' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -650,8 +658,8 @@ body {
   background-attachment: fixed;
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: var(--text-base);
-  line-height: var(--leading-normal);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
   accent-color: var(--color-accent);
 }
