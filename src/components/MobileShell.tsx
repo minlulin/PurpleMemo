@@ -242,7 +242,10 @@ export function MobileShell({
 
       <main className="mobile-main" id="main-content" tabIndex={-1}>
         {route.noteId !== null ? (
-          <NoteReaderScreen noteId={route.noteId} />
+          <NoteReaderScreen
+            noteId={route.noteId}
+            onOpenNote={(id) => go(routeForNote(id))}
+          />
         ) : composeAction !== null ? (
           <ComposeBody
             id={composeAction.id}

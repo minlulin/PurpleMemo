@@ -72,4 +72,13 @@ export const myNotes: Record<keyof typeof enNotes, string> = {
   "notes.copyBestEffort": "ကူးယူပြီးပါပြီ — {seconds} စက္ကန့်အတွင်း ရှင်းပါမည် (အတတ်နိုင်ဆုံး)",
   "notes.collapseCollections": "စုစည်းမှုများ ချုံ့မည်",
   "notes.expandCollections": "စုစည်းမှုများ ချဲ့မည်",
+  "notes.wikiOpen": "“{name}” မှတ်စုကို ဖွင့်မည်",
+  "notes.wikiMissing": "“{name}” ဟူသော မှတ်စု မရှိသေးပါ — လင့်ခ်မှာ သွားစရာ မရှိပါ။",
+  "notes.wikiCreate": "“{name}” မှတ်စုကို ဖန်တီးမည်",
+  "notes.wikiAmbiguous":
+    "“{name}” ဟူသော မှတ်စု {count} ခု ရှိသောကြောင့် ဤလင့်ခ်က မည်သည့်တစ်ခုကို ရွေးရမည် မသိပါ။ လင့်ခ် အလုပ်လုပ်စေရန် တစ်ခုမှလွဲ၍ ကျန်အားလုံးကို အမည်ပြောင်းပါ။",
+  "notes.backlinks": "နောက်သို့ လင့်ခ်များ",
+  "notes.backlinksEmpty":
+    "ဤနေရာသို့ မည်သည့် မှတ်စု ဒါမှမဟုတ် ဒိုင်ယာရီ ထည့်သွင်းမှုကမျှ မချိတ်ဆက်ရသေးပါ။",
+  "notes.backlinkJournal": "ဒိုင်ယာရီ · {date}",
 };

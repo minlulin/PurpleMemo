@@ -3068,6 +3068,26 @@ tbody .week-row {
   color: var(--color-accent);
 }
 
+/* Wiki links (`[[Note name]]`): the same accent, underlined so a link reads
+ * as a link before it is hovered. A missing note's link still renders —
+ * dashed, because it has nowhere to go yet — and its click offers to create
+ * the note instead of opening nothing. */
+.markdown a[href^="purple-memo-note:"] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown a[href^="purple-memo-note:"]:hover {
+  text-decoration-thickness: 2px;
+}
+
+.wiki-link-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .markdown img {
   max-width: 100%;
   border-radius: var(--radius-md);

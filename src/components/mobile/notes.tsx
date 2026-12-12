@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { notesRepo, settingsRepo } from "../../data/app.ts";
+import { wikiLinksToMarkdown } from "../../lib/noteLinks.ts";
 import { pickerPrompts, seedContent } from "../../lib/templates.ts";
 import { DocumentPagesCard } from "../DocumentPagesCard.tsx";
 import { EmptyState } from "../EmptyState.tsx";
@@ -15,6 +16,12 @@ import {
 } from "../MarkdownLink.tsx";
 import { useT } from "../useTranslation.ts";
 import { VoiceNoteCard } from "../VoiceNoteCard.tsx";
+import {
+  useWikiLinkClick,
+  useWikiTitles,
+  WikiLinkNotice,
+} from "../WikiLink.tsx";
+import { WikiLinkProvider } from "../WikiLinkContext.tsx";
 import { LoadMessage, useLoad } from "./common.tsx";
 
 export function NotesScreen({ onCompose }: { onCompose: () => void }) {
@@ -169,10 +176,41 @@ export function NoteCompose({ onDone }: { onDone: () => void }) {
  * A note opened from the Dashboard preview. Its own screen (a route, not a
  * dialog) so the Android back gesture closes it instead of leaving the app.
  */
-export function NoteReaderScreen({ noteId }: { noteId: number }) {
+export function NoteReaderScreen({
+  noteId,
+  onOpenNote,
+}: {
+  noteId: number;
+  /** A wiki link in the body: push that note's reader route (back returns). */
+  onOpenNote?: (id: number) => void;
+}) {
   const t = useT();
   const load = useCallback(() => notesRepo.getNote(noteId), [noteId]);
   const { data, failed, reload } = useLoad(load);
+  // Wiki links (`[[Note name]]`): the same resolver as the desktop, with the
+  // phone's own navigation — opening pushes a reader route, creating pushes
+  // the compose form's route back to the list. The link text already synced
+  // with the body, so no new sync surface exists.
+  const { titles: wikiTitles, refresh: refreshWikiTitles } = useWikiTitles();
+  const wiki = useWikiLinkClick(wikiTitles, {
+    onOpenNote: (id) => onOpenNote?.(id),
+    onCreateNote: async (name) => {
+      const id = await notesRepo.createNoteFromWikiLink(name);
+      await refreshWikiTitles();
+      onOpenNote?.(id);
+    },
+  });
+  const wikiValue = {
+    onWikiClick: wiki.onWikiClick,
+    actions: {
+      onOpenNote: (id: number) => onOpenNote?.(id),
+      onCreateNote: async (name: string) => {
+        const id = await notesRepo.createNoteFromWikiLink(name);
+        await refreshWikiTitles();
+        onOpenNote?.(id);
+      },
+    },
+  };
 
   return (
     <section className="mobile-page">
@@ -196,18 +234,28 @@ export function NoteReaderScreen({ noteId }: { noteId: number }) {
           {data.content.trim() === "" ? (
             <EmptyState>{t("mobile.noteReader.empty")}</EmptyState>
           ) : (
-            <div className="mobile-reader-body">
-              {/* One heading-id scope per note, so each note's own
-                  `#introduction` anchors resolve (audit A4). */}
-              <MarkdownDocument documentKey={`note:${noteId}`}>
-                <ReactMarkdown
-                  components={markdownComponents}
-                  urlTransform={markdownUrlTransform}
-                >
-                  {data.content}
-                </ReactMarkdown>
-              </MarkdownDocument>
-            </div>
+            <>
+              <WikiLinkNotice
+                notice={wiki.notice}
+                pendingName={wiki.pendingName}
+                onCreate={() => void wiki.createPending()}
+                onDismiss={wiki.dismissNotice}
+              />
+              <div className="mobile-reader-body">
+                {/* One heading-id scope per note, so each note's own
+                    `#introduction` anchors resolve (audit A4). */}
+                <MarkdownDocument documentKey={`note:${noteId}`}>
+                  <WikiLinkProvider value={wikiValue}>
+                    <ReactMarkdown
+                      components={markdownComponents}
+                      urlTransform={markdownUrlTransform}
+                    >
+                      {wikiLinksToMarkdown(data.content)}
+                    </ReactMarkdown>
+                  </WikiLinkProvider>
+                </MarkdownDocument>
+              </div>
+            </>
           )}
         </article>
       )}

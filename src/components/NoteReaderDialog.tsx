@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { copySensitive, isAndroidPlatform } from "../lib/android-reminders.ts";
 import { formatDate } from "../lib/format.ts";
+import { wikiLinksToMarkdown } from "../lib/noteLinks.ts";
 import { countWords } from "../lib/noteReader.ts";
 import { parseTags } from "../lib/notes.ts";
 import type { NoteRow } from "../lib/types.ts";
@@ -28,6 +29,9 @@ import {
 } from "./MarkdownLink.tsx";
 import { useToast } from "./Toast.tsx";
 import { useLocale, usePlural, useT } from "./useTranslation.ts";
+import { WikiLinkNotice } from "./WikiLink.tsx";
+import type { WikiLinkContextValue } from "./WikiLinkContext.tsx";
+import { WikiLinkProvider } from "./WikiLinkContext.tsx";
 
 interface NoteReaderDialogProps {
   note: NoteRow;
@@ -37,6 +41,12 @@ interface NoteReaderDialogProps {
   onNext?: () => void;
   hasPrev?: boolean;
   hasNext?: boolean;
+  /** Wiki-link resolver, when the host preview wired one (0.7.0). */
+  wikiValue?: WikiLinkContextValue;
+  wikiNotice?: string | null;
+  wikiPendingName?: string | null;
+  onWikiCreate?: () => void;
+  onWikiDismiss?: () => void;
 }
 
 export function NoteReaderDialog({
@@ -47,6 +57,11 @@ export function NoteReaderDialog({
   onNext,
   hasPrev = false,
   hasNext = false,
+  wikiValue,
+  wikiNotice,
+  wikiPendingName,
+  onWikiCreate,
+  onWikiDismiss,
 }: NoteReaderDialogProps) {
   const t = useT();
   const locale = useLocale();
@@ -233,15 +248,35 @@ export function NoteReaderDialog({
           // document key is what makes the next note's `#introduction` its own
           // anchor again (audit A4).
           <MarkdownDocument documentKey={`note:${note.id}`}>
-            <ReactMarkdown
-              components={markdownComponents}
-              urlTransform={markdownUrlTransform}
-            >
-              {note.content}
-            </ReactMarkdown>
+            {wikiValue !== undefined ? (
+              <WikiLinkProvider value={wikiValue}>
+                <ReactMarkdown
+                  components={markdownComponents}
+                  urlTransform={markdownUrlTransform}
+                >
+                  {wikiLinksToMarkdown(note.content)}
+                </ReactMarkdown>
+              </WikiLinkProvider>
+            ) : (
+              <ReactMarkdown
+                components={markdownComponents}
+                urlTransform={markdownUrlTransform}
+              >
+                {wikiLinksToMarkdown(note.content)}
+              </ReactMarkdown>
+            )}
           </MarkdownDocument>
         )}
       </div>
+
+      {wikiNotice !== undefined && wikiNotice !== null ? (
+        <WikiLinkNotice
+          notice={wikiNotice}
+          pendingName={wikiPendingName ?? null}
+          onCreate={() => onWikiCreate?.()}
+          onDismiss={() => onWikiDismiss?.()}
+        />
+      ) : null}
 
       <div className="note-reader-footer">
         <div className="note-reader-nav">

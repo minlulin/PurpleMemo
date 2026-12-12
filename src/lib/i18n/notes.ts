@@ -74,4 +74,14 @@ export const enNotes = {
   "notes.copyBestEffort": "Copied — clears in {seconds} s (best effort)",
   "notes.collapseCollections": "Collapse collections",
   "notes.expandCollections": "Expand collections",
+  // Wiki links (0.7.0): `[[Note name]]` inside note and journal text.
+  "notes.wikiOpen": "Open note “{name}”",
+  "notes.wikiMissing":
+    "No note called “{name}” yet — the link has nowhere to go.",
+  "notes.wikiCreate": "Create note “{name}”",
+  "notes.wikiAmbiguous":
+    "{count} notes are called “{name}”, so this link cannot choose between them. Rename all but one to make the link work.",
+  "notes.backlinks": "Backlinks",
+  "notes.backlinksEmpty": "No note or journal entry links here yet.",
+  "notes.backlinkJournal": "Journal · {date}",
 } as const;

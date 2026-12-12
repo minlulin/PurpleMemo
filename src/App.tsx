@@ -693,6 +693,24 @@ function AppShell() {
     setSearchTarget(null);
     setPage(key);
   }, []);
+  /**
+   * A day a backlink or a wiki link points at: the journal page, on that day.
+   * Held in the shell like the search target, because `<main>` remounts and
+   * the journal page can only read an intent handed to it on arrival.
+   */
+  const [journalFocusDate, setJournalFocusDate] = useState<string | null>(null);
+  const openJournalDay = useCallback((date: string) => {
+    setFocusToken((token) => token + 1);
+    setFocus(null);
+    setSearchTarget(null);
+    setJournalFocusDate(date);
+    setPage("journal");
+  }, []);
+  /** A note a wiki link named, from the Journal preview. */
+  const openNoteById = useCallback(
+    (id: number) => openEntity({ type: "note", id }),
+    [openEntity],
+  );
   const openSearchResult = useCallback(
     (result: SearchResult) => {
       setSearchOpen(false);
@@ -1582,13 +1600,16 @@ function AppShell() {
               focusToken={focusToken}
               focusId={focusedRowFor(focus, "note")}
               onOpenEntity={openEntity}
+              onOpenJournalDay={openJournalDay}
             />
           ) : page === "journal" ? (
             <JournalPage
               focusToken={focusToken}
               focusDate={
-                searchTarget?.type === "journal" ? searchTarget.dateKey : null
+                journalFocusDate ??
+                (searchTarget?.type === "journal" ? searchTarget.dateKey : null)
               }
+              onOpenNote={openNoteById}
             />
           ) : page === "calendar" ? (
             <CalendarPage />

@@ -3,6 +3,7 @@
 
 import type { DataDriver } from "../data/driver.ts";
 import { localISODateTime, todayLocal } from "./dates.ts";
+import { listBacklinksForTitle, listNoteTitlesForLinks } from "./noteLinks.ts";
 import {
   createNoteVersionsRepo,
   pruneStatements,
@@ -370,6 +371,34 @@ export function createNotesRepo(
     async listNoteTitles(filter: NoteFilter = {}): Promise<NoteTitleRow[]> {
       const { sql, params } = noteListQuery(filter, "title");
       return driver.query<NoteTitleRow>(sql, params);
+    },
+
+    /**
+     * Every note title (id + title), archived included — the resolver's
+     * list for `[[Note name]]` links. An archived note still resolves (the
+     * Notes page widens its filter for a focused note), so archived titles
+     * are part of the answer, not an afterthought.
+     */
+    async listTitlesForLinks() {
+      return listNoteTitlesForLinks(driver);
+    },
+
+    /**
+     * Backlinks for one note title: every note body and journal entry that
+     * carries a `[[title]]` link to it (0.7.0). Bodies are read in full —
+     * a link can sit anywhere in a note.
+     */
+    async listBacklinks(title: string) {
+      return listBacklinksForTitle(driver, title);
+    },
+
+    /**
+     * Create the note a missing `[[Name]]` link offers: titled exactly as
+     * clicked, empty body. The caller opens it next, so the click that
+     * found nothing becomes the note it asked for in one gesture.
+     */
+    async createNoteFromWikiLink(name: string): Promise<number> {
+      return this.createNote({ title: name, content: "", tags: [] });
     },
 
     async getNote(id: number): Promise<NoteRow | undefined> {

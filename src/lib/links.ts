@@ -16,6 +16,9 @@
  *   navigates itself. These are exactly the schemes the opener capability
  *   allows (`opener:allow-default-urls`), so a link the UI offers to open is a
  *   link Rust will actually open.
+ * - `note` — a wiki link to another note (`purple-memo-note:<name>`, the
+ *   encoded form `[[Note name]]` rewrites to). The app opens that note; the
+ *   scheme is ours alone, so nothing outside the app can forge one.
  * - `hash` — an in-document anchor (`#section`). The webview scrolls; it does
  *   not replace the app.
  * - `blocked` — everything else: relative paths (the app has no route for
@@ -38,10 +41,15 @@ export function markdownUrlTransform(value: string): string {
   if (questionMark !== -1 && colon > questionMark) return value;
   if (numberSign !== -1 && colon > numberSign) return value;
   const scheme = value.slice(0, colon).toLowerCase();
-  return ["http", "https", "mailto", "tel"].includes(scheme) ? value : "";
+  // `purple-memo-note:` carries `[[Note name]]` links (see `noteLinks.ts`):
+  // the app's own scheme, kept by the transform so the link survives
+  // rendering and the click stays inside the app.
+  return ["http", "https", "mailto", "tel", "purple-memo-note"].includes(scheme)
+    ? value
+    : "";
 }
 
-export type LinkRoute = "external" | "hash" | "blocked";
+export type LinkRoute = "external" | "hash" | "blocked" | "note";
 
 /** The schemes the system can open on the app's behalf. */
 const EXTERNAL_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
@@ -50,6 +58,10 @@ export function routeLink(href: string | null | undefined): LinkRoute {
   const raw = (href ?? "").trim();
   if (raw.length === 0) return "blocked";
   if (raw.startsWith("#")) return "hash";
+  // The wiki-link scheme: an app-internal jump to a note by title. Checked
+  // before `new URL` because the name may carry characters a URL parser
+  // would reject or reshape; `wikiNameFromHref` decodes it.
+  if (raw.startsWith("purple-memo-note:")) return "note";
   let url: URL;
   try {
     // Absolute URLs only: a relative href (or one with no scheme) throws here

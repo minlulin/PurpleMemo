@@ -18,7 +18,18 @@ import {
 import { PromptPicker } from "../components/PromptPicker.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
-import { healthRepo, journalRepo, settingsRepo } from "../data/app.ts";
+import {
+  useWikiLinkClick,
+  useWikiTitles,
+  WikiLinkNotice,
+} from "../components/WikiLink.tsx";
+import { WikiLinkProvider } from "../components/WikiLinkContext.tsx";
+import {
+  healthRepo,
+  journalRepo,
+  notesRepo,
+  settingsRepo,
+} from "../data/app.ts";
 import {
   localISODateTime,
   shiftYearMonth,
@@ -43,6 +54,7 @@ import {
   weekRowKey,
 } from "../lib/journal.ts";
 import { myanmarDaysOn } from "../lib/myanmarCalendar.ts";
+import { wikiLinksToMarkdown } from "../lib/noteLinks.ts";
 import { BUILT_IN_TEMPLATES, seedContent } from "../lib/templates.ts";
 import { useDayRollover } from "../lib/useDayRollover.ts";
 import { useSettledMessage } from "../lib/useSettledMessage.ts";
@@ -50,9 +62,12 @@ import { useSettledMessage } from "../lib/useSettledMessage.ts";
 export default function JournalPage({
   focusDate = null,
   focusToken = 0,
+  onOpenNote: shellOpenNote,
 }: {
   focusDate?: string | null;
   focusToken?: number;
+  /** A wiki-link click in the preview: open that note (shell navigation). */
+  onOpenNote?: (id: number) => void;
 }) {
   const t = useT();
   const plural = usePlural();
@@ -237,6 +252,45 @@ export default function JournalPage({
   useEffect(() => {
     void loadEntry(activeDate);
   }, [activeDate, loadEntry]);
+
+  // Wiki links (`[[Note name]]`) in the day's text: the same resolver the
+  // Notes page uses. Opening a note is the shell's job (a page switch); a
+  // missing name is created here and then handed up.
+  const { titles: wikiTitles, refresh: refreshWikiTitles } = useWikiTitles();
+  const creatingWikiRef = useRef(false);
+  const openWikiNote = useCallback(
+    (id: number) => {
+      shellOpenNote?.(id);
+    },
+    [shellOpenNote],
+  );
+  const createWikiNote = useCallback(
+    async (name: string) => {
+      if (creatingWikiRef.current) return;
+      creatingWikiRef.current = true;
+      try {
+        const id = await notesRepo.createNoteFromWikiLink(name);
+        await refreshWikiTitles();
+        shellOpenNote?.(id);
+      } catch (e) {
+        setError(errText(e));
+      } finally {
+        creatingWikiRef.current = false;
+      }
+    },
+    [refreshWikiTitles, shellOpenNote],
+  );
+  const wiki = useWikiLinkClick(wikiTitles, {
+    onOpenNote: openWikiNote,
+    onCreateNote: createWikiNote,
+  });
+  const wikiValue = useMemo(
+    () => ({
+      onWikiClick: wiki.onWikiClick,
+      actions: { onOpenNote: openWikiNote, onCreateNote: createWikiNote },
+    }),
+    [wiki.onWikiClick, openWikiNote, createWikiNote],
+  );
 
   const dirty = !loading && content !== savedContent;
   // The only thing a screen reader hears while typing: the unsaved state,
@@ -672,18 +726,26 @@ export default function JournalPage({
                   // date changes, and each day's `#introduction` must be its
                   // own anchor (audit A4).
                   <MarkdownDocument documentKey={`journal:${activeDate}`}>
-                    <ReactMarkdown
-                      components={markdownComponents}
-                      urlTransform={markdownUrlTransform}
-                    >
-                      {content}
-                    </ReactMarkdown>
+                    <WikiLinkProvider value={wikiValue}>
+                      <ReactMarkdown
+                        components={markdownComponents}
+                        urlTransform={markdownUrlTransform}
+                      >
+                        {wikiLinksToMarkdown(content)}
+                      </ReactMarkdown>
+                    </WikiLinkProvider>
                   </MarkdownDocument>
                 )}
               </div>
             </div>
           </div>
         )}
+        <WikiLinkNotice
+          notice={wiki.notice}
+          pendingName={wiki.pendingName}
+          onCreate={() => void wiki.createPending()}
+          onDismiss={wiki.dismissNotice}
+        />
       </section>
     </div>
   );

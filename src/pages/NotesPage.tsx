@@ -5,6 +5,7 @@
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { BacklinksSection } from "../components/BacklinksSection.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { DocumentPagesCard } from "../components/DocumentPagesCard.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
@@ -34,6 +35,12 @@ import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
 import { VoiceNoteCard } from "../components/VoiceNoteCard.tsx";
+import {
+  useWikiLinkClick,
+  useWikiTitles,
+  WikiLinkNotice,
+} from "../components/WikiLink.tsx";
+import { WikiLinkProvider } from "../components/WikiLinkContext.tsx";
 import { journalRepo, notesRepo, settingsRepo } from "../data/app.ts";
 import { todayLocal } from "../lib/dates.ts";
 import {
@@ -52,6 +59,7 @@ import {
 import { errText } from "../lib/errors.ts";
 import { formatDate } from "../lib/format.ts";
 import { createLoadGuard } from "../lib/loads.ts";
+import { wikiLinksToMarkdown } from "../lib/noteLinks.ts";
 import {
   countWords,
   getAdjacentNoteIndices,
@@ -103,6 +111,8 @@ interface EditorProps {
   onViewMode: (mode: NotesViewMode) => void;
   /** Open dedicated pop-up modal reader. */
   onOpenReader: () => void;
+  /** Wiki-link click (`[[Note name]]`): resolve and open/create that note. */
+  wikiValue: import("../components/WikiLinkContext.tsx").WikiLinkContextValue;
   /**
    * Which document the preview is rendering (the note's id). Each note gets its
    * own heading-id scope, so its `#introduction` anchors resolve even after a
@@ -280,14 +290,16 @@ function NoteEditor(p: EditorProps) {
             {p.content.trim().length === 0 ? (
               <p className="empty-state">{t("notes.previewEmpty")}</p>
             ) : (
-              <MarkdownDocument documentKey={p.documentKey}>
-                <ReactMarkdown
-                  components={markdownComponents}
-                  urlTransform={markdownUrlTransform}
-                >
-                  {p.content}
-                </ReactMarkdown>
-              </MarkdownDocument>
+              <WikiLinkProvider value={p.wikiValue}>
+                <MarkdownDocument documentKey={p.documentKey}>
+                  <ReactMarkdown
+                    components={markdownComponents}
+                    urlTransform={markdownUrlTransform}
+                  >
+                    {wikiLinksToMarkdown(p.content)}
+                  </ReactMarkdown>
+                </MarkdownDocument>
+              </WikiLinkProvider>
             )}
           </div>
         </div>
@@ -372,6 +384,8 @@ interface NotesPageProps {
   focusId: number | null;
   focusToken?: number;
   onOpenEntity: (entity: LinkableEntity) => void;
+  /** A backlink that points at a journal day: land on that day. */
+  onOpenJournalDay?: (date: string) => void;
 }
 
 export default function NotesPage(p: NotesPageProps) {
@@ -684,6 +698,48 @@ export default function NotesPage(p: NotesPageProps) {
       cancelled = true;
     };
   }, [selectedId]);
+
+  // Wiki links (`[[Note name]]`): the live titles, the click that opens or
+  // offers to create, and the notice under the preview. One resolver for the
+  // page, the pop-up reader and the backlinks below it.
+  const { titles: wikiTitles, refresh: refreshWikiTitles } = useWikiTitles();
+  const creatingWikiNoteRef = useRef(false);
+  const openWikiNote = useCallback((id: number) => {
+    setSelectedId(id);
+    setSearch("");
+    setActiveCollection("all");
+    setShowArchived(true);
+  }, []);
+  const createWikiNote = useCallback(
+    async (name: string) => {
+      if (creatingWikiNoteRef.current) return;
+      creatingWikiNoteRef.current = true;
+      setError(null);
+      try {
+        const id = await notesRepo.createNoteFromWikiLink(name);
+        await refreshWikiTitles();
+        await refresh();
+        setSelectedId(id);
+      } catch (e) {
+        setError(errText(e));
+      } finally {
+        creatingWikiNoteRef.current = false;
+      }
+    },
+    [refresh, refreshWikiTitles],
+  );
+  const wiki = useWikiLinkClick(wikiTitles, {
+    onOpenNote: openWikiNote,
+    onCreateNote: createWikiNote,
+  });
+  /** The value both previews (editor + pop-up reader) share. */
+  const wikiValue = useMemo(
+    () => ({
+      onWikiClick: wiki.onWikiClick,
+      actions: { onOpenNote: openWikiNote, onCreateNote: createWikiNote },
+    }),
+    [wiki.onWikiClick, openWikiNote, createWikiNote],
+  );
 
   const { hasPrev, hasNext, prevId, nextId } = useMemo(
     () => getAdjacentNoteIndices(notes, selected?.id ?? null),
@@ -1293,6 +1349,7 @@ export default function NotesPage(p: NotesPageProps) {
                     onOpenReader={() => setReaderOpen(true)}
                     documentKey={`note:${selected.id}`}
                     prompts={notePrompts}
+                    wikiValue={wikiValue}
                     onPickPrompt={(text) =>
                       editNote({ content: seedContent(content, text) })
                     }
@@ -1301,11 +1358,22 @@ export default function NotesPage(p: NotesPageProps) {
               </section>
               {selected === null ? null : (
                 <>
+                  <WikiLinkNotice
+                    notice={wiki.notice}
+                    pendingName={wiki.pendingName}
+                    onCreate={() => void wiki.createPending()}
+                    onDismiss={wiki.dismissNotice}
+                  />
                   {/* Relationships belong to the note, not to the editor: this sits
                       below the editor pane so the layout above is untouched. */}
                   <LinksSection
                     entity={{ type: "note", id: selected.id }}
                     onOpenEntity={p.onOpenEntity}
+                  />
+                  <BacklinksSection
+                    title={selected.title}
+                    onOpenNote={openWikiNote}
+                    onOpenJournal={(date) => p.onOpenJournalDay?.(date)}
                   />
                   {/* Page text from the note's photos (Batch 6). Renders nothing
                       for a note with no pages, so a plain note looks as it did. */}
@@ -1337,6 +1405,11 @@ export default function NotesPage(p: NotesPageProps) {
           onPrev={handlePrevNote}
           onNext={handleNextNote}
           onClose={() => setReaderOpen(false)}
+          wikiValue={wikiValue}
+          wikiNotice={wiki.notice}
+          wikiPendingName={wiki.pendingName}
+          onWikiCreate={() => void wiki.createPending()}
+          onWikiDismiss={wiki.dismissNotice}
         />
       )}
     </div>

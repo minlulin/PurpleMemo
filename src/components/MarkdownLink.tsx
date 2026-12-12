@@ -10,9 +10,11 @@ import type { Components } from "react-markdown";
 import { isAndroidPlatform } from "../lib/android-reminders.ts";
 import { openExternalUrl } from "../lib/externalLinks.ts";
 import { routeLink } from "../lib/links.ts";
+import { wikiNameFromHref } from "../lib/noteLinks.ts";
 import { headingComponents } from "./markdownHeadings.ts";
 import { useToast } from "./Toast.tsx";
 import { useT } from "./useTranslation.ts";
+import { useWikiLinkContext } from "./WikiLinkContext.tsx";
 
 interface MarkdownLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   children?: ReactNode;
@@ -22,12 +24,37 @@ export function MarkdownLink({ href, children, title }: MarkdownLinkProps) {
   const toast = useToast();
   const t = useT();
   const route = routeLink(href);
+  const wiki = useWikiLinkContext();
   // Hand a normalized URL to the opener: `new URL(href).href` lowercases the
   // scheme (and host) so an uppercase `HTTPS://…` matches the opener's
   // lowercase, case-sensitive scope glob. The schemes that reach here are
   // exactly the ones `opener:allow-default-urls` permits.
   const external =
     route === "external" && href !== undefined ? new URL(href).href : undefined;
+
+  // A wiki link (`[[Note name]]`, rewritten to `purple-memo-note:`) opens
+  // another note. The context carries the resolver the host preview wired;
+  // without one (a preview that never asked for links) the anchor is inert
+  // rather than a broken jump.
+  if (route === "note") {
+    const name = wikiNameFromHref(href);
+    if (name !== null && wiki !== null) {
+      return (
+        <a
+          href={href}
+          onClick={(event) => wiki.onWikiClick(event, name)}
+          title={t("notes.wikiOpen", { name })}
+        >
+          {children}
+        </a>
+      );
+    }
+    return (
+      <a href={href} title={title}>
+        {children}
+      </a>
+    );
+  }
 
   return (
     <a
