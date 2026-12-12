@@ -3074,11 +3074,11 @@ tbody .week-row {
  * the note instead of opening nothing. */
 .markdown a[href^="purple-memo-note:"] {
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 0.125rem;
 }
 
 .markdown a[href^="purple-memo-note:"]:hover {
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: 0.125rem;
 }
 
 .wiki-link-notice {
