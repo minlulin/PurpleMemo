@@ -41,6 +41,27 @@ export function toggleViewMode(mode: NotesViewMode): NotesViewMode {
 }
 
 /**
+ * Ctrl+P / Cmd+P on the Notes page: show or hide the preview without
+ * leaving the writing. Edit → Split (the preview joins the editor),
+ * Split → Edit (it leaves), Read → Edit (the preview-only pane gives
+ * the page back to the words). Deliberately not `toggleViewMode`: that
+ * chord (Ctrl+E) walks the read/write axis, this one only answers
+ * "can I see the preview beside my text" — and from Read a second
+ * press lands on Split, never back on Read, so the writer is never
+ * stranded away from their cursor by a preview key.
+ */
+export function previewToggleMode(mode: NotesViewMode): NotesViewMode {
+  switch (mode) {
+    case "edit":
+      return "split";
+    case "split":
+      return "edit";
+    case "read":
+      return "edit";
+  }
+}
+
+/**
  * The Collections sidebar starts expanded. Only a stored `true` collapses
  * it — the same shape as `getNotificationPreview`: absent, corrupt, and
  * unexpected values all answer "expanded", the sidebar a fresh install sees.

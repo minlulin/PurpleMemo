@@ -44,6 +44,18 @@ const LIST_KEYBOARD_LIB = readFileSync(
   new URL("./lib/listKeyboard.ts", import.meta.url),
   "utf8",
 );
+const JOURNAL_PAGE = readFileSync(
+  new URL("./pages/JournalPage.tsx", import.meta.url),
+  "utf8",
+);
+const EDITOR_KEYBOARD = readFileSync(
+  new URL("./components/EditorKeyboard.tsx", import.meta.url),
+  "utf8",
+);
+const EDITOR_KEYBOARD_LIB = readFileSync(
+  new URL("./lib/editorKeyboard.ts", import.meta.url),
+  "utf8",
+);
 
 /** The body of the shell's keydown handler, by brace matching. */
 function shortcutHandler(): string {
@@ -132,6 +144,13 @@ test("every shortcut the help overlay lists is handled, and vice versa", () => {
     { label: "Enter", key: "Enter" },
     { label: "Space", key: " " },
     { label: "Delete", key: "Delete" },
+    // The editor chords are handled by the writing pages' shared hook,
+    // not the shell; pinned below.
+    { label: "Ctrl+S", key: "s" },
+    { label: "Ctrl+P", key: "p" },
+    { label: "Ctrl+Shift+L", key: "l" },
+    { label: "Ctrl+B", key: "b" },
+    { label: "Ctrl+I", key: "i" },
   ];
   const pageHandled = new Set([
     "Ctrl+E",
@@ -140,6 +159,11 @@ test("every shortcut the help overlay lists is handled, and vice versa", () => {
     "Enter",
     "Space",
     "Delete",
+    "Ctrl+S",
+    "Ctrl+P",
+    "Ctrl+Shift+L",
+    "Ctrl+B",
+    "Ctrl+I",
   ]);
   assert.deepEqual(
     [...labels].sort(),
@@ -404,4 +428,81 @@ test("list keys keep the typing, dialog and confirm guards", () => {
     LIST_KEYBOARD,
     /buttons\?\.\[buttons\.length - 1\]\?\.focus\(\)/,
   );
+});
+
+test("the editor chords are handled by the shared hook, on both writing pages", () => {
+  // Every editor key the overlay lists is compared in the pure mapper
+  // the hook runs — a listed key with no comparison is a dead promise.
+  for (const key of ["s", "p", "l", "b", "i"]) {
+    assert.ok(
+      EDITOR_KEYBOARD_LIB.includes(`case "${key}":`),
+      `the overlay lists an editor key the mapper never compares: ${key}`,
+    );
+  }
+  // Ctrl and Cmd both, never both demanded; Shift exact, so the link
+  // chord cannot lock and the shifted shell neighbours fall through.
+  assert.match(
+    EDITOR_KEYBOARD_LIB,
+    /!\(modifiers\.ctrlKey \|\| modifiers\.metaKey\) \|\| modifiers\.altKey/,
+  );
+  assert.doesNotMatch(EDITOR_KEYBOARD_LIB, /ctrlKey\s*&&\s*.*metaKey/);
+  assert.match(
+    EDITOR_KEYBOARD_LIB,
+    /case "l":\s*return modifiers\.shiftKey \? "link" : null;/,
+    "only Ctrl+Shift+L is a link; Ctrl+L stays the shell's lock",
+  );
+  for (const [name, page] of [
+    ["Notes", NOTES_PAGE],
+    ["Journal", JOURNAL_PAGE],
+  ] as const) {
+    assert.match(page, /useEditorKeyboard\(\{/, `${name} lost its editor keys`);
+    assert.match(
+      page,
+      /data-editor-text/,
+      `${name} writing field is not marked for the text chords`,
+    );
+    assert.match(
+      page,
+      /onSave:[\s\S]{0,80}handleSave\(\)/,
+      `${name} Ctrl+S must run the Save button's own path`,
+    );
+    assert.match(page, /onTogglePreview:/, `${name} lost Ctrl+P`);
+    assert.match(page, /onEditContent:/, `${name} lost the text chords`);
+  }
+  // Notes preview goes through the persisted view-mode writer; the
+  // journal hides its preview pane by class, never by unmounting it.
+  assert.match(NOTES_PAGE, /changeViewMode\(previewToggleMode\(viewMode\)\)/);
+  assert.match(JOURNAL_PAGE, /showPreview \? "" : " mode-edit"/);
+});
+
+test("editor chords fire while typing, swallow the WebView's, and yield to dialogs", () => {
+  // No typing guard in the hook: writing is exactly when these fire.
+  assert.doesNotMatch(
+    EDITOR_KEYBOARD,
+    /isTypingTarget|tagName === "TEXTAREA"/,
+    "the editor hook grew a typing guard — its chords exist for typing",
+  );
+  // Page scope first, then the swallow, then the dialog and enabled
+  // guards: a matched chord on the page never reaches the WebView's
+  // save-page or print dialog, and never acts behind a dialog either.
+  const scope = EDITOR_KEYBOARD.indexOf(
+    "page.rootRef.current?.contains(target)",
+  );
+  const swallow = EDITOR_KEYBOARD.indexOf("e.preventDefault();");
+  const dialog = EDITOR_KEYBOARD.indexOf(
+    'document.querySelector("[role=dialog]") !== null',
+  );
+  const enabled = EDITOR_KEYBOARD.indexOf("if (!page.enabled) return;");
+  assert.ok(
+    scope > -1 && swallow > scope,
+    "scope must come before the swallow",
+  );
+  assert.ok(dialog > swallow, "the swallow must come before the dialog guard");
+  assert.ok(enabled > dialog, "the dialog guard must come before acting");
+  // The text chords act only in the marked writing field — never in
+  // the title or tags, where markdown markers mean nothing.
+  assert.match(EDITOR_KEYBOARD, /target\.dataset\.editorText === undefined/);
+  assert.match(EDITOR_KEYBOARD, /target instanceof HTMLTextAreaElement/);
+  // The cursor is put back where the edit says, after the render.
+  assert.match(EDITOR_KEYBOARD, /target\.setSelectionRange\(/);
 });

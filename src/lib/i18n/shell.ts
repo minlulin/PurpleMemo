@@ -39,6 +39,11 @@ export const enShell = {
   "shortcuts.listOpen": "Open the chosen item",
   "shortcuts.listToggle": "Mark done or not done",
   "shortcuts.listDelete": "Delete the chosen item — asks first",
+  "shortcuts.editorSave": "Save while writing",
+  "shortcuts.editorPreview": "Show or hide the preview",
+  "shortcuts.editorLink": "Insert a link to another note",
+  "shortcuts.editorBold": "Make the chosen words bold",
+  "shortcuts.editorItalic": "Make the chosen words slanted",
   "shortcuts.syncReady": "Ready — your phone can connect and sync now.",
   "shortcuts.syncNoPhone":
     "No phone is paired yet. Pair your phone in Settings first.",

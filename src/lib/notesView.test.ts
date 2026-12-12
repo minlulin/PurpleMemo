@@ -13,6 +13,7 @@ import {
   type NotesViewMode,
   parseCollectionsCollapsed,
   parseViewMode,
+  previewToggleMode,
   toggleViewMode,
 } from "./notesView.ts";
 
@@ -46,6 +47,23 @@ test("toggleViewMode (Ctrl+E): Edit <-> Read, Split -> Read", () => {
     const next = toggleViewMode(mode);
     assert.ok(modes.includes(next), `${mode} toggled to an unknown mode`);
     assert.notEqual(next, mode, `${mode} toggled to itself`);
+  }
+});
+
+test("previewToggleMode (Ctrl+P): preview joins or leaves the writing", () => {
+  assert.equal(previewToggleMode("edit"), "split");
+  assert.equal(previewToggleMode("split"), "edit");
+  // From Read the preview key returns to the words, and a second press
+  // shows the preview beside them — never back to preview-only.
+  assert.equal(previewToggleMode("read"), "edit");
+  assert.equal(previewToggleMode(previewToggleMode("read")), "split");
+  const modes: NotesViewMode[] = ["edit", "split", "read"];
+  for (const mode of modes) {
+    assert.notEqual(
+      previewToggleMode(mode),
+      mode,
+      `${mode} preview-toggled to itself`,
+    );
   }
 });
 

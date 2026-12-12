@@ -1786,6 +1786,14 @@ function AppShell() {
           <span data-shortcut="Enter">{t("shortcuts.listOpen")}</span>
           <span data-shortcut="Space">{t("shortcuts.listToggle")}</span>
           <span data-shortcut="Delete">{t("shortcuts.listDelete")}</span>
+          {/* The editor chords are handled by the writing pages
+              themselves (components/EditorKeyboard.tsx) — listed here
+              all the same, so no shortcut exists unlisted. */}
+          <span data-shortcut="Ctrl+S">{t("shortcuts.editorSave")}</span>
+          <span data-shortcut="Ctrl+P">{t("shortcuts.editorPreview")}</span>
+          <span data-shortcut="Ctrl+Shift+L">{t("shortcuts.editorLink")}</span>
+          <span data-shortcut="Ctrl+B">{t("shortcuts.editorBold")}</span>
+          <span data-shortcut="Ctrl+I">{t("shortcuts.editorItalic")}</span>
         </div>
       </aside>
       {/* Keyed by page so the workspace re-fades on every route change

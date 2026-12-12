@@ -8,6 +8,7 @@ import ReactMarkdown from "react-markdown";
 import { BacklinksSection } from "../components/BacklinksSection.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { DocumentPagesCard } from "../components/DocumentPagesCard.tsx";
+import { useEditorKeyboard } from "../components/EditorKeyboard.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import {
   IconChevronLeft,
@@ -73,6 +74,7 @@ import { noteExcerpt, parseTags } from "../lib/notes.ts";
 import {
   DEFAULT_VIEW_MODE,
   type NotesViewMode,
+  previewToggleMode,
   toggleViewMode,
 } from "../lib/notesView.ts";
 import { LIST_PAGE_SIZE, moreRows } from "../lib/paging.ts";
@@ -252,6 +254,7 @@ function NoteEditor(p: EditorProps) {
           />
           <textarea
             className="textarea editor-input"
+            data-editor-text
             value={p.content}
             onChange={(e) => p.onContent(e.target.value)}
             placeholder={t("notes.contentPlaceholder")}
@@ -982,6 +985,22 @@ export default function NotesPage(p: NotesPageProps) {
       setSaving(false);
     }
   }
+
+  // The editor chords (Session 3): Ctrl/Cmd+S saves through the Save
+  // button's own path, Ctrl/Cmd+P shows or hides the preview beside the
+  // writing, Ctrl/Cmd+Shift+L / B / I edit the text in place. They fire
+  // while typing — that is their moment — and stay inside this page;
+  // the guards live in the shared hook. Save is refused while one is
+  // already in flight, as the disabled button refuses it.
+  useEditorKeyboard({
+    rootRef: pageRootRef,
+    enabled: selectedId !== null,
+    onSave: () => {
+      if (!saving) void handleSave();
+    },
+    onTogglePreview: () => changeViewMode(previewToggleMode(viewMode)),
+    onEditContent: (text) => editNote({ content: text }),
+  });
 
   async function handlePin(note: NoteRow): Promise<void> {
     setError(null);

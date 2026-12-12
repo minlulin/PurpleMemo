@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { useEditorKeyboard } from "../components/EditorKeyboard.tsx";
 import {
   IconCalendar,
   IconChevronLeft,
@@ -100,6 +101,12 @@ export default function JournalPage({
    */
   const [dayHealth, setDayHealth] = useState<DayHealthSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Ctrl/Cmd+P: the preview beside the writing, shown unless hidden.
+   *  Session-only, like the split it hides — the journal has no stored
+   *  view preference, and a fresh visit starts with the preview up. */
+  const [showPreview, setShowPreview] = useState(true);
+  /** The page root: scopes the editor chords to this page's keystrokes. */
+  const pageRootRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchMissing, setSearchMissing] = useState(false);
@@ -376,6 +383,19 @@ export default function JournalPage({
     }
   }
 
+  // The editor chords (Session 3), shared with Notes: Ctrl/Cmd+S saves
+  // through the Save button's own path (its in-flight and wrong-day
+  // guards included), Ctrl/Cmd+P shows or hides the preview,
+  // Ctrl/Cmd+Shift+L / B / I edit the text in place. They fire while
+  // typing; the guards live in the shared hook.
+  useEditorKeyboard({
+    rootRef: pageRootRef,
+    enabled: !loading,
+    onSave: () => void handleSave(),
+    onTogglePreview: () => setShowPreview((shown) => !shown),
+    onEditContent: editContent,
+  });
+
   async function handleDelete(): Promise<void> {
     const date = activeDate;
     setError(null);
@@ -414,7 +434,7 @@ export default function JournalPage({
   const readableActiveDate = formatLongDate(locale, activeDate);
 
   return (
-    <div className="feature-split">
+    <div className="feature-split" ref={pageRootRef}>
       <aside className="feature-side" aria-label={t("journal.monthGrid")}>
         <div className="dash-card-head">
           <div className="dash-card-title">
@@ -693,7 +713,9 @@ export default function JournalPage({
             </div>
           </div>
         ) : (
-          <div className="editor-split journal-split">
+          <div
+            className={`editor-split journal-split${showPreview ? "" : " mode-edit"}`}
+          >
             <div className="editor-pane-box">
               <span className="editor-pane-label">
                 {t("journal.reflection")}
@@ -710,6 +732,7 @@ export default function JournalPage({
               />
               <textarea
                 className="textarea editor-input"
+                data-editor-text
                 value={content}
                 onChange={(e) => editContent(e.target.value)}
                 placeholder={t("journal.placeholder")}
