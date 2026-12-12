@@ -1,6 +1,6 @@
 # Frozen migration fixtures
 
-Four SQLCipher databases written by released versions of Purple Memo. They
+Eight SQLCipher databases written by released versions of Purple Memo. They
 exist so the migration chain in `src-tauri/src/schema.rs` is tested against
 databases that an old install really produced, instead of only against shapes
 hand-built by a test in `src-tauri/src/db.rs`.
@@ -32,11 +32,19 @@ constant in `src-tauri/src/db.rs`.
 | `schema5_v0.1.0.db` | `v0.1.0` | `f608e0234d64aa3b0e59b2c17aa3ac2791ae3d3c` | 5 | 31 regular + `notes_fts` |
 | `schema6_v0.1.1.db` | `v0.1.1` | `2a373910eba8101d83ac227896e875592eea0019` | 6 | 31 regular + `notes_fts` |
 | `schema12_v0.2.0.db` | `v0.2.0` | `40b724c8ecae25288d58f209afc0e8b3a7a5c2e3` | 12 | 40 regular + `notes_fts` |
+| `schema14_v0.3.0.db` | `v0.3.0` | `23ed51bd80327985f1d80e33655af9a087f786b2` | 14 | 40 regular + `notes_fts` |
+| `schema14_v0.4.0.db` | `v0.4.0` | `49f78c32e77b2eddbe0d8f8ddc79a4cad0701c74` | 14 | 40 regular + `notes_fts` |
 | `schema15_v0.5.0.db` | `v0.5.0` | `ed7a726b4974872517abdd4dd2cef12dfa8c0cb6` | 15 | 40 regular + `notes_fts` |
+| `schema26_v0.6.0.db` | `v0.6.0` | `32427dc2f2f1487f1f8b02d2bf4992f3987eab76` | 26 | 53 regular + `notes_fts` |
+| `schema26_v0.7.0.db` | `v0.7.0` | `2f17bdb7a63efffa1c21a99d28e1d5b765540a33` | 26 | 53 regular + `notes_fts` |
 
 The versions are the ones each tag's own `schema.rs` declares
 (`pub const SCHEMA_VERSION`), not an assumption about what a release number
-should mean.
+should mean. Two releases can declare the same version: 0.3.0 and 0.4.0 both
+stamp 14, and 0.6.0 and 0.7.0 both stamp 26. The file names follow the version
+the file holds, and the tag column says which release wrote it — each is still
+the database that release really produced, and the pair proves a real file from
+either side of a release opens on today's build.
 
 **Deviation from the brief that commissioned these files:** the brief said
 `v0.2.0` is `user_version = 10` and asked for `schema10_v0.2.0.db`. The tag
@@ -68,6 +76,11 @@ Regenerate all four (needs the tags locally — `git fetch --tags` first):
 cargo test --manifest-path src-tauri/Cargo.toml regenerate_frozen_migration_fixtures -- --ignored
 ```
 
+That command rewrites **every** fixture in `FROZEN_FIXTURES`, the old ones
+included. That is fine when a release tag needs a new fixture: `git checkout --`
+the files you did not mean to touch before committing, because the older files
+are meant to stay exactly as the release wrote them.
+
 The generator is the ignored test `regenerate_frozen_migration_fixtures` in
 `src-tauri/src/db.rs`; it also prints the path and tag it wrote. Regeneration is
 **not** byte-identical: the tagged baselines seed wallets and categories with
@@ -79,8 +92,9 @@ every run; the assertions only depend on those.
 
 Inserted after the tagged baseline, so the seeded wallets and categories the
 baseline creates are still present (5 wallets, 7 expense categories, 4 income
-categories). `{V}` is the fixture's schema version — `5`, `6`, `12` or `15` — so the
-titles differ per file.
+categories). `{V}` is the fixture's schema version — `5`, `6`, `12`, `14`, `15`
+or `26` — so the titles differ per file. The seed names only columns that all
+six shapes have, so one SQL statement set fits every version from 7 up.
 
 At v5 and v6 the tables have no `uid` column yet:
 
@@ -116,8 +130,8 @@ one". No photos or blobs.
 
 ## Adding a fixture for a future release
 
-Both later fixtures use the same four-row seed: the generator writes it for
-every version from 7 on, and no column it names changed between v12 and v15.
+Every fixture from v7 up uses the same four-row seed: the generator writes it for
+every version from 7 on, and no column it names changed between v12 and v26.
 
 1. Add `(file, tag, version)` to `FROZEN_FIXTURES` in `src-tauri/src/db.rs`.
 2. Run the regeneration command above.

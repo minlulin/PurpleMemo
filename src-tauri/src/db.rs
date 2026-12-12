@@ -6945,11 +6945,22 @@ mod tests {
     ///
     /// `v0.5.0` is the release real users upgrade from at the time of 0.6.0,
     /// so its database is the one the 15 → 26 steps must be proved against.
-    const FROZEN_FIXTURES: [(&str, &str, i64); 4] = [
+    ///
+    /// `v0.3.0` and `v0.4.0` both stamp 14, and `v0.6.0` and `v0.7.0` both
+    /// stamp 26: a fixture is named after the version it holds, so the tag and
+    /// the file name keep the two releases apart. Each file is still the
+    /// database that release wrote, which is the point of the set — every
+    /// published version has its own witness, and the same-version pairs prove
+    /// a real file from each side of a release opens today.
+    const FROZEN_FIXTURES: [(&str, &str, i64); 8] = [
         ("schema5_v0.1.0.db", "v0.1.0", 5),
         ("schema6_v0.1.1.db", "v0.1.1", 6),
         ("schema12_v0.2.0.db", "v0.2.0", 12),
+        ("schema14_v0.3.0.db", "v0.3.0", 14),
+        ("schema14_v0.4.0.db", "v0.4.0", 14),
         ("schema15_v0.5.0.db", "v0.5.0", 15),
+        ("schema26_v0.6.0.db", "v0.6.0", 26),
+        ("schema26_v0.7.0.db", "v0.7.0", 26),
     ];
 
     fn frozen_fixture_path(file: &str) -> PathBuf {
@@ -7202,7 +7213,10 @@ mod tests {
             "{file} is missing — regenerate it: cargo test --manifest-path src-tauri/Cargo.toml \
              regenerate_frozen_migration_fixtures -- --ignored"
         );
-        let dir = TempDir::new(&format!("frozen-v{version}"));
+        // The file name, not the version: two releases can stamp the same
+        // version (0.3.0 and 0.4.0 do), and parallel tests would then share a
+        // temp directory and delete each other's copy mid-migration.
+        let dir = TempDir::new(&format!("frozen-{file}"));
         let copy = dir.db_path();
         std::fs::copy(&fixture, &copy).expect("copy the fixture to a temp file");
         let conn = open_encrypted_db(&copy, FROZEN_FIXTURE_KEY)
@@ -7317,9 +7331,33 @@ mod tests {
     }
 
     #[test]
+    fn frozen_schema14_from_v0_3_0_migrates_to_current_and_keeps_its_rows() {
+        let (_dir, conn) = migrate_frozen_fixture("schema14_v0.3.0.db", 14);
+        assert_frozen_fixture_survives(&conn, "schema14_v0.3.0.db", 14);
+    }
+
+    #[test]
+    fn frozen_schema14_from_v0_4_0_migrates_to_current_and_keeps_its_rows() {
+        let (_dir, conn) = migrate_frozen_fixture("schema14_v0.4.0.db", 14);
+        assert_frozen_fixture_survives(&conn, "schema14_v0.4.0.db", 14);
+    }
+
+    #[test]
     fn frozen_schema15_from_v0_5_0_migrates_to_current_and_keeps_its_rows() {
         let (_dir, conn) = migrate_frozen_fixture("schema15_v0.5.0.db", 15);
         assert_frozen_fixture_survives(&conn, "schema15_v0.5.0.db", 15);
+    }
+
+    #[test]
+    fn frozen_schema26_from_v0_6_0_migrates_to_current_and_keeps_its_rows() {
+        let (_dir, conn) = migrate_frozen_fixture("schema26_v0.6.0.db", 26);
+        assert_frozen_fixture_survives(&conn, "schema26_v0.6.0.db", 26);
+    }
+
+    #[test]
+    fn frozen_schema26_from_v0_7_0_migrates_to_current_and_keeps_its_rows() {
+        let (_dir, conn) = migrate_frozen_fixture("schema26_v0.7.0.db", 26);
+        assert_frozen_fixture_survives(&conn, "schema26_v0.7.0.db", 26);
     }
 }
 
