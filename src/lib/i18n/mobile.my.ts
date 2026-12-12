@@ -186,10 +186,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.themeDark": "အမှောင်",
   "mobile.settings.themeLight": "အလင်း",
   "mobile.settings.themeOled": "OLED အမည်း",
-  "mobile.settings.themeMidnight": "ညသန်းခေါင်",
-  "mobile.settings.themeForest": "သစ်တော",
-  "mobile.settings.themeSepia": "စာရွက်ဝါ",
-  "mobile.settings.themeClean": "အဖြူသန့်",
+  "mobile.settings.themeEmber": "မီးခဲနွေး",
   "mobile.settings.waterBody":
     "သင့်ရေ ပန်းတိုင်သည် ဤဖုန်းပေါ်တွင် ရှိသည်။ ကိုယ်အလေးချိန်၊ ခွက်အရွယ်နှင့် သတိပေးချက်များကို ဤနေရာတွင် သတ်မှတ်ပါ — ဤဆက်တင်များသည် ဤဖုန်းတွင်သာ ရှိသည်။",
   "mobile.settings.waterOpen": "ရေ ဆက်တင် ဖွင့်ရန်",

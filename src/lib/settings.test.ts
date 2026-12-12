@@ -229,14 +229,15 @@ test("getTheme: only dark and light pass through; every other JSON value is null
   assert.equal(await themeOf('"dark"'), "dark", "dark passes through");
   assert.equal(await themeOf('"light"'), "light", "light passes through");
   assert.equal(await themeOf('"oled"'), "oled", "oled passes through");
-  assert.equal(
-    await themeOf('"midnight"'),
-    "midnight",
-    "midnight passes through",
-  );
-  assert.equal(await themeOf('"forest"'), "forest", "forest passes through");
-  assert.equal(await themeOf('"sepia"'), "sepia", "sepia passes through");
-  assert.equal(await themeOf('"clean"'), "clean", "clean passes through");
+  // Three themes since Phase 4: a stored value of a retired theme is unknown
+  // and falls back like any other, so an old database lands on dark.
+  for (const retired of ["midnight", "forest", "sepia", "clean"]) {
+    assert.equal(
+      await themeOf(`"${retired}"`),
+      null,
+      `${retired} falls back to dark`,
+    );
+  }
   assert.equal(await themeOf(undefined), null, "a missing row stays null");
   assert.equal(await themeOf("not json"), null, "unparseable stays null");
   assert.equal(await themeOf("{}"), null, "an object never reaches React");

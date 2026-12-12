@@ -106,25 +106,13 @@
   white-space: nowrap;
 }
 
+/* One flat list of seven sections plus search (Phase 4): the four group
+ * labels are gone, so nothing names the list twice. */
 .app-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  flex: 1;
-}
-
-.nav-group {
-  display: flex;
-  flex-direction: column;
   gap: var(--space-1);
-}
-
-.nav-group-label {
-  padding: 0 var(--space-3);
-  margin-bottom: var(--space-1);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  color: var(--color-text-subtle);
+  flex: 1;
 }
 
 .nav-item {
@@ -219,8 +207,7 @@
   .app-brand-text,
   .app-name,
   .app-tagline,
-  .nav-label,
-  .nav-group-label {
+  .nav-label {
     display: none;
   }
 
@@ -3220,55 +3207,23 @@ tbody .week-row {
   background-color: var(--color-surface-hover);
 }
 
+/* One bare accent icon per tile: no well, and no per-page hue. The five colour
+ * variants that lived here (success, warn, danger, accent-hover, muted) said
+ * nothing — thirteen tiles in eight colours read as decoration, which is the
+ * tell Phase 1 removed from every other surface. */
 .more-card-icon {
-  width: var(--space-10);
-  height: var(--space-10);
-  border-radius: var(--radius-md);
-  background: var(--color-accent-soft);
-  border: var(--border-width) solid var(--color-accent-ring);
-  color: var(--color-accent);
+  width: var(--space-6);
+  height: var(--space-6);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
+  color: var(--color-accent);
 }
 
 .more-card-icon .icon {
-  width: var(--space-5);
-  height: var(--space-5);
-}
-
-.more-card-icon-habits,
-.more-card-icon-gallery {
-  color: var(--color-success);
-  background: var(--color-success-soft);
-  border-color: var(--color-success-border);
-}
-
-.more-card-icon-tasks {
-  color: var(--color-warn);
-  background: var(--color-warn-soft);
-  border-color: var(--color-warn-border);
-}
-
-.more-card-icon-shopping,
-.more-card-icon-contacts {
-  color: var(--color-accent-hover);
-  background: var(--color-accent-soft);
-  border-color: var(--color-accent-ring);
-}
-
-.more-card-icon-memories,
-.more-card-icon-vault {
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-  border-color: var(--color-danger-border);
-}
-
-.more-card-icon-settings {
-  color: var(--color-text-muted);
-  background: var(--color-surface-hover);
-  border-color: var(--color-border-strong);
+  width: var(--space-6);
+  height: var(--space-6);
 }
 
 .more-card-body {

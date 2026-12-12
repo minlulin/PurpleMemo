@@ -1006,13 +1006,10 @@ export default function SettingsPage(p: SettingsPageProps) {
           {THEMES.map((option) => {
             const on = p.theme === option.value;
             const icon =
-              option.value === "dark" ||
-              option.value === "oled" ||
-              option.value === "midnight" ||
-              option.value === "forest" ? (
-                <IconMoon className="icon" />
-              ) : (
+              option.value === "light" ? (
                 <IconSun className="icon" />
+              ) : (
+                <IconMoon className="icon" />
               );
             return (
               <button

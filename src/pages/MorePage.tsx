@@ -1,49 +1,60 @@
-// P3f More page: overflow navigation for the secondary pages — the
-// header keeps the primary sections, everything else lives here.
+// P3f More page: overflow navigation for the secondary sections. The sidebar
+// keeps seven top-level items plus search (Phase 4); everything else lives
+// here, with one line that says what the section holds.
 
 import {
+  IconBusiness,
   IconContacts,
   IconDownload,
   IconGallery,
   IconHabits,
+  IconInbox,
+  IconJournal,
+  IconLoans,
   IconMemories,
   IconMore,
   IconSettings,
-  IconShopping,
-  IconTasks,
+  IconTrash,
   IconVault,
 } from "../components/icons.tsx";
 import type { PageKey } from "../lib/navigation.ts";
 
-export const SECONDARY_PAGES: { key: PageKey; label: string; blurb: string }[] =
-  [
-    { key: "habits", label: "Habits", blurb: "Daily logs and streaks" },
-    {
-      key: "tasks",
-      label: "Tasks & reminders",
-      blurb: "Due dates, in-app alerts",
-    },
-    { key: "shopping", label: "Shopping", blurb: "Lists with checkable items" },
-    { key: "contacts", label: "Address book", blurb: "Contacts and birthdays" },
-    { key: "memories", label: "Memories", blurb: "Date-based entries" },
-    { key: "gallery", label: "Gallery", blurb: "Photos linked to your data" },
-    { key: "vault", label: "Vault", blurb: "Password-protected secrets" },
-    {
-      key: "exports",
-      label: "Exports",
-      blurb: "Markdown, CSV and vCard archive",
-    },
-    { key: "settings", label: "Settings", blurb: "Theme, PIN, key export" },
-  ];
+export const SECONDARY_PAGES: {
+  key: PageKey;
+  label: string;
+  blurb: string;
+}[] = [
+  { key: "inbox", label: "Inbox", blurb: "Quick capture, sorted later" },
+  { key: "journal", label: "Journal", blurb: "One entry per day" },
+  { key: "habits", label: "Habits", blurb: "Daily logs and streaks" },
+  { key: "health", label: "Health", blurb: "Medicines and appointments" },
+  { key: "business", label: "Business", blurb: "Jobs, shops and payments" },
+  { key: "loans", label: "Loans", blurb: "What is owed, and to whom" },
+  { key: "contacts", label: "Address book", blurb: "Contacts and birthdays" },
+  { key: "memories", label: "Memories", blurb: "Date-based entries" },
+  { key: "gallery", label: "Gallery", blurb: "Photos linked to your data" },
+  { key: "vault", label: "Vault", blurb: "Password-protected secrets" },
+  { key: "trash", label: "Trash", blurb: "Deleted items you can restore" },
+  {
+    key: "exports",
+    label: "Exports",
+    blurb: "Markdown, CSV and vCard archive",
+  },
+  { key: "settings", label: "Settings", blurb: "Theme, PIN, key export" },
+];
 
 const PAGE_ICONS: Partial<Record<PageKey, typeof IconHabits>> = {
+  inbox: IconInbox,
+  journal: IconJournal,
   habits: IconHabits,
-  tasks: IconTasks,
-  shopping: IconShopping,
+  health: IconHabits,
+  business: IconBusiness,
+  loans: IconLoans,
   contacts: IconContacts,
   memories: IconMemories,
   gallery: IconGallery,
   vault: IconVault,
+  trash: IconTrash,
   exports: IconDownload,
   settings: IconSettings,
 };
@@ -62,7 +73,8 @@ export default function MorePage({
               <IconMore className="icon" />
             </span>
             <div>
-              <h2 className="editor-title">More</h2>
+              {/* Same words as the sidebar item that opens it (`nav.more`). */}
+              <h2 className="editor-title">All tools</h2>
             </div>
           </div>
         </div>
@@ -78,7 +90,7 @@ export default function MorePage({
               className="more-card"
               onClick={() => onNavigate(p.key)}
             >
-              <span className={`more-card-icon more-card-icon-${p.key}`}>
+              <span className="more-card-icon">
                 <Icon className="icon" />
               </span>
               <span className="more-card-body">

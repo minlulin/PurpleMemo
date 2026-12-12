@@ -124,14 +124,12 @@ export const SETTING_KEYS = {
   syncEndpoints: "sync_endpoints",
 } as const;
 
-export type Theme =
-  | "dark"
-  | "light"
-  | "oled"
-  | "midnight"
-  | "forest"
-  | "sepia"
-  | "clean";
+// Four themes (Phase 4, docs/DESIGN_PREMIUM_PLAN.md). Midnight, Forest, Sepia
+// and Clean were full token sets that drifted from the core palette; a stored
+// value of one of them now reads as null and the shell falls back to dark,
+// which `getTheme` already did for any unknown value. `ember` is an accent
+// swap on the dark base, so it adds no second palette to keep in step.
+export type Theme = "dark" | "light" | "oled" | "ember";
 
 export interface ThemeOption {
   value: Theme;
@@ -144,10 +142,7 @@ export const THEMES: readonly ThemeOption[] = [
   { value: "dark", key: "themeDark" },
   { value: "light", key: "themeLight" },
   { value: "oled", key: "themeOled" },
-  { value: "midnight", key: "themeMidnight" },
-  { value: "forest", key: "themeForest" },
-  { value: "sepia", key: "themeSepia" },
-  { value: "clean", key: "themeClean" },
+  { value: "ember", key: "themeEmber" },
 ] as const;
 
 /**

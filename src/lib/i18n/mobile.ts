@@ -189,10 +189,7 @@ export const enMobile = {
   "mobile.settings.themeDark": "Dark",
   "mobile.settings.themeLight": "Light",
   "mobile.settings.themeOled": "OLED Black",
-  "mobile.settings.themeMidnight": "Midnight",
-  "mobile.settings.themeForest": "Forest",
-  "mobile.settings.themeSepia": "Sepia",
-  "mobile.settings.themeClean": "Clean White",
+  "mobile.settings.themeEmber": "Ember",
   "mobile.settings.waterBody":
     "Your water goal lives on this phone. Set your weight, cup size and reminders here — these settings stay on this phone.",
   "mobile.settings.waterOpen": "Open water setup",

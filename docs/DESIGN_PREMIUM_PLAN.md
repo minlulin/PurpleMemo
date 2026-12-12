@@ -4,7 +4,8 @@ How Purple Memo moves from a decorated, template-looking interface to a quiet
 one that reads as designed. Desktop (Tauri) and Android share the goal but not
 the answer: the desktop is a dense tool, the phone must feel native to Android.
 
-Status: Phases 1, 2 and 3 applied (2026-12-12). Phase 4 is open.
+Status: all four phases applied (2026-12-12), plus a fourth theme, Ember.
+Nothing is committed for Phase 4.
 
 ## The rule
 
@@ -140,12 +141,56 @@ markup in `src/components/MobileShell.tsx`.
 - Still to check on the Redmi: predictive back with the real gesture, and the
   edge-to-edge insets. Neither can be proved from the desktop.
 
-## Phase 4 — structure
+## Phase 4 — structure (applied)
 
-- Cut the sidebar to 6-7 top-level items plus search; the phone already hides
-  the rest behind "More".
-- Keep dark, light and OLED. Retire midnight, forest, sepia and clean, or
-  rebuild them as one accent swap instead of a full token set.
+Scope: `src/App.tsx`, `src/pages/MorePage.tsx`, `src/pages/SettingsPage.tsx`,
+`src/styles/app.css`, `src/styles/tokens.css`, `src/lib/settings.ts`, the theme
+keys in `src/lib/i18n/` and `src/lib/settings.test.ts`.
+
+- The sidebar is one flat list of seven sections: Dashboard, Tasks, Budget,
+  Shopping, Notes, Calendar, More. The four group labels and their wrapping
+  `.nav-group` rules are gone; search, new memo, lock and shortcuts stay in the
+  footer. The set is the phone's five tabs plus Notes and Calendar, so both
+  surfaces agree on what is primary.
+- The More page now carries the other thirteen sections, each with a line that
+  says what it holds. Tasks and Shopping were listed there twice before; they
+  are not any more.
+- Midnight, Forest, Sepia and Clean are deleted from `tokens.css`, from
+  `THEMES` and from both catalogues. A database that still stores one of them
+  reads as `null` and the shell's existing `theme ?? "dark"` lands on dark, so
+  no migration is needed; `settings.test.ts` asserts that fallback for all four
+  names.
+
+### A fourth theme, as one accent swap (2026-12-12)
+
+Ember is the dark base with a warm accent. It is deliberately not a restored
+Clean and not a fourth forty-token set: it overrides only the accent, the
+two glow gradients, the two shadow glows, the hero gradient and the select
+chevron, and inherits every surface from `:root`. One palette stays in step
+with the brand instead of five.
+
+Two pairs are fixed by `contrast.test.ts`: the accent as text on every surface
+(8.6:1 on a raised card) and white on the two gradient stops (4.7:1 on the
+lighter one). The accent sits in the same warm family as the `warn` status
+colour; they stay apart by saturation and lightness, and a status badge always
+carries a word, so no screen asks a reader to tell them apart by hue alone.
+
+### What the first look found (2026-12-12)
+
+The desktop build was run and its window captured at Dashboard, All tools and
+Settings (dark and light). Three fixes followed:
+
+- The All tools page carried a tinted, coloured icon well per tile — thirteen
+tiles in eight hues. `.more-card-icon` is a bare accent icon now and the five
+hue variants are deleted, the same rule Phase 1 applied to `.page-icon-badge`.
+- The nav item said "All tools" while the page it opened was titled "More".
+The page is titled "All tools" now.
+- Settings left the sidebar with no item selected, because it is opened from
+All tools. `activeNavKey` lights "All tools" for every page that is not one of
+the seven, so the sidebar always answers "where am I".
+
+Still open from Phases 3 and 4: predictive back with the real gesture, the
+edge-to-edge insets, and a look at the phone on a device.
 
 ## How to check each phase
 

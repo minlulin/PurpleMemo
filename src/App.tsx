@@ -16,28 +16,18 @@ import { Dialog } from "./components/Dialog.tsx";
 import { HelpTip } from "./components/HelpTip.tsx";
 import {
   IconBudget,
-  IconBusiness,
   IconCalendar,
   IconClose,
-  IconContacts,
   IconDashboard,
-  IconGallery,
-  IconHabits,
   IconInbox,
-  IconJournal,
   IconKeyboard,
-  IconLoans,
   IconLock,
-  IconMemories,
   IconMore,
   IconNotes,
   IconSearch,
-  IconSettings,
   IconShopping,
   IconSpinner,
   IconTasks,
-  IconTrash,
-  IconVault,
 } from "./components/icons.tsx";
 import {
   LockedScreen,
@@ -177,48 +167,33 @@ interface NavItem {
   Icon: typeof IconNotes;
 }
 
-/** Navigation labels are keys, resolved at render time, not at import time. */
-const NAV_GROUPS: { label: MessageKey; items: NavItem[] }[] = [
-  {
-    label: "shell.navGroup.workspace",
-    items: [
-      { key: "dashboard", label: "nav.dashboard", Icon: IconDashboard },
-      { key: "inbox", label: "nav.inbox", Icon: IconInbox },
-      { key: "notes", label: "nav.notes", Icon: IconNotes },
-      { key: "journal", label: "nav.journal", Icon: IconJournal },
-      { key: "calendar", label: "nav.calendar", Icon: IconCalendar },
-    ],
-  },
-  {
-    label: "shell.navGroup.finance",
-    items: [
-      { key: "budget", label: "nav.budget", Icon: IconBudget },
-      { key: "business", label: "nav.business", Icon: IconBusiness },
-      { key: "loans", label: "nav.loans", Icon: IconLoans },
-    ],
-  },
-  {
-    label: "shell.navGroup.personal",
-    items: [
-      { key: "habits", label: "nav.habits", Icon: IconHabits },
-      { key: "health", label: "nav.health", Icon: IconHabits },
-      { key: "tasks", label: "nav.tasks", Icon: IconTasks },
-      { key: "shopping", label: "nav.shopping", Icon: IconShopping },
-      { key: "contacts", label: "nav.contacts", Icon: IconContacts },
-      { key: "memories", label: "nav.memories", Icon: IconMemories },
-      { key: "gallery", label: "nav.gallery", Icon: IconGallery },
-      { key: "trash", label: "nav.trash", Icon: IconTrash },
-      { key: "vault", label: "nav.vault", Icon: IconVault },
-    ],
-  },
-  {
-    label: "shell.navGroup.system",
-    items: [
-      { key: "more", label: "nav.more", Icon: IconMore },
-      { key: "settings", label: "nav.settings", Icon: IconSettings },
-    ],
-  },
+/**
+ * Seven top-level sections, in one flat list (Phase 4). The nineteen items in
+ * four labelled groups became this: the five sections the phone already keeps
+ * as tabs, plus Notes and Calendar, plus More. Every other section is one
+ * press away on the More page, which lists it with a line of description.
+ *
+ * Labels are keys, resolved at render time, not at import time.
+ */
+const NAV_ITEMS: readonly NavItem[] = [
+  { key: "dashboard", label: "nav.dashboard", Icon: IconDashboard },
+  { key: "tasks", label: "nav.tasks", Icon: IconTasks },
+  { key: "budget", label: "nav.budget", Icon: IconBudget },
+  { key: "shopping", label: "nav.shopping", Icon: IconShopping },
+  { key: "notes", label: "nav.notes", Icon: IconNotes },
+  { key: "calendar", label: "nav.calendar", Icon: IconCalendar },
+  { key: "more", label: "nav.more", Icon: IconMore },
 ];
+
+/**
+ * The item the sidebar lights up. A primary page lights itself; every other
+ * page lights "All tools", because that is the list it is opened from. Without
+ * this, Settings (and the other twelve secondary pages) left the sidebar with
+ * nothing selected and no answer to "where am I".
+ */
+function activeNavKey(page: PageKey): PageKey {
+  return NAV_ITEMS.some((item) => item.key === page) ? page : "more";
+}
 
 /** Ask once for notification permission; false when denied. */
 async function ensureNotifyPermission(): Promise<boolean> {
@@ -1499,26 +1474,21 @@ function AppShell() {
           </div>
         </div>
         <nav className="app-nav" aria-label={t("shell.sections")}>
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label} className="nav-group">
-              <span className="nav-group-label">{t(group.label)}</span>
-              {group.items.map((tab) => {
-                const active = page === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    className={active ? "nav-item is-active" : "nav-item"}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => navigate(tab.key)}
-                  >
-                    <tab.Icon className="icon" />
-                    <span className="nav-label">{t(tab.label)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+          {NAV_ITEMS.map((tab) => {
+            const active = activeNavKey(page) === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                className={active ? "nav-item is-active" : "nav-item"}
+                aria-current={active ? "page" : undefined}
+                onClick={() => navigate(tab.key)}
+              >
+                <tab.Icon className="icon" />
+                <span className="nav-label">{t(tab.label)}</span>
+              </button>
+            );
+          })}
         </nav>
         <div className="sidebar-foot">
           <button
