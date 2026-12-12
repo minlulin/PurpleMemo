@@ -15,6 +15,7 @@ import {
 } from "../../lib/mobileSettings.ts";
 import { remindableHere } from "../../lib/sync/reminderDelivery.ts";
 import { EmptyState } from "../EmptyState.tsx";
+import { HelpTip } from "../HelpTip.tsx";
 import { useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 
@@ -121,8 +122,10 @@ export function RemindersPanel() {
 
   return (
     <>
-      <p className="mobile-section-kicker">{t("mobile.reminders.heading")}</p>
-      <p className="mobile-note">{t("mobile.reminders.subtitle")}</p>
+      <div className="mobile-section-head">
+        <p className="mobile-section-kicker">{t("mobile.reminders.heading")}</p>
+        <HelpTip text={t("mobile.reminders.subtitle")} />
+      </div>
       <LoadMessage failed={failed} />
       {data !== null && data.length === 0 ? (
         <EmptyState>{t("mobile.reminders.empty")}</EmptyState>
