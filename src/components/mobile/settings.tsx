@@ -551,27 +551,25 @@ export function SettingsScreen({
               </div>
             </>
           ) : (
-            <>
-              <button
-                type="button"
-                className={biometricOn ? "btn is-on" : "btn"}
-                aria-pressed={biometricOn}
-                disabled={bioBusy}
-                onClick={() => {
-                  if (biometricOn) {
-                    void changeBiometric(false);
-                    return;
-                  }
-                  setBioPin("");
-                  setBioPinWrong(false);
-                  setBioConfirm(true);
-                }}
-              >
-                {biometricOn
-                  ? t("settings.biometric.turnOff")
-                  : t("settings.biometric.turnOn")}
-              </button>
-            </>
+            <button
+              type="button"
+              className={biometricOn ? "btn is-on" : "btn"}
+              aria-pressed={biometricOn}
+              disabled={bioBusy}
+              onClick={() => {
+                if (biometricOn) {
+                  void changeBiometric(false);
+                  return;
+                }
+                setBioPin("");
+                setBioPinWrong(false);
+                setBioConfirm(true);
+              }}
+            >
+              {biometricOn
+                ? t("settings.biometric.turnOff")
+                : t("settings.biometric.turnOn")}
+            </button>
           )}
         </div>
       ) : null}

@@ -346,11 +346,28 @@ function main() {
     process.exit(1);
   }
 
+  // The notes' heading is the version the release publishes under, and it
+  // went stale once: the notes still described work "after 0.5.0" while
+  // the manifests were 0.7.0 (Arena review F2, 2026-12-12). Only the
+  // heading is checked — the body legitimately names older versions
+  // (upgrade paths, fixture history), so a blanket version scan would
+  // false-fail.
+  const notesHeading = readText("RELEASE_NOTES.md").split("\n", 1)[0] ?? "";
+  if (!notesHeading.includes(pkg)) {
+    console.error(
+      "check-versions: FAILED — the release notes heading and the manifests disagree:\n" +
+        `  package.json: ${pkg}\n` +
+        `  RELEASE_NOTES.md heading: ${notesHeading || "(empty)"}\n` +
+        "  The heading must name the version being released.",
+    );
+    process.exit(1);
+  }
+
   console.log(
     `check-versions: OK — all three manifests agree on ${pkg}; ` +
       `Node ${nvmNode} and Rust ${toolchainChannel} are pinned on both sides; ` +
       `Tauri npm/crate parity holds for ${TAURI_PARITY_PAIRS.length} pairs; ` +
-      `RELEASE_NOTES.md names schema v${schemaVersion}`,
+      `RELEASE_NOTES.md names ${pkg} and schema v${schemaVersion}`,
   );
 }
 

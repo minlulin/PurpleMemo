@@ -1,15 +1,37 @@
-# Purple Memo — next release (unreleased)
+# Purple Memo 0.7.0
 
-> These notes describe work on `dev` after 0.5.0. The published 0.5.0
-> shipped the previous schema version; the v17 habit columns and the v18
-> capture sync below are not in it. The heading becomes the new version number at the next
-> release bump.
+> These notes describe 0.7.0, the work on `dev` after the published
+> 0.6.0. The database stays at schema v26 — this release changes no
+> schema and migrates nothing.
+
+## New in 0.7.0
+
+Notes and journal entries can link to each other: write `[[Note name]]`
+and the link opens that note; a name with no note yet offers to create
+one, and a name shared by several notes asks instead of guessing.
+Every note also shows its backlinks — the notes and journal entries
+that link to it. The link is plain text in the body, so phone sync
+needed no new table.
+
+The interface got a clean-up pass in the design language of top apps:
+explanations and instructions moved behind the "?" help buttons
+instead of sitting on the screen, page subtitle taglines are gone,
+technical terms in Settings became plain words, decoration (glow,
+card shine, icon wells) was removed, the phone gained Material depth
+with flat rows, and the desktop sidebar shrank from nineteen items
+to seven plus search. Themes went from seven to three — Purple Dark,
+Purple Light and OLED Black — plus a new Ember theme; a stored
+Midnight, Forest, Sepia or Clean White choice now opens as Purple
+Dark.
+
+The sections below describe the 0.6.0 feature set this release builds
+on.
 
 Purple Memo is a personal offline notebook and life/money manager for one
 person — notes, journal, tasks and reminders, budget and business tracking,
 contacts, and a photo library, in a single encrypted local database.
 
-This release adds five more themes, fingerprint or face unlock on the phone, a
+0.6.0 added five more themes, fingerprint or face unlock on the phone, a
 pairing that survives the panel closing, a line in Settings that tells you when
 you last backed up, a water tracker with a daily goal and reminders, habit
 schedules — daily, chosen weekdays, a weekly target or a measurable amount —

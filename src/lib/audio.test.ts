@@ -6,7 +6,7 @@
 // property of the SQL — a recorded string would only agree with itself.
 
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
@@ -262,13 +262,21 @@ test("the phone declares the microphone, and its webview client asks for it", ()
     "the generated client asks for both in one batch; an undeclared one denies it whole",
   );
 
-  const client = readFileSync(
-    new URL(
-      "../../src-tauri/gen/android/app/src/main/java/com/minlulin/purplememo/generated/RustWebChromeClient.kt",
-      import.meta.url,
-    ),
-    "utf8",
+  // The generated client is produced by `tauri android init` and is not
+  // committed, so a fresh clone does not have it: skip that half with a
+  // line (the check-android-apk.mjs pattern) instead of failing ENOENT.
+  // The manifest assertions above read a committed file and always run.
+  const clientUrl = new URL(
+    "../../src-tauri/gen/android/app/src/main/java/com/minlulin/purplememo/generated/RustWebChromeClient.kt",
+    import.meta.url,
   );
+  if (!existsSync(clientUrl)) {
+    console.log(
+      "audio.test: generated RustWebChromeClient.kt absent (fresh clone) — skipping the client assertions",
+    );
+    return;
+  }
+  const client = readFileSync(clientUrl, "utf8");
   assert.ok(client.includes("Manifest.permission.RECORD_AUDIO"));
   assert.ok(client.includes("PermissionRequest.RESOURCE_AUDIO_CAPTURE"));
   // And the client is what grants the page its audio capture: a client that
