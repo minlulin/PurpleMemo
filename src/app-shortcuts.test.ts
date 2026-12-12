@@ -28,6 +28,22 @@ const BUDGET_PAGE = readFileSync(
   new URL("./pages/BudgetPage.tsx", import.meta.url),
   "utf8",
 );
+const SHOPPING_PAGE = readFileSync(
+  new URL("./pages/ShoppingPage.tsx", import.meta.url),
+  "utf8",
+);
+const CONTACTS_PAGE = readFileSync(
+  new URL("./pages/ContactsPage.tsx", import.meta.url),
+  "utf8",
+);
+const LIST_KEYBOARD = readFileSync(
+  new URL("./components/ListKeyboard.tsx", import.meta.url),
+  "utf8",
+);
+const LIST_KEYBOARD_LIB = readFileSync(
+  new URL("./lib/listKeyboard.ts", import.meta.url),
+  "utf8",
+);
 
 /** The body of the shell's keydown handler, by brace matching. */
 function shortcutHandler(): string {
@@ -109,14 +125,29 @@ test("every shortcut the help overlay lists is handled, and vice versa", () => {
     { label: "F5", key: "F5" },
     // Ctrl+E is handled by the Notes page, not the shell; pinned below.
     { label: "Ctrl+E", key: "e" },
+    // The list keys are handled by the list pages' shared hook, not the
+    // shell; pinned below. Their labels name both spellings of a move.
+    { label: "↑ / ↓", key: "ArrowDown" },
+    { label: "J / K", key: "j" },
+    { label: "Enter", key: "Enter" },
+    { label: "Space", key: " " },
+    { label: "Delete", key: "Delete" },
   ];
+  const pageHandled = new Set([
+    "Ctrl+E",
+    "↑ / ↓",
+    "J / K",
+    "Enter",
+    "Space",
+    "Delete",
+  ]);
   assert.deepEqual(
     [...labels].sort(),
     handled.map((h) => h.label).sort(),
     "the overlay's labels and the handled bindings must be the same set — add both together",
   );
   for (const shortcut of handled) {
-    if (shortcut.label === "Ctrl+E") continue;
+    if (pageHandled.has(shortcut.label)) continue;
     // A plain substring, not a regex: `?`, `[` and `]` are the literal keys
     // the handler compares, and building a pattern from them would escape
     // away their meaning.
@@ -290,5 +321,87 @@ test("global shortcuts do nothing while a dialog is open", () => {
   assert.ok(
     guard < HANDLER.indexOf('e.key === "?"'),
     "the dialog guard must come before every branch it protects",
+  );
+});
+
+test("the list keys are handled by the shared hook, on all four list pages", () => {
+  // Every key the overlay lists for lists is compared in the pure mapper
+  // the hook runs — a listed key with no comparison is a dead promise.
+  for (const key of [
+    "ArrowDown",
+    "ArrowUp",
+    "j",
+    "k",
+    "Enter",
+    " ",
+    "Delete",
+  ]) {
+    assert.ok(
+      LIST_KEYBOARD_LIB.includes(`case "${key}":`),
+      `the overlay lists a list key the mapper never compares: ${key}`,
+    );
+  }
+  for (const [name, page] of [
+    ["Notes", NOTES_PAGE],
+    ["Tasks", TASKS_PAGE],
+    ["Shopping", SHOPPING_PAGE],
+    ["Contacts", CONTACTS_PAGE],
+  ] as const) {
+    assert.match(page, /useListKeyboard\(\{/, `${name} lost its list keys`);
+    assert.match(page, /data-kb-cursor=/, `${name} rows carry no cursor`);
+    assert.match(page, /is-kb-cursor/, `${name} cursor is not visible`);
+    assert.match(
+      page,
+      /<ListDeleteConfirm/,
+      `${name} Delete must summon the confirm question`,
+    );
+    assert.match(
+      page,
+      /onDeleteRequest: \(id\) => setPendingDeleteId\(id\)/,
+      `${name} Delete must ask, never delete directly`,
+    );
+  }
+  // Space toggles only where done exists: Tasks and Shopping wire it,
+  // Notes and Contacts leave it a no-op by omitting the handler.
+  assert.match(TASKS_PAGE, /onToggle:/);
+  assert.match(SHOPPING_PAGE, /onToggle:/);
+  assert.doesNotMatch(NOTES_PAGE, /onToggle:/);
+  assert.doesNotMatch(CONTACTS_PAGE, /onToggle:/);
+});
+
+test("list keys keep the typing, dialog and confirm guards", () => {
+  // Typing: the same four field shapes as the shell, via the shared
+  // predicate, checked before any action is mapped.
+  assert.match(
+    LIST_KEYBOARD,
+    /isTypingTarget\(target\?\.tagName, target\?\.isContentEditable\)/,
+  );
+  for (const tag of ["INPUT", "TEXTAREA", "SELECT"]) {
+    assert.ok(LIST_KEYBOARD_LIB.includes(`tagName === "${tag}"`));
+  }
+  assert.match(LIST_KEYBOARD_LIB, /isContentEditable === true/);
+  // No acting behind a dialog.
+  assert.match(
+    LIST_KEYBOARD,
+    /document\.querySelector\("\[role=dialog\]"\) !== null\) return;/,
+  );
+  // While the delete question is up the list is inert — Delete cannot
+  // re-ask it — and Escape answers no.
+  const confirmGuard = LIST_KEYBOARD.indexOf("if (page.confirmOpen) {");
+  assert.ok(confirmGuard > -1, "the confirm guard is gone");
+  assert.ok(
+    confirmGuard < LIST_KEYBOARD.indexOf("listKeyAction(e.key, e)"),
+    "the confirm guard must come before keys are mapped to actions",
+  );
+  assert.match(
+    LIST_KEYBOARD,
+    /e\.key === "Escape"[\s\S]{0,80}page\.onCancelDelete\(\)/,
+  );
+  // The question is the app's one deletion pattern, already armed, with
+  // focus on the safe answer.
+  assert.match(LIST_KEYBOARD, /<ConfirmButton\s+startArmed/);
+  assert.match(
+    LIST_KEYBOARD,
+    /buttons\?\.\[buttons\.length - 1\]\?\.focus\(\)/,
   );
 });

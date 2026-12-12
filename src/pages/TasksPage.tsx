@@ -11,6 +11,10 @@ import { HelpTip } from "../components/HelpTip.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { IconCalendar, IconTasks, IconUpload } from "../components/icons.tsx";
 import { LinksSection } from "../components/LinksSection.tsx";
+import {
+  ListDeleteConfirm,
+  useListKeyboard,
+} from "../components/ListKeyboard.tsx";
 import { QuickAddChips, useQuickAdd } from "../components/QuickAddChips.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -95,6 +99,8 @@ export default function TasksPage({
   /** The task a relationship sent us to; highlighted in the list. */
   const [focusedId, setFocusedId] = useState<number | null>(null);
   const [focusMissing, setFocusMissing] = useState(false);
+  /** The task the Delete key asked about; the question above the list. */
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const focusedRef = useRef<HTMLLIElement | null>(null);
   /**
    * Row action in flight (review P2-3), one shared per-row flag exactly as
@@ -334,6 +340,38 @@ export default function TasksPage({
   const open = tasks.filter((t) => t.done === 0);
   const done = tasks.filter((t) => t.done === 1);
 
+  // List keys, in rendered order (open rows, then completed): ↑/↓ and
+  // j/k move the cursor, Enter opens the task the way a relationship
+  // click does — highlighted, with its relationships below — Space
+  // completes or reopens it through the same handlers its buttons use,
+  // and Delete asks first, always (completed rows have no delete
+  // button today; the key still asks, then trashes).
+  const taskIds = useMemo(
+    () =>
+      [
+        ...tasks.filter((task) => task.done === 0),
+        ...tasks.filter((task) => task.done === 1),
+      ].map((task) => task.id),
+    [tasks],
+  );
+  const { cursorId } = useListKeyboard({
+    ids: taskIds,
+    onOpen: (id) => {
+      setFocusMissing(false);
+      setFocusedId(id);
+    },
+    onToggle: (id) => {
+      const task = tasks.find((row) => row.id === id);
+      if (task === undefined) return;
+      void (task.done === 1 ? reopen(task) : complete(task));
+    },
+    onDeleteRequest: (id) => setPendingDeleteId(id),
+    confirmOpen: pendingDeleteId !== null,
+    onCancelDelete: () => setPendingDeleteId(null),
+  });
+  const pendingDeleteTask =
+    tasks.find((task) => task.id === pendingDeleteId) ?? null;
+
   return (
     <div className="budget-page">
       <header className="page-header">
@@ -374,6 +412,22 @@ export default function TasksPage({
 
       <AndroidReminderNotice />
 
+      {pendingDeleteTask !== null ? (
+        <ListDeleteConfirm
+          name={pendingDeleteTask.title}
+          what={t("tasks.deleteWhat")}
+          onConfirm={async () => {
+            // A row action already in flight keeps the question up:
+            // closing it without deleting would read as a yes that
+            // silently did nothing.
+            if (busyRow !== null) return;
+            await remove(pendingDeleteTask.id);
+            setPendingDeleteId(null);
+          }}
+          onCancel={() => setPendingDeleteId(null)}
+        />
+      ) : null}
+
       <div className="split-workspace-grid">
         <section className="settings-section" aria-label={t("tasks.openAria")}>
           <div className="dash-card-head">
@@ -395,7 +449,9 @@ export default function TasksPage({
               {open.map((task) => (
                 <li
                   key={task.id}
-                  className={`budget-row${focusedId === task.id ? " is-focused" : ""}`}
+                  className={`budget-row${focusedId === task.id ? " is-focused" : ""}${cursorId === task.id ? " is-kb-cursor" : ""}`}
+                  data-kb-cursor={cursorId === task.id || undefined}
+                  tabIndex={-1}
                   ref={focusedId === task.id ? focusedRef : undefined}
                 >
                   <div className="row-main">
@@ -453,7 +509,9 @@ export default function TasksPage({
                 {done.map((task) => (
                   <li
                     key={task.id}
-                    className={`budget-row${focusedId === task.id ? " is-focused" : ""}`}
+                    className={`budget-row${focusedId === task.id ? " is-focused" : ""}${cursorId === task.id ? " is-kb-cursor" : ""}`}
+                    data-kb-cursor={cursorId === task.id || undefined}
+                    tabIndex={-1}
                     ref={focusedId === task.id ? focusedRef : undefined}
                   >
                     <span className="muted">{task.title}</span>

@@ -22,6 +22,10 @@ import {
   IconSearch,
 } from "../components/icons.tsx";
 import { LinksSection } from "../components/LinksSection.tsx";
+import {
+  ListDeleteConfirm,
+  useListKeyboard,
+} from "../components/ListKeyboard.tsx";
 import { LoadMore } from "../components/LoadMore.tsx";
 import {
   MarkdownDocument,
@@ -406,6 +410,8 @@ export default function NotesPage(p: NotesPageProps) {
   // Bounded browse read (audit M8): one page per read, grown by "Show more".
   const [limit, setLimit] = useState(LIST_PAGE_SIZE);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  /** The note the Delete key asked about; the question above the list. */
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   // What the loader actually queries. Typing updates `search` on every
   // keystroke but only settles here after a pause: the search ran one query
@@ -1003,7 +1009,9 @@ export default function NotesPage(p: NotesPageProps) {
       await notesRepo.deleteNote(id);
       // A deleted note's draft is meaningless — never let it reappear.
       await clearNoteDraft(settingsRepo, id).catch(() => undefined);
-      setSelectedId(null);
+      // Only the open note closing empties the editor: the Delete key can
+      // ask about a note that is not the one being edited.
+      if (selectedId === id) setSelectedId(null);
       await refresh();
     } catch (e) {
       setError(errText(e));
@@ -1109,6 +1117,20 @@ export default function NotesPage(p: NotesPageProps) {
     [notes],
   );
 
+  // List keys: ↑/↓ and j/k move the cursor without opening anything —
+  // the editor keeps the note it has until Enter, which opens the
+  // cursor note exactly as clicking its card does. Notes have no done
+  // idea, so Space is a no-op here. Delete asks first, always.
+  const noteIds = useMemo(() => notes.map((n) => n.id), [notes]);
+  const { cursorId, setCursorId } = useListKeyboard({
+    ids: noteIds,
+    onOpen: (id) => setSelectedId(id),
+    onDeleteRequest: (id) => setPendingDeleteId(id),
+    confirmOpen: pendingDeleteId !== null,
+    onCancelDelete: () => setPendingDeleteId(null),
+  });
+  const pendingDeleteNote = notes.find((n) => n.id === pendingDeleteId) ?? null;
+
   const listBody =
     notes.length === 0 ? (
       <li className="note-list-empty">
@@ -1120,13 +1142,18 @@ export default function NotesPage(p: NotesPageProps) {
     ) : (
       notes.map((note) => {
         const isActive = note.id === selectedId;
+        const isCursor = note.id === cursorId;
         const excerpt = excerpts.get(note.id) ?? "";
         return (
           <li key={note.id}>
             <button
               type="button"
-              className={`note-card${note.pinned === 1 ? " note-card-pin-indicator" : ""}${isActive ? " is-active" : ""}`}
-              onClick={() => setSelectedId(note.id)}
+              className={`note-card${note.pinned === 1 ? " note-card-pin-indicator" : ""}${isActive ? " is-active" : ""}${isCursor ? " is-kb-cursor" : ""}`}
+              data-kb-cursor={isCursor || undefined}
+              onClick={() => {
+                setSelectedId(note.id);
+                setCursorId(note.id);
+              }}
               onDoubleClick={() => {
                 setSelectedId(note.id);
                 setReaderOpen(true);
@@ -1296,6 +1323,21 @@ export default function NotesPage(p: NotesPageProps) {
           <p className="alert alert-error" role="alert">
             {error}
           </p>
+        )}
+        {pendingDeleteNote !== null && (
+          <ListDeleteConfirm
+            name={
+              pendingDeleteNote.title.length > 0
+                ? pendingDeleteNote.title
+                : t("notes.untitled")
+            }
+            what={t("notes.deleteWhat")}
+            onConfirm={async () => {
+              await handleDelete(pendingDeleteNote.id);
+              setPendingDeleteId(null);
+            }}
+            onCancel={() => setPendingDeleteId(null)}
+          />
         )}
         {loading ? (
           <div className="notes-body">

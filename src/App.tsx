@@ -1778,6 +1778,14 @@ function AppShell() {
           <span data-shortcut="Ctrl+R">{t("shortcuts.refresh")}</span>
           <span data-shortcut="F5">{t("shortcuts.refresh")}</span>
           <span data-shortcut="Ctrl+E">{t("shortcuts.editNote")}</span>
+          {/* The list keys are handled by the list pages themselves
+              (components/ListKeyboard.tsx), not this shell — listed
+              here all the same, so no shortcut exists unlisted. */}
+          <span data-shortcut="↑ / ↓">{t("shortcuts.listMove")}</span>
+          <span data-shortcut="J / K">{t("shortcuts.listMove")}</span>
+          <span data-shortcut="Enter">{t("shortcuts.listOpen")}</span>
+          <span data-shortcut="Space">{t("shortcuts.listToggle")}</span>
+          <span data-shortcut="Delete">{t("shortcuts.listDelete")}</span>
         </div>
       </aside>
       {/* Keyed by page so the workspace re-fades on every route change

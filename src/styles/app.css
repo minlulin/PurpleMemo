@@ -3837,6 +3837,22 @@ tbody .week-row {
   scroll-margin-block: var(--space-4);
 }
 
+/* The keyboard cursor in a list (↑/↓, j/k): the same ring a search
+ * landing wears, so "the row the keyboard is on" reads the same
+ * everywhere. Distinct from is-active, which is the open item — the
+ * cursor can sit on a row that is not open yet. */
+.is-kb-cursor {
+  outline: var(--focus-outline-width) solid var(--color-accent-ring);
+  outline-offset: var(--focus-outline-offset);
+  scroll-margin-block: var(--space-4);
+}
+
+/* The question the Delete key summons, above its list. */
+.list-delete-confirm {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 44rem) {
   .global-search-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));

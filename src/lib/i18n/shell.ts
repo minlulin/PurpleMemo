@@ -35,6 +35,10 @@ export const enShell = {
   "shortcuts.back": "Go back",
   "shortcuts.forward": "Go forward",
   "shortcuts.editNote": "Edit or read this note",
+  "shortcuts.listMove": "Move in a list",
+  "shortcuts.listOpen": "Open the chosen item",
+  "shortcuts.listToggle": "Mark done or not done",
+  "shortcuts.listDelete": "Delete the chosen item — asks first",
   "shortcuts.syncReady": "Ready — your phone can connect and sync now.",
   "shortcuts.syncNoPhone":
     "No phone is paired yet. Pair your phone in Settings first.",

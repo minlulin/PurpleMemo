@@ -19,6 +19,7 @@ export const enCommon = {
   "common.dismiss": "Dismiss",
   "common.dismissNotification": "Dismiss notification",
   "common.deleteWhat": "Delete {what}",
+  "common.deleteQuestion": "Delete “{name}”?",
   "common.somethingWentWrong": "Something went wrong.",
   "help.label": "Help",
 } as const;

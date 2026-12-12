@@ -21,6 +21,7 @@ export const myCommon: Record<keyof typeof enCommon, string> = {
   "common.dismiss": "ပိတ်မည်",
   "common.dismissNotification": "အသိပေးချက်ကို ပိတ်မည်",
   "common.deleteWhat": "{what} ကို ဖျက်မည်",
+  "common.deleteQuestion": "“{name}” ကို ဖျက်မည်လား။",
   "common.somethingWentWrong": "တစ်ခုခုမှားသွားပါသည်",
   "help.label": "အကူအညီ",
 };

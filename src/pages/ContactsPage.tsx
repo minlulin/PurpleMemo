@@ -15,6 +15,10 @@ import {
   IconUpload,
 } from "../components/icons.tsx";
 import { LinksSection } from "../components/LinksSection.tsx";
+import {
+  ListDeleteConfirm,
+  useListKeyboard,
+} from "../components/ListKeyboard.tsx";
 import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -133,6 +137,8 @@ export default function ContactsPage(p: ContactsPageProps) {
   const [importOpen, setImportOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [focusMissing, setFocusMissing] = useState(false);
+  /** The contact the Delete key asked about; the question above the list. */
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [detail, setDetail] = useState<{
     contact: ContactRow | undefined;
     channels: ContactChannelRow[];
@@ -375,8 +381,12 @@ export default function ContactsPage(p: ContactsPageProps) {
   const removeContact = async (id: number) => {
     try {
       await contactsRepo.deleteContact(id);
-      setSelectedId(null);
-      setDetail(null);
+      // Only the open contact closing empties the pane: the Delete key
+      // can ask about a contact that is not the one being edited.
+      if (selectedIdRef.current === id) {
+        setSelectedId(null);
+        setDetail(null);
+      }
       await reload();
     } catch (e) {
       setError(errText(e));
@@ -530,6 +540,21 @@ export default function ContactsPage(p: ContactsPageProps) {
   const visible = contacts;
   const selectedContact = detail?.contact ?? null;
 
+  // List keys: ↑/↓ and j/k move the cursor without opening anything —
+  // the detail pane keeps its contact until Enter, which opens the
+  // cursor contact exactly as clicking its row does. Contacts have no
+  // done idea, so Space is a no-op here. Delete asks first, always.
+  const contactIds = useMemo(() => contacts.map((c) => c.id), [contacts]);
+  const { cursorId, setCursorId } = useListKeyboard({
+    ids: contactIds,
+    onOpen: (id) => void select(id),
+    onDeleteRequest: (id) => setPendingDeleteId(id),
+    confirmOpen: pendingDeleteId !== null,
+    onCancelDelete: () => setPendingDeleteId(null),
+  });
+  const pendingDeleteContact =
+    contacts.find((c) => c.id === pendingDeleteId) ?? null;
+
   const channelKindLabel = (kind: ContactChannelKind): string => {
     const entry = CHANNEL_KINDS.find((k) => k.key === kind);
     return entry ? t(entry.labelKey) : kind;
@@ -564,6 +589,17 @@ export default function ContactsPage(p: ContactsPageProps) {
         <p className="alert alert-error" role="alert">
           {error}
         </p>
+      ) : null}
+      {pendingDeleteContact !== null ? (
+        <ListDeleteConfirm
+          name={pendingDeleteContact.name}
+          what={t("contacts.deleteWhat")}
+          onConfirm={async () => {
+            await removeContact(pendingDeleteContact.id);
+            setPendingDeleteId(null);
+          }}
+          onCancel={() => setPendingDeleteId(null)}
+        />
       ) : null}
 
       <div className="contacts-layout">
@@ -620,10 +656,12 @@ export default function ContactsPage(p: ContactsPageProps) {
                 <li key={c.id}>
                   <button
                     type="button"
-                    className={
-                      selectedId === c.id ? "side-btn is-active" : "side-btn"
-                    }
-                    onClick={() => void select(c.id)}
+                    className={`side-btn${selectedId === c.id ? " is-active" : ""}${cursorId === c.id ? " is-kb-cursor" : ""}`}
+                    data-kb-cursor={cursorId === c.id || undefined}
+                    onClick={() => {
+                      setCursorId(c.id);
+                      void select(c.id);
+                    }}
                   >
                     <span className="row-title">
                       <ContactAvatar contact={c} />

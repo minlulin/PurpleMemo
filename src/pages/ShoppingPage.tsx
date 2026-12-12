@@ -2,10 +2,14 @@
 // order. Reordering swaps an item one step and persists the full order
 // (reorderItems batch).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { IconPlus, IconShopping } from "../components/icons.tsx";
+import {
+  ListDeleteConfirm,
+  useListKeyboard,
+} from "../components/ListKeyboard.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useT } from "../components/useTranslation.ts";
 import { shoppingRepo } from "../data/app.ts";
@@ -31,6 +35,8 @@ export default function ShoppingPage({
   const [error, setError] = useState<string | null>(null);
   const [listName, setListName] = useState("");
   const [itemName, setItemName] = useState("");
+  /** The item the Delete key asked about; the question above the list. */
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   /**
    * One shared submit guard for both create forms (review P3-6): the ref is
    * authoritative, the state is what the buttons read — the pinned
@@ -245,6 +251,27 @@ export default function ShoppingPage({
 
   const doneCount = items.filter((i) => i.done === 1).length;
 
+  // List keys over the open list's items: ↑/↓ and j/k move the cursor,
+  // Space checks or unchecks through the checkbox's own handler, and
+  // Enter does what clicking the item does — the same toggle, since an
+  // item has no page of its own to open. Delete asks first, always.
+  // (The list tabs above stay mouse-only; the items are the list.)
+  const itemIds = useMemo(() => items.map((item) => item.id), [items]);
+  const toggleById = (id: number) => {
+    const item = items.find((row) => row.id === id);
+    if (item !== undefined) void toggle(item);
+  };
+  const { cursorId } = useListKeyboard({
+    ids: itemIds,
+    onOpen: toggleById,
+    onToggle: toggleById,
+    onDeleteRequest: (id) => setPendingDeleteId(id),
+    confirmOpen: pendingDeleteId !== null,
+    onCancelDelete: () => setPendingDeleteId(null),
+  });
+  const pendingDeleteItem =
+    items.find((item) => item.id === pendingDeleteId) ?? null;
+
   return (
     <div className="budget-page">
       <header className="page-header">
@@ -286,6 +313,17 @@ export default function ShoppingPage({
         <p className="alert alert-error" role="alert">
           {error}
         </p>
+      ) : null}
+      {pendingDeleteItem !== null ? (
+        <ListDeleteConfirm
+          name={pendingDeleteItem.text}
+          what={t("shopping.deleteItemWhat")}
+          onConfirm={async () => {
+            await removeItem(pendingDeleteItem.id);
+            setPendingDeleteId(null);
+          }}
+          onCancel={() => setPendingDeleteId(null)}
+        />
       ) : null}
 
       {lists.length === 0 ? (
@@ -394,11 +432,9 @@ export default function ShoppingPage({
                           ? `search-target-shopping-${item.id}`
                           : undefined
                       }
-                      className={
-                        focusItemId === item.id
-                          ? "budget-row is-search-target"
-                          : "budget-row"
-                      }
+                      className={`budget-row${focusItemId === item.id ? " is-search-target" : ""}${cursorId === item.id ? " is-kb-cursor" : ""}`}
+                      data-kb-cursor={cursorId === item.id || undefined}
+                      tabIndex={-1}
                     >
                       <label className="check-label">
                         <input

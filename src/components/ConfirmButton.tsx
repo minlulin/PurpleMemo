@@ -39,11 +39,22 @@ interface ConfirmButtonProps {
   /** Accessible name for an icon-only resting button. */
   "aria-label"?: string;
   title?: string;
+  /**
+   * Start already armed, showing the confirm pair at once. For the
+   * keyboard Delete path (`ListDeleteConfirm`): the keypress was the
+   * first step, so the pair it summons is the question itself, not
+   * another resting button to click through.
+   */
+  startArmed?: boolean;
+  /** Told when the armed pair is cancelled, so a summoned pair can leave. */
+  onCancel?: () => void;
 }
 
 export function ConfirmButton(p: ConfirmButtonProps) {
   const t = useT();
-  const [state, setState] = useState<ConfirmState>("idle");
+  const [state, setState] = useState<ConfirmState>(
+    p.startArmed === true ? "armed" : "idle",
+  );
   const send = (event: ConfirmEvent) =>
     setState((current) => confirmTransition(current, event));
 
@@ -90,7 +101,10 @@ export function ConfirmButton(p: ConfirmButtonProps) {
         <button
           type="button"
           className="btn btn-ghost"
-          onClick={() => send("cancel")}
+          onClick={() => {
+            send("cancel");
+            p.onCancel?.();
+          }}
         >
           {t("common.cancel")}
         </button>
