@@ -95,6 +95,7 @@ import {
   planMedReminder,
   shouldNotifyMed,
 } from "./lib/medReminder.ts";
+import { sectionLabel } from "./lib/mobileShell.ts";
 import {
   EMPTY_PAGE_HISTORY,
   ENTITY_PAGE,
@@ -845,6 +846,12 @@ function AppShell() {
     }),
     [t, plural],
   );
+  // The window title names the screen (review #30): the shell has one h1 and a
+  // sidebar, but the OS window and the browser tab offered only "Purple Memo".
+  const pageLabel = t(sectionLabel(page));
+  useEffect(() => {
+    document.title = `${pageLabel} — Purple Memo`;
+  }, [pageLabel]);
   const notificationsBlocked = t("shell.notificationsBlocked");
   const listenerStopFailed = t("shell.listenerStopFailed");
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -1805,6 +1812,10 @@ function AppShell() {
         tabIndex={-1}
         key={`${page}:${refreshToken}`}
       >
+        {/* One h1 on every route: the sidebar shows where you are, but a screen
+            reader's heading list had nothing to announce (review #30). Hidden
+            from sight, because the page headings are the visible text. */}
+        <h1 className="visually-hidden">{pageLabel}</h1>
         {/* A reload that failed while this session is open: not fatal now, but
             it must not be invisible, and the next lock lands on the error
             screen until it succeeds (review P2-2). */}

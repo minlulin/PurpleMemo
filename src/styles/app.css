@@ -4576,3 +4576,24 @@ tbody .week-row {
 .mobile-cal-grid .day-td {
   padding: 0;
 }
+
+/* Windows High Contrast Mode replaces the palette, so the translucent card
+   borders and the accent focus ring vanish: every control keeps a visible
+   border and a system-coloured focus ring instead (review #30). */
+@media (forced-colors: active) {
+  .btn,
+  .input,
+  .select,
+  textarea,
+  .card,
+  .note-card,
+  .mobile-card,
+  .side-nav-item {
+    border: var(--border-width) solid ButtonText;
+  }
+
+  :focus-visible {
+    outline: var(--border-width-accent) solid Highlight;
+    outline-offset: var(--border-width-accent);
+  }
+}
