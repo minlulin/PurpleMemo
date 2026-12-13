@@ -986,8 +986,13 @@ impl PairingListenerState {
         match guard.as_ref() {
             Some(running) if !running.finished() => Ok(running.info(None)),
             Some(_) => {
-                let running = guard.take().expect("checked above");
-                reap(running)?;
+                // The arm matched `Some`, so `take` cannot come back empty —
+                // but the lock is only held by this call, and an `if let`
+                // says that without a panic a later edit would have to keep
+                // true by hand.
+                if let Some(running) = guard.take() {
+                    reap(running)?;
+                }
                 Ok(PairingListenerInfo::stopped(None))
             }
             None => Ok(PairingListenerInfo::stopped(None)),

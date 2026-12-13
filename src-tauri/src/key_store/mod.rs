@@ -176,6 +176,51 @@ pub fn delete(slot: Slot) -> Result<bool, KeyStoreError> {
     platform::delete(slot)
 }
 
+/// The seam itself has tests here, on every platform: the slot mapping and the
+/// error text are policy, and both were previously only exercised through the
+/// platform that ran the suite.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One credential-store entry per slot, and the account names are the
+    /// shipped ones — a rename would orphan every existing key.
+    #[cfg(desktop)]
+    #[test]
+    fn each_slot_has_its_own_credential_store_account() {
+        assert_eq!(Slot::Database.account(), "db-encryption-key");
+        assert_eq!(Slot::PairingIdentity.account(), "pairing-identity-key");
+        assert_ne!(Slot::Database.account(), Slot::PairingIdentity.account());
+    }
+
+    /// The DEK and the pairing secret must never open each other's blob.
+    #[test]
+    fn the_slots_have_distinct_blob_magic() {
+        assert_ne!(Slot::Database.magic(), Slot::PairingIdentity.magic());
+        assert_eq!(Slot::Database.magic(), b"PMKW1");
+        assert_eq!(Slot::PairingIdentity.magic(), b"PMPK1");
+    }
+
+    /// `Display` is what the boot error shows, so it is the message, not the
+    /// class name: a user must not read `Failed(...)`.
+    #[test]
+    fn an_error_displays_its_message_without_the_class() {
+        let error = KeyStoreError::Unavailable("credential store is locked".into());
+        assert_eq!(error.to_string(), "credential store is locked");
+        assert_eq!(error.message(), "credential store is locked");
+        assert!(!error.to_string().contains("Unavailable"));
+    }
+
+    /// The class is what boot acts on, and two classes with the same text must
+    /// still compare apart.
+    #[test]
+    fn error_classes_stay_distinct() {
+        let failed = KeyStoreError::Failed("x".into());
+        let unavailable = KeyStoreError::Unavailable("x".into());
+        assert_ne!(failed, unavailable);
+    }
+}
+
 /// Which backing actually protects the database key, as the platform recorded
 /// it.
 ///
