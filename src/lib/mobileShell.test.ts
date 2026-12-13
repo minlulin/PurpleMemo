@@ -16,9 +16,11 @@ import {
   routeForPage,
   routeForTab,
   routeFromHistoryState,
+  sectionLabel,
   shouldLockAfterBackground,
   tabForPage,
 } from "./mobileShell.ts";
+import type { PageKey } from "./navigation.ts";
 
 test("the bottom bar is exactly the five agreed tabs, in order", () => {
   assert.deepEqual(
@@ -80,6 +82,35 @@ test("each section opens on the tab that owns it", () => {
   assert.equal(tabForPage("water"), "more");
   assert.equal(tabForPage("health"), "more");
   assert.equal(tabForPage("gallery"), "more");
+});
+
+test("every page has its own window and heading label", () => {
+  const expected: Record<PageKey, string> = {
+    dashboard: "nav.dashboard",
+    inbox: "nav.inbox",
+    notes: "nav.notes",
+    journal: "nav.journal",
+    calendar: "nav.calendar",
+    budget: "nav.budget",
+    business: "nav.business",
+    loans: "nav.loans",
+    habits: "nav.habits",
+    health: "nav.health",
+    tasks: "nav.tasks",
+    shopping: "nav.shopping",
+    contacts: "nav.contacts",
+    memories: "nav.memories",
+    trash: "nav.trash",
+    gallery: "nav.gallery",
+    vault: "nav.vault",
+    exports: "nav.exports",
+    more: "nav.more",
+    settings: "nav.settings",
+    water: "settings.section.water",
+  };
+  for (const [page, label] of Object.entries(expected)) {
+    assert.equal(sectionLabel(page as PageKey), label, page);
+  }
 });
 
 test("only the landing state may leave the app on back", () => {

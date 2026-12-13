@@ -71,19 +71,27 @@ export const MOBILE_SECTIONS: readonly PageKey[] = [
   "water",
 ];
 
-/** Section title keys. Every mobile section is named once, here. */
-export const SECTION_LABELS: Record<string, MessageKey> = {
+/** Title keys. Every page is named once, so desktop routes cannot fall back. */
+export const SECTION_LABELS: Record<PageKey, MessageKey> = {
   dashboard: "nav.dashboard",
+  inbox: "nav.inbox",
   tasks: "nav.tasks",
+  notes: "nav.notes",
+  journal: "nav.journal",
   calendar: "nav.calendar",
   budget: "nav.budget",
-  shopping: "nav.shopping",
-  notes: "nav.notes",
   business: "nav.business",
   loans: "nav.loans",
   habits: "nav.habits",
   health: "nav.health",
+  shopping: "nav.shopping",
+  contacts: "nav.contacts",
+  memories: "nav.memories",
+  trash: "nav.trash",
+  gallery: "nav.gallery",
   vault: "nav.vault",
+  exports: "nav.exports",
+  more: "nav.more",
   settings: "nav.settings",
   water: "settings.section.water",
 };
@@ -101,13 +109,9 @@ export function isMobileSection(page: PageKey): boolean {
   return MOBILE_SECTIONS.includes(page);
 }
 
-/**
- * The title key for a section. A page outside the mobile set still gets a
- * usable label — the shell never renders one, and a lookup that returned
- * `undefined` would reach `t()` as a missing key.
- */
+/** The title key for every page the shell can render. */
 export function sectionLabel(page: PageKey): MessageKey {
-  return SECTION_LABELS[page] ?? "nav.more";
+  return SECTION_LABELS[page];
 }
 
 /**
