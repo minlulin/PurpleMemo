@@ -33,7 +33,7 @@ const NPM_MARKERS: Record<string, string> = {
   "npm run token-lint": "token lint",
   "npm run dead-code": "dead-code lint",
   "npm run typecheck": "tsc --noEmit",
-  "npm run test": 'node --test "src/**/*.test.ts"',
+  "npm run test": 'node --test "src/**/*.test.ts" "scripts/**/*.test.mjs"',
   "npm run test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
   "npm run clippy": "cargo clippy --all-targets -- -D warnings",
   "npm run fmt:check": "cargo fmt --check",

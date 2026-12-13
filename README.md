@@ -144,7 +144,7 @@ It only warns and exits 0 where there is nothing to arm: outside a git checkout
 `node scripts/check-advisories.mjs` →
 `biome check --error-on-warnings .` → token lint → dead-code lint →
 `tsc --noEmit` →
-`node --test "src/**/*.test.ts"` →
+`node --test "src/**/*.test.ts" "scripts/**/*.test.mjs"` →
 `cargo test --manifest-path src-tauri/Cargo.toml` →
 `cargo clippy --all-targets -- -D warnings` → `cargo fmt --check` →
 `node scripts/check-android-target.mjs` → `vite build`

@@ -85,6 +85,10 @@ test("the Shopping namespace is translated, not copied from English", () => {
   assertNamespaceTranslated("shopping.", 18);
 });
 
+test("the navigation namespace is translated, not copied from English", () => {
+  assertNamespaceTranslated("nav.", 27);
+});
+
 test("the Water namespace is translated, not copied from English", () => {
   // The whole water card, the reminder and the setup page share this one
   // catalogue, so it is the page with the most surfaces to drift.
