@@ -13,6 +13,10 @@ export const enNotes = {
   "notes.previewEmpty": "Live preview appears here.",
   "notes.saving": "Saving…",
   "notes.save": "Save",
+  // Draft write failed (review #34): the text is still in the editor, so the
+  // sentence says what happened and what the app does next, not "error".
+  "notes.draftFailed":
+    "Could not save your draft. The app tries again each time you type.",
   // Version history (schema v26). Plain words: "earlier versions", not
   // "revisions", and no promise the app cannot keep (the vault has none).
   "notes.history": "History",

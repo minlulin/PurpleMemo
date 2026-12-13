@@ -61,6 +61,7 @@ import {
   saveNoteDraft,
   storedNoteForm,
 } from "../lib/drafts.ts";
+import { draftWriteFailed } from "../lib/draftWrite.ts";
 import { errText } from "../lib/errors.ts";
 import { formatDate } from "../lib/format.ts";
 import { createLoadGuard } from "../lib/loads.ts";
@@ -873,7 +874,11 @@ export default function NotesPage(p: NotesPageProps) {
           ...next,
         })
       : clearNoteDraft(settingsRepo, selected.id);
-    void op.catch(() => undefined);
+    // Best-effort, but not silent (review #34): one notice per session if the
+    // draft stops landing, so the writer never trusts a draft that is not there.
+    void op.catch(() =>
+      draftWriteFailed(() => toast.error(t("notes.draftFailed"))),
+    );
   }
 
   /** Explicit escape hatch for a restored draft: reload the saved note. */

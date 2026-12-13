@@ -18,6 +18,7 @@ import {
 } from "../components/MarkdownLink.tsx";
 import { PromptPicker } from "../components/PromptPicker.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
+import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
 import {
   useWikiLinkClick,
@@ -43,6 +44,7 @@ import {
   loadJournalDraft,
   saveJournalDraft,
 } from "../lib/drafts.ts";
+import { draftWriteFailed } from "../lib/draftWrite.ts";
 import { errText } from "../lib/errors.ts";
 import { formatLongDate } from "../lib/format.ts";
 import { type DayHealthSummary, summarizeDayHealth } from "../lib/health.ts";
@@ -71,6 +73,7 @@ export default function JournalPage({
   onOpenNote?: (id: number) => void;
 }) {
   const t = useT();
+  const toast = useToast();
   const plural = usePlural();
   const locale = useLocale();
   const [month, setMonth] = useState(() => yearMonthOf(todayLocal()));
@@ -321,7 +324,11 @@ export default function JournalPage({
             savedAt: Date.now(),
             content: value,
           });
-    void op.catch(() => undefined);
+    // Best-effort, but not silent (review #34): one notice per session if the
+    // draft stops landing, so the writer never trusts a draft that is not there.
+    void op.catch(() =>
+      draftWriteFailed(() => toast.error(t("notes.draftFailed"))),
+    );
   }
 
   /** Explicit escape hatch for a restored draft: reload the stored entry. */

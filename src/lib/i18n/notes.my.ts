@@ -15,6 +15,7 @@ export const myNotes: Record<keyof typeof enNotes, string> = {
   "notes.previewEmpty": "အစမ်းကြည့်ရလဒ်ကို ဤနေရာတွင် ပြပါမည်။",
   "notes.saving": "သိမ်းနေသည်…",
   "notes.save": "သိမ်းမည်",
+  "notes.draftFailed": "မူကြမ်းကို မသိမ်းနိုင်ပါ။ စာရိုက်လိုက်တိုင်း ထပ်မံကြိုးစားပါမည်။",
   "notes.history": "မှတ်တမ်း",
   "notes.historyTitle": "အရင်ဗားရှင်းများ",
   "notes.historyHint":
