@@ -26,6 +26,27 @@ function read(rel: string): string {
   return readFileSync(join(SRC, rel), "utf8");
 }
 
+function quotedLabelledBy(source: string): string[] {
+  return [
+    ...source.matchAll(
+      /(?:aria-labelledby|labelledBy)\s*=\s*(?:"([^"]+)"|'([^']+)')/g,
+    ),
+  ].map((match) => match[1] ?? match[2] ?? "");
+}
+
+function idPattern(id: string): RegExp {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\bid\\s*=\\s*(?:"${escaped}"|'${escaped}')`);
+}
+
+function computedLabelledBy(source: string): string[] {
+  return [
+    ...source.matchAll(
+      /(?:aria-labelledby|labelledBy)\s*=\s*\{\s*([A-Za-z_$][\w$]*)\s*\}/g,
+    ),
+  ].map((match) => match[1] ?? "");
+}
+
 test("the dialog shell keeps the modal contract", () => {
   const source = read("components/Dialog.tsx");
   // Announced as a modal and named by the caller's heading.
@@ -42,9 +63,8 @@ test("every literal dialog label names an element in the same file", () => {
   const problems = tsxFiles(SRC).flatMap((file) => {
     const source = readFileSync(file, "utf8");
     const rel = relative(SRC, file).split(sep).join("/");
-    return [...source.matchAll(/labelledBy="([^"]+)"/g)]
-      .map((match) => match[1])
-      .filter((id) => !new RegExp(`id="${id}"`).test(source))
+    return quotedLabelledBy(source)
+      .filter((id) => !idPattern(id).test(source))
       .map((id) => `${rel}: labelledBy "${id}" has no id="${id}"`);
   });
   assert.deepEqual(problems, []);
@@ -54,8 +74,9 @@ test("a computed dialog label is the id the heading renders", () => {
   const problems = tsxFiles(SRC).flatMap((file) => {
     const source = readFileSync(file, "utf8");
     const rel = relative(SRC, file).split(sep).join("/");
-    return [...source.matchAll(/labelledBy=\{(\w+)\}/g)]
-      .map((match) => match[1])
+    const computed =
+      rel === "components/Dialog.tsx" ? [] : computedLabelledBy(source);
+    return computed
       .filter((name) => !new RegExp(`id=\\{${name}\\}`).test(source))
       .map((name) => `${rel}: labelledBy={${name}} names no id={${name}}`);
   });

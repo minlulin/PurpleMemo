@@ -112,6 +112,24 @@ function hasWords(text: string): boolean {
   return /[A-Za-z]{2,}/.test(withoutEntities(text));
 }
 
+/** Remove JSX expression containers while preserving literal text around them. */
+function stripExpressions(text: string): string {
+  let depth = 0;
+  let literal = "";
+  for (const char of text) {
+    if (char === "{") {
+      depth += 1;
+      continue;
+    }
+    if (char === "}" && depth > 0) {
+      depth -= 1;
+      continue;
+    }
+    if (depth === 0) literal += char;
+  }
+  return literal;
+}
+
 /** True for text the allowlist excuses (brand, unit, format). */
 function allowed(text: string): boolean {
   return ALLOWED_TEXT.has(text.trim().toLowerCase());
@@ -125,15 +143,15 @@ function allowed(text: string): boolean {
  * them end at a closing tag, so none of them are read as children.
  */
 function tagText(line: string): string[] {
-  return [...line.matchAll(/>([^<>{}]+)<\//g)]
-    .map((match) => (match[1] ?? "").trim())
+  return [...line.matchAll(/>([^<]*)<\//g)]
+    .map((match) => stripExpressions(match[1] ?? "").trim())
     .filter((text) => hasWords(text) && !allowed(text));
 }
 
 /** A JSX text node that sits alone on its own line, after a tag. */
 function ownLineText(lines: string[], index: number): string | null {
-  const line = (lines[index] ?? "").trim();
-  if (!/^[A-Za-z][^<>{}"'`=()[\];]*$/.test(line)) return null;
+  const line = stripExpressions((lines[index] ?? "").trim());
+  if (/[<>{}=()[\];]/.test(line)) return null;
   if (!hasWords(line) || allowed(line)) return null;
   const previous = (lines[index - 1] ?? "").trim();
   // An arrow (`=>`) also ends in `>` but opens no element.
@@ -145,14 +163,40 @@ function ownLineText(lines: string[], index: number): string | null {
   return line;
 }
 
+/** Literal text spread over several lines between a simple pair of tags. */
+function multilineTagText(source: string): { line: number; text: string }[] {
+  const found: { line: number; text: string }[] = [];
+  for (const match of source.matchAll(
+    /<[A-Za-z][^<>]*>[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*<\//g,
+  )) {
+    const body = match[1] ?? "";
+    // Nested tags need a JSX-aware parser; skip them here because their own
+    // same-line or own-line text nodes are scanned separately.
+    if (body.includes("<") || body.includes(">")) continue;
+    const text = stripExpressions(body).replace(/\s+/g, " ").trim();
+    if (!hasWords(text) || allowed(text)) continue;
+    const offset = (match.index ?? 0) + match[0].indexOf(body);
+    const line = source.slice(0, offset).split(/\r?\n/).length;
+    found.push({ line, text });
+  }
+  return found;
+}
+
 /** Literal values in the props a user can read. */
 function literalProps(line: string): string[] {
   const found: string[] = [];
   for (const prop of TEXT_PROPS) {
-    const pattern = new RegExp(`\\b${prop}\\s*=\\s*"([^"]*)"`, "g");
+    const pattern = new RegExp(
+      `(?<![-\\w])${prop}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|\\{\\s*(?:"([^"]*)"|'([^']*)')\\s*\\})`,
+      "g",
+    );
     for (const match of line.matchAll(pattern)) {
-      const value = (match[1] ?? "").trim();
-      if (hasWords(value) && !allowed(value)) found.push(`${prop}="${value}"`);
+      const value = [match[1], match[2], match[3], match[4]]
+        .find((candidate) => candidate !== undefined)
+        ?.trim();
+      if (value !== undefined && hasWords(value) && !allowed(value)) {
+        found.push(`${prop}="${value}"`);
+      }
     }
   }
   return found;
@@ -172,7 +216,8 @@ test("no component or page writes English into JSX", () => {
   const offenders: string[] = [];
   for (const file of tsxFiles(SRC)) {
     const rel = relative(SRC, file).split(sep).join("/");
-    const lines = stripComments(readFileSync(file, "utf8")).split(/\r?\n/);
+    const stripped = stripComments(readFileSync(file, "utf8"));
+    const lines = stripped.split(/\r?\n/);
     for (const [index, line] of lines.entries()) {
       const where = `${rel}:${index + 1}`;
       for (const text of tagText(line))
@@ -183,10 +228,30 @@ test("no component or page writes English into JSX", () => {
       const own = ownLineText(lines, index);
       if (own !== null) offenders.push(`${where} [text] ${own}`);
     }
+    for (const { line, text } of multilineTagText(stripped)) {
+      offenders.push(`${rel}:${line} [text] ${text}`);
+    }
   }
   assert.deepEqual(
     offenders,
     [],
     "screen text must come from the catalogue through t(...), not from a literal",
   );
+});
+
+test("the scanner catches JSX literal bypass shapes", () => {
+  assert.deepEqual(
+    literalProps("<button aria-label={\"Delete item\"} title='Close panel' />"),
+    ['aria-label="Delete item"', 'title="Close panel"'],
+  );
+  assert.deepEqual(tagText("<p>Hello {name}, welcome</p>"), [
+    "Hello , welcome",
+  ]);
+  assert.equal(
+    ownLineText(["<p>", "— Welcome to Purple Memo", "</p>"], 1),
+    "— Welcome to Purple Memo",
+  );
+  assert.deepEqual(multilineTagText("<p>\n  First line\n  Second line\n</p>"), [
+    { line: 2, text: "First line Second line" },
+  ]);
 });
