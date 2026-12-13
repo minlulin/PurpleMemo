@@ -1332,10 +1332,20 @@ fn dirs_next_to_db_from_env() -> Option<std::path::PathBuf> {
 fn log_dir() -> Option<std::path::PathBuf> {
     #[cfg(test)]
     let dir = {
-        let dir = std::env::temp_dir().join("purple-memo-test-logs");
+        static TEST_LOG_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        let dir = TEST_LOG_DIR.get_or_init(|| {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or_default();
+            std::env::temp_dir().join(format!(
+                "purple-memo-test-logs-{}-{stamp}",
+                std::process::id()
+            ))
+        });
         // `append_audit_line` opens the file, not its directory.
-        let _ = std::fs::create_dir_all(&dir);
-        Some(dir)
+        let _ = std::fs::create_dir_all(dir);
+        Some(dir.clone())
     };
     #[cfg(not(test))]
     let dir = dirs_next_to_db();
@@ -1365,6 +1375,21 @@ mod platform_path_tests {
         assert!(
             body.contains(".local/share"),
             "the spec default remains the fallback"
+        );
+    }
+
+    #[test]
+    fn test_logs_use_a_process_local_temp_directory() {
+        let path = super::log_dir().expect("test log directory exists");
+        assert!(
+            path.to_string_lossy()
+                .contains(&std::process::id().to_string()),
+            "test logs must not use one shared temp path"
+        );
+        assert_ne!(
+            path,
+            std::env::temp_dir().join("purple-memo-test-logs"),
+            "the old shared test log directory must stay unused"
         );
     }
 }

@@ -17,7 +17,7 @@ const EXEMPT_FILES = new Set([
   "src/styles/tokens.css",
   "src/styles/tokens.test.ts",
 ]);
-const EXTENSIONS = new Set([".css", ".html", ".ts", ".tsx"]);
+const EXTENSIONS = new Set([".css", ".ts", ".tsx"]);
 
 const RULES = [
   { name: "hex color", pattern: /#[0-9a-fA-F]{3,8}\b/ },

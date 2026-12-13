@@ -23,7 +23,8 @@
  * Findings this project has decided to live with are listed in `ACCEPTED`,
  * with the reason and the condition that ends the acceptance, and printed on
  * every run, so an accepted advisory is visible in the gate's output rather
- * than hidden in a config file.
+ * than hidden in a config file. An entry without a written reason fails the
+ * gate: an unstated exception is a silenced finding.
  *
  * An acceptance expires in two ways, and both fail the gate naming the entry:
  *
@@ -38,7 +39,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -84,6 +85,31 @@ const ACCEPTED = [
       "next Tauri release moves glib to 0.20.",
   },
 ];
+
+/** Return shape errors before an accepted advisory can silence a finding. */
+export function acceptedEntryProblems(entry) {
+  if (entry === null || typeof entry !== "object") {
+    return ["is not an object"];
+  }
+  const problems = [];
+  if (typeof entry.crate !== "string" || entry.crate.trim() === "") {
+    problems.push("has no crate name");
+  }
+  if (typeof entry.version !== "string" || entry.version.trim() === "") {
+    problems.push("has no reviewed version");
+  }
+  if (
+    !Array.isArray(entry.ids) ||
+    entry.ids.length === 0 ||
+    entry.ids.some((id) => typeof id !== "string" || id.trim() === "")
+  ) {
+    problems.push("has no non-empty advisory id list");
+  }
+  if (typeof entry.reason !== "string" || entry.reason.trim() === "") {
+    problems.push("has no written reason");
+  }
+  return problems;
+}
 
 /**
  * The release path: `--require` (or `PM_REQUIRE_AUDIT=1`) turns a missing tool
@@ -147,6 +173,31 @@ function reportedFindings(text) {
   });
 }
 
+/** Decide whether Cargo produced enough evidence to inspect its findings. */
+export function cargoAuditVerdict(text, status) {
+  if (!/Scanning Cargo\.lock/.test(text)) {
+    return {
+      complete: false,
+      reason:
+        "Check that crates.io and the advisory database are reachable, then run the gate again",
+      reported: [],
+    };
+  }
+  const reported = reportedFindings(text);
+  // A normal cargo-audit finding exits nonzero, so its status alone cannot
+  // block accepted findings. A nonzero exit with no parsed finding is the
+  // fail-open crash case: the scan banner appeared, but no verdict exists.
+  if (status !== 0 && reported.length === 0) {
+    return {
+      complete: false,
+      reason:
+        "cargo audit exited nonzero without reporting a finding; inspect its output and run the gate again",
+      reported,
+    };
+  }
+  return { complete: true, reason: "", reported };
+}
+
 /** A finding the gate will not pass, named so the reader knows what to edit. */
 function failEntry(reason) {
   failed = true;
@@ -178,101 +229,114 @@ function failFinding(what, reason) {
   console.error(`check-advisories: FAILED — ${what} found ${reason}.`);
 }
 
-// 1. npm — always present with this project, but a broken `npm` still skips
-//    with a line instead of crashing the gate.
-const npmProbe = run("npm --version", REPO);
-if (npmProbe.status !== 0) {
-  skip("the npm audit", "`npm` did not answer");
-} else {
-  const result = run(NPM_AUDIT, REPO);
-  const text = output(result);
-  if (text !== "") console.log(text);
-  // Every finished `npm audit` ends with its count, even when the count is
-  // zero or the answer is fatal. No count means it never reached the registry.
-  if (!/found \d+ vulnerabilit/.test(text)) {
-    incomplete(
-      "npm audit",
-      "Check that the registry is reachable, then run the gate again",
-    );
-  } else if (result.status !== 0) {
-    failFinding(
-      "npm audit",
-      "a high or critical advisory (listed above); update the pinned version or " +
-        "record why the advisory does not apply",
-    );
+function main() {
+  // 1. npm — always present with this project, but a broken `npm` still skips
+  //    with a line instead of crashing the gate.
+  const npmProbe = run("npm --version", REPO);
+  if (npmProbe.status !== 0) {
+    skip("the npm audit", "`npm` did not answer");
   } else {
-    console.log("check-advisories: npm audit OK");
-  }
-}
-
-// 2. cargo — `cargo audit` is a separate install. A missing one is a skip with
-//    the install command in the line, so the next person knows what to run.
-const cargoPresent = run("cargo --version", REPO).status === 0;
-const auditPresent =
-  cargoPresent && run("cargo audit --version", REPO).status === 0;
-if (!cargoPresent) {
-  skip(
-    "the cargo audit",
-    "no `cargo` on PATH, so the Rust crates were not checked",
-  );
-} else if (!auditPresent) {
-  skip(
-    "the cargo audit",
-    "`cargo-audit` is not installed — run `cargo install cargo-audit` to check the Rust crates",
-  );
-} else {
-  const result = run(CARGO_AUDIT, RUST_DIR);
-  const text = output(result);
-  if (text !== "") console.log(text);
-  if (!/Scanning Cargo\.lock/.test(text)) {
-    incomplete(
-      "cargo audit",
-      "Check that crates.io and the advisory database are reachable, then run " +
-        "the gate again",
-    );
-  } else {
-    const reported = reportedFindings(text);
-    const accepted = new Set();
-    const locked = lockedVersions();
-    for (const entry of ACCEPTED) {
-      const versions = locked.get(entry.crate) ?? [];
-      if (!versions.includes(entry.version)) {
-        failEntry(
-          `the ${entry.crate} entry was reviewed against ${entry.version}, but ` +
-            `Cargo.lock has ${versions.join(", ") || "no such crate"}: re-check its ` +
-            `advisories, then update or remove the entry in ${fileURLToPath(import.meta.url)}`,
-        );
-        continue;
-      }
-      const missing = entry.ids.filter(
-        (id) => !reported.some((finding) => finding.id === id),
+    const result = run(NPM_AUDIT, REPO);
+    const text = output(result);
+    if (text !== "") console.log(text);
+    // Every finished `npm audit` ends with its count, even when the count is
+    // zero or the answer is fatal. No count means it never reached the registry.
+    if (!/found \d+ vulnerabilit/.test(text)) {
+      incomplete(
+        "npm audit",
+        "Check that the registry is reachable, then run the gate again",
       );
-      if (missing.length > 0) {
-        failEntry(
-          `the ${entry.crate} entry lists ${missing.join(", ")}, which cargo audit ` +
-            `no longer reports: the finding is gone, so remove ` +
-            `${missing.length === 1 ? "it" : "those ids"} from ACCEPTED`,
-        );
-        continue;
-      }
-      for (const id of entry.ids) accepted.add(id);
-      console.log(
-        `check-advisories: accepted ${entry.crate} ${entry.version} — ${entry.reason}`,
+    } else if (result.status !== 0) {
+      failFinding(
+        "npm audit",
+        "a high or critical advisory (listed above); update the pinned version or " +
+          "record why the advisory does not apply",
       );
-    }
-    const blocked = reported.filter(
-      (finding) => !finding.warning && !accepted.has(finding.id),
-    );
-    if (blocked.length > 0) {
-      failEntry(
-        `${blocked.length} reported advisory(ies) are not accepted: ` +
-          `${blocked.map((finding) => `${finding.id} (${finding.crate})`).join(", ")}. ` +
-          "Update the pinned version or add a written entry to ACCEPTED.",
-      );
-    } else if (!failed) {
-      console.log("check-advisories: cargo audit OK");
+    } else {
+      console.log("check-advisories: npm audit OK");
     }
   }
+
+  // 2. cargo — `cargo audit` is a separate install. A missing one is a skip with
+  //    the install command in the line, so the next person knows what to run.
+  const cargoPresent = run("cargo --version", REPO).status === 0;
+  const auditPresent =
+    cargoPresent && run("cargo audit --version", REPO).status === 0;
+  if (!cargoPresent) {
+    skip(
+      "the cargo audit",
+      "no `cargo` on PATH, so the Rust crates were not checked",
+    );
+  } else if (!auditPresent) {
+    skip(
+      "the cargo audit",
+      "`cargo-audit` is not installed — run `cargo install cargo-audit` to check the Rust crates",
+    );
+  } else {
+    const result = run(CARGO_AUDIT, RUST_DIR);
+    const text = output(result);
+    if (text !== "") console.log(text);
+    const verdict = cargoAuditVerdict(text, result.status);
+    if (!verdict.complete) {
+      incomplete("cargo audit", verdict.reason);
+    } else {
+      const reported = verdict.reported;
+      const accepted = new Set();
+      const locked = lockedVersions();
+      for (const entry of ACCEPTED) {
+        const shapeProblems = acceptedEntryProblems(entry);
+        if (shapeProblems.length > 0) {
+          failEntry(
+            `the ${entry.crate ?? "unknown"} ACCEPTED entry ${shapeProblems.join(", ")}`,
+          );
+          continue;
+        }
+        const versions = locked.get(entry.crate) ?? [];
+        if (!versions.includes(entry.version)) {
+          failEntry(
+            `the ${entry.crate} entry was reviewed against ${entry.version}, but ` +
+              `Cargo.lock has ${versions.join(", ") || "no such crate"}: re-check its ` +
+              `advisories, then update or remove the entry in ${fileURLToPath(import.meta.url)}`,
+          );
+          continue;
+        }
+        const missing = entry.ids.filter(
+          (id) => !reported.some((finding) => finding.id === id),
+        );
+        if (missing.length > 0) {
+          failEntry(
+            `the ${entry.crate} entry lists ${missing.join(", ")}, which cargo audit ` +
+              `no longer reports: the finding is gone, so remove ` +
+              `${missing.length === 1 ? "it" : "those ids"} from ACCEPTED`,
+          );
+          continue;
+        }
+        for (const id of entry.ids) accepted.add(id);
+        console.log(
+          `check-advisories: accepted ${entry.crate} ${entry.version} — ${entry.reason}`,
+        );
+      }
+      const blocked = reported.filter(
+        (finding) => !finding.warning && !accepted.has(finding.id),
+      );
+      if (blocked.length > 0) {
+        failEntry(
+          `${blocked.length} reported advisory(ies) are not accepted: ` +
+            `${blocked.map((finding) => `${finding.id} (${finding.crate})`).join(", ")}. ` +
+            "Update the pinned version or add a written entry to ACCEPTED.",
+        );
+      } else if (!failed) {
+        console.log("check-advisories: cargo audit OK");
+      }
+    }
+  }
+
+  if (failed) process.exit(1);
 }
 
-if (failed) process.exit(1);
+if (
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main();
+}
