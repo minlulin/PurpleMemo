@@ -125,6 +125,12 @@ The position, decided by the owner on 2026-11-16:
    so a fresh clone can still push. Install the tool with
    `cargo install cargo-audit --locked`.
 
+   Before it runs, read the accepted advisories it prints. Each entry names the
+   crate, the version it was reviewed against, the reason and the condition that
+   ends it — a release is the moment to confirm those conditions still hold. The
+   list is `ACCEPTED` in `scripts/check-advisories.mjs`, and
+   `docs/GATE_LIMITS.md` records what the rest of the gate does not cover.
+
 3. **Bump the version in all three places** — they must agree:
    - `package.json` → `version`
    - `src-tauri/tauri.conf.json` → `version`

@@ -1,3 +1,6 @@
+/* Tailwind is here for its preflight reset only, by decision (2026-12-13,
+ * review #24): no `.tsx` uses a utility class, and none should start. Either
+ * drop this import with the plugin, or change this note first. */
 @import "tailwindcss";
 
 /*

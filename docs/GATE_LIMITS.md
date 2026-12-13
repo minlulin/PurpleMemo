@@ -1,0 +1,59 @@
+# What `npm run verify` does not prove
+
+The gate is fail-closed for everything it can read: source text, the lockfiles,
+the compiled crate, the built bundle. What it cannot read, it cannot pass. This
+page lists those gaps in one place, so a green run is read as "these checks
+passed" rather than "the app is correct". Reviewers should ask the questions
+below directly instead of assuming the gate answered them.
+
+Write down a new limit here when a check is added that deliberately does not
+cover something, and keep the reason beside it.
+
+## Interface behaviour
+
+- **No rendered-component tests.** There is no jsdom, no testing-library and no
+  `*.test.tsx`. Behaviour that only exists at render time — the `Dialog` focus
+  trap, Escape handling, focus restore, form submit states — is pinned by
+  reading source text (`i18n-jsx-guard.test.ts`, `raw-date-guard.test.ts`,
+  `pages/hint-placement.test.ts`, `reset-gate.test.ts`) or not pinned at all.
+  A source-shape test proves a pattern exists; it never proves the component
+  behaves.
+- **No runtime accessibility check.** `contrast.test.ts` checks colour pairs
+  statically. Nothing measures heading order, focus visibility, `document.title`
+  or screen-reader output while the app runs, and no stylesheet has a
+  `forced-colors` block: Windows High Contrast Mode shows the normal palette.
+
+## Dependencies
+
+- **The audit can be skipped.** `npm run verify` prints a skip line when
+  `cargo-audit` is absent and still exits 0; only `npm run verify:release`
+  requires it. A green push from a machine without the tool audited nothing.
+- **An audit is a snapshot.** It proves what the advisory database held when it
+  ran. Nothing in the repository notices a CVE published the next day, and there
+  is no scheduled run between releases.
+- **Accepted advisories are a decision, not a check.** `check-advisories`
+  prints each entry with its reason and fails when the entry goes stale, but the
+  reason itself is human judgement.
+
+## Runtime and platform
+
+- **The renderer is trusted.** `db_query`, `db_execute` and `backup_save_file`
+  act for whatever calls them; a compromised webview would have the data
+  access this design accepts for a single-user offline app (`docs/RELEASE.md`).
+- **Android is compiled, not exercised.** `check:android` builds for
+  `aarch64-linux-android` and `check-android-apk` reads a release APK when one
+  exists. No emulator or device run covers the Keystore, notifications, the
+  share sheet, the back gesture or a real pairing. `key_store/android.rs` has no
+  unit tests.
+- **Sync is proven on loopback and in fixtures.** The harness exercises real
+  crypto and real sockets on one machine; two phones on a real Wi-Fi network,
+  with a captive portal or a sleeping device, are not covered.
+- **Database encryption is proven with test keys.** The 0.7.0 fixture and the
+  frozen fixtures cover the cipher round-trip; no test can hold a real user's
+  key, so a real database is only checked by hand (`docs/RELEASE.md`).
+- **One machine, one OS.** The gate runs on the release machine. macOS and Linux
+  builds are not run here, and the credential store is exercised only on the
+  platform that runs the gate.
+- **No hosted CI.** Green means green on the machine that ran it. A clone that
+  never armed `.githooks` cannot be distinguished from one that did, except by
+  `check-hooks` failing.

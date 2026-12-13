@@ -260,6 +260,15 @@ peer key; the one-time pairing secret is single-use; replayed or reordered
 batches cannot take effect twice (§7.2) or out of order (§7.6). No homemade
 cryptography (F7); the library choice is a pairing task, not a protocol change.
 
+#### §3.3.1 Accepted residual risks
+
+The pairing port itself speaks plaintext HTTP: the envelope above carries all
+confidentiality, and the listener is confined to the local network. A peer on
+that network can therefore see the volume and timing of traffic, and can guess
+pairing codes up to the attempt limit (§11). **Traffic analysis and pairing-code
+guessing are the accepted residual risks of version 1.** TLS is worth revisiting
+only if sync leaves the trusted LAN.
+
 #### §3.4 Nothing is applied before it validates
 
 A batch is validated as a whole (tables, ops, fields, schema) before its first
