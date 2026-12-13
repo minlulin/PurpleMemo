@@ -3,17 +3,19 @@
 import { useCallback, useState } from "react";
 import { tasksRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
+import { formatDate } from "../../lib/format.ts";
 import { quickAddReminderAt } from "../../lib/quickAdd.ts";
 import type { TaskRow } from "../../lib/types.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
 import { useToast } from "../Toast.tsx";
-import { useT } from "../useTranslation.ts";
+import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 import { RemindersPanel } from "./reminders.tsx";
 
 export function TasksScreen({ onCompose }: { onCompose: () => void }) {
   const t = useT();
+  const locale = useLocale();
   const load = useCallback(() => tasksRepo.listTasks(true), []);
   const { data, failed, reload } = useLoad(load);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -61,7 +63,9 @@ export function TasksScreen({ onCompose }: { onCompose: () => void }) {
                   <span className="mobile-row-meta">
                     {task.due_date < todayLocal()
                       ? t("tasks.overdue")
-                      : t("tasks.due", { date: task.due_date })}
+                      : t("tasks.due", {
+                          date: formatDate(locale, task.due_date),
+                        })}
                   </span>
                 ) : null}
               </span>

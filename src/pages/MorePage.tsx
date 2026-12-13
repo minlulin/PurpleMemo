@@ -17,30 +17,28 @@ import {
   IconTrash,
   IconVault,
 } from "../components/icons.tsx";
+import { useT } from "../components/useTranslation.ts";
+import type { MessageKey } from "../lib/i18n.ts";
 import type { PageKey } from "../lib/navigation.ts";
 
 export const SECONDARY_PAGES: {
   key: PageKey;
-  label: string;
-  blurb: string;
+  label: MessageKey;
+  blurb: MessageKey;
 }[] = [
-  { key: "inbox", label: "Inbox", blurb: "Quick capture, sorted later" },
-  { key: "journal", label: "Journal", blurb: "One entry per day" },
-  { key: "habits", label: "Habits", blurb: "Daily logs and streaks" },
-  { key: "health", label: "Health", blurb: "Medicines and appointments" },
-  { key: "business", label: "Business", blurb: "Jobs, shops and payments" },
-  { key: "loans", label: "Loans", blurb: "What is owed, and to whom" },
-  { key: "contacts", label: "Address book", blurb: "Contacts and birthdays" },
-  { key: "memories", label: "Memories", blurb: "Date-based entries" },
-  { key: "gallery", label: "Gallery", blurb: "Photos linked to your data" },
-  { key: "vault", label: "Vault", blurb: "Password-protected secrets" },
-  { key: "trash", label: "Trash", blurb: "Deleted items you can restore" },
-  {
-    key: "exports",
-    label: "Exports",
-    blurb: "Markdown, CSV and vCard archive",
-  },
-  { key: "settings", label: "Settings", blurb: "Theme, PIN, key export" },
+  { key: "inbox", label: "nav.inbox", blurb: "nav.blurb.inbox" },
+  { key: "journal", label: "nav.journal", blurb: "nav.blurb.journal" },
+  { key: "habits", label: "nav.habits", blurb: "nav.blurb.habits" },
+  { key: "health", label: "nav.health", blurb: "nav.blurb.health" },
+  { key: "business", label: "nav.business", blurb: "nav.blurb.business" },
+  { key: "loans", label: "nav.loans", blurb: "nav.blurb.loans" },
+  { key: "contacts", label: "nav.contacts", blurb: "nav.blurb.contacts" },
+  { key: "memories", label: "nav.memories", blurb: "nav.blurb.memories" },
+  { key: "gallery", label: "nav.gallery", blurb: "nav.blurb.gallery" },
+  { key: "vault", label: "nav.vault", blurb: "nav.blurb.vault" },
+  { key: "trash", label: "nav.trash", blurb: "nav.blurb.trash" },
+  { key: "exports", label: "nav.exports", blurb: "nav.blurb.exports" },
+  { key: "settings", label: "nav.settings", blurb: "nav.blurb.settings" },
 ];
 
 const PAGE_ICONS: Partial<Record<PageKey, typeof IconHabits>> = {
@@ -64,6 +62,7 @@ export default function MorePage({
 }: {
   onNavigate: (key: PageKey) => void;
 }) {
+  const t = useT();
   return (
     <div className="budget-page">
       <header className="page-header">
@@ -74,7 +73,7 @@ export default function MorePage({
             </span>
             <div>
               {/* Same words as the sidebar item that opens it (`nav.more`). */}
-              <h2 className="editor-title">All tools</h2>
+              <h2 className="editor-title">{t("nav.more")}</h2>
             </div>
           </div>
         </div>
@@ -94,8 +93,8 @@ export default function MorePage({
                 <Icon className="icon" />
               </span>
               <span className="more-card-body">
-                <span className="more-card-title">{p.label}</span>
-                <span className="more-card-blurb">{p.blurb}</span>
+                <span className="more-card-title">{t(p.label)}</span>
+                <span className="more-card-blurb">{t(p.blurb)}</span>
               </span>
             </button>
           );

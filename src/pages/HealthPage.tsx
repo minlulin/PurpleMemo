@@ -11,10 +11,11 @@ import { HealthHeatmap } from "../components/HealthHeatmap.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconHabits, IconPlus } from "../components/icons.tsx";
 import { MedicinesCard } from "../components/MedicinesCard.tsx";
-import { useT } from "../components/useTranslation.ts";
+import { useLocale, useT } from "../components/useTranslation.ts";
 import { healthRepo, waterRepo } from "../data/app.ts";
 import { todayLocal } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
+import { formatDate } from "../lib/format.ts";
 import {
   buildMoodHeatmap,
   HEALTH_KINDS,
@@ -36,6 +37,7 @@ export const TREND_WEEKS = 4;
 
 export default function HealthPage() {
   const t = useT();
+  const locale = useLocale();
   const [today] = useState(() => todayLocal());
   const [rows, setRows] = useState<HeatmapCell[][]>([]);
   const [entries, setEntries] = useState<HealthLogRow[]>([]);
@@ -162,7 +164,8 @@ export default function HealthPage() {
             {trend.map((week) => (
               <div key={week.from} className="health-trend-row">
                 <span className="health-trend-range">
-                  {week.from} → {week.to}
+                  {formatDate(locale, week.from)} →{" "}
+                  {formatDate(locale, week.to)}
                 </span>
                 <span
                   className="health-trend-bars"

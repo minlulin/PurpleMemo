@@ -16,7 +16,11 @@ import {
 import { QuickAddChips, useQuickAdd } from "../components/QuickAddChips.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
-import { type Translate, useT } from "../components/useTranslation.ts";
+import {
+  type Translate,
+  useLocale,
+  useT,
+} from "../components/useTranslation.ts";
 import { budgetRepo } from "../data/app.ts";
 import {
   bestRule,
@@ -40,6 +44,7 @@ import {
   yearMonthOf,
 } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
+import { formatDate } from "../lib/format.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import { monthLabel } from "../lib/journal.ts";
 import {
@@ -1216,6 +1221,7 @@ function EntriesView({
   onCreateIntentConsumed?: (token: number) => void;
 } = {}) {
   const t = useT();
+  const locale = useLocale();
   const [date, setDate] = useState(() => todayLocal());
   const [entries, setEntries] = useState<DayEntry[]>([]);
   const [wallets, setWallets] = useState<WalletRow[]>([]);
@@ -1599,10 +1605,14 @@ function EntriesView({
       ) : null}
 
       <div className="split-workspace-grid">
-        <section aria-label={t("budget.entriesFor", { date })}>
+        <section
+          aria-label={t("budget.entriesFor", {
+            date: formatDate(locale, date),
+          })}
+        >
           <div className="dash-card-head">
             <h3 className="side-heading">
-              {t("budget.transactionsOn", { date })}
+              {t("budget.transactionsOn", { date: formatDate(locale, date) })}
             </h3>
             <span className="badge">{entries.length}</span>
           </div>

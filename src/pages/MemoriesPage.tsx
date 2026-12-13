@@ -18,6 +18,7 @@ import { contactsRepo, memoriesRepo } from "../data/app.ts";
 import { birthdayLabel } from "../lib/contacts.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
+import { formatDate } from "../lib/format.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import { monthLabel } from "../lib/journal.ts";
 import type { ContactRow, MemoryRow } from "../lib/types.ts";
@@ -122,6 +123,7 @@ interface MemoryListProps {
 
 function MemoryList(p: MemoryListProps) {
   const t = useT();
+  const locale = useLocale();
   if (p.items.length === 0)
     return <EmptyState>{t("memories.empty")}</EmptyState>;
   return (
@@ -136,7 +138,9 @@ function MemoryList(p: MemoryListProps) {
         >
           <div className="row-main">
             <span className="row-title">
-              <span className="chip figure">{m.memory_date}</span>
+              <span className="chip figure">
+                {formatDate(locale, m.memory_date)}
+              </span>
               <b>{m.title}</b>
             </span>
             {m.note ? <span className="row-sub">{m.note}</span> : null}

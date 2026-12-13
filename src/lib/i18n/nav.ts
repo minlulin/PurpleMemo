@@ -16,5 +16,22 @@ export const enNav = {
   "nav.trash": "Trash",
   "nav.vault": "Vault",
   "nav.more": "All tools",
+  "nav.exports": "Exports",
   "nav.settings": "Settings",
+
+  // The More page's one-line description of each section. Same page, same
+  // language: the cards and the sidebar are translated together.
+  "nav.blurb.inbox": "Quick capture, sorted later",
+  "nav.blurb.journal": "One entry per day",
+  "nav.blurb.habits": "Daily logs and streaks",
+  "nav.blurb.health": "Medicines and appointments",
+  "nav.blurb.business": "Jobs, shops and payments",
+  "nav.blurb.loans": "What is owed, and to whom",
+  "nav.blurb.contacts": "Contacts and birthdays",
+  "nav.blurb.memories": "Date-based entries",
+  "nav.blurb.gallery": "Photos linked to your data",
+  "nav.blurb.vault": "Password-protected secrets",
+  "nav.blurb.trash": "Deleted items you can restore",
+  "nav.blurb.exports": "Markdown, CSV and vCard archive",
+  "nav.blurb.settings": "Theme, PIN, key export",
 } as const;

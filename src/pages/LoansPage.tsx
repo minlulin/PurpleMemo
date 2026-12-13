@@ -7,10 +7,11 @@ import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { IconCalendar, IconLoans } from "../components/icons.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
-import { useT } from "../components/useTranslation.ts";
+import { useLocale, useT } from "../components/useTranslation.ts";
 import { loansRepo } from "../data/app.ts";
 import { todayLocal } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
+import { formatDate } from "../lib/format.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import {
   formatMMK,
@@ -50,6 +51,7 @@ export default function LoansPage({
   focusToken?: number;
 }) {
   const t = useT();
+  const locale = useLocale();
   const [loans, setLoans] = useState<LoanListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -308,7 +310,9 @@ export default function LoansPage({
                         })}`
                       : ""}
                     {l.due_date
-                      ? ` · ${t("loans.due", { date: l.due_date })}`
+                      ? ` · ${t("loans.due", {
+                          date: formatDate(locale, l.due_date),
+                        })}`
                       : ""}
                     {l.note ? ` — ${l.note}` : ""}
                   </span>

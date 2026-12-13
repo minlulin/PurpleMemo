@@ -8,7 +8,7 @@ import { HelpTip } from "../components/HelpTip.tsx";
 import { IconBusiness, IconCalendar } from "../components/icons.tsx";
 import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
-import { useT } from "../components/useTranslation.ts";
+import { useLocale, useT } from "../components/useTranslation.ts";
 import { budgetRepo, businessRepo } from "../data/app.ts";
 import {
   inWarranty,
@@ -20,6 +20,7 @@ import {
 } from "../lib/business.ts";
 import { todayLocal } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
+import { formatDate } from "../lib/format.ts";
 import type { SearchResult } from "../lib/globalSearch.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import {
@@ -1016,6 +1017,7 @@ function HistoryView({
   focusToken?: number;
 }) {
   const t = useT();
+  const locale = useLocale();
   const [jobs, setJobs] = useState<JobRow[]>([]);
   /** Bounded history read (audit M8): grown by "Show more". */
   const [historyLimit, setHistoryLimit] = useState(LIST_PAGE_SIZE);
@@ -1137,7 +1139,9 @@ function HistoryView({
                 <span className="row-title">
                   <b>{j.title}</b>
                   <span className="chip">{shopName(j.shop_id)}</span>
-                  <span className="badge figure">{j.job_date}</span>
+                  <span className="badge figure">
+                    {formatDate(locale, j.job_date)}
+                  </span>
                 </span>
                 {j.note ? <span className="row-sub">{j.note}</span> : null}
                 {editing === j.id ? (
@@ -1269,6 +1273,7 @@ function PayablesView({
   focusToken?: number;
 }) {
   const t = useT();
+  const locale = useLocale();
   const today = todayLocal();
   const [payables, setPayables] = useState<PayableRow[]>([]);
   /** Bounded browse read (audit M8): grown by "Show more". */
@@ -1490,7 +1495,9 @@ function PayablesView({
                   </span>
                   <span className="row-sub">
                     {p.due_date
-                      ? t("business.payables.due", { date: p.due_date })
+                      ? t("business.payables.due", {
+                          date: formatDate(locale, p.due_date),
+                        })
                       : t("business.payables.noDue")}
                     {p.note ? ` — ${p.note}` : ""}
                   </span>

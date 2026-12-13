@@ -9,9 +9,10 @@ import { EmptyState } from "../components/EmptyState.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconLock, IconVault } from "../components/icons.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
-import { useT } from "../components/useTranslation.ts";
+import { useLocale, useT } from "../components/useTranslation.ts";
 import { vaultRepo } from "../data/app.ts";
 import { errText } from "../lib/errors.ts";
+import { formatDateTime } from "../lib/format.ts";
 import { createLoadGuard } from "../lib/loads.ts";
 import { WrongPasswordError } from "../lib/vault.ts";
 
@@ -46,6 +47,7 @@ function vaultErrorText(e: unknown, wrongPassword: string): string {
 
 export default function VaultPage() {
   const t = useT();
+  const locale = useLocale();
   const [phase, setPhase] = useState<VaultPhase>("loading");
   const [password, setPassword] = useState<string | null>(null);
   const [items, setItems] = useState<ItemMeta[]>([]);
@@ -564,7 +566,9 @@ export default function VaultPage() {
                     <span className="row-title">
                       <b>{item.title}</b>
                       <span className="chip figure">
-                        {t("vault.updated", { date: item.updated_at })}
+                        {t("vault.updated", {
+                          date: formatDateTime(locale, item.updated_at),
+                        })}
                       </span>
                     </span>
                     {revealed.has(item.id) ? (
