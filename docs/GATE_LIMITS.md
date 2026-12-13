@@ -44,9 +44,9 @@ cover something, and keep the reason beside it.
   access this design accepts for a single-user offline app (`docs/RELEASE.md`).
 - **Android is compiled, not exercised.** `check:android` builds for
   `aarch64-linux-android` and `check-android-apk` reads a release APK when one
-  exists. No emulator or device run covers the Keystore, notifications, the
-  share sheet, the back gesture or a real pairing. `key_store/android.rs` has no
-  unit tests.
+  exists. The platform-free blob codec and atomic wrapped-blob writer have host
+  unit tests, but no emulator or device run covers the Keystore, notifications,
+  the share sheet, the back gesture or a real pairing.
 - **Sync is proven on loopback and in fixtures.** The harness exercises real
   crypto and real sockets on one machine; two phones on a real Wi-Fi network,
   with a captive portal or a sleeping device, are not covered.

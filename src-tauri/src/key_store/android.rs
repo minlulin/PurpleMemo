@@ -80,15 +80,12 @@ pub fn read(slot: Slot) -> Result<Option<String>, KeyStoreError> {
             "the wrapped key file is not a blob this build understands",
         )
     })?;
-    let key = match with_env(|env| unwrap_dek(env, slot, iv, ciphertext)) {
-        Ok(key) => key,
-        // The error class is `unwrap_dek`'s call, per the module's failure
-        // policy: `Lost` only where loss is proven, everything else passes
-        // through unchanged — a store that cannot be reached, or a Keystore
-        // error of the moment, is retryable and must never cost the user
-        // their data.
-        Err(error) => return Err(error),
-    };
+    // The error class is `unwrap_dek`'s call, per the module's failure
+    // policy: `Lost` only where loss is proven, everything else passes
+    // through unchanged — a store that cannot be reached, or a Keystore
+    // error of the moment, is retryable and must never cost the user
+    // their data.
+    let key = with_env(|env| unwrap_dek(env, slot, iv, ciphertext))?;
     if key.len() != KEY_LEN {
         return Err(lost(slot, &path, "the unwrapped key has the wrong length"));
     }
@@ -257,6 +254,7 @@ fn write_blob(slot: Slot, path: &Path, blob: &[u8]) -> Result<(), KeyStoreError>
 const ANDROID_LOG_INFO: i32 = 4;
 const ANDROID_LOG_ERROR: i32 = 6;
 
+#[cfg(target_os = "android")]
 #[link(name = "log")]
 extern "C" {
     fn __android_log_write(
@@ -264,6 +262,16 @@ extern "C" {
         tag: *const std::os::raw::c_char,
         text: *const std::os::raw::c_char,
     ) -> i32;
+}
+
+#[cfg(not(target_os = "android"))]
+#[allow(clippy::missing_safety_doc)]
+unsafe fn __android_log_write(
+    _priority: i32,
+    _tag: *const std::os::raw::c_char,
+    _text: *const std::os::raw::c_char,
+) -> i32 {
+    0
 }
 
 fn log(priority: i32, message: &str) {
@@ -440,7 +448,7 @@ fn string_array<'local>(
     let array = checked!(
         env,
         WHAT,
-        env.new_object_array(values.len() as i32, "java/lang/String", &JObject::null(),)
+        env.new_object_array(values.len() as i32, "java/lang/String", JObject::null())
     );
     for (index, value) in values.iter().enumerate() {
         let element = checked!(env, WHAT, env.new_string(*value));
@@ -952,4 +960,55 @@ fn read_bytes(
         }
     };
     Ok(filled.into_iter().map(|byte| byte as u8).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "purple-memo-key-store-{label}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create key-store test directory");
+        dir
+    }
+
+    #[test]
+    fn write_blob_publishes_complete_bytes_and_leaves_no_temp_file() {
+        let dir = temp_dir("publish");
+        let path = dir.join(Slot::Database.file());
+        let bytes = b"complete wrapped blob";
+
+        write_blob(Slot::Database, &path, bytes).expect("atomic write succeeds");
+
+        assert_eq!(fs::read(&path).expect("published blob exists"), bytes);
+        assert_eq!(
+            fs::read_dir(&dir).expect("read test directory").count(),
+            1,
+            "the temporary file must be renamed away"
+        );
+        fs::remove_dir_all(dir).expect("remove key-store test directory");
+    }
+
+    #[test]
+    fn write_blob_removes_the_temp_file_when_publish_fails() {
+        let dir = temp_dir("failure");
+        let path = dir.join(Slot::PairingIdentity.file());
+        fs::create_dir(&path).expect("make the destination a directory");
+
+        let error = write_blob(Slot::PairingIdentity, &path, b"never published")
+            .expect_err("renaming a file over a directory must fail");
+
+        assert!(error.to_string().contains("could not write"));
+        assert_eq!(
+            fs::read_dir(&dir).expect("read test directory").count(),
+            1,
+            "only the destination directory should remain"
+        );
+        fs::remove_dir_all(dir).expect("remove key-store test directory");
+    }
 }

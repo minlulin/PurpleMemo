@@ -17,7 +17,8 @@
 //! exists, never mint over existing data); the platform modules own only
 //! "read what is there", "write it", "delete it".
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(test, allow(dead_code))]
 mod android;
 #[cfg(desktop)]
 mod desktop;
@@ -53,6 +54,7 @@ pub enum Slot {
     PairingIdentity,
 }
 
+#[cfg_attr(test, allow(dead_code))]
 impl Slot {
     /// Credential-store account (desktop): one entry per slot, same service.
     #[cfg(desktop)]
@@ -65,7 +67,7 @@ impl Slot {
 
     /// Keystore alias of the non-exportable wrapping key (Android). Versioned so
     /// a future rotation can mint a second alias instead of reusing one.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub fn alias(self) -> &'static str {
         match self {
             Self::Database => "purple_memo_db_key_wrap_v1",
@@ -74,7 +76,7 @@ impl Slot {
     }
 
     /// The wrapped blob's file name (Android), inside the app data dir.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub fn file(self) -> &'static str {
         match self {
             Self::Database => "db-key.wrapped",
@@ -95,7 +97,7 @@ impl Slot {
     }
 
     /// What the user reads in an error about this slot.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub fn label(self) -> &'static str {
         match self {
             Self::Database => "database key",
@@ -106,7 +108,7 @@ impl Slot {
     /// What losing this secret means, for the `Lost` message: the documented
     /// fail-closed outcome differs per slot (restore/re-pair from the desktop vs.
     /// a copy of the data that can no longer be opened at all).
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub fn loss_consequence(self) -> &'static str {
         match self {
             Self::Database => "so this copy of the data cannot be opened",
