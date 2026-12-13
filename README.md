@@ -136,18 +136,23 @@ It only warns and exits 0 where there is nothing to arm: outside a git checkout
 `npm run verify` =
 `node scripts/check-hooks.mjs` → `node scripts/check-references.mjs` →
 `node scripts/check-signing-key.mjs` →
-`node scripts/check-capabilities.mjs` →
 `node scripts/check-android-apk.mjs` →
 `node scripts/check-android-manifest.mjs` →
 `node scripts/check-jni-keeps.mjs` →
-`node scripts/check-android-target.mjs` →
+`node scripts/check-capabilities.mjs` →
 `node scripts/check-versions.mjs` →
+`node scripts/check-advisories.mjs` →
 `biome check --error-on-warnings .` → token lint → dead-code lint →
 `tsc --noEmit` →
 `node --test "src/**/*.test.ts"` →
 `cargo test --manifest-path src-tauri/Cargo.toml` →
 `cargo clippy --all-targets -- -D warnings` → `cargo fmt --check` →
-`vite build`
+`node scripts/check-android-target.mjs` → `vite build`
+
+`npm run verify:release` is the chain for a release. It runs
+`node scripts/check-advisories.mjs --require` first, which fails instead of
+skipping when `npm` or `cargo-audit` is missing, so a release machine cannot
+report a green gate while auditing nothing. Then it runs `npm run verify`.
 
 Rules of the gate:
 
@@ -164,6 +169,14 @@ Rules of the gate:
   once, read with the NDK's `llvm-readelf`, which the check requires rather
   than skipping. With no APK it skips with a line, so a desktop clone runs the
   gate unchanged.
+- Dependencies are audited on every run: `node scripts/check-advisories.mjs`
+  runs `npm audit --omit=dev --audit-level=high` and `cargo audit`. A finding
+  this project accepts is listed in the script with its ids, the crate version
+  it was reviewed against, the reason and the condition that ends it. An
+  accepted finding fails the step when `cargo audit` stops reporting it, or
+  when that version no longer matches `Cargo.lock`. A missing `cargo-audit`
+  skips with a line (`cargo install cargo-audit --locked`), and fails under
+  `npm run verify:release`.
 - Never use `git push --no-verify`. If the gate is red, fix it or revert —
   the gate's own output on your machine is the evidence.
 - Hosted CI is intentionally out of scope. Every clone must enable the hook
