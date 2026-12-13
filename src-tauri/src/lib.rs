@@ -1126,7 +1126,7 @@ fn boot_failure_message(message: &str) -> String {
 /// Best-effort `boot-error.log` next to the DB. The write may fail when the
 /// data dir is itself the problem — stderr is the backstop.
 fn write_boot_error_log(full: &str) {
-    if let Some(mut dir) = dirs_next_to_db() {
+    if let Some(mut dir) = log_dir() {
         dir.push(BOOT_ERROR_LOG);
         let _ = std::fs::write(&dir, format!("{full}\n"));
     }
@@ -1136,7 +1136,7 @@ fn write_boot_error_log(full: &str) {
 /// started. Appends to the file `write_boot_error_log` wrote.
 fn note_boot_recovery() {
     use std::io::Write;
-    if let Some(mut path) = dirs_next_to_db() {
+    if let Some(mut path) = log_dir() {
         path.push(BOOT_ERROR_LOG);
         if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(&path) {
             let _ = writeln!(file, "recovered: the app started after Retry");
@@ -1189,7 +1189,7 @@ pub(crate) fn bytes_to_hex(bytes: &[u8]) -> String {
 /// the fact, not controls on the operation.
 fn append_audit_line(name: &str, line: &str) {
     use std::io::Write;
-    let Some(mut path) = dirs_next_to_db() else {
+    let Some(mut path) = log_dir() else {
         return;
     };
     path.push(name);
@@ -1318,6 +1318,28 @@ fn dirs_next_to_db_from_env() -> Option<std::path::PathBuf> {
                     .join(APP_DIR_NAME)
             })
         })
+}
+
+/// Where this process writes its logs: the app-data dir, and under `test` a
+/// temp directory.
+///
+/// A test run has no app-data dir, so [`dirs_next_to_db`]'s environment
+/// fallback would resolve the DEVELOPER's real install and write there. That is
+/// how `key-export.log` ended up in a real user's folder, full of `%TEMP%`
+/// paths from the suite. The database path itself still comes from
+/// [`dirs_next_to_db`], whose own tests pin the env fallback above; this stays
+/// below them so their source scan finds the test modules where it expects.
+fn log_dir() -> Option<std::path::PathBuf> {
+    #[cfg(test)]
+    let dir = {
+        let dir = std::env::temp_dir().join("purple-memo-test-logs");
+        // `append_audit_line` opens the file, not its directory.
+        let _ = std::fs::create_dir_all(&dir);
+        Some(dir)
+    };
+    #[cfg(not(test))]
+    let dir = dirs_next_to_db();
+    dir
 }
 
 #[cfg(test)]
