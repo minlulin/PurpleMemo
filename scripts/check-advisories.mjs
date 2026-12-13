@@ -158,19 +158,24 @@ function output(result) {
   return `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
 }
 
-/** Announce the result once, and record a failure rather than exiting early. */
-function report(what, result) {
-  const text = output(result);
-  if (text !== "") console.log(text);
-  if (result.status === 0) {
-    console.log(`check-advisories: ${what} OK`);
-    return;
-  }
+/**
+ * The audit never answered — an unreachable registry, a failed advisory-DB
+ * fetch, a broken tool. That is a different repair from a finding, and it must
+ * not read as one: a network error would otherwise say "an advisory was
+ * found", and someone would go looking for a crate to bump.
+ */
+function incomplete(what, hint) {
   failed = true;
   console.error(
-    `check-advisories: FAILED — ${what} reported an advisory (see above). ` +
-      "High and critical findings block the gate; update the pinned version or record why the advisory does not apply.",
+    `check-advisories: FAILED — ${what} did not complete, so it found nothing ` +
+      `either way (see its output above). ${hint}.`,
   );
+}
+
+/** The audit ran and said no: name the finding, never the network. */
+function failFinding(what, reason) {
+  failed = true;
+  console.error(`check-advisories: FAILED — ${what} found ${reason}.`);
 }
 
 // 1. npm — always present with this project, but a broken `npm` still skips
@@ -179,7 +184,25 @@ const npmProbe = run("npm --version", REPO);
 if (npmProbe.status !== 0) {
   skip("the npm audit", "`npm` did not answer");
 } else {
-  report("npm audit", run(NPM_AUDIT, REPO));
+  const result = run(NPM_AUDIT, REPO);
+  const text = output(result);
+  if (text !== "") console.log(text);
+  // Every finished `npm audit` ends with its count, even when the count is
+  // zero or the answer is fatal. No count means it never reached the registry.
+  if (!/found \d+ vulnerabilit/.test(text)) {
+    incomplete(
+      "npm audit",
+      "Check that the registry is reachable, then run the gate again",
+    );
+  } else if (result.status !== 0) {
+    failFinding(
+      "npm audit",
+      "a high or critical advisory (listed above); update the pinned version or " +
+        "record why the advisory does not apply",
+    );
+  } else {
+    console.log("check-advisories: npm audit OK");
+  }
 }
 
 // 2. cargo — `cargo audit` is a separate install. A missing one is a skip with
@@ -202,7 +225,11 @@ if (!cargoPresent) {
   const text = output(result);
   if (text !== "") console.log(text);
   if (!/Scanning Cargo\.lock/.test(text)) {
-    failEntry("cargo audit did not scan the lockfile (see its output above)");
+    incomplete(
+      "cargo audit",
+      "Check that crates.io and the advisory database are reachable, then run " +
+        "the gate again",
+    );
   } else {
     const reported = reportedFindings(text);
     const accepted = new Set();
