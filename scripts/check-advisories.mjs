@@ -85,6 +85,14 @@ const ACCEPTED = [
   },
 ];
 
+/**
+ * The release path: `--require` (or `PM_REQUIRE_AUDIT=1`) turns a missing tool
+ * into a failure, so a machine without `cargo-audit` cannot hand over a green
+ * gate. The push path keeps the skip, so a fresh clone can still run `verify`.
+ */
+const REQUIRED =
+  process.argv.includes("--require") || process.env.PM_REQUIRE_AUDIT === "1";
+
 let failed = false;
 
 function run(commandLine, cwd) {
@@ -99,7 +107,15 @@ function run(commandLine, cwd) {
 }
 
 function skip(what, why) {
-  console.log(`check-advisories: skipped ${what} — ${why}`);
+  if (!REQUIRED) {
+    console.log(`check-advisories: skipped ${what} — ${why}`);
+    return;
+  }
+  failed = true;
+  console.error(
+    `check-advisories: FAILED — ${what} did not run, and this run requires it ` +
+      `(--require or PM_REQUIRE_AUDIT=1): ${why}`,
+  );
 }
 
 /** Every locked version of every crate, so a duplicate name is not a miss. */

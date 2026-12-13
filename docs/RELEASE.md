@@ -113,8 +113,17 @@ The position, decided by the owner on 2026-11-16:
 2. **Green local gate** — run the complete check locally:
 
    ```bash
-   npm run verify        # hook + signing-key + version + android checks, biome, token-lint, dead code, tsc, JS + Rust tests, clippy, fmt, build
+   npm run verify:release
    ```
+
+   That is `npm run verify` with the advisory audit **required**: the gate's
+   full chain (hook + signing-key + version + android checks, advisories, biome,
+   token-lint, dead code, tsc, JS + Rust tests, clippy, fmt, build), and
+   `check-advisories` fails instead of skipping when `npm` or `cargo-audit` is
+   missing. A release must not be handed over from a machine that reported a
+   green gate without auditing anything. `npm run verify` alone keeps the skip,
+   so a fresh clone can still push. Install the tool with
+   `cargo install cargo-audit --locked`.
 
 3. **Bump the version in all three places** — they must agree:
    - `package.json` → `version`
