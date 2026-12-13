@@ -7229,6 +7229,56 @@ mod tests {
         (dir, conn)
     }
 
+    /// A 0.7.0 database still opens, and its rows are still readable.
+    ///
+    /// The SQLCipher provider under this test set has already changed once:
+    /// 0.7.0 shipped `rusqlite 0.40.2` with `bundled-sqlcipher-vendored-openssl`,
+    /// and this tree is `rusqlite 0.44` with `sqlcipher-src 4.21`. The migration
+    /// tests would catch a provider that cannot decrypt, but they would report
+    /// it as a migration failure; this test states the plain property a user
+    /// cares about — the file the last release wrote opens with the documented
+    /// key, still holds schema 26, and its rows come back unchanged.
+    ///
+    /// The counts are the seed rows `src-tauri/tests/fixtures/README.md` records:
+    /// four seeded rows on a fresh baseline of 5 wallets, 7 expense and 4 income
+    /// categories.
+    #[test]
+    fn a_v0_7_0_database_opens_and_its_rows_read_back() {
+        let fixture = frozen_fixture_path("schema26_v0.7.0.db");
+        let dir = TempDir::new("sqlcipher-v0.7.0");
+        let copy = dir.db_path();
+        std::fs::copy(&fixture, &copy).expect("copy the 0.7.0 fixture");
+        let conn = open_encrypted_db(&copy, FROZEN_FIXTURE_KEY)
+            .expect("a 0.7.0 database must open on this build");
+        let stamped: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("read user_version");
+        assert_eq!(stamped, 26, "the fixture must already be current");
+        for (table, rows) in [
+            ("collections", 1),
+            ("notes", 1),
+            ("tasks", 1),
+            ("income_entries", 1),
+            ("wallets", 5),
+            ("expense_categories", 7),
+            ("income_categories", 4),
+        ] {
+            let count: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap_or_else(|error| panic!("{table} could not be read: {error}"));
+            assert_eq!(count, rows, "{table} must keep its rows");
+        }
+        let (title, body): (String, String) = conn
+            .query_row("SELECT title, content FROM notes WHERE id = 1", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .expect("the sentinel note reads back");
+        assert_eq!(title, "fixture-v26 note");
+        assert_eq!(body, "fixture-v26 body");
+    }
+
     /// What a migrated fixture must still hold, row by row.
     fn assert_frozen_fixture_survives(conn: &Connection, file: &str, version: i64) {
         let current: i64 = conn
