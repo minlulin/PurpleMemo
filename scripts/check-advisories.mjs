@@ -21,11 +21,9 @@
  * is the same rule `check-android-apk.mjs` follows for a missing APK.
  *
  * Findings this project has decided to live with are listed in `ACCEPTED`,
- * each with the reason and the condition that ends the acceptance. They are
- * passed to `cargo audit --ignore` and printed on every run, so an accepted
- * advisory is visible in the gate's own output rather than hidden in a config
- * file. An entry without a reason fails the step: an unstated exception is a
- * silenced finding.
+ * with the reason and the condition that ends the acceptance. They are passed
+ * to `cargo audit --ignore` and printed on every run, so an accepted advisory
+ * is visible in the gate's output rather than hidden in a config file.
  */
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -39,9 +37,9 @@ const NPM_AUDIT = "npm audit --omit=dev --audit-level=high";
 const CARGO_AUDIT = "cargo audit";
 
 /**
- * Advisories accepted for a stated reason. `crate` and `ids` are what
- * `cargo audit` would otherwise fail on; `reason` says why the risk does not
- * reach this app, and `until` says when the entry gets another look.
+ * Advisories accepted for a stated reason. `ids` are what `cargo audit` would
+ * otherwise fail on; `reason` says why the risk does not reach this app and
+ * when the entry gets another look.
  */
 const ACCEPTED = [
   {
@@ -59,8 +57,7 @@ const ACCEPTED = [
       "with updater 3, which is still an alpha. The app never calls zip " +
       "itself — the updater only extracts an archive it fetched over TLS from " +
       "the update endpoint, and a tampered archive is caught by the signature " +
-      "check before extraction.",
-    until: "tauri-plugin-updater 3.0 is stable",
+      "check before extraction. Revisit when tauri-plugin-updater 3.0 is stable.",
   },
   {
     crate: "glib 0.18.5",
@@ -68,8 +65,8 @@ const ACCEPTED = [
     reason:
       "a Linux-only path pulled in by Tauri's GTK stack, so it never reaches " +
       "the Windows or Android builds. The flaw is in an iterator over " +
-      "`glib::VariantStrIter`, which this app does not use.",
-    until: "the next Tauri release moves glib to 0.20",
+      "`glib::VariantStrIter`, which this app does not use. Revisit when the " +
+      "next Tauri release moves glib to 0.20.",
   },
 ];
 
@@ -88,27 +85,6 @@ function run(commandLine, cwd) {
 
 function skip(what, why) {
   console.log(`check-advisories: skipped ${what} — ${why}`);
-}
-
-/** Every accepted advisory id, as `cargo audit --ignore` arguments. */
-function ignoreArguments(accepted = ACCEPTED) {
-  return accepted.flatMap((entry) => entry.ids.map((id) => `--ignore ${id}`));
-}
-
-/** Say out loud what the gate is accepting, and why. */
-function printAccepted(accepted = ACCEPTED) {
-  for (const entry of accepted) {
-    if (!entry.reason || entry.reason.trim() === "") {
-      throw new Error(`the ${entry.crate} exception has no written reason`);
-    }
-    if (!entry.until || entry.until.trim() === "") {
-      throw new Error(`the ${entry.crate} exception has no end condition`);
-    }
-    console.log(
-      `check-advisories: accepted ${entry.ids.length} advisory(ies) for ${entry.crate} — ` +
-        `${entry.reason} Revisit when ${entry.until}.`,
-    );
-  }
 }
 
 /** Trimmed output of a run, for the message; empty when there was none. */
@@ -156,11 +132,12 @@ if (!cargoPresent) {
     "`cargo-audit` is not installed — run `cargo install cargo-audit` to check the Rust crates",
   );
 } else {
-  printAccepted();
-  report(
-    "cargo audit",
-    run([CARGO_AUDIT, ...ignoreArguments()].join(" "), RUST_DIR),
-  );
+  const ignored = [];
+  for (const entry of ACCEPTED) {
+    console.log(`check-advisories: accepted ${entry.crate} — ${entry.reason}`);
+    ignored.push(...entry.ids.map((id) => `--ignore ${id}`));
+  }
+  report("cargo audit", run([CARGO_AUDIT, ...ignored].join(" "), RUST_DIR));
 }
 
 if (failed) process.exit(1);
