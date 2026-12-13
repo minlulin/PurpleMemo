@@ -21,7 +21,7 @@ import { useT } from "../components/useTranslation.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import type { PageKey } from "../lib/navigation.ts";
 
-export const SECONDARY_PAGES: {
+const SECONDARY_PAGES: {
   key: PageKey;
   label: MessageKey;
   blurb: MessageKey;

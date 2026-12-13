@@ -165,7 +165,7 @@ fn lock_conn(state: &AppState) -> CmdResult<ConnGuard<'_>> {
 /// Desktop-role commands refuse on mobile. The handler list is shared
 /// across platforms, so without this the phone's webview could invoke the
 /// desktop's parts — host a pairing window, export the database key —
-/// export the database key — none of which exist in the phone's role
+/// none of which exist in the phone's role
 /// (docs/ANDROID_DESIGN.md). The refusal lives at the command boundary,
 /// not in the UI, so no page needs to know it is there.
 #[cfg(mobile)]
