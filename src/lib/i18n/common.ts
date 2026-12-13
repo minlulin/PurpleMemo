@@ -16,6 +16,7 @@ export const enCommon = {
   "common.back": "Back",
   "common.wait": "Wait…",
   "common.checking": "Checking…",
+  "common.loading": "Loading…",
   "common.dismiss": "Dismiss",
   "common.dismissNotification": "Dismiss notification",
   "common.deleteWhat": "Delete {what}",

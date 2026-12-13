@@ -7,6 +7,8 @@
 // busy live region defers its own announcement, which would have silently
 // swallowed the "Loading…" below.
 
+import { useT } from "./useTranslation.ts";
+
 export type SkeletonVariant = "text" | "icon" | "card";
 export type SkeletonWidth = "full" | "short";
 
@@ -31,6 +33,7 @@ export function Skeleton({
   count = 1,
   className,
 }: SkeletonProps) {
+  const t = useT();
   const total = Math.max(1, count);
   // The index only shapes the data (class + identity); the key itself comes
   // from `id`, so the array-index rule stays satisfied without a suppression.
@@ -53,7 +56,7 @@ export function Skeleton({
       {/* Outside the busy block so it announces straight away rather than
           being held back until the region settles. */}
       <span className="visually-hidden" role="status">
-        Loading…
+        {t("common.loading")}
       </span>
       <span
         className={`skeleton-stack ${className ?? ""}`.trim()}

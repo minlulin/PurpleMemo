@@ -18,6 +18,7 @@ export const myCommon: Record<keyof typeof enCommon, string> = {
   "common.back": "နောက်သို့",
   "common.wait": "စောင့်ပါ…",
   "common.checking": "စစ်ဆေးနေသည်…",
+  "common.loading": "ရယူနေသည်…",
   "common.dismiss": "ပိတ်မည်",
   "common.dismissNotification": "အသိပေးချက်ကို ပိတ်မည်",
   "common.deleteWhat": "{what} ကို ဖျက်မည်",
