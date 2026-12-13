@@ -21,11 +21,23 @@
  * is the same rule `check-android-apk.mjs` follows for a missing APK.
  *
  * Findings this project has decided to live with are listed in `ACCEPTED`,
- * with the reason and the condition that ends the acceptance. They are passed
- * to `cargo audit --ignore` and printed on every run, so an accepted advisory
- * is visible in the gate's output rather than hidden in a config file.
+ * with the reason and the condition that ends the acceptance, and printed on
+ * every run, so an accepted advisory is visible in the gate's output rather
+ * than hidden in a config file.
+ *
+ * An acceptance expires in two ways, and both fail the gate naming the entry:
+ *
+ *   - the crate version in the entry no longer matches `Cargo.lock`, so the
+ *     thing that was reviewed is no longer what builds; or
+ *   - `cargo audit` no longer reports one of the entry's ids, so the toxic
+ *     finding is gone and the exception is now just a hole.
+ *
+ * `cargo audit` therefore runs WITHOUT `--ignore`: the gate reads what it
+ * reports and decides which findings are accepted, which is what makes a
+ * stale entry detectable at all.
  */
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -37,13 +49,15 @@ const NPM_AUDIT = "npm audit --omit=dev --audit-level=high";
 const CARGO_AUDIT = "cargo audit";
 
 /**
- * Advisories accepted for a stated reason. `ids` are what `cargo audit` would
- * otherwise fail on; `reason` says why the risk does not reach this app and
- * when the entry gets another look.
+ * Advisories accepted for a stated reason. `crate` and `version` name what the
+ * decision was made against — the version `Cargo.lock` must still hold; `ids`
+ * are the findings it covers; `reason` says why the risk does not reach this
+ * app and when the entry gets another look.
  */
 const ACCEPTED = [
   {
-    crate: "zip 4.6.1",
+    crate: "zip",
+    version: "4.6.1",
     ids: [
       "RUSTSEC-2026-0367",
       "RUSTSEC-2026-0368",
@@ -60,7 +74,8 @@ const ACCEPTED = [
       "check before extraction. Revisit when tauri-plugin-updater 3.0 is stable.",
   },
   {
-    crate: "glib 0.18.5",
+    crate: "glib",
+    version: "0.18.5",
     ids: ["RUSTSEC-2024-0429"],
     reason:
       "a Linux-only path pulled in by Tauri's GTK stack, so it never reaches " +
@@ -85,6 +100,41 @@ function run(commandLine, cwd) {
 
 function skip(what, why) {
   console.log(`check-advisories: skipped ${what} — ${why}`);
+}
+
+/** Every locked version of every crate, so a duplicate name is not a miss. */
+function lockedVersions() {
+  const lock = readFileSync(join(RUST_DIR, "Cargo.lock"), "utf8");
+  const versions = new Map();
+  for (const block of lock.split("[[package]]")) {
+    const name = /^name = "(.+)"$/m.exec(block)?.[1];
+    const version = /^version = "(.+)"$/m.exec(block)?.[1];
+    if (!name || !version) continue;
+    versions.set(name, [...(versions.get(name) ?? []), version]);
+  }
+  return versions;
+}
+
+/**
+ * The `{ id, crate, warning }` of each advisory in `cargo audit` output. The
+ * plain-text report is one `Crate:`/`Version:`/`ID:` block per finding,
+ * blank-line separated. A block carrying `Warning:` is an unmaintained, unsound
+ * or yanked crate: printed, never blocking, the policy this gate started with.
+ * Blocks without an `ID:` are yanked-crate warnings and carry no advisory.
+ */
+function reportedFindings(text) {
+  return text.split(/\r?\n\s*\r?\n/).flatMap((block) => {
+    const id = /^ID:\s*(\S+)/m.exec(block)?.[1];
+    const crate = /^Crate:\s*(\S+)/m.exec(block)?.[1];
+    if (!id || !crate) return [];
+    return [{ id, crate, warning: /^Warning:/m.test(block) }];
+  });
+}
+
+/** A finding the gate will not pass, named so the reader knows what to edit. */
+function failEntry(reason) {
+  failed = true;
+  console.error(`check-advisories: FAILED — ${reason}`);
 }
 
 /** Trimmed output of a run, for the message; empty when there was none. */
@@ -132,12 +182,54 @@ if (!cargoPresent) {
     "`cargo-audit` is not installed — run `cargo install cargo-audit` to check the Rust crates",
   );
 } else {
-  const ignored = [];
-  for (const entry of ACCEPTED) {
-    console.log(`check-advisories: accepted ${entry.crate} — ${entry.reason}`);
-    ignored.push(...entry.ids.map((id) => `--ignore ${id}`));
+  const result = run(CARGO_AUDIT, RUST_DIR);
+  const text = output(result);
+  if (text !== "") console.log(text);
+  if (!/Scanning Cargo\.lock/.test(text)) {
+    failEntry("cargo audit did not scan the lockfile (see its output above)");
+  } else {
+    const reported = reportedFindings(text);
+    const accepted = new Set();
+    const locked = lockedVersions();
+    for (const entry of ACCEPTED) {
+      const versions = locked.get(entry.crate) ?? [];
+      if (!versions.includes(entry.version)) {
+        failEntry(
+          `the ${entry.crate} entry was reviewed against ${entry.version}, but ` +
+            `Cargo.lock has ${versions.join(", ") || "no such crate"}: re-check its ` +
+            `advisories, then update or remove the entry in ${fileURLToPath(import.meta.url)}`,
+        );
+        continue;
+      }
+      const missing = entry.ids.filter(
+        (id) => !reported.some((finding) => finding.id === id),
+      );
+      if (missing.length > 0) {
+        failEntry(
+          `the ${entry.crate} entry lists ${missing.join(", ")}, which cargo audit ` +
+            `no longer reports: the finding is gone, so remove ` +
+            `${missing.length === 1 ? "it" : "those ids"} from ACCEPTED`,
+        );
+        continue;
+      }
+      for (const id of entry.ids) accepted.add(id);
+      console.log(
+        `check-advisories: accepted ${entry.crate} ${entry.version} — ${entry.reason}`,
+      );
+    }
+    const blocked = reported.filter(
+      (finding) => !finding.warning && !accepted.has(finding.id),
+    );
+    if (blocked.length > 0) {
+      failEntry(
+        `${blocked.length} reported advisory(ies) are not accepted: ` +
+          `${blocked.map((finding) => `${finding.id} (${finding.crate})`).join(", ")}. ` +
+          "Update the pinned version or add a written entry to ACCEPTED.",
+      );
+    } else if (!failed) {
+      console.log("check-advisories: cargo audit OK");
+    }
   }
-  report("cargo audit", run([CARGO_AUDIT, ...ignored].join(" "), RUST_DIR));
 }
 
 if (failed) process.exit(1);
