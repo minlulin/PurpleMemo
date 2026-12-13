@@ -333,7 +333,9 @@ export function EntryCompose({
         toast.success(t("budget.added"), {
           label: t("common.undo"),
           run: () => {
-            void budgetRepo.deleteExpenseEntry(id).catch(() => undefined);
+            void budgetRepo
+              .deleteExpenseEntry(id)
+              .catch(() => toast.error(t("common.somethingWentWrong")));
           },
         });
       }

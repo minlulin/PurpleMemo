@@ -11,6 +11,8 @@
 // — is a raw date. `{formatDate(locale, note.updated_at)}` is a call and
 // passes, and attributes (`value={form.date}`, `key={cell.date}`) are not text
 // and are not scanned.
+// Translated `date: value` parameters are scanned as well, because they become
+// user-facing text even though they are not JSX text expressions themselves.
 
 import { strict as assert } from "node:assert";
 import { readdirSync, readFileSync } from "node:fs";
@@ -27,11 +29,12 @@ const DATE_FIELDS = [
   "entry_date",
   "created_at",
   "updated_at",
+  "next_due_date",
 ];
 
 /** `>{note.updated_at}` — a date field rendered as page text. */
 const RAW_DATE = new RegExp(
-  `>\\{\\s*[A-Za-z_$][\\w$]*\\.(?:${DATE_FIELDS.join("|")})\\s*\\}`,
+  `(?:>\\{\\s*[A-Za-z_$][\\w$]*\\.(?:${DATE_FIELDS.join("|")})\\s*\\}|\\bdate:\\s*[A-Za-z_$][\\w$]*\\.(?:${DATE_FIELDS.join("|")})\\b)`,
 );
 
 function tsxFiles(dir: string): string[] {
@@ -77,6 +80,13 @@ test("the scanner catches the shape it exists for", () => {
   ]);
   assert.deepEqual(
     rawDates("<span>{formatDate(locale, note.updated_at)}</span>"),
+    [],
+  );
+  assert.deepEqual(rawDates('t("tasks.due", { date: task.due_date })'), [
+    "date: task.due_date",
+  ]);
+  assert.deepEqual(
+    rawDates('t("tasks.due", { date: formatDate(locale, task.due_date) })'),
     [],
   );
   assert.deepEqual(rawDates("<input value={form.date} />"), []);

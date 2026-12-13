@@ -405,6 +405,7 @@ interface NotesPageProps {
 
 export default function NotesPage(p: NotesPageProps) {
   const t = useT();
+  const toast = useToast();
   const locale = useLocale();
   const [collections, setCollections] = useState<CollectionRow[]>([]);
   const [activeCollection, setActiveCollection] = useState<number | "all">(
@@ -507,6 +508,24 @@ export default function NotesPage(p: NotesPageProps) {
   const viewModeChosenRef = useRef(false);
   const collectionsChosenRef = useRef(false);
 
+  const persistViewMode = useCallback(
+    (mode: NotesViewMode): void => {
+      void settingsRepo
+        .setNotesViewMode(mode)
+        .catch(() => toast.error(t("common.somethingWentWrong")));
+    },
+    [t, toast],
+  );
+
+  const persistCollectionsCollapsed = useCallback(
+    (collapsed: boolean): void => {
+      void settingsRepo
+        .setNotesCollectionsCollapsed(collapsed)
+        .catch(() => toast.error(t("common.somethingWentWrong")));
+    },
+    [t, toast],
+  );
+
   /**
    * Load the two Notes-page view preferences once on mount. A missing or
    * malformed stored value falls back inside `settingsRepo` (split /
@@ -545,7 +564,7 @@ export default function NotesPage(p: NotesPageProps) {
     // undo this choice (K9).
     viewModeChosenRef.current = true;
     setViewMode(mode);
-    void settingsRepo.setNotesViewMode(mode).catch(() => undefined);
+    persistViewMode(mode);
   }
 
   function changeCollectionsCollapsed(collapsed: boolean): void {
@@ -553,9 +572,7 @@ export default function NotesPage(p: NotesPageProps) {
     // sets, so the read may still land the other one.
     collectionsChosenRef.current = true;
     setCollectionsCollapsed(collapsed);
-    void settingsRepo
-      .setNotesCollectionsCollapsed(collapsed)
-      .catch(() => undefined);
+    persistCollectionsCollapsed(collapsed);
   }
 
   /** The page root: scopes the Ctrl+E listener to keystrokes inside it. */
@@ -589,11 +606,11 @@ export default function NotesPage(p: NotesPageProps) {
       // (K9): Ctrl+E can land while the preference read is still in flight.
       viewModeChosenRef.current = true;
       setViewMode(next);
-      void settingsRepo.setNotesViewMode(next).catch(() => undefined);
+      persistViewMode(next);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, viewMode]);
+  }, [persistViewMode, selectedId, viewMode]);
 
   /**
    * Arrive at one exact note.
@@ -782,8 +799,6 @@ export default function NotesPage(p: NotesPageProps) {
       ),
     [selected, editorNoteId, title, content, tags, noteCollection, collections],
   );
-  const toast = useToast();
-
   useEffect(() => {
     if (selected && selected.id !== populatedIdRef.current) {
       populatedIdRef.current = selected.id;

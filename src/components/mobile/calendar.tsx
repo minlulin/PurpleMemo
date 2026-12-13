@@ -20,7 +20,7 @@ import {
   EMPTY_CALENDAR_SOURCE,
 } from "../../lib/calendar.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
-import { formatLongDate } from "../../lib/format.ts";
+import { formatDate, formatLongDate } from "../../lib/format.ts";
 import { DAY_LABEL_KEYS, monthLabel } from "../../lib/journal.ts";
 import { formatMMK } from "../../lib/money.ts";
 import { useDayRollover } from "../../lib/useDayRollover.ts";
@@ -153,9 +153,11 @@ export function CalendarScreen() {
                           title={observed === "" ? undefined : observed}
                           aria-label={
                             count === 0
-                              ? t("calendar.dayAriaEmpty", { date: cell.date })
+                              ? t("calendar.dayAriaEmpty", {
+                                  date: formatDate(locale, cell.date),
+                                })
                               : t("calendar.dayAria", {
-                                  date: cell.date,
+                                  date: formatDate(locale, cell.date),
                                   count,
                                 })
                           }

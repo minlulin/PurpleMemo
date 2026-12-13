@@ -5,9 +5,10 @@
 // with no check-in, and says nothing else — the module never implies that a day
 // without a record was a bad day.
 
+import { formatDate } from "../lib/format.ts";
 import type { HeatmapCell } from "../lib/health.ts";
 import type { MessageKey } from "../lib/i18n.ts";
-import { useT } from "./useTranslation.ts";
+import { useLocale, useT } from "./useTranslation.ts";
 
 export function HealthHeatmap({
   rows,
@@ -18,6 +19,7 @@ export function HealthHeatmap({
   weeks: number;
 }) {
   const t = useT();
+  const locale = useLocale();
 
   return (
     <figure className="health-heatmap">
@@ -40,7 +42,7 @@ export function HealthHeatmap({
                 );
               }
               const label = t("health.heatmapDayAria", {
-                date: cell.date,
+                date: formatDate(locale, cell.date),
                 mood: t(`health.mood.${cell.mood}` as MessageKey),
               });
               return (

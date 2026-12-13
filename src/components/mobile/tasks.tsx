@@ -138,7 +138,9 @@ export function TaskCompose({ onDone }: { onDone: () => void }) {
       toast.success(t("tasks.added"), {
         label: t("common.undo"),
         run: () => {
-          void tasksRepo.deleteTask(id).catch(() => undefined);
+          void tasksRepo
+            .deleteTask(id)
+            .catch(() => toast.error(t("common.somethingWentWrong")));
         },
       });
       quick.reset();

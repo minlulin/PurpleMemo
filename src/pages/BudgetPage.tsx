@@ -2500,6 +2500,7 @@ function LimitsView() {
 /** Recurring payments: rules list, mark-paid with capped catch-up. */
 function RecurringView() {
   const t = useT();
+  const locale = useLocale();
   const [rules, setRules] = useState<RecurringPaymentRow[]>([]);
   const [expenseCats, setExpenseCats] = useState<ExpenseCategoryRow[]>([]);
   const [wallets, setWallets] = useState<WalletRow[]>([]);
@@ -2789,7 +2790,7 @@ function RecurringView() {
                   <span className="muted figure">
                     {t("budget.recurring.nextDue", {
                       amount: formatMMK(r.amount_cents),
-                      date: r.next_due_date,
+                      date: formatDate(locale, r.next_due_date),
                     })}
                   </span>
                 </div>

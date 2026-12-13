@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { loansRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
+import { formatDate } from "../../lib/format.ts";
 import { loanFormReady, loanStateKey } from "../../lib/mobileCreate.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import type { LoanDirection } from "../../lib/types.ts";
@@ -59,7 +60,9 @@ export function LoansScreen({ onCompose }: { onCompose: () => void }) {
               {" · "}
               {t(loanStateKey(loan.state))}
               {loan.due_date !== null
-                ? ` · ${t("mobile.loan.due", { date: loan.due_date })}`
+                ? ` · ${t("mobile.loan.due", {
+                    date: formatDate(locale, loan.due_date),
+                  })}`
                 : ""}
             </span>
             {loan.state !== "closed" ? (

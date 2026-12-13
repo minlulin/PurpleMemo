@@ -7,7 +7,7 @@
 // about what "today" means.
 
 import { useState } from "react";
-import { formatNumber } from "../lib/format.ts";
+import { formatDate, formatNumber } from "../lib/format.ts";
 import { goalMet, MAX_DRINK_ML, progressFraction } from "../lib/water.ts";
 import { useLocale, useT } from "./useTranslation.ts";
 
@@ -184,11 +184,11 @@ export function WaterCard({
               aria-label={
                 goalMl === null
                   ? t("water.dayAria", {
-                      date: day.date,
+                      date: formatDate(locale, day.date),
                       ml: formatNumber(locale, day.totalMl),
                     })
                   : t("water.dayAriaGoal", {
-                      date: day.date,
+                      date: formatDate(locale, day.date),
                       ml: formatNumber(locale, day.totalMl),
                       goal: formatNumber(locale, goalMl),
                     })

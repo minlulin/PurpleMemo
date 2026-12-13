@@ -17,7 +17,7 @@ import {
 } from "../../lib/android-widgets.ts";
 import { dayMoneyTotals, onThisDay } from "../../lib/dashboard.ts";
 import { localISODateTime, todayLocal } from "../../lib/dates.ts";
-import { formatLongDate } from "../../lib/format.ts";
+import { formatDate, formatLongDate } from "../../lib/format.ts";
 import { recordedBalanceCents } from "../../lib/mobileBudget.ts";
 import { pinnedNotes, urgentTasks } from "../../lib/mobileDashboard.ts";
 import { formatMMK } from "../../lib/money.ts";
@@ -358,7 +358,9 @@ export function DashboardScreen({
                     <span className="mobile-row-meta">
                       {task.due_date < today
                         ? t("tasks.overdue")
-                        : t("tasks.due", { date: task.due_date })}
+                        : t("tasks.due", {
+                            date: formatDate(locale, task.due_date),
+                          })}
                     </span>
                   ) : null}
                 </span>

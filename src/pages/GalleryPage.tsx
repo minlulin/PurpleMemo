@@ -22,6 +22,7 @@ import {
   IconTrash,
 } from "../components/icons.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
+import { useToast } from "../components/Toast.tsx";
 import { useT } from "../components/useTranslation.ts";
 import {
   businessRepo,
@@ -67,6 +68,7 @@ function bytesUrl(bytes: Uint8Array): string {
 
 export default function GalleryPage() {
   const t = useT();
+  const toast = useToast();
   const [photos, setPhotos] = useState<PhotoRow[]>([]);
   /** Grid object URLs — one small thumbnail per photo. */
   const [thumbs, setThumbs] = useState<Map<number, string>>(new Map());
@@ -100,6 +102,24 @@ export default function GalleryPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const thumbWriteNoticeRef = useRef(false);
+
+  const saveThumb = useCallback(
+    async (photoId: number, thumb: Uint8Array): Promise<void> => {
+      try {
+        await galleryRepo.saveThumb(photoId, thumb);
+      } catch {
+        // A thumbnail is derived cache data, so the photo remains saved and
+        // usable. The failed cache write is still user-believed state and must
+        // not disappear without a notice.
+        if (!thumbWriteNoticeRef.current) {
+          thumbWriteNoticeRef.current = true;
+          toast.error(t("common.somethingWentWrong"));
+        }
+      }
+    },
+    [t, toast],
+  );
 
   const reload = useCallback(async () => {
     try {
@@ -144,16 +164,21 @@ export default function GalleryPage() {
    * phase — and photos restored from a backup, which deliberately carry no
    * thumbnails — pay that cost once.
    */
-  const thumbBytesFor = useCallback(async (photo: PhotoRow) => {
-    const stored = await galleryRepo.readThumbBytes(photo.id).catch(() => null);
-    if (stored && stored.length > 0) return stored;
-    const bytes = await galleryRepo.readPhotoBytes(photo.id);
-    if (!bytes) throw new Error(`Photo ${photo.id} could not be read.`);
-    const thumb = await makeThumbnail(bytes);
-    // Best effort: a failed write costs a regeneration later, never a tile.
-    await galleryRepo.saveThumb(photo.id, thumb).catch(() => undefined);
-    return thumb;
-  }, []);
+  const thumbBytesFor = useCallback(
+    async (photo: PhotoRow) => {
+      const stored = await galleryRepo
+        .readThumbBytes(photo.id)
+        .catch(() => null);
+      if (stored && stored.length > 0) return stored;
+      const bytes = await galleryRepo.readPhotoBytes(photo.id);
+      if (!bytes) throw new Error(`Photo ${photo.id} could not be read.`);
+      const thumb = await makeThumbnail(bytes);
+      // Best effort: a failed write costs a regeneration later, never a tile.
+      await saveThumb(photo.id, thumb);
+      return thumb;
+    },
+    [saveThumb],
+  );
 
   const loadThumbs = useCallback(
     async (list: PhotoRow[], isCancelled?: () => boolean) => {
@@ -254,7 +279,7 @@ export default function GalleryPage() {
         // not have shown it either) — the photo itself is saved either way.
         const thumb = await makeThumbnail(bytes).catch(() => null);
         if (thumb) {
-          await galleryRepo.saveThumb(id, thumb).catch(() => undefined);
+          await saveThumb(id, thumb);
         }
       }
       // One reload path for both the list and the thumbnails: a just-saved
