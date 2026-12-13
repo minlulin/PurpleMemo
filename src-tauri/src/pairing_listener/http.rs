@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value as JsonValue};
 
-use super::frame::encode_frame;
+use super::frame::{encode_frame, frame_unchecked};
 use super::routes;
 use super::routes::common::{active_pin, admit};
 use super::{Gate, RefusalReply, Shared, FRAME_HEADER_BYTES, MAX_FRAME_BYTES};
@@ -390,8 +390,10 @@ fn handle(mut stream: TcpStream, gate: &Gate) {
                     status: 500,
                     attempts_left: None,
                 };
-                let framed = encode_frame(&refusal.body().to_string())
-                    .expect("a refusal body is far under the frame cap");
+                // The refusal is this side's own fixed struct, so it is framed
+                // without the peer's size rule: a panic here would abort the
+                // whole app on a live pairing socket (review #29).
+                let framed = frame_unchecked(refusal.body().to_string().as_bytes());
                 (refusal.status, framed)
             }
         },
