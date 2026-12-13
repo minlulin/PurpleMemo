@@ -84,22 +84,6 @@ const ALLOWED_TEXT = new Set([
   "purplememo-pair://v1?…",
 ]);
 
-/**
- * A file that must keep a literal somewhere, with the reason. An entry is a
- * promise that the string never reaches a screen — or that it reaches one
- * through a component that translates it.
- */
-const FILE_ALLOWLIST = new Map<string, string>([
-  [
-    "components/MarkdownLink.tsx",
-    "renders user-supplied note links; its own labels come from the catalogue",
-  ],
-  [
-    "components/mobile/common.tsx",
-    "renders load errors that the repo already turned into text",
-  ],
-]);
-
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -188,7 +172,6 @@ test("no component or page writes English into JSX", () => {
   const offenders: string[] = [];
   for (const file of tsxFiles(SRC)) {
     const rel = relative(SRC, file).split(sep).join("/");
-    if (FILE_ALLOWLIST.has(rel)) continue;
     const lines = stripComments(readFileSync(file, "utf8")).split(/\r?\n/);
     for (const [index, line] of lines.entries()) {
       const where = `${rel}:${index + 1}`;
@@ -206,13 +189,4 @@ test("no component or page writes English into JSX", () => {
     [],
     "screen text must come from the catalogue through t(...), not from a literal",
   );
-});
-
-test("the allowlist names a file that still exists and still needs it", () => {
-  for (const rel of FILE_ALLOWLIST.keys()) {
-    const exists = tsxFiles(SRC).some(
-      (file) => relative(SRC, file).split(sep).join("/") === rel,
-    );
-    assert.ok(exists, `${rel} is on the allowlist but does not exist`);
-  }
 });
