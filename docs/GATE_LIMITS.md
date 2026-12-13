@@ -19,9 +19,11 @@ cover something, and keep the reason beside it.
   A source-shape test proves a pattern exists; it never proves the component
   behaves.
 - **No runtime accessibility check.** `contrast.test.ts` checks colour pairs
-  statically. Nothing measures heading order, focus visibility, `document.title`
-  or screen-reader output while the app runs, and no stylesheet has a
-  `forced-colors` block: Windows High Contrast Mode shows the normal palette.
+  statically. Nothing measures heading order, focus visibility or screen-reader
+  output while the app runs. The route heading and the window title are set in
+  `App.tsx`, and `app.css` has a `@media (forced-colors: active)` block, but no
+  test runs either in a real browser; Windows High Contrast Mode is checked by
+  eye when someone remembers.
 
 ## Dependencies
 

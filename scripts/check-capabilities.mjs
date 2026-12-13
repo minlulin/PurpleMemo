@@ -22,6 +22,8 @@ const PINNED = [
     platforms: ["linux", "windows", "macOS"],
     permissions: [
       "core:default",
+      // The window title names the open page; `setTitle` needs this one.
+      "core:window:allow-set-title",
       "updater:default",
       "notification:default",
       "dialog:default",

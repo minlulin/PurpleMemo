@@ -849,9 +849,20 @@ function AppShell() {
   // The window title names the screen (review #30): the shell has one h1 and a
   // sidebar, but the OS window and the browser tab offered only "Purple Memo".
   const pageLabel = t(sectionLabel(page));
+  const windowTitle =
+    unlocked && resetAttempt === null
+      ? `${pageLabel} — Purple Memo`
+      : "Purple Memo";
   useEffect(() => {
-    document.title = `${pageLabel} — Purple Memo`;
-  }, [pageLabel]);
+    document.title = windowTitle;
+    // `document.title` does not move a Tauri window: the native title is the
+    // one in the taskbar, and it needs `setTitle` (checked in the running app,
+    // 2026-12-13). Mobile has no title bar, so the webview document is enough.
+    if (isAndroidPlatform()) return;
+    void import("@tauri-apps/api/window")
+      .then(({ getCurrentWindow }) => getCurrentWindow().setTitle(windowTitle))
+      .catch(() => undefined);
+  }, [windowTitle]);
   const notificationsBlocked = t("shell.notificationsBlocked");
   const listenerStopFailed = t("shell.listenerStopFailed");
   const [captureOpen, setCaptureOpen] = useState(false);

@@ -5,6 +5,7 @@
   "platforms": ["linux", "windows", "macOS"],
   "permissions": [
     "core:default",
+    "core:window:allow-set-title",
     "updater:default",
     "notification:default",
     "dialog:default",
