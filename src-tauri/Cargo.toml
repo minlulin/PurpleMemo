@@ -14,6 +14,17 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Known duplicated crates (review #33) — all transitive, none of them wrong:
+#   sha2 0.10 + 0.11   wry 0.57 pins `sha2 = "0.10"`, so the dedupe waits for
+#                      the Tauri/wry bump; `cargo update -p sha2@0.10.9 --precise
+#                      0.11.0` is refused by that constraint today.
+#   getrandom 0.2/0.3/0.4   ring (rustls) still builds on 0.2, tauri on 0.3, ours
+#                      is 0.4. Each major is a different API, not a stale pin.
+#   jni 0.21 + 0.22    tauri and tao pin 0.21, our Android seam uses 0.22.
+#   windows-sys 0.45/0.52/0.60/0.61   one per dependent's minor, plus ring's 0.52
+#                      on the Windows target.
+# Re-check these after any Tauri minor bump (`cargo tree -d`). Writing them down
+# beats a silent `cargo update` that changes three crates at once.
 # `tray-icon` is opt-in in Tauri 2 (not a default feature): it gates
 # `tauri::tray` itself. One-line manifest change for the close-to-tray plan.
 tauri = { version = "2.12.7", features = ["tray-icon"] }
