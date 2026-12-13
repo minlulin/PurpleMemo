@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { notesRepo, settingsRepo } from "../../data/app.ts";
+import { formatDateTime } from "../../lib/format.ts";
 import { wikiLinksToMarkdown } from "../../lib/noteLinks.ts";
 import { pickerPrompts, seedContent } from "../../lib/templates.ts";
 import { DocumentPagesCard } from "../DocumentPagesCard.tsx";
@@ -14,7 +15,7 @@ import {
   markdownComponents,
   markdownUrlTransform,
 } from "../MarkdownLink.tsx";
-import { useT } from "../useTranslation.ts";
+import { useLocale, useT } from "../useTranslation.ts";
 import { VoiceNoteCard } from "../VoiceNoteCard.tsx";
 import {
   useWikiLinkClick,
@@ -26,6 +27,7 @@ import { LoadMessage, useLoad } from "./common.tsx";
 
 export function NotesScreen({ onCompose }: { onCompose: () => void }) {
   const t = useT();
+  const locale = useLocale();
   const load = useCallback(() => notesRepo.listNotes({ limit: 100 }), []);
   const { data, failed, reload } = useLoad(load);
 
@@ -50,7 +52,9 @@ export function NotesScreen({ onCompose }: { onCompose: () => void }) {
             <p className="mobile-card-body">
               {note.content.trim() === "" ? t("notes.noExcerpt") : note.content}
             </p>
-            <p className="mobile-card-meta">{note.updated_at}</p>
+            <p className="mobile-card-meta">
+              {formatDateTime(locale, note.updated_at)}
+            </p>
           </li>
         ))}
       </ul>
@@ -185,6 +189,7 @@ export function NoteReaderScreen({
   onOpenNote?: (id: number) => void;
 }) {
   const t = useT();
+  const locale = useLocale();
   const load = useCallback(() => notesRepo.getNote(noteId), [noteId]);
   const { data, failed, reload } = useLoad(load);
   // Wiki links (`[[Note name]]`): the same resolver as the desktop, with the
@@ -230,7 +235,9 @@ export function NoteReaderScreen({
           <h2 className="mobile-reader-title">
             {data.title.trim() === "" ? t("notes.untitled") : data.title}
           </h2>
-          <p className="mobile-card-meta">{data.updated_at}</p>
+          <p className="mobile-card-meta">
+            {formatDateTime(locale, data.updated_at)}
+          </p>
           {data.content.trim() === "" ? (
             <EmptyState>{t("mobile.noteReader.empty")}</EmptyState>
           ) : (

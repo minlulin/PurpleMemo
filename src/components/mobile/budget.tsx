@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { budgetRepo } from "../../data/app.ts";
 import { targetStatuses, type WalletEntryRow } from "../../lib/budget.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
+import { formatDate } from "../../lib/format.ts";
 import { entryFormReady } from "../../lib/mobileBudget.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import { EmptyState } from "../EmptyState.tsx";
@@ -231,7 +232,9 @@ export function BudgetScreen({
                       {formatMMK(entry.amount_cents, locale)}
                     </span>
                   </span>
-                  <span className="mobile-card-meta">{entry.entry_date}</span>
+                  <span className="mobile-card-meta">
+                    {formatDate(locale, entry.entry_date)}
+                  </span>
                 </li>
               ))}
             </ul>

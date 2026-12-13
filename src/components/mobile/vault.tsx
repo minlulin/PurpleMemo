@@ -7,10 +7,11 @@ import {
   copySensitive,
   isAndroidPlatform,
 } from "../../lib/android-reminders.ts";
+import { formatDateTime } from "../../lib/format.ts";
 import type { VaultItemRow } from "../../lib/types.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
-import { useT } from "../useTranslation.ts";
+import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
 
 type VaultPhase = "loading" | "error" | "unset" | "locked" | "open";
@@ -31,6 +32,7 @@ const VAULT_CLIPBOARD_SECONDS = 30;
  */
 export function VaultScreen() {
   const t = useT();
+  const locale = useLocale();
   const [phase, setPhase] = useState<VaultPhase>("loading");
   const [items, setItems] = useState<
     Omit<VaultItemRow, "ciphertext" | "salt" | "iv">[]
@@ -192,7 +194,9 @@ export function VaultScreen() {
               {items.map((item) => (
                 <li key={item.id} className="mobile-card">
                   <span className="mobile-card-title">{item.title}</span>
-                  <span className="mobile-card-meta">{item.updated_at}</span>
+                  <span className="mobile-card-meta">
+                    {formatDateTime(locale, item.updated_at)}
+                  </span>
                 </li>
               ))}
             </ul>
