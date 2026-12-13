@@ -1,25 +1,21 @@
 #!/usr/bin/env node
 /**
  * Token lint: fails the build when hex colors,
- * rgb()/hsl() literals or hardcoded px values appear in `src/` or in
- * `index.html`, outside the files `EXEMPT_FILES` names. Design values belong
- * in tokens only.
+ * rgb()/hsl() literals or hardcoded px values appear anywhere in `src/`,
+ * outside the files `EXEMPT_FILES` names. Design values belong in tokens only.
+ * `index.html` is outside the scan by decision: its two `<meta name="theme-color">`
+ * values must be literal, because the browser reads them before any stylesheet
+ * and they cannot hold a `var()`. They mirror the light and dark surfaces.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
-// `index.html` is scanned too: it sat outside the lint while its own docstring
-// claimed "anywhere", and two hex values hid there (review #31).
-const SCAN_ROOTS = ["src", "index.html"];
+const SCAN_ROOTS = ["src"];
 // tokens.css holds the design values; tokens.test.ts asserts on those
 // exact values — both belong to the token domain.
-// index.html is exempt by decision: `<meta name="theme-color">` takes a literal
-// colour, because the browser reads it before any stylesheet and it cannot hold
-// a `var()`. Those two values mirror the light and dark surfaces in tokens.css.
 const EXEMPT_FILES = new Set([
   "src/styles/tokens.css",
   "src/styles/tokens.test.ts",
-  "index.html",
 ]);
 const EXTENSIONS = new Set([".css", ".html", ".ts", ".tsx"]);
 
@@ -42,10 +38,7 @@ function collectFiles(dir, files = []) {
 }
 
 const violations = [];
-// A root may be a directory or one file (`index.html`).
-const scanned = SCAN_ROOTS.flatMap((root) =>
-  EXTENSIONS.has(extname(root)) ? [root] : collectFiles(root),
-);
+const scanned = SCAN_ROOTS.flatMap((root) => collectFiles(root));
 
 for (const file of scanned) {
   const normalized = file.replaceAll("\\", "/");

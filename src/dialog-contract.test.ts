@@ -50,19 +50,14 @@ test("every literal dialog label names an element in the same file", () => {
   assert.deepEqual(problems, []);
 });
 
-test("a computed dialog label comes from useId and a rendered id", () => {
+test("a computed dialog label is the id the heading renders", () => {
   const problems = tsxFiles(SRC).flatMap((file) => {
     const source = readFileSync(file, "utf8");
     const rel = relative(SRC, file).split(sep).join("/");
-    if (!/labelledBy=\{\w+\}/.test(source)) return [];
-    // The id must be generated, and the element it names must render it.
-    const problems: string[] = [];
-    if (!/useId\(\)/.test(source)) {
-      problems.push(`${rel}: a computed labelledBy needs useId()`);
-    }
-    const ids = [...source.matchAll(/id=\{(\w+)\}/g)].map((m) => m[1]);
-    if (ids.length === 0) problems.push(`${rel}: computed label has no id={…}`);
-    return problems;
+    return [...source.matchAll(/labelledBy=\{(\w+)\}/g)]
+      .map((match) => match[1])
+      .filter((name) => !new RegExp(`id=\\{${name}\\}`).test(source))
+      .map((name) => `${rel}: labelledBy={${name}} names no id={${name}}`);
   });
   assert.deepEqual(problems, []);
 });
