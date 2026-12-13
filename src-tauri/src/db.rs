@@ -1351,11 +1351,8 @@ pub fn query_rows(
                 .to_string(),
         );
     }
-    let columns: Vec<String> = stmt
-        .column_names()
-        .iter()
-        .map(|name| (*name).to_string())
-        .collect();
+    // rusqlite 0.44 hands back the names as an iterator, not a slice.
+    let columns: Vec<String> = stmt.column_names().map(str::to_string).collect();
     let mut rows = stmt
         .query(rusqlite::params_from_iter(params.iter()))
         .map_err(|e| format!("query failed: {e}"))?;
