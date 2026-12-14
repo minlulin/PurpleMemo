@@ -1,8 +1,40 @@
-# Purple Memo 0.7.0
+# Purple Memo 0.8.0
 
-> These notes describe 0.7.0, the work on `dev` after the published
-> 0.6.0. The database stays at schema v26 — this release changes no
+> These notes describe 0.8.0, the work on `dev` after the published
+> 0.7.0. The database stays at schema v26 — this release changes no
 > schema and migrates nothing.
+
+## New in 0.8.0
+
+### The keyboard does more
+
+- **Move between sections** with `Ctrl+1` to `Ctrl+7`, and open Settings
+  with `Ctrl+,`. `Ctrl+[` and `Ctrl+]` step back and forward.
+- **Start something new** with `Ctrl+N` (note), `Ctrl+Shift+T` (task),
+  `Ctrl+Shift+E` (expense) and `Ctrl+Shift+J` (today's journal).
+  `Ctrl+K` opens search and `Ctrl+Shift+M` captures from anywhere.
+- **Walk a list** with `↑`/`↓` or `j`/`k`, open the row with `Enter`,
+  select a task or shopping item with `Space`, and delete with `Delete` —
+  which asks first and moves the row to Trash. This works in Notes,
+  Tasks, Shopping and Contacts.
+- **Write faster**: `Ctrl+S` saves, `Ctrl+P` shows or hides the preview,
+  `Ctrl+B` is bold, `Ctrl+I` is italic, and `Ctrl+Shift+L` inserts a
+  link. In Notes, `Ctrl+E` switches between writing and reading.
+- Press `?` to see every shortcut in one list. A shortcut never fires
+  while you are typing, and never behind an open dialog.
+
+### Fixes and hardening
+
+- Dates show in one format on every screen, and a stored date that
+  cannot be read shows nothing instead of a wrong day.
+- A draft that stops saving says so, instead of losing the words
+  silently.
+- Every desktop page now names itself in the window title and keeps a
+  readable heading in High Contrast mode.
+- The build gate checks more of what a release depends on: the signing
+  key, the dependency advisory list with an expiry for each accepted
+  entry, the generated Android manifest, screen text lookups, and the
+  test suite's own logs kept out of a real install.
 
 ## New in 0.7.0
 

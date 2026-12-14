@@ -214,8 +214,8 @@ The position, decided by the owner on 2026-11-16:
 
    ```bash
    node scripts/make-latest-json.mjs \
-     --version 0.6.0 \
-     --asset "src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe" \
+     --version 0.8.0 \
+     --asset "src-tauri/target/release/bundle/nsis/Purple Memo_0.8.0_x64-setup.exe" \
      --notes-file RELEASE_NOTES.md
    ```
 
@@ -236,11 +236,11 @@ The position, decided by the owner on 2026-11-16:
 8. **Publish** — with the GitHub CLI, or the web UI:
 
    ```bash
-   gh release create v0.6.0 \
-     --title "Purple Memo 0.6.0" \
+   gh release create v0.8.0 \
+     --title "Purple Memo 0.8.0" \
      --notes-file RELEASE_NOTES.md \
-     "src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe" \
-     "src-tauri/target/release/bundle/nsis/Purple Memo_0.6.0_x64-setup.exe.sig" \
+     "src-tauri/target/release/bundle/nsis/Purple Memo_0.8.0_x64-setup.exe" \
+     "src-tauri/target/release/bundle/nsis/Purple Memo_0.8.0_x64-setup.exe.sig" \
      "src-tauri/target/release/bundle/nsis/latest.json" \
      "src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
    ```
