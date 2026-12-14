@@ -400,7 +400,7 @@ export function validateTrashPayload(
       candidate === null ||
       Array.isArray(candidate)
     ) {
-      throw new Error("Backup contains an invalid Trash row.");
+      throw new RefusalError("refusal.backupTrashRow");
     }
     const row = candidate as Row;
     if (
@@ -412,7 +412,7 @@ export function validateTrashPayload(
       typeof row.deleted_at !== "string" ||
       !/^\d{4}-\d{2}-\d{2}$/.test(row.deleted_at)
     ) {
-      throw new Error("Backup contains an invalid Trash row.");
+      throw new RefusalError("refusal.backupTrashRow");
     }
     const type = row.entity_type as TrashEntityType;
     const entityId = Number(row.entity_id);
@@ -430,20 +430,16 @@ export function validateTrashPayload(
           !(column in snapshot.entity),
       )
     ) {
-      throw new Error("Backup contains an incomplete Trash snapshot.");
+      throw new RefusalError("refusal.backupTrashSnapshot");
     }
     if (
       type !== "contact" &&
       (snapshot.channels.length || snapshot.tags.length)
     ) {
-      throw new Error(
-        "Backup contains contact data on a non-contact Trash item.",
-      );
+      throw new RefusalError("refusal.backupTrashForeign");
     }
     if (type !== "note" && type !== "memory" && snapshot.photoRefs.length) {
-      throw new Error(
-        "Backup contains photo references on an unsupported Trash item.",
-      );
+      throw new RefusalError("refusal.backupTrashForeign");
     }
     for (const ref of snapshot.photoRefs) {
       if (
@@ -452,18 +448,14 @@ export function validateTrashPayload(
         ref.entity_type !== type ||
         ref.entity_id !== entityId
       ) {
-        throw new Error("Backup contains an invalid Trash photo reference.");
+        throw new RefusalError("refusal.backupTrashPhoto");
       }
       if (context.photoIds && !context.photoIds.has(ref.photo_id)) {
-        throw new Error(
-          "Backup contains a Trash reference to a missing photo.",
-        );
+        throw new RefusalError("refusal.backupTrashPhoto");
       }
     }
     if (!linkType(type) && snapshot.links.length) {
-      throw new Error(
-        "Backup contains relationships on a non-linkable Trash item.",
-      );
+      throw new RefusalError("refusal.backupTrashForeign");
     }
     for (const link of snapshot.links) {
       const ownsA = link.type_a === type && link.id_a === entityId;
@@ -478,7 +470,7 @@ export function validateTrashPayload(
         !LINKABLE_TYPES.includes(link.type_a) ||
         !LINKABLE_TYPES.includes(link.type_b)
       ) {
-        throw new Error("Backup contains an invalid Trash relationship.");
+        throw new RefusalError("refusal.backupTrashLink");
       }
       const otherType = ownsA ? link.type_b : link.type_a;
       const otherId = ownsA ? link.id_b : link.id_a;
@@ -489,9 +481,7 @@ export function validateTrashPayload(
         !otherIsLive &&
         !trashEntities.has(`${otherType}:${otherId}`)
       ) {
-        throw new Error(
-          "Backup contains a Trash relationship to an entity that is neither live nor trashed.",
-        );
+        throw new RefusalError("refusal.trashRelatedGone");
       }
     }
     for (const ref of snapshot.inboxRefs) {
@@ -502,7 +492,7 @@ export function validateTrashPayload(
         ref.converted_type !== expectedType ||
         ref.converted_id !== entityId
       ) {
-        throw new Error("Backup contains an invalid Inbox reference in Trash.");
+        throw new RefusalError("refusal.backupTrashInbox");
       }
       if (
         context.inboxRows &&
@@ -513,15 +503,13 @@ export function validateTrashPayload(
             inbox.converted_id === ref.converted_id,
         )
       ) {
-        throw new Error(
-          "Backup contains a Trash reference to a missing Inbox item.",
-        );
+        throw new RefusalError("refusal.backupTrashInbox");
       }
     }
     if (type === "contact") {
       for (const child of [...snapshot.channels, ...snapshot.tags]) {
         if (child.contact_id !== entityId || !Number.isSafeInteger(child.id)) {
-          throw new Error("Backup contains an invalid contact child in Trash.");
+          throw new RefusalError("refusal.backupTrashForeign");
         }
       }
     }

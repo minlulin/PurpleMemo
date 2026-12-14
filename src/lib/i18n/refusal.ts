@@ -70,4 +70,84 @@ export const enRefusal = {
     "A related item is neither live nor in Trash, so this item cannot be restored safely.",
   "refusal.trashChildMap":
     "A part of this item could not be matched, so it cannot be restored safely.",
+  "refusal.draftSettled":
+    "This draft has already been settled, so it can no longer be changed.",
+  "refusal.expenseCategoryInUseOne":
+    "This expense category has 1 entry in it. Rename it instead, or delete that entry first.",
+  "refusal.expenseCategoryInUse":
+    "This expense category has {count} entries in it. Rename it instead, or delete those entries first.",
+  "refusal.incomeCategoryInUseOne":
+    "This income category has 1 entry in it. Rename it instead, or delete that entry first.",
+  "refusal.incomeCategoryInUse":
+    "This income category has {count} entries in it. Rename it instead, or delete those entries first.",
+  "refusal.backupTrashRow":
+    "This backup has a Trash row that is not valid, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupTrashSnapshot":
+    "A Trash item in this backup is incomplete, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupTrashForeign":
+    "A Trash item in this backup carries data that does not belong to it, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupTrashPhoto":
+    "A Trash item in this backup points at a photo the backup does not contain, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupTrashLink":
+    "A Trash item in this backup has a relationship that is not valid, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupTrashInbox":
+    "A Trash item in this backup points at an inbox item the backup does not contain, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupTooManyRows":
+    "This library holds {count} rows, more than the {limit} one backup can hold. Delete some records and export again; no backup file was written.",
+  "refusal.backupTooManyPhotos":
+    "This library holds {count} photos, more than the {limit} one backup can hold. Delete some photos and export again; no backup file was written.",
+  "refusal.backupPhotoTooLarge":
+    "One photo in this library is {size} MiB, over the {limit} MiB a single backup photo may be. Delete or replace that photo and export again; no backup file was written.",
+  "refusal.backupPhotosTooBig":
+    "This library holds about {size} MiB of photos, more than the {limit} MiB one backup can hold. Delete some photos and export again; no backup file was written.",
+  "refusal.backupExpandedTooBig":
+    "This library would expand to {size} bytes of records and photos, more than the {limit} one restore can load. Delete some records and export again; no backup file was written.",
+  "refusal.backupArchiveTooBig":
+    "This library's backup file would be {size} bytes, more than the {limit} one backup may be. Remove the largest photos or some records and export again; no backup file was written.",
+  "refusal.backupVersionNewer":
+    "This backup was made by a newer version ({version}). Update the app, then import it.",
+  "refusal.backupVersionUnsupported":
+    "This backup is version {version}, and this app reads only version {supported}.",
+  "refusal.backupNotOurs":
+    "This file is not a Purple Memo backup, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupNotJson":
+    "This backup's backup.json is not valid JSON, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupCorrupt":
+    "This backup file is damaged, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupCorruptTable":
+    "This backup is damaged around the {table} table, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupTooManyEntries":
+    "This backup holds more than {limit} files, more than one import accepts, so nothing was imported.",
+  "refusal.backupEntrySize":
+    "This backup holds a file of an impossible size, so nothing was imported.",
+  "refusal.backupCents":
+    "This backup has a money value in {table} that is not a whole number of cents, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupWater":
+    "This backup has a water amount that is not a whole number of millilitres up to {limit}, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupVaultVerifier":
+    "This backup's vault password record is not valid, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupLinkRow":
+    "This backup has a relationship that is not valid, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupInvalidName":
+    "This backup has an invalid {kind} name, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupMissingPhotoFile":
+    "This backup does not contain the file for one of its photos, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupReferential":
+    "This backup refers to rows it does not contain, so it cannot be imported safely. Nothing in your library changed.",
+  "refusal.backupPasswordRequired":
+    "This backup is password-protected. Enter its password to import it.",
+  "refusal.backupEncryptedTooBig":
+    "This backup file is larger than the {limit} bytes one import accepts.",
+  "refusal.backupTooManyPhotosInFile":
+    "This backup holds more than {limit} photos, more than one import accepts, so nothing was imported.",
+  "refusal.backupPhotoTooBigInFile":
+    "A photo in this backup is larger than the {limit} bytes one import accepts, so nothing was imported.",
+  "refusal.backupArchiveTooBigInFile":
+    "This backup file is larger than the {limit} bytes one import accepts.",
+  "refusal.backupTooManyRowsInFile":
+    "This backup holds more than {limit} rows, more than one import accepts, so nothing was imported.",
+  "refusal.backupExpandedInFile":
+    "This backup expands to more than {limit} bytes, more than one import accepts, so nothing was imported.",
+  "refusal.backupIncomplete":
+    "This backup is missing {count} of its {total} tables, but a backup this app writes always contains every table. Importing it would empty the tables it leaves out, so nothing was imported.",
 } as const;

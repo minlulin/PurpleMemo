@@ -1839,9 +1839,7 @@ export function createBudgetRepo(driver: DataDriver) {
         const draft = rows[0];
         if (!draft) throw new RefusalError("refusal.itemGone");
         if (draft.status !== "pending") {
-          throw new Error(
-            "This draft is already settled — it can no longer be changed.",
-          );
+          throw new RefusalError("refusal.draftSettled");
         }
         const sets: string[] = [];
         const params: unknown[] = [];
@@ -1851,9 +1849,7 @@ export function createBudgetRepo(driver: DataDriver) {
             !Number.isSafeInteger(fields.amountCents) ||
             fields.amountCents <= 0
           ) {
-            throw new Error(
-              "A draft's amount must be a whole amount greater than zero.",
-            );
+            throw new RefusalError("refusal.amountPositive");
           }
           sets.push("amount_cents = ?");
           params.push(fields.amountCents);
@@ -2038,8 +2034,11 @@ export function createBudgetRepo(driver: DataDriver) {
       );
       const uses = rows[0]?.uses ?? 0;
       if (uses > 0) {
-        throw new Error(
-          `This category has ${uses} expense entr${uses === 1 ? "y" : "ies"} in it. Rename it instead, or delete those entries first.`,
+        throw new RefusalError(
+          uses === 1
+            ? "refusal.expenseCategoryInUseOne"
+            : "refusal.expenseCategoryInUse",
+          { count: uses },
         );
       }
       const uid = await readRowUid(driver, "expense_categories", id);
@@ -2061,8 +2060,11 @@ export function createBudgetRepo(driver: DataDriver) {
       );
       const uses = rows[0]?.uses ?? 0;
       if (uses > 0) {
-        throw new Error(
-          `This category has ${uses} income entr${uses === 1 ? "y" : "ies"} in it. Rename it instead, or delete those entries first.`,
+        throw new RefusalError(
+          uses === 1
+            ? "refusal.incomeCategoryInUseOne"
+            : "refusal.incomeCategoryInUse",
+          { count: uses },
         );
       }
       const uid = await readRowUid(driver, "income_categories", id);
@@ -2745,7 +2747,7 @@ export function createBudgetRepo(driver: DataDriver) {
       // occurrences twice (the UI also guards with busyId — defense in depth).
       return mutex.withLock(`recurring:${id}`, async () => {
         const rule = await this.getRecurring(id);
-        if (!rule) throw new Error(`recurring payment ${id} not found`);
+        if (!rule) throw new RefusalError("refusal.itemGone");
         const dates = this.occurrencesDue(rule, onDate);
         if (dates.length === 0) return [];
         const categoryId = rule.category_id ?? fallback.categoryId;
@@ -2778,7 +2780,7 @@ export function createBudgetRepo(driver: DataDriver) {
         });
         const lastDue = dates[dates.length - 1];
         if (lastDue === undefined) {
-          throw new Error("markRecurringPaid: due dates vanished mid-write");
+          throw new RefusalError("refusal.dataMissing");
         }
         await driver.batch([
           ...booked.map((entry) => entry.statement),

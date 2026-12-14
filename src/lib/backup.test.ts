@@ -54,7 +54,37 @@ import {
   sealBackupContainer,
   WrongBackupPasswordError,
 } from "./backupContainer.ts";
+import { isMessageKeyError } from "./i18n.ts";
 import { readState, restoreStatements } from "./sync/store.ts";
+
+/**
+ * A lib-layer refusal names a translation key, not English text (audit M10).
+ * These used to be plain `Error`s whose sentence existed only in English, so a
+ * Burmese user read English on exactly the screens where a sentence matters.
+ * Asserting the key is what keeps that from creeping back, and the params are
+ * asserted where the number or table in them is the useful part.
+ */
+function refuses(
+  fn: () => unknown,
+  key: string,
+  params: Record<string, unknown> = {},
+): void {
+  assert.throws(fn, (e: unknown) => {
+    assert.ok(
+      isMessageKeyError(e),
+      `expected a keyed refusal, got ${String(e)}`,
+    );
+    assert.equal(e.messageKey, key);
+    for (const [name, value] of Object.entries(params)) {
+      assert.deepEqual(
+        (e.params as Record<string, unknown>)[name],
+        value,
+        `param ${name}`,
+      );
+    }
+    return true;
+  });
+}
 
 const NOTE_ROW = {
   id: 1,
@@ -459,15 +489,15 @@ test("a backup whose cents column is not a whole number is refused (A3)", () => 
 
   // A fraction is the case a hand-edited archive produces: it would bind as a
   // SQLite REAL in a column every SUM and export treats as integer cents.
-  assert.throws(
-    () => parseBackupZip(withLimits(1.5)),
-    /expense_limits row 1 has limit_cents = 1\.5, which is not a whole number of cents/,
-  );
+  refuses(() => parseBackupZip(withLimits(1.5)), "refusal.backupCents", {
+    table: "expense_limits",
+    row: 1,
+  });
   // A magnitude past 2^53 is the other half — JSON.parse has already lost the
   // precision, so the number cannot be a cent value at all.
-  assert.throws(
+  refuses(
     () => parseBackupZip(withLimits(Number.MAX_SAFE_INTEGER + 2)),
-    /not a whole number of cents/,
+    "refusal.backupCents",
   );
   // Whole cents still import: the rule rejects precision, not size. NULL is how
   // these columns say "nothing recorded", so it must pass too.
@@ -496,10 +526,9 @@ test("a backup carrying a malformed vault verifier is refused (settings travels)
     '{"salt":"c2FsdA==","iv":"aXYtYnl0ZXMh","ciphertext":"Y2lwaGVydGV4dA=="}',
     { salt: 42 },
   ]) {
-    assert.throws(
+    refuses(
       () => parseBackupZip(withVerifier(value)),
-      /vault verifier/,
-      JSON.stringify(value),
+      "refusal.backupVaultVerifier",
     );
   }
   // A real-shaped verifier still imports: the check is on the stored rules,
@@ -513,21 +542,21 @@ test("a backup carrying a malformed vault verifier is refused (settings travels)
 });
 
 test("parseBackupZip rejects bytes that are not a zip", () => {
-  assert.throws(
+  refuses(
     () => parseBackupZip(new Uint8Array([1, 2, 3, 4])),
-    /not a valid zip/i,
+    "refusal.backupNotOurs",
   );
 });
 
 test("parseBackupZip rejects a zip without backup.json", () => {
   const zip = zipSync({ "photos/2026/10/x.jpg": new Uint8Array([1]) });
-  assert.throws(() => parseBackupZip(zip), /backup\.json/);
+  refuses(() => parseBackupZip(zip), "refusal.backupNotOurs");
 });
 
 test("parseBackupZip rejects an archive over the compressed-size limit", () => {
-  assert.throws(
+  refuses(
     () => parseBackupZip(new Uint8Array(MAX_BACKUP_ARCHIVE_BYTES + 1)),
-    /archive is larger/i,
+    "refusal.backupArchiveTooBigInFile",
   );
 });
 
@@ -559,7 +588,7 @@ test("parseBackupZip rejects too many entries", () => {
     files[`ignored/${i}`] = new Uint8Array();
   }
   const zip = zipSync(files);
-  assert.throws(() => parseBackupZip(zip), /more than .* entries/i);
+  refuses(() => parseBackupZip(zip), "refusal.backupTooManyEntries");
 });
 
 /** A zip whose manifest is `payload`, for the limit tests below. */
@@ -640,7 +669,7 @@ test("parseBackupZip rejects too many and oversized photos before extraction", (
     ),
     "photos/large.jpg": new Uint8Array(MAX_BACKUP_PHOTO_BYTES + 1),
   });
-  assert.throws(() => parseBackupZip(oversized), /backup photo is larger/i);
+  refuses(() => parseBackupZip(oversized), "refusal.backupPhotoTooBigInFile");
 });
 
 test("parseBackupZip rejects a corrupt backup.json", () => {
@@ -670,13 +699,22 @@ test("parseBackupZip rejects payloads whose data is not a table map", () => {
   for (const bad of [
     { ...samplePayload(), data: [] },
     { ...samplePayload(), data: "x" },
-    { ...samplePayload(), data: { notes: "not-rows" } },
   ]) {
     const zip = zipSync({
       [BACKUP_JSON_ENTRY]: new TextEncoder().encode(JSON.stringify(bad)),
     });
-    assert.throws(() => parseBackupZip(zip), /corrupt/i);
+    refuses(() => parseBackupZip(zip), "refusal.backupCorrupt");
   }
+  // A table whose value is not a list names the table, which is the part a
+  // person can read: the file is damaged in one known place.
+  const tableZip = zipSync({
+    [BACKUP_JSON_ENTRY]: new TextEncoder().encode(
+      JSON.stringify({ ...samplePayload(), data: { notes: "not-rows" } }),
+    ),
+  });
+  refuses(() => parseBackupZip(tableZip), "refusal.backupCorruptTable", {
+    table: "notes",
+  });
 });
 
 test("a current-format manifest must name every table (D1)", () => {
@@ -686,16 +724,10 @@ test("a current-format manifest must name every table (D1)", () => {
   // would wipe the live rows of the table it leaves out.
   const data = { ...samplePayload().data };
   delete data.notes;
-  assert.throws(
+  refuses(
     () => parseBackupZip(zipWithPayload({ ...samplePayload(), data })),
-    (e: unknown) => {
-      assert.ok(e instanceof Error);
-      assert.match(e.message, /is incomplete/);
-      assert.match(e.message, /table notes/);
-      assert.match(e.message, /all 44 tables/);
-      assert.match(e.message, /would empty the tables it leaves out/);
-      return true;
-    },
+    "refusal.backupIncomplete",
+    { count: 1, total: BACKUP_TABLES.length },
   );
   // A complete manifest of the same shape still parses: the check is on the
   // keys, not on emptiness.
@@ -717,8 +749,10 @@ test("a manifest missing most tables names the count, not thirty errors (D1)", (
       ),
     (e: unknown) => {
       assert.ok(e instanceof Error);
-      assert.match(e.message, /missing 31 tables \(/);
-      assert.match(e.message, /… and 25 more/);
+      assert.ok(isMessageKeyError(e));
+      assert.equal(e.messageKey, "refusal.backupIncomplete");
+      assert.equal(e.params.count, 31);
+      assert.equal(e.params.total, BACKUP_TABLES.length);
       return true;
     },
   );
@@ -759,7 +793,9 @@ test("the version upgrade seam rejects versions it cannot map forward", () => {
   const zip = zipSync({
     [BACKUP_JSON_ENTRY]: new TextEncoder().encode(JSON.stringify(ancient)),
   });
-  assert.throws(() => parseBackupZip(zip), /unsupported backup version/i);
+  refuses(() => parseBackupZip(zip), "refusal.backupVersionUnsupported", {
+    version: 0,
+  });
 });
 
 test("a v1 payload upgrades to v2 with an empty inbox", () => {
@@ -1119,42 +1155,37 @@ test("a link naming an item the payload does not contain is refused", () => {
   // The case that matters: without this, importing could attach a relationship
   // to a DIFFERENT row that happens to reuse the id.
   const ghost = { ...validLink(), id_b: 99 };
-  assert.throws(
+  refuses(
     () => parseBackupZip(zipWithPayload(payloadWithLinks([ghost]))),
-    /not in this backup/,
+    "refusal.backupLinkRow",
   );
   // Canonical order, but the second end names a task the payload does not have.
   const ghostSecond = { ...validLink(), id_b: 42 };
-  assert.throws(
+  refuses(
     () => parseBackupZip(zipWithPayload(payloadWithLinks([ghostSecond]))),
-    /not in this backup/,
+    "refusal.backupLinkRow",
   );
 });
 
 test("a self-link, an out-of-order pair, a duplicate, and bad enums are refused", () => {
-  const cases: [Row, RegExp][] = [
-    [{ ...validLink(), type_b: "note", id_b: 1 }, /linked to itself/],
-    [{ ...validLink(), type_a: "task", type_b: "note" }, /out of order/],
-    [{ ...validLink(), kind: "parent" }, /unknown kind/],
-    [{ ...validLink(), type_b: "journal" }, /unknown entity type/],
-    [{ ...validLink(), id_b: "seven" }, /missing endpoint/],
-    [validLink(), /the same pair appears twice/],
+  // Each row breaks a different rule; every one is the same keyed refusal,
+  // because the user's sentence is the same in all six cases and the row
+  // number is what they (or a support conversation) can act on.
+  const cases: [Row, boolean][] = [
+    [{ ...validLink(), type_b: "note", id_b: 1 }, false],
+    [{ ...validLink(), type_a: "task", type_b: "note" }, false],
+    [{ ...validLink(), kind: "parent" }, false],
+    [{ ...validLink(), type_b: "journal" }, false],
+    [{ ...validLink(), id_b: "seven" }, false],
+    [validLink(), true],
   ];
-  for (const [link, expected] of cases) {
-    assert.throws(
+  for (const [link, twice] of cases) {
+    refuses(
       () =>
         parseBackupZip(
-          zipWithPayload(
-            payloadWithLinks([
-              link,
-              ...(expected.source === "the same pair appears twice"
-                ? [link]
-                : []),
-            ]),
-          ),
+          zipWithPayload(payloadWithLinks(twice ? [link, link] : [link])),
         ),
-      expected,
-      `expected ${String(expected)} for ${JSON.stringify(link)}`,
+      "refusal.backupLinkRow",
     );
   }
 });
@@ -1165,7 +1196,7 @@ test("a relationship is refused before any photo file is written", () => {
   const driver = createMockDriver({ results: [[]] });
   const repo = createBackupRepo(driver);
   const bad = zipWithPayload(payloadWithLinks([{ ...validLink(), id_b: 99 }]));
-  assert.throws(() => parseBackupZip(bad), /not in this backup/);
+  refuses(() => parseBackupZip(bad), "refusal.backupLinkRow");
   void repo;
   void driver;
   assert.equal(
@@ -1263,7 +1294,8 @@ test("applyBackup cancels before any DB write when a photo file is missing", asy
   const driver = createMockDriver();
   await assert.rejects(
     () => applyBackup(driver, { payload: samplePayload(), photos: [] }),
-    /missing the file/i,
+    (e: unknown) =>
+      isMessageKeyError(e) && e.messageKey === "refusal.backupMissingPhotoFile",
   );
   assert.equal(driver.callsTo("batch").length, 0);
 });
@@ -1567,14 +1599,14 @@ test("assertExpandedLimits counts REAL bytes, not what a header declared", () =>
   // The manifest has no separate rule any more: it is one entry, so the
   // expanded total below is its limit (audit H2 follow-up).
   const oversizePhoto = new Uint8Array(MAX_BACKUP_PHOTO_BYTES + 1);
-  assert.throws(
+  // An over-large photo is caught by real length, not by the header.
+  refuses(
     () =>
       assertExpandedLimits({
         [BACKUP_JSON_ENTRY]: new TextEncoder().encode("{}"),
         "photos/big.jpg": oversizePhoto,
       }),
-    /backup photo is larger/i,
-    "an over-large photo is caught by real length",
+    "refusal.backupPhotoTooBigInFile",
   );
 
   // The total is a sum across entries, not a per-entry max: many small entries
@@ -1590,11 +1622,8 @@ test("assertExpandedLimits counts REAL bytes, not what a header declared", () =>
   ) {
     bomb[`photos/${i}.jpg`] = chunk;
   }
-  assert.throws(
-    () => assertExpandedLimits(bomb),
-    /expands beyond/i,
-    "a total under many legal entries still trips the aggregate ceiling",
-  );
+  // A total under many legal entries still trips the aggregate ceiling.
+  refuses(() => assertExpandedLimits(bomb), "refusal.backupExpandedInFile");
 });
 
 test("assertExpandedLimits lets a normal archive through", () => {
@@ -1751,8 +1780,8 @@ test("the encrypted input is bounded BEFORE anything is decrypted", async () => 
   await assert.rejects(
     () => repo.inspectBackup(container, PASSWORD),
     (e: unknown) => {
-      assert.ok(e instanceof Error);
-      assert.match(e.message, /larger than the .* byte limit/);
+      assert.ok(isMessageKeyError(e));
+      assert.equal(e.messageKey, "refusal.backupEncryptedTooBig");
       assert.doesNotMatch(e.message, /cut short|does not open/);
       return true;
     },
@@ -1796,7 +1825,8 @@ test("a file that is not a backup at all is refused by the zip parser, as before
   const repo = createBackupRepo(exportDriver());
   await assert.rejects(
     () => repo.inspectBackup(Uint8Array.from([1, 2, 3, 4, 5])),
-    /not a valid zip file/i,
+    (e: unknown) =>
+      isMessageKeyError(e) && e.messageKey === "refusal.backupNotOurs",
   );
 });
 
@@ -1855,7 +1885,8 @@ test("the onBeforeImport hook runs even when the import fails (J5)", async () =>
   });
   await assert.rejects(
     () => repo.importBackup(Uint8Array.from([1, 2, 3, 4, 5])),
-    /not a valid zip file/i,
+    (e: unknown) =>
+      isMessageKeyError(e) && e.messageKey === "refusal.backupNotOurs",
   );
   assert.equal(hooked, 1);
 });
@@ -2026,10 +2057,11 @@ test("a hand-crafted payload with a dangling row is refused and the current data
     data: { notes: [{ ...NOTE_ROW, collection_id: 99 }] },
   };
 
+  // The refusal must be the clear keyed sentence, not raw SQLite text.
   await assert.rejects(
     () => applyBackup(driver, { payload, photos: [] }),
-    /refers to rows the backup does not contain/,
-    "the refusal must be the clear message, not raw SQLite text",
+    (e: unknown) =>
+      isMessageKeyError(e) && e.messageKey === "refusal.backupReferential",
   );
 
   // The batch rolled back: every pre-import row is exactly as it was…

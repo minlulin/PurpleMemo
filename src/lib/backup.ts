@@ -36,6 +36,7 @@ import {
   linkIsSelfReferential,
 } from "./entityLinks.ts";
 import { digestFromPhotoPath } from "./gallery.ts";
+import { RefusalError } from "./refusal.ts";
 import { SETTING_KEYS } from "./settings.ts";
 import { restoreStatements } from "./sync/store.ts";
 import { validateTrashPayload } from "./trash.ts";
@@ -452,9 +453,10 @@ export async function readBackupData(
   // path exists to prevent.
   const rowCount = backupRowCount(data);
   if (rowCount > MAX_BACKUP_ROWS) {
-    throw new Error(
-      `This library holds ${rowCount.toLocaleString("en-US")} rows, more than the ${MAX_BACKUP_ROWS.toLocaleString("en-US")} one backup can hold — an archive that large would be refused on restore. Delete some records and export again; the library was not touched and no backup file was written.`,
-    );
+    throw new RefusalError("refusal.backupTooManyRows", {
+      count: rowCount.toLocaleString("en-US"),
+      limit: MAX_BACKUP_ROWS.toLocaleString("en-US"),
+    });
   }
   const photoRows = await driver.query<{
     rel_path: string;
@@ -465,21 +467,24 @@ export async function readBackupData(
     if (budget.photos > MAX_BACKUP_PHOTOS) {
       // Counted, not summed: a library of small photos can be far inside the
       // byte cap and still be an archive the importer refuses by count.
-      throw new Error(
-        `This library holds ${budget.photos.toLocaleString("en-US")} photos, more than the ${MAX_BACKUP_PHOTOS.toLocaleString("en-US")} one backup can hold — an archive with more would be refused on restore. Delete some photos and export again; the library was not touched and no backup file was written.`,
-      );
+      throw new RefusalError("refusal.backupTooManyPhotos", {
+        count: budget.photos.toLocaleString("en-US"),
+        limit: MAX_BACKUP_PHOTOS.toLocaleString("en-US"),
+      });
     }
     if (budget.largest > MAX_BACKUP_PHOTO_BYTES) {
       // E6: name the offending photo rather than the total — the total may
       // be perfectly fine, and the user needs to know which single file makes
       // the archive un-restorable. Nothing was read, nothing was written.
-      throw new Error(
-        `One photo in this library is ${budget.largest} bytes — over the ${mib(MAX_BACKUP_PHOTO_BYTES)} MiB a single backup photo may be, so any backup containing it would be refused on restore. Delete or replace that photo and export again; the library was not touched and no backup file was written.`,
-      );
+      throw new RefusalError("refusal.backupPhotoTooLarge", {
+        size: mib(budget.largest),
+        limit: mib(MAX_BACKUP_PHOTO_BYTES),
+      });
     }
-    throw new Error(
-      `This library holds about ${mib(budget.bytes)} MiB of photos, more than the ${mib(budget.limit)} MiB one backup can hold. Delete some photos (or export after removing the largest ones) and try again — the library was not touched.`,
-    );
+    throw new RefusalError("refusal.backupPhotosTooBig", {
+      size: mib(budget.bytes),
+      limit: mib(budget.limit),
+    });
   }
   // Photo bytes are bounded by `exportBudget` above, so a small pool is all
   // the archive needs; sequential reads made a 300-photo export 300 serial
@@ -528,9 +533,10 @@ export async function buildBackupZip(
     photoBytes += photo.bytes.length;
   }
   if (!fitsExpandedCap(manifest.length, photoBytes)) {
-    throw new Error(
-      `This library expands to ${(manifest.length + photoBytes).toLocaleString("en-US")} bytes of manifest and photos, more than the ${MAX_BACKUP_EXPANDED_BYTES.toLocaleString("en-US")} bytes one restore can load — an archive this large would be refused on restore. Delete some records (long notes, journal entries or photos) and export again; the library was not touched and no backup file was written.`,
-    );
+    throw new RefusalError("refusal.backupExpandedTooBig", {
+      size: (manifest.length + photoBytes).toLocaleString("en-US"),
+      limit: MAX_BACKUP_EXPANDED_BYTES.toLocaleString("en-US"),
+    });
   }
   const files: Record<string, Uint8Array> = {
     [BACKUP_JSON_ENTRY]: manifest,
@@ -549,9 +555,10 @@ export async function buildBackupZip(
     archive = zipSync(files);
   }
   if (archive.length > MAX_BACKUP_ARCHIVE_BYTES) {
-    throw new Error(
-      `This library's backup file would be ${archive.length.toLocaleString("en-US")} bytes, more than the ${MAX_BACKUP_ARCHIVE_BYTES.toLocaleString("en-US")} bytes one backup may be — a restore would refuse it. Compress the largest photos or delete some records and export again; the library was not touched and no backup file was written.`,
-    );
+    throw new RefusalError("refusal.backupArchiveTooBig", {
+      size: archive.length.toLocaleString("en-US"),
+      limit: MAX_BACKUP_ARCHIVE_BYTES.toLocaleString("en-US"),
+    });
   }
   return archive;
 }
@@ -625,9 +632,10 @@ function upgradeBackupData(payload: BackupPayload): BackupPayload {
         data: { ...payload.data, water_logs: [] },
       };
     default:
-      throw new Error(
-        `Unsupported backup version ${payload.version} — this app only reads version ${BACKUP_FORMAT_VERSION}.`,
-      );
+      throw new RefusalError("refusal.backupVersionUnsupported", {
+        version: payload.version,
+        supported: BACKUP_FORMAT_VERSION,
+      });
   }
 }
 
@@ -676,10 +684,10 @@ function validateLinks(payload: BackupPayload): void {
     const b = row.type_b;
     const idA = row.id_a;
     const idB = row.id_b;
-    const reject = (why: string): never => {
-      throw new Error(
-        `Backup links row ${index + 1} is not a valid relationship (${why}) — import rejected, nothing was changed.`,
-      );
+    // `why` names the rule for the reader of this source; the user reads the
+    // keyed sentence and the row number, which is what they can act on.
+    const reject = (_why: string): never => {
+      throw new RefusalError("refusal.backupLinkRow", { row: index + 1 });
     };
     if (kind !== "related") reject("unknown kind");
     if (!isLinkableType(String(a)) || !isLinkableType(String(b))) {
@@ -745,9 +753,9 @@ export function assertExpandedLimits(
   for (const [name, data] of Object.entries(entries)) {
     expandedBytes += data.length;
     if (expandedBytes > MAX_BACKUP_EXPANDED_BYTES) {
-      throw new Error(
-        `Backup expands beyond the ${MAX_BACKUP_EXPANDED_BYTES} byte limit — import rejected.`,
-      );
+      throw new RefusalError("refusal.backupExpandedInFile", {
+        limit: MAX_BACKUP_EXPANDED_BYTES.toLocaleString("en-US"),
+      });
     }
     // No separate manifest check: the manifest is one entry, so the expanded
     // total above is exactly its own limit (audit H2 follow-up). A 16 MiB
@@ -756,14 +764,14 @@ export function assertExpandedLimits(
     if (!name.startsWith(PHOTOS_ZIP_PREFIX)) continue;
     photoCount += 1;
     if (photoCount > MAX_BACKUP_PHOTOS) {
-      throw new Error(
-        `Backup contains more than ${MAX_BACKUP_PHOTOS} photos — import rejected.`,
-      );
+      throw new RefusalError("refusal.backupTooManyPhotosInFile", {
+        limit: MAX_BACKUP_PHOTOS,
+      });
     }
     if (data.length > MAX_BACKUP_PHOTO_BYTES) {
-      throw new Error(
-        `A backup photo is larger than the ${MAX_BACKUP_PHOTO_BYTES} byte limit — import rejected.`,
-      );
+      throw new RefusalError("refusal.backupPhotoTooBigInFile", {
+        limit: MAX_BACKUP_PHOTO_BYTES,
+      });
     }
   }
 }
@@ -781,15 +789,10 @@ export function assertExpandedLimits(
  * one missing key would silently wipe that table's live rows.
  */
 function incompleteBackupError(missing: string[]): Error {
-  const shown = missing.slice(0, 6).join(", ");
-  const rest = missing.length > 6 ? `, … and ${missing.length - 6} more` : "";
-  const what =
-    missing.length === 1
-      ? `table ${shown}`
-      : `${missing.length} tables (${shown}${rest})`;
-  return new Error(
-    `backup.json is incomplete: this version ${BACKUP_FORMAT_VERSION} backup is missing ${what}, but a backup this app writes always contains all ${BACKUP_TABLES.length} tables. Importing it would empty the tables it leaves out — import rejected.`,
-  );
+  return new RefusalError("refusal.backupIncomplete", {
+    count: missing.length,
+    total: BACKUP_TABLES.length,
+  });
 }
 
 /**
@@ -816,9 +819,10 @@ function validateCentsColumns(payload: BackupPayload): void {
         // "nothing recorded", and JSON may simply omit the key.
         if (value === null || value === undefined) continue;
         if (typeof value !== "number" || !Number.isSafeInteger(value)) {
-          throw new Error(
-            `Backup ${table} row ${index + 1} has ${column} = ${JSON.stringify(value)}, which is not a whole number of cents — import rejected, nothing was changed.`,
-          );
+          throw new RefusalError("refusal.backupCents", {
+            table,
+            row: index + 1,
+          });
         }
       }
     }
@@ -844,9 +848,10 @@ function validateWaterRows(payload: BackupPayload): void {
       amount <= 0 ||
       amount > MAX_DRINK_ML
     ) {
-      throw new Error(
-        `Backup water_logs row ${index + 1} has amount_ml = ${JSON.stringify(amount)}, which is not a whole positive number of millilitres up to ${MAX_DRINK_ML} — import rejected, nothing was changed.`,
-      );
+      throw new RefusalError("refusal.backupWater", {
+        row: index + 1,
+        limit: MAX_DRINK_ML,
+      });
     }
   }
 }
@@ -873,9 +878,9 @@ function validateVaultVerifier(payload: BackupPayload): void {
       parsed = undefined;
     }
     if (!isValidStoredVaultCipher(parsed)) {
-      throw new Error(
-        `Backup settings row ${index + 1} carries a vault verifier that is not a valid sealed password record — import rejected, nothing was changed.`,
-      );
+      throw new RefusalError("refusal.backupVaultVerifier", {
+        row: index + 1,
+      });
     }
   }
 }
@@ -911,34 +916,32 @@ function parseBackupJson(text: string): BackupPayload {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error("backup.json is not valid JSON — import rejected.");
+    throw new RefusalError("refusal.backupNotJson");
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new Error("backup.json is corrupt — import rejected.");
+    throw new RefusalError("refusal.backupCorrupt");
   }
   const obj = raw as Record<string, unknown>;
   if (obj.app !== BACKUP_APP) {
-    throw new Error("Not a Purple Memo backup — import rejected.");
+    throw new RefusalError("refusal.backupNotOurs");
   }
   if (typeof obj.version !== "number") {
-    throw new Error("backup.json is corrupt (no version) — import rejected.");
+    throw new RefusalError("refusal.backupCorrupt");
   }
   if (obj.version > BACKUP_FORMAT_VERSION) {
-    throw new Error(
-      `This backup was made by a newer version (${obj.version}) — update the app before importing.`,
-    );
+    throw new RefusalError("refusal.backupVersionNewer", {
+      version: obj.version,
+    });
   }
   if (typeof obj.exportedAt !== "string") {
-    throw new Error(
-      "backup.json is corrupt (no export date) — import rejected.",
-    );
+    throw new RefusalError("refusal.backupCorrupt");
   }
   if (
     typeof obj.data !== "object" ||
     obj.data === null ||
     Array.isArray(obj.data)
   ) {
-    throw new Error("backup.json is corrupt (no data) — import rejected.");
+    throw new RefusalError("refusal.backupCorrupt");
   }
   let totalRows = 0;
   const missing: string[] = [];
@@ -963,15 +966,13 @@ function parseBackupJson(text: string): BackupPayload {
       continue;
     }
     if (!Array.isArray(rows)) {
-      throw new Error(
-        `backup.json is corrupt (table ${table}) — import rejected.`,
-      );
+      throw new RefusalError("refusal.backupCorruptTable", { table });
     }
     totalRows += rows.length;
     if (totalRows > MAX_BACKUP_ROWS) {
-      throw new Error(
-        `Backup holds more than ${MAX_BACKUP_ROWS.toLocaleString()} rows — import rejected.`,
-      );
+      throw new RefusalError("refusal.backupTooManyRowsInFile", {
+        limit: MAX_BACKUP_ROWS.toLocaleString("en-US"),
+      });
     }
   }
   if (missing.length > 0) {
@@ -991,9 +992,9 @@ function parseBackupJson(text: string): BackupPayload {
   validateVaultVerifier(upgraded);
   const trashItems = upgraded.data.trash_items ?? [];
   if (!Array.isArray(trashItems)) {
-    throw new Error(
-      "backup.json is corrupt (table trash_items) — import rejected.",
-    );
+    throw new RefusalError("refusal.backupCorruptTable", {
+      table: "trash_items",
+    });
   }
   const ids = (table: string) =>
     new Set((upgraded.data[table] ?? []).map((row) => Number(row.id)));
@@ -1012,9 +1013,9 @@ function parseBackupJson(text: string): BackupPayload {
 /** Unzip + validate a backup file without touching the database. */
 export function parseBackupZip(bytes: Uint8Array): ParsedBackup {
   if (bytes.byteLength > MAX_BACKUP_ARCHIVE_BYTES) {
-    throw new Error(
-      `Backup archive is larger than the ${MAX_BACKUP_ARCHIVE_BYTES} byte limit — import rejected.`,
-    );
+    throw new RefusalError("refusal.backupArchiveTooBigInFile", {
+      limit: MAX_BACKUP_ARCHIVE_BYTES.toLocaleString("en-US"),
+    });
   }
   let entryCount = 0;
   let expandedBytes = 0;
@@ -1025,20 +1026,18 @@ export function parseBackupZip(bytes: Uint8Array): ParsedBackup {
       filter: ({ name, originalSize }) => {
         entryCount += 1;
         if (entryCount > MAX_BACKUP_ENTRIES) {
-          throw new Error(
-            `Backup contains more than ${MAX_BACKUP_ENTRIES} entries — import rejected.`,
-          );
+          throw new RefusalError("refusal.backupTooManyEntries", {
+            limit: MAX_BACKUP_ENTRIES,
+          });
         }
         if (!Number.isSafeInteger(originalSize) || originalSize < 0) {
-          throw new Error(
-            "Backup contains an invalid entry size — import rejected.",
-          );
+          throw new RefusalError("refusal.backupEntrySize");
         }
         expandedBytes += originalSize;
         if (expandedBytes > MAX_BACKUP_EXPANDED_BYTES) {
-          throw new Error(
-            `Backup expands beyond the ${MAX_BACKUP_EXPANDED_BYTES} byte limit — import rejected.`,
-          );
+          throw new RefusalError("refusal.backupExpandedInFile", {
+            limit: MAX_BACKUP_EXPANDED_BYTES.toLocaleString("en-US"),
+          });
         }
         if (name === BACKUP_JSON_ENTRY) {
           // The expanded total above already bounds this entry; a declared size
@@ -1049,14 +1048,14 @@ export function parseBackupZip(bytes: Uint8Array): ParsedBackup {
         if (!name.startsWith(PHOTOS_ZIP_PREFIX)) return false;
         photoCount += 1;
         if (photoCount > MAX_BACKUP_PHOTOS) {
-          throw new Error(
-            `Backup contains more than ${MAX_BACKUP_PHOTOS} photos — import rejected.`,
-          );
+          throw new RefusalError("refusal.backupTooManyPhotosInFile", {
+            limit: MAX_BACKUP_PHOTOS,
+          });
         }
         if (originalSize > MAX_BACKUP_PHOTO_BYTES) {
-          throw new Error(
-            `A backup photo is larger than the ${MAX_BACKUP_PHOTO_BYTES} byte limit — import rejected.`,
-          );
+          throw new RefusalError("refusal.backupPhotoTooBigInFile", {
+            limit: MAX_BACKUP_PHOTO_BYTES,
+          });
         }
         return true;
       },
@@ -1065,16 +1064,14 @@ export function parseBackupZip(bytes: Uint8Array): ParsedBackup {
     // that counts real bytes.
     assertExpandedLimits(entries);
   } catch (error) {
-    if (error instanceof Error && error.message.includes("import rejected")) {
-      throw error;
-    }
-    throw new Error("Not a valid zip file — import rejected.");
+    // A refusal raised by the filter above is already the user's sentence;
+    // everything else is fflate's own decode error, which is not.
+    if (error instanceof RefusalError) throw error;
+    throw new RefusalError("refusal.backupNotOurs");
   }
   const manifest = entries[BACKUP_JSON_ENTRY];
   if (!manifest) {
-    throw new Error(
-      `No ${BACKUP_JSON_ENTRY} inside — not a Purple Memo backup.`,
-    );
+    throw new RefusalError("refusal.backupNotOurs");
   }
   const payload = parseBackupJson(strFromU8(manifest));
   const photos: BackupPhotoEntry[] = [];
@@ -1111,9 +1108,7 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function requireIdentifier(name: string, kind: string): string {
   if (!IDENTIFIER.test(name)) {
-    throw new Error(
-      `Backup contains an invalid ${kind} name ${JSON.stringify(name)} — import cancelled.`,
-    );
+    throw new RefusalError("refusal.backupInvalidName", { kind });
   }
   return name;
 }
@@ -1175,9 +1170,7 @@ export async function applyBackup(
       const ext = row.ext as string;
       const entry = byPath.get(relPath);
       if (!entry) {
-        throw new Error(
-          `Backup is missing the file for ${relPath} — import cancelled.`,
-        );
+        throw new RefusalError("refusal.backupMissingPhotoFile");
       }
       const saved = await driver.savePhoto(entry.bytes, ext, lease);
       if (!oldPathSet.has(saved)) created.add(saved);
@@ -1272,9 +1265,7 @@ export async function applyBackup(
         const text = error instanceof Error ? error.message : String(error);
         const failed = /batch statement (\d+) failed/.exec(text);
         if (failed !== null && Number(failed[1]) === canary) {
-          throw new Error(
-            "This backup's data refers to rows the backup does not contain, so it cannot be imported safely — import cancelled; your current data was not changed.",
-          );
+          throw new RefusalError("refusal.backupReferential");
         }
         throw error;
       }
@@ -1330,14 +1321,12 @@ async function innerArchive(
 ): Promise<Uint8Array> {
   if (!isEncryptedBackup(bytes)) return bytes;
   if (exceedsEncryptedBackupCap(bytes.byteLength)) {
-    throw new Error(
-      `Backup archive is larger than the ${MAX_ENCRYPTED_BACKUP_BYTES} byte limit — import rejected.`,
-    );
+    throw new RefusalError("refusal.backupEncryptedTooBig", {
+      limit: MAX_ENCRYPTED_BACKUP_BYTES.toLocaleString("en-US"),
+    });
   }
   if (password === undefined || password === "") {
-    throw new Error(
-      "This backup is password-protected — enter its password to import it.",
-    );
+    throw new RefusalError("refusal.backupPasswordRequired");
   }
   return openBackupContainer(bytes, password);
 }

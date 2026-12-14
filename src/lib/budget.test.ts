@@ -24,6 +24,7 @@ import {
   walkDueCycles,
   yearDisplay,
 } from "./budget.ts";
+import { isMessageKeyError } from "./i18n.ts";
 import { openSyncStore } from "./sync/testSchema.ts";
 import type { CategoryTargetRow } from "./types.ts";
 
@@ -989,7 +990,10 @@ test("deleteExpenseCategory: refused while in use, allowed when not", async () =
   const used = createMockDriver({ results: [[{ uses: 3 }]] });
   await assert.rejects(
     () => createBudgetRepo(used).deleteExpenseCategory(3),
-    /3 expense entries in it/,
+    (e: unknown) =>
+      isMessageKeyError(e) &&
+      e.messageKey === "refusal.expenseCategoryInUse" &&
+      e.params.count === 3,
   );
   assert.deepEqual(used.callsTo("execute"), []);
   assert.deepEqual(used.callsTo("batch"), []);
@@ -1020,7 +1024,10 @@ test("deleteIncomeCategory: same usage rule on the income side", async () => {
   const used = createMockDriver({ results: [[{ uses: 2 }]] });
   await assert.rejects(
     () => createBudgetRepo(used).deleteIncomeCategory(3),
-    /2 income entries in it/,
+    (e: unknown) =>
+      isMessageKeyError(e) &&
+      e.messageKey === "refusal.incomeCategoryInUse" &&
+      e.params.count === 2,
   );
   const unused = createMockDriver({ results: [[{ uses: 0 }]] });
   await createBudgetRepo(unused).deleteIncomeCategory(3);

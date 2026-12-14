@@ -10,6 +10,7 @@ import type {
 } from "../data/driver.ts";
 import { gatedQueryDriver, tick } from "../test-utils.ts";
 import { createGalleryRepo, isPhotoCleanupPending } from "./gallery.ts";
+import { isMessageKeyError } from "./i18n.ts";
 import {
   createTrashRepo,
   TRASH_CHILD_COLUMNS,
@@ -831,7 +832,8 @@ test("Trash backup references to missing photos, links, or Inbox rows are reject
         ],
         { photoIds: new Set(), liveEntities },
       ),
-    /missing photo/,
+    (e: unknown) =>
+      isMessageKeyError(e) && e.messageKey === "refusal.backupTrashPhoto",
   );
   assert.throws(
     () =>
@@ -853,7 +855,8 @@ test("Trash backup references to missing photos, links, or Inbox rows are reject
         ],
         { liveEntities },
       ),
-    /neither live nor trashed/,
+    (e: unknown) =>
+      isMessageKeyError(e) && e.messageKey === "refusal.trashRelatedGone",
   );
   assert.throws(
     () =>
@@ -865,7 +868,8 @@ test("Trash backup references to missing photos, links, or Inbox rows are reject
         ],
         { inboxRows: [] },
       ),
-    /missing Inbox item/,
+    (e: unknown) =>
+      isMessageKeyError(e) && e.messageKey === "refusal.backupTrashInbox",
   );
 });
 

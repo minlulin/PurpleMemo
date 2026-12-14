@@ -47,7 +47,7 @@ them on the Redmi against the 0.9.0 APK:
 
 Result goes into the release report, not into a code change.
 
-### 2. Refusal text in Burmese (agent)
+### 2. Refusal text in Burmese — DONE on `dev` (owner read still owed)
 
 `docs/history/Ember_Audit.md` M10: about 38 `throw new Error("…")` sites in
 `src/lib/` show English, and `errText` in `src/lib/errors.ts` translates only
@@ -63,16 +63,25 @@ keyed errors. A Burmese user reads English exactly when something fails.
 Done when: a native read of the new Burmese sentences is done by the owner, and
 the touched paths say the same thing in both locales.
 
-### 3. Screen-reader fix in the two editors (agent)
+### 3. Screen-reader fix in the two editors — DONE (fix in 0.8.0, guard in 0.9.0)
 
-`docs/history/Ember_Audit.md` M11: the Notes and Journal preview is
-`aria-live="polite"` and re-renders on every keystroke, so a screen reader
-re-announces the whole document. The word-count badge does the same.
+`docs/history/Ember_Audit.md` M11 said the Notes and Journal preview was
+`aria-live="polite"` and re-rendered on every keystroke, so a screen reader
+re-announced the whole document.
 
-- Remove the live region from the preview in `src/pages/NotesPage.tsx` and
-  `src/pages/JournalPage.tsx`; keep announcements to saves and errors only.
-- Same for the word count.
-- Pin it in the existing source-shape tests next to the other page guards.
+- **The fix already shipped in 0.8.0**, as P4-1 of
+  `docs/history/Ember_Fix_Plan.md`: both previews are plain regions, and one
+  hidden `role="status"` region per editor reads a settled message from
+  `src/lib/useSettledMessage.ts` (800 ms after the last keystroke). No page code
+  changed in 0.9.0.
+- **What was missing was the guard**, and 0.9.0 added it:
+  `src/pages/editor-announcement.test.ts` fails if either page grows an
+  `aria-live` attribute, if the announcement stops coming from the shared hook,
+  if a page renders a second hidden status region, if the word count becomes a
+  live region, or if the hook loses its delay.
+- Still unproven, and it stays unproven until someone listens: how the
+  announcement sounds in a real screen reader. `docs/GATE_LIMITS.md` records
+  that gap.
 
 ### 4. Remove the last "unfinished build" string (agent)
 
