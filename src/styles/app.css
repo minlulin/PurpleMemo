@@ -1751,10 +1751,6 @@ html:lang(my) {
   gap: var(--space-2);
 }
 
-.budget-todo {
-  color: var(--color-text-muted);
-}
-
 .amount-income {
   color: var(--color-success);
   font-weight: var(--weight-semibold);

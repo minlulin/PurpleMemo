@@ -176,15 +176,7 @@ export default function BudgetPage({
         <RecurringView />
       ) : view === "manage" ? (
         <ManageView />
-      ) : (
-        <p className="budget-todo">
-          {t("budget.viewTodo", {
-            view: t(
-              VIEWS.find((v) => v.key === view)?.labelKey ?? "budget.title",
-            ),
-          })}
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }

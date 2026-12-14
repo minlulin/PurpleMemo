@@ -14,7 +14,6 @@ export const myBudget: Record<keyof typeof enBudget, string> = {
   "budget.view.limits": "ကန့်သတ်ချက်များ",
   "budget.view.recurring": "ထပ်ခါတလဲလဲ",
   "budget.view.manage": "စီမံမည်",
-  "budget.viewTodo": "{view} မြင်ကွင်းသည် လုပ်ဆောင်နေဆဲ P3b တည်ဆောက်မှု၏ တစ်စိတ်တစ်ပိုင်း ဖြစ်သည်။",
 
   "budget.kind.wallet": "ပိုက်ဆံအိတ်",
   "budget.kind.expense": "အသုံးစရိတ်",

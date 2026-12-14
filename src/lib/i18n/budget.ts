@@ -11,8 +11,6 @@ export const enBudget = {
   "budget.view.limits": "Limits",
   "budget.view.recurring": "Recurring",
   "budget.view.manage": "Manage",
-  "budget.viewTodo":
-    "The {view} view is part of the in-progress P3b build-out.",
 
   "budget.kind.wallet": "wallet",
   "budget.kind.expense": "expense",
