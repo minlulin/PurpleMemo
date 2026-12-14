@@ -92,12 +92,31 @@ string still ships in `src/lib/i18n/budget.ts` and `src/lib/i18n/budget.my.ts`.
 - Delete the key from both catalogues, and the fallback branch in
   `src/pages/BudgetPage.tsx` (render nothing; the six views are exhaustive).
 
-### 5. Dependency re-check, no dependency change (agent)
+### 5. Dependency re-check, no dependency change — DONE 2026-12-14
 
 `docs/RELEASE.md` step 1. Confirm each pin is still the max stable one, keep the
 Tauri npm/crate major.minor parity that `check-versions` enforces, and leave the
 duplicated crates recorded in `src-tauri/Cargo.toml` alone. A dependency move in
 0.9.0 is a new risk with no user-visible gain.
+
+What the re-check found (nothing was changed):
+
+- **Held on purpose, not stale.** `@biomejs/biome` 2.5.15 (2.6.11 available: it
+  reformats markdown and adds two React rules), `@noble/*` 2.4.0 (2.5.0: a
+  crypto move in the last release before 1.0), and the Tauri npm packages that
+  must stay on the crate's major.minor — `@tauri-apps/api` 2.12.5,
+  `plugin-updater` 2.13.3, `plugin-dialog` 2.8.4. The crates cannot move first:
+  `tauri` 2.13 needs `gtk-sys` 0.19 while the dialog plugin's `rfd` pins 0.18.
+- **Patch drift only, and it stays.** `@tauri-apps/cli` 2.13.0→2.13.1,
+  `@types/node` 26.6.11→26.6.12, `@vitejs/plugin-react` 6.3.0→6.3.1, `fflate`
+  0.8.3→0.8.4, `vite` 8.4.0→8.4.2. None is a security fix; a patch bump on the
+  compression and crypto path in the release before 1.0 buys nothing.
+- **`cargo update --dry-run`** would move a large transitive set, including
+  `wry` 0.57.0→0.58.2 and `zip` 4.6.1→9.9.0. That is a Tauri-line move, and
+  `src-tauri/Cargo.toml` warns against a broad `cargo update` that changes three
+  crates at once. It does not happen in 0.9.0.
+- `npm run check:signing-key`, `check-versions` and both audits are green on the
+  tree as pinned, so the release ships on exactly these versions.
 
 ### 6. Not in 0.9.0, and said plainly in the notes
 
@@ -119,7 +138,8 @@ Only four things change:
 2. **`RELEASE_NOTES.md`**: heading `# Purple Memo 1.0.0`, a "What 1.0 means"
    section, and the schema named as v26 (`check-versions` fails the gate when the
    notes and `src-tauri/src/schema.rs` disagree).
-3. **README**: a "What 1.0 promises" section. Short and honest:
+3. **README**: a "What 1.0 promises" section — **DONE 2026-12-14** (written
+   now, so the wording gets read before release day). Short and honest:
    - one offline database per machine, encrypted, no account and no cloud;
    - schema v26, forward-only: an older build refuses a newer database, and
      going back means restoring a backup taken before the upgrade;

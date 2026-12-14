@@ -1106,9 +1106,15 @@ export function summarizeBackup(parsed: ParsedBackup): BackupSummary {
  */
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-function requireIdentifier(name: string, kind: string): string {
+function requireIdentifier(name: string, kind: "table" | "column"): string {
   if (!IDENTIFIER.test(name)) {
-    throw new RefusalError("refusal.backupInvalidName", { kind });
+    // The noun is part of the sentence, in every language: a `{kind}` param
+    // would put the English word "table" or "column" inside a Burmese line.
+    throw new RefusalError(
+      kind === "table"
+        ? "refusal.backupInvalidTableName"
+        : "refusal.backupInvalidColumnName",
+    );
   }
   return name;
 }

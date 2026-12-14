@@ -128,8 +128,10 @@ export const enRefusal = {
     "This backup's vault password record is not valid, so nothing was imported. Nothing in your library changed.",
   "refusal.backupLinkRow":
     "This backup has a relationship that is not valid, so nothing was imported. Nothing in your library changed.",
-  "refusal.backupInvalidName":
-    "This backup has an invalid {kind} name, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupInvalidTableName":
+    "This backup has an invalid table name, so nothing was imported. Nothing in your library changed.",
+  "refusal.backupInvalidColumnName":
+    "This backup has an invalid column name, so nothing was imported. Nothing in your library changed.",
   "refusal.backupMissingPhotoFile":
     "This backup does not contain the file for one of its photos, so nothing was imported. Nothing in your library changed.",
   "refusal.backupReferential":

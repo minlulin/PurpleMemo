@@ -12,6 +12,29 @@ toolchain, and [`docs/RELEASE.md`](docs/RELEASE.md) is the release procedure.
 The UI direction lives in [`docs/DESIGN_PREMIUM_PLAN.md`](docs/DESIGN_PREMIUM_PLAN.md),
 phase by phase.
 
+## What 1.0 promises
+
+1.0 is the point where the four paragraphs below stop being the current
+behaviour and become a promise the release is held to:
+
+- **One library, one machine.** Your records live in one encrypted database on
+the machine where you installed the app. There is no account, no cloud and no
+server; the phone and the desktop sync only with each other, over your own
+network.
+- **The schema is v26, and it moves forward only.** A newer build migrates an
+older database. An older build refuses a newer one instead of guessing, so
+going back means restoring a backup taken before the upgrade — reinstalling an
+older version does not roll your data back.
+- **A backup holds rows and photos, never the database key.** Export the key
+separately (Settings → Key export) and keep it somewhere safe: a backup cannot
+be opened on a machine whose credential store has lost the key.
+- **The supported set is exact.** Windows 10/11 (x64), built, signed and
+released with in-app updates. Android 8.0 and up (arm64-v8a) is a sideloaded
+APK with no updater. Linux and macOS build from source only — no artifact, no
+release test.
+- **Nothing fails silently.** A refused save, import or restore says what
+happened, in your language, and leaves what you had untouched.
+
 ## Platforms
 
 Windows 10/11 (x64) is the supported platform: it is what is built, signed,
