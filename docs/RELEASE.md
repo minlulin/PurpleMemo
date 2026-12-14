@@ -233,7 +233,25 @@ The position, decided by the owner on 2026-11-16:
    Pick **one** installer format and stay with it: the `url` in the manifest
    and the uploaded asset must be the same file, and the `signature` must be
    the contents of *that* file's `.sig`.
-8. **Publish** — with the GitHub CLI, or the web UI:
+8. **Record the checksums, and write them into the notes** — the Windows installer
+   is signed, but the APK is a bare file a person sideloads, so the digit-sum is
+   the only way a user can confirm the file they hold is the one that was built.
+   Take all three values and paste them into `RELEASE_NOTES.md` → "Verify your
+   download" before `gh release create` runs, so the release body carries them:
+
+   ```bash
+   sha256sum "src-tauri/target/release/bundle/nsis/Purple Memo_<version>_x64-setup.exe"
+   sha256sum src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+   npm run check:android-apk | grep -e "certificate SHA-256" -e "APK SHA-256"
+   ```
+
+   `check-android-apk` prints the APK's own SHA-256 as well, so the two commands
+   should agree — if they do not, the file changed between the build and the
+   check, and that is a stop. The certificate fingerprint is the same on every
+   release since 0.3.0 (`D5F8786D…D63F2089`); a different one means the APK was
+   signed by another key and no existing install can take it.
+
+9. **Publish** — with the GitHub CLI, or the web UI:
 
    ```bash
    gh release create v0.8.0 \
@@ -249,7 +267,7 @@ The position, decided by the owner on 2026-11-16:
    The APK's name has no spaces, so GitHub stores it as
    `app-universal-release.apk`, and no manifest points at it. Do not mark the
    release a draft or a pre-release.
-9. **Verify the update path on a real install**: keep the previous release
+10. **Verify the update path on a real install**: keep the previous release
    installed, open **Settings → Updates → Check for updates**, install, and
    confirm the version changes after restart. A `tauri dev` build cannot
    self-update — only an installed release build can.
@@ -263,6 +281,94 @@ The position, decided by the owner on 2026-11-16:
    adb -s 4c61bf7a install -r app-universal-release.apk
    adb -s 4c61bf7a shell dumpsys package com.minlulin.purplememo | grep versionName
    ```
+
+## If a release ships broken
+
+The updater reads `releases/latest`, so whatever is the newest published release is
+what every install finds on its next check. The first hour after a bad publish is
+therefore the only hour that matters. The owner decides that a release is broken.
+The cases are data loss, a crash on open, an install that then fails to run, and a
+manifest that points at a file that is not there.
+
+### 1. Confirm, and stop (first 5 minutes)
+
+Write down what you saw and the commit you built from (`git rev-parse HEAD`). Do not
+rebuild yet: a rebuilt 1.0.0 is refused by every install already at 1.0.0, so the
+fix is 1.0.1 and it needs the diagnosis first.
+
+Probe the live update path, because a manifest fault is invisible inside the app:
+
+```bash
+curl -sI https://github.com/minlulin/PurpleMemo/releases/latest/download/latest.json | head -1
+```
+
+### 2. Take the release out of the update path
+
+Make it a draft first. That is one command, it keeps the assets, and it removes the
+release from `releases/latest` at once:
+
+```bash
+gh release edit v1.0.0 --draft
+```
+
+Then prove the updater can no longer find it: the probe above must stop returning
+that release — a 404, or the previous version's manifest. If it still answers, the
+edit did not take, or a newer published release exists that you forgot.
+
+Delete the release only when its assets must not be downloadable at all:
+
+```bash
+gh release delete v1.0.0 --yes
+```
+
+### 3. Decide the tag's fate
+
+- **Draft, then publish 1.0.1 — the normal case.** Leave `v1.0.0` and its tag in
+  place. The tag records what was built and matches `git rev-parse HEAD`; a
+  published 1.0.1 supersedes it.
+- **Delete the release, keep the tag.** Do this when the assets are dangerous but
+  the commit is a fact worth keeping. `gh release delete` keeps the tag unless you
+  pass `--cleanup-tag`; `main`, `dev` and the tag then stay as they are.
+- **Never move a tag onto different code, and never rebuild the same version.** An
+  installed copy compares versions, not commits, so a second build claiming 1.0.0
+  reaches nobody — it is refused as "already up to date". The version goes up.
+- **Never sign with another key to get around a bad release.** Every install in the
+  field verifies against the pubkey compiled into it, so a build from a different
+  pair is refused, and the refusal cannot be undone.
+
+### 4. What people who already updated can do
+
+There is no in-app downgrade: updates only move forward, and the schema moves with
+them. The answer is always 1.0.1, and the user's own step depends on how bad 1.0.0
+is:
+
+- **It runs, but something in it is wrong.** Nothing to do. 1.0.1 arrives through
+  the normal update check. The notes must say what 1.0.0 did wrong.
+- **It crashes on open, or cannot open the database.** The database may already
+  have been migrated, so keep the data folder untouched and wait for 1.0.1. If
+  1.0.1 still cannot open it, restore a backup taken before the update. Reinstalling
+  0.9.0 does **not** roll the data back: an older build refuses a v26 database.
+- **The phone app.** It has no updater, so the fix is a new APK installed by hand
+  over the old one — same signing key, higher `versionCode`, so the data stays. The
+  old APK must not be uninstalled first, because that deletes the phone's local
+  records and its device-local reminders.
+- **A wrong `latest.json` URL** (the v0.1.0 / v0.1.1 failure) is the one case where
+  the assets are corrected on the same release instead of shipping a new one: a
+  manifest pointing at a file that does not exist cannot be repaired from the app.
+
+### 5. Publish 1.0.1 the same day, from a fixed tree
+
+Cut it from `dev` with the steps above. The notes open by saying what 1.0.0 did
+wrong and what 1.0.1 changes: a silent replacement teaches people not to trust the
+update line. Then probe the manifest's `url` as the gotcha below describes, and
+read the version back out of `latest.json`.
+
+### 6. Write it down
+
+One paragraph in the release report: what broke, how long it was visible, who was
+told, and which step should have caught it. If the same fault can happen again, the
+paragraph ends with the check that now covers it — or a new entry in
+`docs/GATE_LIMITS.md` that says plainly the gate still does not.
 
 ## Gotchas that have bitten this project
 

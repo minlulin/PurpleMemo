@@ -269,6 +269,35 @@ fails if the committed fixtures are ever modified instead of copied.
 - Pairing codes and key fingerprints are grouped for reading aloud and for
   comparing two screens.
 
+## Verify your download
+
+Two files come with this release, and each can be checked.
+
+**The Windows installer** is signed. Right-click it → **Properties → Digital
+signatures** (in PowerShell, `Get-AuthenticodeSignature`), and the signer must be
+`CN=Purple Memo, OU=Release`. A file that fails that check is not ours; do not run
+it. Its SHA-256 is written beside it in the release body from 1.0.0 onwards.
+
+**The phone app** carries no signature you can see in a file manager, so compare
+the file you downloaded with the value for `app-universal-release.apk` in the
+release body:
+
+```
+certutil -hashfile app-universal-release.apk SHA256     (Windows)
+sha256sum app-universal-release.apk                     (Linux, macOS)
+```
+
+The 0.8.0 phone app is:
+
+```
+2EBCCA58 6E1302F4 1793F133 7489A544 C11A7692 04A42F63 2338305A 2AFA3CDD
+```
+
+Every release since 0.3.0 is signed with the same certificate, fingerprint
+`D5F8786D E30C3E81 CE3819EE 0A69858C 30DF4874 34F46BC1 9779DCD4 D63F2089`. An
+APK signed by any other certificate refuses to install over the one you have, so a
+wrong download fails at install instead of replacing your records.
+
 ## Scope and compatibility
 
 - This release publishes the **Windows desktop build** and the **Android APK**.
