@@ -320,6 +320,160 @@ test("the import refusals and row reasons have Burmese text", () => {
   }
 });
 
+// -- A Burmese line stays Burmese ---------------------------------------------
+//
+// Burmese text is made of Burmese words. A Latin run may stay Latin only when
+// it is a name, a file format, a unit or an identifier the app writes the same
+// way in every language. An English word inside a Burmese sentence — the word
+// "table" in an old invalid-name refusal, or a "Save" nobody translated —
+// fails here. A new token is a deliberate edit to the list below, so one cannot
+// arrive with a translation by accident.
+const LATIN_RUN = /[A-Za-z][A-Za-z0-9._-]*/g;
+const BURMESE_LATIN = new Set([
+  // Brands, devices and the words the app keeps in Latin everywhere.
+  "pin",
+  "purple",
+  "memo",
+  "purplememo-pair",
+  "kbz",
+  "pay",
+  "android",
+  "windows",
+  "mobile",
+  "desktop",
+  "sync",
+  "pairing",
+  // File formats, filenames and units.
+  "csv",
+  "contacts",
+  "contacts.csv",
+  "contacts.vcf",
+  "vcard",
+  "vcf",
+  "json",
+  "backup.json",
+  "markdown",
+  "yaml",
+  "png",
+  "pdf",
+  "zip",
+  "spreadsheet",
+  "export-fields.md",
+  "tasks",
+  "tasks.csv",
+  "mail.com",
+  "yyyy",
+  "yyyy-mm-dd",
+  "mm-dd",
+  "mmk",
+  "mib",
+  "bytes",
+  "kg",
+  "k",
+  "m",
+  "v1",
+  // Text, storage and crypto vocabulary with no shorter Burmese form in use.
+  "aes-256-gcm",
+  "pbkdf2-sha256",
+  "key-derivation",
+  "utf-8",
+  "sqlcipher",
+  "keystore",
+  "vault",
+  "seed",
+  "hash",
+  "credential",
+  "master",
+  "iso",
+  "rfc",
+  "crlf",
+  "ctrl",
+  "tab",
+  "carriage",
+  "return",
+  "quoting",
+  "semicolon",
+  "apostrophe",
+  "exact",
+  "true",
+  "false",
+  "none",
+  "no",
+  "yes",
+  "ok",
+  "done",
+  "state",
+  "store",
+  "transaction",
+  "iteration",
+  "iterations",
+  "flush",
+  "factory",
+  "reset",
+  "recovery",
+  "tray",
+  "readme",
+  "oled",
+  "rollover",
+  "journal",
+  "front",
+  "matter",
+  "finance",
+  "notes",
+  "ideas",
+  "work",
+  "shop",
+  "city",
+  "code",
+  "alarm",
+  "repeat",
+  "daily",
+  "weekly",
+  "monthly",
+  "amount",
+  "amount_cents",
+  "repaid_cents",
+  "due_date",
+  "id",
+  // Field names and the search operators the hint spells out.
+  "name",
+  "tag",
+  "has",
+  "is",
+  "type",
+  "task",
+  "photo",
+  "home",
+  "before",
+  "after",
+  "overdue",
+  "enter",
+  "shift",
+  "trust",
+  "biometric",
+  "paid",
+  "cash-basis",
+  "qr",
+  "http",
+  "https",
+  "vip",
+]);
+
+test("no Burmese line carries an English prose word", () => {
+  const offenders: string[] = [];
+  for (const [key, value] of Object.entries(my)) {
+    // `{limit}` is filled at runtime, so only the sentence is checked.
+    const text = String(value).replace(/\{[a-zA-Z0-9_]+\}/g, " ");
+    for (const run of text.match(LATIN_RUN) ?? []) {
+      if (BURMESE_LATIN.has(run.toLowerCase())) continue;
+      // An all-caps run is an acronym or a unit: PIN, MMK, MiB.
+      if (/[A-Z]/.test(run) && run === run.toUpperCase()) continue;
+      offenders.push(`${key}: "${run}"`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
 test("a key-carrying error is recognized and a plain Error is not", () => {
   const keyed = Object.assign(new Error("keyed"), {
     messageKey: "import.reason.done",
