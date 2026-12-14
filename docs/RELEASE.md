@@ -87,12 +87,20 @@ The position, decided by the owner on 2026-11-16:
   account read or replace the trusted key (audit H1). The script grants by SID,
   so it works on a non-English Windows — a by-name grant produced an empty
   account entry in this audit's first attempt.
-- **A second keypair, `updater.key.unused-newpair`, is on disk.** It is a
-  different pair (key id `A5AB58F339F11F3…`) and it does **not** sign releases:
-  installs in the field verify against the pinned pubkey. It is the staged
-  rotation candidate if the trusted pair is ever lost, and its password is kept
-  with the owner's custody notes, not in this repository. If no rotation is
-  planned, delete both files with the ACL step above and record that here.
+- **The second keypair is gone — deleted 2026-12-14 (audit H5 closed).**
+  `.keys/updater.key.unused-newpair` and its `.pub` (key id `A5AB58F339F11F3…`)
+  were removed, and the reason is the decision: that pair could not shorten a
+  rotation. A build signed by any pair other than the pinned one is refused by
+  every install in the field, so a rotation needs a transition release signed
+  by the **trusted** pair first — and the new pair is generated at that point.
+  A pair generated then is no worse than this one, and it arrives with a
+  password the owner sets and records. Against that, it sat in the same folder
+  as the trusted key, its password custody could not be verified, and it
+  doubled the chance of signing a release with the wrong file on release day.
+  Deleting a file on an SSD is not a guaranteed erase; what mattered here is
+  that it is no longer in the folder or in anything this project copies.
+  Rotation, if it is ever needed, is a transition-release project: generate the
+  pair then, record it here, and keep its password with the custody notes.
 - **The gate checks the property that matters.** `npm run check:signing-key`
   reads `plugins.updater.pubkey`, signs a throwaway file in a temp directory with
   an empty password, and **fails** when the key that signs is not that pair — or
