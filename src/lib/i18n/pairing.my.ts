@@ -2,11 +2,11 @@ import type { enPairing } from "./pairing.ts";
 
 export const myPairing: Record<keyof typeof enPairing, string> = {
   "pairing.pendingChanges":
-    "ဤကွန်ပျူတာတွင် ဖုန်း မရသေးသော ပြောင်းလဲမှု {count} ခု ရှိသည်။ အရင် sync လုပ်ပါ၊ သို့မဟုတ် ဖျက်ပါ။",
+    "ဤကွန်ပျူတာတွင် ဖုန်း မရသေးသော ပြောင်းလဲမှု {count} ခု ရှိသည်။ အရင် စန့် လုပ်ပါ၊ သို့မဟုတ် ဖျက်ပါ။",
   "pairing.discardPending": "ထိုပြောင်းလဲမှုများကို ဖျက်မည်",
   "pairing.discardPendingWhat": "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခု",
   "pairing.discarded":
-    "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခုကို ဖျက်လိုက်ပါပြီ။ Trust ဆက်လုပ်နိုင်ပါပြီ။",
+    "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခုကို ဖျက်လိုက်ပါပြီ။ ယုံကြည်ခြင်း ဆက်လုပ်နိုင်ပါပြီ။",
   "pairing.listenNotice":
     "ဤအကန့် ဖွင့်ထားစဉ် သင့်ဒေသခံ ကွန်ရက်ပေါ်တွင် နားထောင်ပါသည်။ “တွဲချိတ်ထားသော ဖုန်းကို ချိတ်ဆက်ထားခွင့်ပြုမည်” ဖွင့်ထားပါက အက်ပ် လည်ပတ်နေသမျှ၊ လော့ခ်ချထားချိန်ပါ ဆက်လက် နားထောင်ပါသည်။",
   "pairing.qrAria": "တွဲချိတ်ရန် QR ကုဒ်",
@@ -37,7 +37,7 @@ export const myPairing: Record<keyof typeof enPairing, string> = {
   "pairing.uploadApplied": "{inserted} ခု ထည့်ပြီး၊ {alreadyKnown} ခု ရှိပြီးသား",
   "pairing.failed": "မအောင်မြင်ပါ — {detail}",
   "pairing.applyNotCommitted": "အသုံးချမှု အတည်မဖြစ်ပါ",
-  "pairing.sync": "ဖုန်း sync",
+  "pairing.sync": "ဖုန်း စန့်လုပ်ခြင်း",
   "pairing.receivingChanges": "လက်ခံနေသည်… (ယခုအထိ ပြောင်းလဲမှု {count} ခု)",
   "pairing.changesReceived": "ပြောင်းလဲမှု {count} ခု ရပြီး — အသုံးချနေသည်…",
   "pairing.changesApplied": "ပြောင်းလဲမှု {count} ခု အသုံးချပြီး",
@@ -55,7 +55,7 @@ export const myPairing: Record<keyof typeof enPairing, string> = {
   "pairing.trust": "လက်ဗွေ ကိုက်ညီကြောင်း ယုံကြည်မည်",
   "pairing.reject": "ငြင်းပယ်မည်",
   "pairing.compare":
-    "မယုံကြည်မီ စက်နှစ်ခု၏ လက်ဗွေများကို နှိုင်းယှဉ်ပါ။ Trust မနှိပ်မချင်း မည်သည့်အရာမှ မတွဲချိတ်ပါ။",
+    "မယုံကြည်မီ စက်နှစ်ခု၏ လက်ဗွေများကို နှိုင်းယှဉ်ပါ။ “ယုံကြည်မည်” ခလုတ်ကို မနှိပ်မချင်း မည်သည့်အရာမှ မတွဲချိတ်ပါ။",
   "pairing.freshCode": "ကုဒ်အသစ် ပြမည်",
   "pairing.stop": "တွဲချိတ်ခြင်း ရပ်မည်",
   "pairing.phase.expired": "သက်တမ်းကုန်ဆုံး",

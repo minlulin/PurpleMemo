@@ -3,7 +3,7 @@ import type { enReset } from "./reset.ts";
 export const myReset: Record<keyof typeof enReset, string> = {
   "reset.dangerZone": "အန္တရာယ်ရှိ အပိုင်း",
   "reset.dangerZoneBadge": "အပြီးအပိုင်း ဖျက်မည်",
-  "reset.factoryReset": "ဖက်တိုရီ ရိစတေ့ (Factory reset)",
+  "reset.factoryReset": "အားလုံး ပြန်လည်သတ်မှတ်ခြင်း",
   "reset.irreversible": "ဖက်တိုရီ ရိစတေ့ကို ပြန်လည်ရယူ၍ မရနိုင်ပါ။",
   "reset.acknowledge":
     "ဤလုပ်ဆောင်ချက်က Purple Memo ဤစက်တွင် သိမ်းဆည်းထားသမျှအားလုံးကို အပြီးအပိုင်း ဖျက်ပစ်မည်ဖြစ်ပြီး ပြန်လည်ရယူ၍ မရကြောင်း ကျွန်ုပ် နားလည်ပါသည်။",
@@ -27,7 +27,7 @@ export const myReset: Record<keyof typeof enReset, string> = {
   "reset.component.photos": "ဓာတ်ပုံများ",
   "reset.component.backups": "အက်ပ်၏ အရန်မိတ္တူများ",
   "reset.component.logs": "မှတ်တမ်းဖိုင်များ",
-  "reset.component.keyringKey": "ဒေတာဘေ့စ် သော့ (Windows credential store)",
+  "reset.component.keyringKey": "ဒေတာဘေ့စ် သော့ (Windows ၏ လုံခြုံရေး သိုလှောင်ရာ)",
   "reset.status.removed": "ဖျက်ပြီး",
   "reset.status.alreadyAbsent": "မရှိတော့ပါ",
   "reset.status.failed": "မအောင်မြင်ပါ",

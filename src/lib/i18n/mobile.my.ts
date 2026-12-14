@@ -115,7 +115,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.job.save": "အလုပ် သိမ်းရန်",
   "mobile.shop.new": "ဆိုင်အသစ်",
   "mobile.shop.nameLabel": "ဆိုင်အမည်",
-  "mobile.shop.namePlaceholder": "ဥပမာ City Mobile",
+  "mobile.shop.namePlaceholder": "ဥပမာ မြို့တော် မိုဘိုင်း",
   "mobile.shop.phoneLabel": "ဖုန်း (မဖြစ်မနေ မဟုတ်)",
   "mobile.shop.phonePlaceholder": "ဥပမာ 09 123 456 789",
   "mobile.shop.save": "ဆိုင် သိမ်းရန်",
@@ -190,7 +190,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.waterBody":
     "သင့်ရေ ပန်းတိုင်သည် ဤဖုန်းပေါ်တွင် ရှိသည်။ ကိုယ်အလေးချိန်၊ ခွက်အရွယ်နှင့် သတိပေးချက်များကို ဤနေရာတွင် သတ်မှတ်ပါ — ဤဆက်တင်များသည် ဤဖုန်းတွင်သာ ရှိသည်။",
   "mobile.settings.waterOpen": "ရေ ဆက်တင် ဖွင့်ရန်",
-  "mobile.settings.syncHeading": "စန့် (Sync)",
+  "mobile.settings.syncHeading": "စန့်",
   "mobile.settings.pairHeading": "တွဲချိတ်ခြင်း",
   "mobile.settings.pairBody":
     "တွဲချိတ်ရန် ကွန်ပျူတာ၏ QR ကို စကင်ဖတ်ပါ။ ဂဏန်းခြောက်လုံးကုဒ်က အရန်နည်းလမ်း ဖြစ်သည်။",
@@ -212,7 +212,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "ကုဒ် အတည်ပြုပြီးပါပြီ။ မယုံကြည်မီ စက်နှစ်ခု၏ လက်ဗွေများကို နှိုင်းယှဉ်ပါ။",
   "mobile.settings.pairRefresh": "ထပ်စကင်ဖတ်ရန်",
   "mobile.settings.rePairPending":
-    "ဤကွန်ပျူတာနှင့် တွဲချိတ်ပြီးသား ဖြစ်သည်။ ပြောင်းလဲမှု {count} ခု မပို့ရသေးပါ — ထိန်းထားလိုပါက အရင် sync လုပ်ပါ။",
+    "ဤကွန်ပျူတာနှင့် တွဲချိတ်ပြီးသား ဖြစ်သည်။ ပြောင်းလဲမှု {count} ခု မပို့ရသေးပါ — ထိန်းထားလိုပါက အရင် စန့် လုပ်ပါ။",
   "mobile.settings.pairMergeWarning":
     "ဤဖုန်းရှိ ဒေတာကို ထိန်းပြီး ပေါင်းစပ်မည်။ အသစ်စလိုပါက ပယ်ဖျက်ပြီး အရင် ရိစတေ့ပြုပါ (ဆက်တင်များ → Purple Memo ရိစတေ့)။",
   "mobile.settings.pullHeading": "ကွန်ပျူတာမှ ကူးယူရန်",
@@ -250,9 +250,9 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "အပ်ဒိတ်ဖြစ်ပြီးသားပါ — ပို့စရာလည်း မရှိ၊ လက်ခံစရာလည်း မရှိပါ။",
   "mobile.settings.forgetDesktopHeading": "ဤကွန်ပျူတာကို မေ့မည်",
   "mobile.settings.forgetDesktopBody":
-    "ဤကွန်ပျူတာကို မှတ်ထားခြင်း ရပ်လိုက်ပါမည်။ ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်မှသာ ပြန် sync လုပ်နိုင်ပြီး ဤဖုန်းသည် ကွန်ပျူတာကို တွေ့ဖူးသော လိပ်စာကိုပါ မေ့သွားပါမည်။",
+    "ဤကွန်ပျူတာကို မှတ်ထားခြင်း ရပ်လိုက်ပါမည်။ ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်မှသာ ပြန် စန့် လုပ်နိုင်ပြီး ဤဖုန်းသည် ကွန်ပျူတာကို တွေ့ဖူးသော လိပ်စာကိုပါ မေ့သွားပါမည်။",
   "mobile.settings.forgetDesktopWhat":
-    "ဤကွန်ပျူတာကို မေ့မည် — ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်မှသာ ပြန် sync လုပ်နိုင်ပါမည်",
+    "ဤကွန်ပျူတာကို မေ့မည် — ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်မှသာ ပြန် စန့် လုပ်နိုင်ပါမည်",
   "mobile.settings.forgetDesktop": "ဤကွန်ပျူတာကို မေ့မည်",
   "mobile.settings.forgotDesktop":
     "ကွန်ပျူတာကို မေ့ပြီးပါပြီ။ ပြန်တွဲချိတ်ရန် ကုဒ်အသစ်ကို စကန်ဖတ်ပါ။",
@@ -298,7 +298,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
 
   "mobile.reset.title": "Purple Memo ကို ရိစတေ့ပြုရန်",
   "mobile.reset.lead":
-    "ဤဖုန်းတွင် Purple Memo က သိမ်းဆည်းထားသမျှအားလုံးကို ဖျက်ပစ်မည်။ ကွန်ပျူတာ (desktop) ၏ ဒေတာကို မထိပါ။",
+    "ဤဖုန်းတွင် Purple Memo က သိမ်းဆည်းထားသမျှအားလုံးကို ဖျက်ပစ်မည်။ ကွန်ပျူတာ၏ ဒေတာကို မထိပါ။",
   "mobile.reset.action": "Purple Memo ကို ရိစတေ့ပြုမည်…",
   "mobile.reset.dialogTitle": "ဤဖုန်းပေါ်တွင် Purple Memo ကို ရိစတေ့ပြုမည်လား?",
   "mobile.reset.consequenceDatabase":
@@ -307,8 +307,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "တွဲချိတ်မှုနှင့် သော့များကို ဖျက်ပစ်မည် — ထို့နောက် ဤဖုန်းသည် ကွန်ပျူတာနှင့် တွဲချိတ်ထားခြင်း မရှိတော့ပါ။",
   "mobile.reset.consequenceFirstRun":
     "အက်ပ်သည် ပထမဆုံးအသုံးပြုမှုအဆင့်သို့ ပြန်သွားမည် — ဒေတာမရှိ၊ တွဲချိတ်မှုမရှိပါ၊ လော့ခ်သတ်မှတ်ခြင်းကို ထပ်မံ ပြုလုပ်ရန် တောင်းဆိုပါမည်။",
-  "mobile.reset.consequenceDesktop":
-    "ကွန်ပျူတာ (desktop) ၏ ဒေတာကို မထိပါ — ဤဖုန်းကိုသာ ဖျက်ပစ်မည်။",
+  "mobile.reset.consequenceDesktop": "ကွန်ပျူတာ၏ ဒေတာကို မထိပါ — ဤဖုန်းကိုသာ ဖျက်ပစ်မည်။",
   "mobile.reset.consequenceLost":
     "ဤဖုန်းတွင်သာ ရှိပြီး အဘယ်အချိန်မျှ မပို့ဖူးသော မှတ်တမ်းများ ပျောက်ဆုံးသွားမည်။",
   "mobile.reset.pinLabel": "အက်ပ် PIN ကို ထည့်သွင်းပါ",

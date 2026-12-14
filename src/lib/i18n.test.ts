@@ -323,14 +323,17 @@ test("the import refusals and row reasons have Burmese text", () => {
 // -- A Burmese line stays Burmese ---------------------------------------------
 //
 // Burmese text is made of Burmese words. A Latin run may stay Latin only when
-// it is a name, a file format, a unit or an identifier the app writes the same
-// way in every language. An English word inside a Burmese sentence — the word
-// "table" in an old invalid-name refusal, or a "Save" nobody translated —
-// fails here. A new token is a deliberate edit to the list below, so one cannot
-// arrive with a translation by accident.
+// it is a name, a file format, a unit, a key name, a search operator or a value
+// the user types — and the last two only inside the keys where the user sees
+// them. An English word anywhere else fails here: "table" in an old
+// invalid-name refusal, or a "Save" nobody translated.
+//
+// Each list is a scope, so a token cannot leak into the wrong kind of line.
 const LATIN_RUN = /[A-Za-z][A-Za-z0-9._-]*/g;
-const BURMESE_LATIN = new Set([
-  // Brands, devices and the words the app keeps in Latin everywhere.
+
+// Allowed in any line: brands, formats, units, crypto names, keyboard keys and
+// the search operator names the hint spells out.
+const BASE_LATIN = new Set([
   "pin",
   "purple",
   "memo",
@@ -339,29 +342,22 @@ const BURMESE_LATIN = new Set([
   "pay",
   "android",
   "windows",
-  "mobile",
-  "desktop",
-  "sync",
-  "pairing",
-  // File formats, filenames and units.
+  "biometric",
+  "oled",
+  "qr",
+  "vip",
   "csv",
-  "contacts",
-  "contacts.csv",
-  "contacts.vcf",
   "vcard",
   "vcf",
   "json",
-  "backup.json",
   "markdown",
   "yaml",
   "png",
   "pdf",
   "zip",
-  "spreadsheet",
-  "export-fields.md",
-  "tasks",
-  "tasks.csv",
+  "backup.json",
   "mail.com",
+  "mya",
   "yyyy",
   "yyyy-mm-dd",
   "mm-dd",
@@ -372,18 +368,15 @@ const BURMESE_LATIN = new Set([
   "k",
   "m",
   "v1",
-  // Text, storage and crypto vocabulary with no shorter Burmese form in use.
   "aes-256-gcm",
   "pbkdf2-sha256",
   "key-derivation",
-  "utf-8",
   "sqlcipher",
   "keystore",
-  "vault",
-  "seed",
   "hash",
-  "credential",
-  "master",
+  "iteration",
+  "iterations",
+  "utf-8",
   "iso",
   "rfc",
   "crlf",
@@ -394,70 +387,68 @@ const BURMESE_LATIN = new Set([
   "quoting",
   "semicolon",
   "apostrophe",
-  "exact",
-  "true",
-  "false",
-  "none",
-  "no",
-  "yes",
-  "ok",
-  "done",
-  "state",
-  "store",
-  "transaction",
-  "iteration",
-  "iterations",
-  "flush",
-  "factory",
-  "reset",
-  "recovery",
-  "tray",
-  "readme",
-  "oled",
-  "rollover",
-  "journal",
-  "front",
-  "matter",
-  "finance",
-  "notes",
-  "ideas",
-  "work",
-  "shop",
-  "city",
-  "code",
-  "alarm",
-  "repeat",
-  "daily",
-  "weekly",
-  "monthly",
-  "amount",
-  "amount_cents",
-  "repaid_cents",
-  "due_date",
-  "id",
-  // Field names and the search operators the hint spells out.
-  "name",
   "tag",
   "has",
   "is",
   "type",
-  "task",
-  "photo",
-  "home",
   "before",
   "after",
+  "photo",
   "overdue",
-  "enter",
+  "task",
+  "home",
   "shift",
-  "trust",
-  "biometric",
-  "paid",
-  "cash-basis",
-  "qr",
+  "enter",
   "http",
   "https",
-  "vip",
 ]);
+
+// Allowed only in the export docs, which name the columns and folders the
+// export writes: these are data names, not prose.
+const EXPORT_TOKENS = new Set([
+  "amount",
+  "amount_cents",
+  "repaid_cents",
+  "due_date",
+  "state",
+  "shop",
+  "paid",
+  "notes",
+  "front",
+  "matter",
+  "journal",
+  "finance",
+  "tasks",
+  "tasks.csv",
+  "contacts",
+  "contacts.csv",
+  "contacts.vcf",
+  "export-fields.md",
+]);
+
+// Allowed only in the CSV import reasons, which list the cell values a file may
+// hold: the user types these words, so a translation would be wrong.
+const VALUE_TOKENS = new Set([
+  "done",
+  "true",
+  "false",
+  "yes",
+  "no",
+  "repeat",
+  "none",
+  "daily",
+  "weekly",
+  "monthly",
+]);
+
+function latinAllowed(key: string, run: string): boolean {
+  const token = run.toLowerCase();
+  if (BASE_LATIN.has(token)) return true;
+  if (key.startsWith("exports.") && EXPORT_TOKENS.has(token)) return true;
+  if (key.startsWith("import.reason.") && VALUE_TOKENS.has(token)) return true;
+  // An all-caps run is an acronym or a unit: PIN, MMK, MiB, ID.
+  return /[A-Z]/.test(run) && run === run.toUpperCase();
+}
 
 test("no Burmese line carries an English prose word", () => {
   const offenders: string[] = [];
@@ -465,13 +456,45 @@ test("no Burmese line carries an English prose word", () => {
     // `{limit}` is filled at runtime, so only the sentence is checked.
     const text = String(value).replace(/\{[a-zA-Z0-9_]+\}/g, " ");
     for (const run of text.match(LATIN_RUN) ?? []) {
-      if (BURMESE_LATIN.has(run.toLowerCase())) continue;
-      // An all-caps run is an acronym or a unit: PIN, MMK, MiB.
-      if (/[A-Z]/.test(run) && run === run.toUpperCase()) continue;
-      offenders.push(`${key}: "${run}"`);
+      if (!latinAllowed(key, run)) offenders.push(`${key}: "${run}"`);
     }
   }
   assert.deepEqual(offenders, []);
+});
+
+test("every listed Latin token is still used", () => {
+  // The three lists are an inventory, not a wish: a token no line uses would sit
+  // there and quietly bless a real English word later. Delete it, or use it.
+  const usedBase = new Set<string>();
+  const usedExports = new Set<string>();
+  const usedValues = new Set<string>();
+  for (const [key, value] of Object.entries(my)) {
+    const text = String(value).replace(/\{[a-zA-Z0-9_]+\}/g, " ");
+    for (const run of text.match(LATIN_RUN) ?? []) {
+      const token = run.toLowerCase();
+      usedBase.add(token);
+      if (key.startsWith("exports.")) usedExports.add(token);
+      if (key.startsWith("import.reason.")) usedValues.add(token);
+    }
+  }
+  const unused = [
+    ...[...BASE_LATIN].filter((t) => !usedBase.has(t)).map((t) => `BASE ${t}`),
+    ...[...EXPORT_TOKENS]
+      .filter((t) => !usedExports.has(t))
+      .map((t) => `EXPORT ${t}`),
+    ...[...VALUE_TOKENS]
+      .filter((t) => !usedValues.has(t))
+      .map((t) => `VALUE ${t}`),
+  ];
+  assert.deepEqual(unused, []);
+});
+
+test("a scoped Latin word is allowed only in its own keys", () => {
+  assert.equal(latinAllowed("import.reason.done", "done"), true);
+  assert.equal(latinAllowed("notes.body", "done"), false);
+  assert.equal(latinAllowed("exports.mapping.loans", "amount"), true);
+  assert.equal(latinAllowed("notes.body", "amount"), false);
+  assert.equal(latinAllowed("refusal.backupCorruptTable", "table"), false);
 });
 
 test("a key-carrying error is recognized and a plain Error is not", () => {

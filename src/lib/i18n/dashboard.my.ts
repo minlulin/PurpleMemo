@@ -6,7 +6,7 @@ export const myDashboard: Record<keyof typeof enDashboard, string> = {
   "dashboard.trendChange": "မနေ့ထက် {pct}%",
   "dashboard.overview": "ခြုံငုံသုံးသပ်ချက်",
   "dashboard.moneyIn": "ယနေ့ ဝင်ငွေ",
-  "dashboard.cashInflow": "နေ့စဉ် ငွေဝင်စီးဆင်းမှု (cash-basis)",
+  "dashboard.cashInflow": "နေ့စဉ် ငွေဝင်စီးဆင်းမှု (ရက်ချင်း အခြေခံ)",
   "dashboard.moneyOut": "ယနေ့ ထွက်ငွေ",
   "dashboard.netToday": "ယနေ့ အသားတင် — {amount}",
   "dashboard.totalReceivable": "စုစုပေါင်း ရရန်ကျန်",

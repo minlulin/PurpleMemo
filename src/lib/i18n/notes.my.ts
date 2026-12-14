@@ -3,7 +3,7 @@ import type { enNotes } from "./notes.ts";
 export const myNotes: Record<keyof typeof enNotes, string> = {
   "notes.untitled": "ခေါင်းစဉ်မဲ့",
   "notes.titleAria": "မှတ်စု ခေါင်းစဉ်",
-  "notes.tagsPlaceholder": "တဂ်များ (ကော်မာဖြင့် ခြားပါ၊ ဥပမာ work, ideas)",
+  "notes.tagsPlaceholder": "တဂ်များ (ကော်မာဖြင့် ခြားပါ၊ ဥပမာ အလုပ်၊ စိတ်ကူး)",
   "notes.tagsAria": "မှတ်စု တဂ်များ",
   "notes.collectionAria": "မှတ်စု စုစည်းမှု",
   "notes.noCollection": "စုစည်းမှု မရှိ",

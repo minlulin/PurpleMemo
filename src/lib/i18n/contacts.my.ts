@@ -45,7 +45,7 @@ export const myContacts: Record<keyof typeof enContacts, string> = {
   "contacts.channelDeleteWhat": "{kind} လမ်းကြောင်း",
   "contacts.channelKindAria": "လမ်းကြောင်း အမျိုးအစား",
   "contacts.channelValueAria": "ဖုန်း သို့မဟုတ် လိပ်စာ",
-  "contacts.channelValuePlaceholder": "09… သို့မဟုတ် name@mail.com",
+  "contacts.channelValuePlaceholder": "09… သို့မဟုတ် mya@mail.com",
   "contacts.addChannel": "လမ်းကြောင်း ထည့်မည်",
   "contacts.tagsHeading": "တက်ဂ်များ",
   "contacts.tagsEmpty": "တက်ဂ် မရှိသေးပါ။",
