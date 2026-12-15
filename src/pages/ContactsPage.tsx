@@ -143,6 +143,8 @@ export default function ContactsPage(p: ContactsPageProps) {
   /** Checked rows for bulk trash / merge (owner request, 2026-12-15). */
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<number>>(new Set());
   const [mergeOpen, setMergeOpen] = useState(false);
+  const mergingRef = useRef(false);
+  const [merging, setMerging] = useState(false);
   const [survivorId, setSurvivorId] = useState<number | null>(null);
   const [detail, setDetail] = useState<{
     contact: ContactRow | undefined;
@@ -440,10 +442,13 @@ export default function ContactsPage(p: ContactsPageProps) {
   };
 
   const doMerge = async () => {
+    if (mergingRef.current) return;
     if (survivorId === null || checkedContacts.length !== 2) return;
     const loser = checkedContacts.find((c) => c.id !== survivorId);
     const survivor = checkedContacts.find((c) => c.id === survivorId);
     if (!loser || !survivor) return;
+    mergingRef.current = true;
+    setMerging(true);
     try {
       await contactsRepo.mergeContacts(survivorId, loser.id);
       setMergeOpen(false);
@@ -453,6 +458,9 @@ export default function ContactsPage(p: ContactsPageProps) {
       await select(survivorId);
     } catch (e) {
       setError(errText(e));
+    } finally {
+      mergingRef.current = false;
+      setMerging(false);
     }
   };
 
@@ -1140,6 +1148,7 @@ export default function ContactsPage(p: ContactsPageProps) {
             <button
               type="button"
               className="btn btn-primary"
+              disabled={merging}
               onClick={() => void doMerge()}
             >
               {t("contacts.merge")}

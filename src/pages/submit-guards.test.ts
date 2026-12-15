@@ -367,6 +367,13 @@ const GUARDS: {
     raised: `setBusyRow(\`tag:\${tag}\`)`,
   },
   {
+    page: "ContactsPage.tsx",
+    handler: "doMerge",
+    busy: "mergingRef.current",
+    cleared: "setMerging(false)",
+    raised: "setMerging(true)",
+  },
+  {
     page: "ShoppingPage.tsx",
     handler: "addList",
     busy: "savingRef.current",
@@ -953,6 +960,11 @@ const EXEMPT: { page: string; handler: string; why: string }[] = [
     page: "ContactsPage.tsx",
     handler: "removeContact",
     why: "behind ConfirmButton: while its write runs the component renders a disabled busy label and its state machine refuses to re-fire (delete-guards.test.ts pins the two-step)",
+  },
+  {
+    page: "ContactsPage.tsx",
+    handler: "trashChecked",
+    why: "same ConfirmButton contract as removeContact",
   },
   {
     page: "ContactsPage.tsx",
