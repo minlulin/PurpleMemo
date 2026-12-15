@@ -168,4 +168,5 @@ export const enRefusal = {
     "This photo is held by an item in Trash. Restore or permanently delete that item first.",
   "refusal.channelNotOwned":
     "That channel does not belong to contact {contactId}.",
+  "refusal.contactGone": "That contact no longer exists.",
 } as const;

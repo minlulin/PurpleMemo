@@ -150,4 +150,5 @@ export const myRefusal: Record<keyof typeof enRefusal, string> = {
     "ဤဓာတ်ပုံကို အမှိုက်ပုံးထဲရှိ အရာ တစ်ခုက ကိုင်ထားသည်။ ထို အရာကို အရင် ပြန်ယူပါ သို့မဟုတ် အပြီးတိုင် ဖျက်ပါ။",
   "refusal.channelNotOwned":
     "ထို ဆက်သွယ်ရေး လမ်းကြောင်းသည် ဆက်သွယ်ရန် {contactId} နှင့် မသက်ဆိုင်ပါ။",
+  "refusal.contactGone": "ထို ဆက်သွယ်ရန် မရှိတော့ပါ။",
 };

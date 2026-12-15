@@ -53,4 +53,14 @@ export const myContacts: Record<keyof typeof enContacts, string> = {
   "contacts.newTagAria": "တက်ဂ် အသစ်",
   "contacts.newTagPlaceholder": "တက်ဂ် (ဥပမာ မိသားစု၊ VIP)",
   "contacts.addTag": "တက်ဂ် ထည့်မည်",
+  "contacts.selectAria": "{name} ကို ရွေးမည်",
+  "contacts.selectedCount": "{count} ခု ရွေးထားသည်",
+  "contacts.clearSelection": "ရှင်းမည်",
+  "contacts.merge": "ပေါင်းမည်",
+  "contacts.mergeTitle": "ဆက်သွယ်ရန် နှစ်ခု ပေါင်းမည်",
+  "contacts.mergeKeep": "ဤဆက်သွယ်ရန်ကို ထားမည်",
+  "contacts.mergeHint":
+    "အခြားဆက်သွယ်ရန်သည် အမှိုက်ပုံးသို့ ရွှေ့သွားမည်။ ၎င်း၏ နံပါတ်များ၊ တက်ဂ်များနှင့် လိုနေသော အချက်အလက်များကို ထားရှိမည့် ဆက်သွယ်ရန်သို့ ထည့်ပေးမည်။",
+  "contacts.merged": "{name} သို့ ပေါင်းလိုက်ပြီ။",
+  "contacts.trashedMany": "ဆက်သွယ်ရန် {count} ခု အမှိုက်ပုံးသို့ ရွှေ့လိုက်ပြီ။",
 };

@@ -244,3 +244,131 @@ test("birthdayLabel and formatBirthday agree on every valid birthday", () => {
   assert.equal(birthdayLabel("13-40"), "?? 40");
   assert.equal(formatBirthday("en", "13-40"), "13-40");
 });
+
+// Merge + bulk trash run against real SQLite: "the loser is in Trash whole
+// and the survivor gained its facts" is a property of the writes, which a
+// recording mock cannot prove.
+import { DatabaseSync } from "node:sqlite";
+import type {
+  BatchStatement,
+  ExecuteOutcome,
+  Queryable,
+} from "../data/driver.ts";
+
+function mergeFixture() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`
+CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+  address TEXT NOT NULL DEFAULT '', birthday TEXT, notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL, org TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '', nickname TEXT NOT NULL DEFAULT '',
+  photo TEXT NOT NULL DEFAULT '');
+CREATE TABLE contact_channels (id INTEGER PRIMARY KEY,
+  contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, value TEXT NOT NULL,
+  is_primary INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE contact_tags (id INTEGER PRIMARY KEY,
+  contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL, UNIQUE (contact_id, tag));
+CREATE TABLE links (id INTEGER PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'related',
+  type_a TEXT NOT NULL, id_a INTEGER NOT NULL, type_b TEXT NOT NULL,
+  id_b INTEGER NOT NULL, created_at TEXT NOT NULL,
+  CHECK (NOT (type_a = type_b AND id_a = id_b)),
+  CHECK (type_a < type_b OR (type_a = type_b AND id_a < id_b)),
+  UNIQUE (kind, type_a, id_a, type_b, id_b));
+CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '');
+CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '');
+CREATE TABLE trash_items (id INTEGER PRIMARY KEY, entity_type TEXT NOT NULL,
+  entity_id INTEGER NOT NULL, snapshot TEXT NOT NULL,
+  deleted_at TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE inbox_items (id INTEGER PRIMARY KEY, converted_type TEXT,
+  converted_id INTEGER);
+INSERT INTO contacts (id, name, notes, created_at) VALUES
+  (1, 'Aung Aung', 'first note', '2026-01-01'),
+  (2, 'Aung Aung', 'second note', '2026-01-02'),
+  (3, 'Other', '', '2026-01-03');
+UPDATE contacts SET address = 'Yangon', org = 'Shop' WHERE id = 2;
+INSERT INTO contact_channels (contact_id, kind, value, is_primary, sort_order) VALUES
+  (1, 'phone', '09111', 1, 0),
+  (2, 'phone', '09111', 1, 0),
+  (2, 'phone', '09222', 0, 1),
+  (2, 'email', 'a@mail.com', 0, 2);
+INSERT INTO contact_tags (contact_id, tag) VALUES (1, 'family'), (2, 'vip'), (2, 'family');
+INSERT INTO notes (id, title) VALUES (9, 'linked');
+INSERT INTO links (kind, type_a, id_a, type_b, id_b, created_at)
+  VALUES ('related', 'contact', 2, 'note', 9, '2026-01-01');
+`);
+  const driver = {
+    db,
+    async query<T extends Queryable>(sql: string, params: unknown[] = []) {
+      return db.prepare(sql).all(...(params as never[])) as T[];
+    },
+    async execute(
+      sql: string,
+      params: unknown[] = [],
+    ): Promise<ExecuteOutcome> {
+      const r = db.prepare(sql).run(...(params as never[]));
+      return {
+        rowsAffected: Number(r.changes),
+        lastInsertRowid: Number(r.lastInsertRowid),
+      };
+    },
+    async batch(statements: BatchStatement[]) {
+      db.exec("BEGIN");
+      try {
+        for (const s of statements)
+          db.prepare(s.sql).run(...(s.params as never[]));
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+  } as unknown as DataDriver & { db: DatabaseSync };
+  return driver;
+}
+
+test("mergeContacts unions facts onto the survivor and trashes the loser whole", async () => {
+  const driver = mergeFixture();
+  const repo = createContactsRepo(driver);
+  await repo.mergeContacts(1, 2);
+  const survivor = await repo.getContact(1);
+  assert.equal(survivor?.address, "Yangon");
+  assert.equal(survivor?.org, "Shop");
+  assert.equal(survivor?.notes, "first note\nsecond note");
+  assert.equal(await repo.getContact(2), undefined);
+  const channels = await repo.listChannels(1);
+  assert.deepEqual(
+    channels.map((c) => c.value),
+    ["09111", "09222", "a@mail.com"],
+  );
+  assert.equal(channels.filter((c) => c.is_primary === 1).length, 1);
+  assert.deepEqual(await repo.listTags(1), ["family", "vip"]);
+  const links = driver.db
+    .prepare("SELECT type_a, id_a, type_b, id_b FROM links")
+    .all() as { type_a: string; id_a: number; type_b: string; id_b: number }[];
+  assert.deepEqual(
+    links.map((l) => ({ ...l })),
+    [{ type_a: "contact", id_a: 1, type_b: "note", id_b: 9 }],
+  );
+  const trash = driver.db
+    .prepare("SELECT entity_id, snapshot FROM trash_items")
+    .all() as { entity_id: number; snapshot: string }[];
+  assert.equal(trash.length, 1);
+  assert.equal(trash[0]?.entity_id, 2);
+  assert.match(trash[0]?.snapshot ?? "", /09222/);
+});
+
+test("deleteContacts trashes each selected contact once", async () => {
+  const driver = mergeFixture();
+  const repo = createContactsRepo(driver);
+  await repo.deleteContacts([1, 3, 1]);
+  assert.deepEqual(
+    (await repo.listContacts()).map((c) => c.id),
+    [2],
+  );
+  const count = driver.db
+    .prepare("SELECT COUNT(*) AS n FROM trash_items")
+    .get() as { n: number };
+  assert.equal(count.n, 2);
+});

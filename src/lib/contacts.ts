@@ -5,6 +5,7 @@ import type { DataDriver } from "../data/driver.ts";
 import { addDays, todayLocal } from "./dates.ts";
 import { formatBirthday } from "./format.ts";
 import type { Locale } from "./i18n.ts";
+import { createLinkStatement } from "./entityLinks.ts";
 import { RefusalError } from "./refusal.ts";
 import { createTrashRepo } from "./trash.ts";
 import type {
@@ -242,6 +243,110 @@ export function createContactsRepo(
     /** Move the contact, channels, tags, and relationships into Trash. */
     async deleteContact(id: number): Promise<void> {
       await trash.trashEntity("contact", id);
+    },
+
+    /** Move several contacts to Trash, one snapshot each. */
+    async deleteContacts(ids: number[]): Promise<void> {
+      for (const id of [...new Set(ids)]) {
+        await trash.trashEntity("contact", id);
+      }
+    },
+
+    /**
+     * Merge `loserId` into `survivorId` (same-name / same-number duplicates).
+     *
+     * The loser is trashed FIRST, whole — its snapshot keeps the original
+     * contact, channels, tags and links, so a restore undoes the merge.
+     * Only then are the loser's facts written onto the survivor: empty
+     * fields fill from the loser, differing notes append, channels and
+     * tags union (exact kind+value duplicates dropped), relationships
+     * re-point at the survivor. Contacts are desktop-only (excluded from
+     * sync), so no tombstone or UID work is involved.
+     */
+    async mergeContacts(survivorId: number, loserId: number): Promise<void> {
+      if (survivorId === loserId) return;
+      const [survivor, loser] = await Promise.all([
+        this.getContact(survivorId),
+        this.getContact(loserId),
+      ]);
+      if (!survivor || !loser) {
+        throw new RefusalError("refusal.contactGone");
+      }
+      const [survivorChannels, loserChannels, loserTags, loserLinks] =
+        await Promise.all([
+          this.listChannels(survivorId),
+          this.listChannels(loserId),
+          this.listTags(loserId),
+          driver.query<{
+            type_a: string;
+            id_a: number;
+            type_b: string;
+            id_b: number;
+          }>(
+            "SELECT type_a, id_a, type_b, id_b FROM links WHERE (type_a = 'contact' AND id_a = ?) OR (type_b = 'contact' AND id_b = ?)",
+            [loserId, loserId],
+          ),
+        ]);
+
+      await trash.trashEntity("contact", loserId);
+
+      const fill = (current: string, incoming: string) =>
+        current.trim() === "" ? incoming : current;
+      const notes =
+        survivor.notes.trim() === "" ||
+        loser.notes.trim() === "" ||
+        survivor.notes.trim() === loser.notes.trim()
+          ? fill(survivor.notes, loser.notes)
+          : `${survivor.notes.trim()}\n${loser.notes.trim()}`;
+      await driver.execute(
+        `UPDATE contacts SET address = ?, birthday = ?, notes = ?, org = ?,
+           title = ?, nickname = ?, photo = ? WHERE id = ?`,
+        [
+          fill(survivor.address, loser.address),
+          survivor.birthday ?? loser.birthday,
+          notes,
+          fill(survivor.org, loser.org),
+          fill(survivor.title, loser.title),
+          fill(survivor.nickname, loser.nickname),
+          fill(survivor.photo, loser.photo),
+          survivorId,
+        ],
+      );
+
+      const seen = new Set(
+        survivorChannels.map(
+          (c) => `${c.kind}:${c.value.trim().toLowerCase()}`,
+        ),
+      );
+      const survivorHasPrimary = survivorChannels.some(
+        (c) => c.is_primary === 1,
+      );
+      for (const channel of loserChannels) {
+        const key = `${channel.kind}:${channel.value.trim().toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await this.addChannel({
+          contactId: survivorId,
+          kind: channel.kind,
+          value: channel.value,
+          isPrimary: !survivorHasPrimary && channel.is_primary === 1,
+        });
+      }
+      for (const tag of loserTags) {
+        await this.addTag(survivorId, tag);
+      }
+      for (const link of loserLinks) {
+        const other =
+          link.type_a === "contact" && link.id_a === loserId
+            ? { type: link.type_b, id: link.id_b }
+            : { type: link.type_a, id: link.id_a };
+        if (other.type === "contact" && other.id === survivorId) continue;
+        const statement = createLinkStatement(
+          { type: "contact", id: survivorId },
+          other as { type: "note" | "task" | "contact"; id: number },
+        );
+        await driver.execute(statement.sql, statement.params);
+      }
     },
 
     // -- Channels (phone/email/other, primary flag, order) ---------------------

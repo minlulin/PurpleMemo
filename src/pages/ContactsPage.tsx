@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { Dialog } from "../components/Dialog.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import {
@@ -139,6 +140,10 @@ export default function ContactsPage(p: ContactsPageProps) {
   const [focusMissing, setFocusMissing] = useState(false);
   /** The contact the Delete key asked about; the question above the list. */
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  /** Checked rows for bulk trash / merge (owner request, 2026-12-15). */
+  const [checkedIds, setCheckedIds] = useState<ReadonlySet<number>>(new Set());
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [survivorId, setSurvivorId] = useState<number | null>(null);
   const [detail, setDetail] = useState<{
     contact: ContactRow | undefined;
     channels: ContactChannelRow[];
@@ -388,6 +393,64 @@ export default function ContactsPage(p: ContactsPageProps) {
         setDetail(null);
       }
       await reload();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
+  const toggleChecked = (id: number) => {
+    setCheckedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const trashChecked = async () => {
+    const ids = [...checkedIds];
+    try {
+      await contactsRepo.deleteContacts(ids);
+      if (
+        selectedIdRef.current !== null &&
+        checkedIds.has(selectedIdRef.current)
+      ) {
+        setSelectedId(null);
+        setDetail(null);
+      }
+      setCheckedIds(new Set());
+      toast.success(t("contacts.trashedMany", { count: ids.length }));
+      await reload();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
+  const checkedContacts = contacts.filter((c) => checkedIds.has(c.id));
+
+  const openMerge = () => {
+    if (checkedContacts.length !== 2) return;
+    // The open contact is the natural survivor; otherwise the first checked.
+    setSurvivorId(
+      checkedIds.has(selectedIdRef.current ?? -1)
+        ? selectedIdRef.current
+        : (checkedContacts[0]?.id ?? null),
+    );
+    setMergeOpen(true);
+  };
+
+  const doMerge = async () => {
+    if (survivorId === null || checkedContacts.length !== 2) return;
+    const loser = checkedContacts.find((c) => c.id !== survivorId);
+    const survivor = checkedContacts.find((c) => c.id === survivorId);
+    if (!loser || !survivor) return;
+    try {
+      await contactsRepo.mergeContacts(survivorId, loser.id);
+      setMergeOpen(false);
+      setCheckedIds(new Set());
+      toast.success(t("contacts.merged", { name: survivor.name }));
+      await reload();
+      await select(survivorId);
     } catch (e) {
       setError(errText(e));
     }
@@ -651,26 +714,64 @@ export default function ContactsPage(p: ContactsPageProps) {
                 : t("contacts.emptySearch")}
             </EmptyState>
           ) : (
-            <ul className="side-list">
-              {visible.map((c) => (
-                <li key={c.id}>
+            <>
+              {checkedIds.size > 0 ? (
+                <div className="row-actions contacts-bulk-bar">
+                  <span className="badge">
+                    {t("contacts.selectedCount", { count: checkedIds.size })}
+                  </span>
+                  {checkedIds.size === 2 ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={openMerge}
+                    >
+                      {t("contacts.merge")}
+                    </button>
+                  ) : null}
+                  <ConfirmButton
+                    className="btn btn-danger"
+                    what={t("contacts.deleteWhat")}
+                    onConfirm={trashChecked}
+                  >
+                    <IconTrash className="icon" /> {t("common.moveToTrash")}
+                  </ConfirmButton>
                   <button
                     type="button"
-                    className={`side-btn${selectedId === c.id ? " is-active" : ""}${cursorId === c.id ? " is-kb-cursor" : ""}`}
-                    data-kb-cursor={cursorId === c.id || undefined}
-                    onClick={() => {
-                      setCursorId(c.id);
-                      void select(c.id);
-                    }}
+                    className="btn btn-ghost"
+                    onClick={() => setCheckedIds(new Set())}
                   >
-                    <span className="row-title">
-                      <ContactAvatar contact={c} />
-                      <span>{c.name}</span>
-                    </span>
+                    {t("contacts.clearSelection")}
                   </button>
-                </li>
-              ))}
-            </ul>
+                </div>
+              ) : null}
+              <ul className="side-list">
+                {visible.map((c) => (
+                  <li key={c.id} className="contacts-row">
+                    <input
+                      type="checkbox"
+                      aria-label={t("contacts.selectAria", { name: c.name })}
+                      checked={checkedIds.has(c.id)}
+                      onChange={() => toggleChecked(c.id)}
+                    />
+                    <button
+                      type="button"
+                      className={`side-btn${selectedId === c.id ? " is-active" : ""}${cursorId === c.id ? " is-kb-cursor" : ""}`}
+                      data-kb-cursor={cursorId === c.id || undefined}
+                      onClick={() => {
+                        setCursorId(c.id);
+                        void select(c.id);
+                      }}
+                    >
+                      <span className="row-title">
+                        <ContactAvatar contact={c} />
+                        <span>{c.name}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           {!loading ? (
             <LoadMore
@@ -1010,6 +1111,49 @@ export default function ContactsPage(p: ContactsPageProps) {
           )}
         </section>
       </div>
+
+      {mergeOpen && checkedContacts.length === 2 ? (
+        <Dialog
+          labelledBy="contacts-merge-title"
+          onClose={() => setMergeOpen(false)}
+        >
+          <h3 className="settings-heading" id="contacts-merge-title">
+            {t("contacts.mergeTitle")}
+          </h3>
+          <p className="muted">{t("contacts.mergeHint")}</p>
+          {checkedContacts.map((c) => (
+            <label key={c.id} className="exports-group">
+              <input
+                type="radio"
+                name="merge-survivor"
+                checked={survivorId === c.id}
+                onChange={() => setSurvivorId(c.id)}
+              />
+              <ContactAvatar contact={c} />
+              <span>
+                <span className="exports-group-title">{c.name}</span>
+                <span className="muted">{t("contacts.mergeKeep")}</span>
+              </span>
+            </label>
+          ))}
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void doMerge()}
+            >
+              {t("contacts.merge")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setMergeOpen(false)}
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        </Dialog>
+      ) : null}
 
       {importOpen ? (
         <ImportDialog

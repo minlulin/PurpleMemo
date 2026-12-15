@@ -53,4 +53,14 @@ export const enContacts = {
   "contacts.newTagAria": "New tag",
   "contacts.newTagPlaceholder": "Tag (e.g. family, VIP)",
   "contacts.addTag": "Add tag",
+  "contacts.selectAria": "Select {name}",
+  "contacts.selectedCount": "{count} selected",
+  "contacts.clearSelection": "Clear",
+  "contacts.merge": "Merge",
+  "contacts.mergeTitle": "Merge two contacts",
+  "contacts.mergeKeep": "Keep this contact",
+  "contacts.mergeHint":
+    "The other contact moves to Trash. Its numbers, tags and missing details are added to the kept contact.",
+  "contacts.merged": "Merged into {name}.",
+  "contacts.trashedMany": "{count} contacts moved to Trash.",
 } as const;
