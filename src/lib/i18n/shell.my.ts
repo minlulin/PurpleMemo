@@ -14,6 +14,8 @@ export const myShell: Record<keyof typeof enShell, string> = {
   "shell.shortcuts": "အတိုကောက်များ",
   "shell.shortcutsTitle": "ကီးဘုတ်အတိုကောက်များ",
   "shell.shortcutsClose": "ကီးဘုတ်အတိုကောက်များကို ပိတ်မည်",
+  "shell.collapseSidebar": "ဘေးဘားကို ချုံ့မည်",
+  "shell.expandSidebar": "ဘေးဘားကို ချဲ့မည်",
   "shell.navGroup.workspace": "လုပ်ငန်းခွင်",
   "shell.navGroup.finance": "ဘဏ္ဍာရေး",
   "shell.navGroup.personal": "ကိုယ်ပိုင်",

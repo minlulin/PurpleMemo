@@ -5,6 +5,7 @@
 // weaker version of the first.
 
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef } from "react";
 import { useT } from "./useTranslation.ts";
 
@@ -140,7 +141,11 @@ export function Dialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
 
-  return (
+  // Portalled to <body>: pages render inside `.app-main`, whose fade-in
+  // animation creates a stacking context — a backdrop rendered in place
+  // sits UNDER the sidebar (z-index 10) no matter its own z-index, so at
+  // small window sizes the dialog slid behind the rail and was cut off.
+  return createPortal(
     <div className="modal-backdrop">
       {/* A real button, so "click outside to close" is keyboard reachable. */}
       <button
@@ -162,6 +167,7 @@ export function Dialog({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

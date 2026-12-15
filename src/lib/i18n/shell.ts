@@ -12,6 +12,8 @@ export const enShell = {
   "shell.shortcuts": "Shortcuts",
   "shell.shortcutsTitle": "Keyboard shortcuts",
   "shell.shortcutsClose": "Close keyboard shortcuts",
+  "shell.collapseSidebar": "Collapse sidebar",
+  "shell.expandSidebar": "Expand sidebar",
   "shell.navGroup.workspace": "Workspace",
   "shell.navGroup.finance": "Finance",
   "shell.navGroup.personal": "Personal",

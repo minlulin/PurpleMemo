@@ -17,6 +17,8 @@ import { HelpTip } from "./components/HelpTip.tsx";
 import {
   IconBudget,
   IconCalendar,
+  IconChevronLeft,
+  IconChevronRight,
   IconClose,
   IconDashboard,
   IconInbox,
@@ -807,6 +809,10 @@ function AppShell() {
    */
   const listenerStopEpoch = useRef(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Manual sidebar collapse to the icon rail (the ≤60rem media query does
+  // the same automatically). Session-only: a small window is a momentary
+  // arrangement, not a preference to store.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [shortcutRows, setShortcutRows] = useState<
     { keys: string; label: string }[]
   >([]);
@@ -1706,7 +1712,9 @@ function AppShell() {
       <a className="skip-to-content" href="#main-content">
         {t("shell.skipToContent")}
       </a>
-      <aside className="app-sidebar">
+      <aside
+        className={`app-sidebar${sidebarCollapsed ? " is-collapsed" : ""}`}
+      >
         <div className="app-brand">
           <img className="app-mark" src="/brand/purple-memo-mark.png" alt="" />
           <div className="app-brand-text">
@@ -1764,6 +1772,30 @@ function AppShell() {
           >
             <IconLock className="icon" />
             <span className="nav-label">{t("shell.lock")}</span>
+          </button>
+          <button
+            type="button"
+            className="nav-item"
+            aria-expanded={!sidebarCollapsed}
+            aria-label={t(
+              sidebarCollapsed
+                ? "shell.expandSidebar"
+                : "shell.collapseSidebar",
+            )}
+            onClick={() => setSidebarCollapsed((v) => !v)}
+          >
+            {sidebarCollapsed ? (
+              <IconChevronRight className="icon" />
+            ) : (
+              <IconChevronLeft className="icon" />
+            )}
+            <span className="nav-label">
+              {t(
+                sidebarCollapsed
+                  ? "shell.expandSidebar"
+                  : "shell.collapseSidebar",
+              )}
+            </span>
           </button>
           <button
             type="button"

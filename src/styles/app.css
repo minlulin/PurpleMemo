@@ -193,6 +193,35 @@
   min-height: 100vh;
 }
 
+/* Icon rail: automatic at narrow widths, or manual via the collapse
+ * toggle (.is-collapsed) so a small window keeps its content usable
+ * instead of sliding behind the full-width sidebar. */
+.app-sidebar.is-collapsed {
+  width: var(--sidebar-width-rail);
+  padding-inline: var(--space-2);
+}
+
+.app-sidebar.is-collapsed .app-brand {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.app-sidebar.is-collapsed .app-brand-text,
+.app-sidebar.is-collapsed .app-name,
+.app-sidebar.is-collapsed .app-tagline,
+.app-sidebar.is-collapsed .nav-label {
+  display: none;
+}
+
+.app-sidebar.is-collapsed .nav-item {
+  justify-content: center;
+  padding-inline: var(--space-2);
+}
+
+.app-sidebar.is-collapsed .nav-item.is-active::before {
+  display: none;
+}
+
 @media (max-width: 60rem) {
   .app-sidebar {
     width: var(--sidebar-width-rail);
