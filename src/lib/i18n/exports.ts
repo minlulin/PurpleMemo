@@ -15,9 +15,6 @@ export const enExports = {
     "This is a readable copy, not a restorable backup. Photo files, Vault secrets, settings and Trash are never included.",
   "exports.oneFile":
     "One ZIP file with plain-text tables and notes, readable anywhere.",
-  "exports.fieldMapping": "Field mapping",
-  "exports.sameTable":
-    "The same table is written into every archive as EXPORT-FIELDS.md.",
   "exports.source": "Source",
   "exports.fields": "Fields",
   "exports.destination": "Destination",

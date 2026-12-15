@@ -17,7 +17,6 @@ import { localISODateTime, todayLocal } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import {
   ALL_EXPORT_GROUPS,
-  EXPORT_FIELD_MAPPING,
   type ExportGroup,
   type ExportSelection,
 } from "../lib/exports.ts";
@@ -218,37 +217,6 @@ export default function ExportsPage() {
               t("exports.export")
             )}
           </button>
-        </div>
-      </section>
-
-      <section className="settings-section" aria-labelledby="export-fields">
-        <div className="dash-card-head">
-          <h3 className="settings-heading" id="export-fields">
-            {t("exports.fieldMapping")}
-          </h3>
-          <HelpTip text={t("exports.sameTable")} />
-        </div>
-        <div className="exports-table-wrap">
-          <table className="exports-table">
-            <thead>
-              <tr>
-                <th scope="col">{t("exports.source")}</th>
-                <th scope="col">{t("exports.fields")}</th>
-                <th scope="col">{t("exports.destination")}</th>
-                <th scope="col">{t("exports.notes")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {EXPORT_FIELD_MAPPING.map((row) => (
-                <tr key={row.source}>
-                  <th scope="row">{row.source}</th>
-                  <td>{row.fields}</td>
-                  <td>{row.destination}</td>
-                  <td>{t(row.notesKey)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       </section>
     </div>
