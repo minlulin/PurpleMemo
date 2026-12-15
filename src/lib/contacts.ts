@@ -3,9 +3,9 @@
 
 import type { DataDriver } from "../data/driver.ts";
 import { addDays, todayLocal } from "./dates.ts";
+import { createLinkStatement } from "./entityLinks.ts";
 import { formatBirthday } from "./format.ts";
 import type { Locale } from "./i18n.ts";
-import { createLinkStatement } from "./entityLinks.ts";
 import { RefusalError } from "./refusal.ts";
 import { createTrashRepo } from "./trash.ts";
 import type {

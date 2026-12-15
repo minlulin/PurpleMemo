@@ -5,8 +5,8 @@
 // weaker version of the first.
 
 import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useT } from "./useTranslation.ts";
 
 interface DialogProps {
