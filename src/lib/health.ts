@@ -18,6 +18,7 @@ import {
   localISODateTime,
   todayLocal,
 } from "./dates.ts";
+import { RefusalError } from "./refusal.ts";
 import { deleteStatements, outboxStatements } from "./sync/store.ts";
 import type {
   HealthLogRow,
@@ -537,9 +538,9 @@ export function createHealthRepo(driver: DataDriver) {
         input.sleepHours < 0 ||
         input.sleepHours > MAX_SLEEP_HOURS
       ) {
-        throw new Error(
-          `sleep must be a number of hours from 0 to ${MAX_SLEEP_HOURS}`,
-        );
+        throw new RefusalError("refusal.sleepRange", {
+          max: MAX_SLEEP_HOURS,
+        });
       }
       const sleep = Math.round(input.sleepHours * 10) / 10;
       const activities = serializeActivities(input.activities ?? []);
@@ -671,9 +672,9 @@ export function createHealthRepo(driver: DataDriver) {
           input.value <= 0 ||
           input.value > MAX_HEALTH_WEIGHT_KG
         ) {
-          throw new Error(
-            `a weight must be a number of kilograms from 0 to ${MAX_HEALTH_WEIGHT_KG}`,
-          );
+          throw new RefusalError("refusal.weightRange", {
+            max: MAX_HEALTH_WEIGHT_KG,
+          });
         }
         value = Math.round(input.value * 10) / 10;
       }
@@ -827,7 +828,7 @@ export function createHealthRepo(driver: DataDriver) {
         existing.status === "snoozed" &&
         input.status === "snoozed"
       ) {
-        throw new Error("a dose can be moved on only once");
+        throw new RefusalError("health.snoozeOnce");
       }
       const uid = existing?.uid ?? newUid();
       const stamp = localISODateTime(new Date());
@@ -969,7 +970,7 @@ function medicationFields(input: MedicationInput): {
     throw new Error(`invalid end date: ${end}`);
   }
   if (start !== "" && end !== "" && end < start) {
-    throw new Error("the end date must be on or after the start date");
+    throw new RefusalError("refusal.endBeforeStart");
   }
   const notes = (input.notes ?? "").trim().slice(0, MAX_MEDICATION_NOTES);
   return { name, dose, times, start_date: start, end_date: end, notes };

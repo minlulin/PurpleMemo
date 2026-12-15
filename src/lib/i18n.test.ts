@@ -295,6 +295,10 @@ test("switching locale notifies subscribed components exactly once", () => {
   }
 });
 
+test("the Refusal namespace is translated, not copied from English", () => {
+  assertNamespaceTranslated("refusal.", 90);
+});
+
 test("the import refusals and row reasons have Burmese text", () => {
   // Presence is checked by the catalogue test; this catches an English copy
   // pasted into the Burmese side of the import feature.

@@ -152,4 +152,20 @@ export const enRefusal = {
     "This backup expands to more than {limit} bytes, more than one import accepts, so nothing was imported.",
   "refusal.backupIncomplete":
     "This backup is missing {count} of its {total} tables, but a backup this app writes always contains every table. Importing it would empty the tables it leaves out, so nothing was imported.",
+  "refusal.sleepRange": "Sleep must be a number of hours from 0 to {max}.",
+  "refusal.weightRange":
+    "A weight must be a number of kilograms greater than 0 and at most {max}.",
+  "refusal.endBeforeStart": "The end date must be on or after the start date.",
+  "refusal.vaultCorrupt":
+    "The stored Vault data is corrupt and cannot be decrypted.",
+  "refusal.vaultVerifierCorrupt":
+    "The stored Vault password record is corrupt, so the Vault cannot be unlocked.",
+  "refusal.vaultItemSalt":
+    "This Vault item is missing its encryption data and cannot be opened.",
+  "refusal.vaultAlreadySetUp": "The Vault password is already set up.",
+  "refusal.vaultItemGone": "That Vault item no longer exists.",
+  "refusal.photoInTrash":
+    "This photo is held by an item in Trash. Restore or permanently delete that item first.",
+  "refusal.channelNotOwned":
+    "That channel does not belong to contact {contactId}.",
 } as const;

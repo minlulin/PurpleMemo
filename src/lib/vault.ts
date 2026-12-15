@@ -17,7 +17,7 @@ import {
   type StoredVaultCipher,
 } from "./crypto.ts";
 import { todayLocal } from "./dates.ts";
-import { errText } from "./errors.ts";
+import { RefusalError } from "./refusal.ts";
 import {
   createSettingsRepo,
   SETTING_KEYS,
@@ -103,9 +103,7 @@ async function decryptItem(
     if (e instanceof Error && e.name === "OperationError") {
       throw new WrongPasswordError();
     }
-    throw new Error(
-      `Stored vault entry is corrupt and cannot be decrypted: ${errText(e)}`,
-    );
+    throw new RefusalError("refusal.vaultCorrupt");
   }
 }
 
@@ -166,7 +164,7 @@ async function verifyStored(
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error("stored vault verifier is corrupt");
+    throw new RefusalError("refusal.vaultVerifierCorrupt");
   }
   // The verifier arrives from `settings`, which an imported backup supplies.
   // Check the same shape and byte rules the item path uses BEFORE reading a
@@ -174,7 +172,7 @@ async function verifyStored(
   // `TypeError`, `null` another, and bad base64 an `InvalidCharacterError`.
   // None of those tells the user the stored vault is damaged.
   if (!isValidStoredVaultCipher(parsed)) {
-    throw new Error("stored vault verifier is corrupt");
+    throw new RefusalError("refusal.vaultVerifierCorrupt");
   }
   const verifier = parsed;
   // A wrong password fails the GCM auth tag. Translate that into "this
@@ -341,7 +339,7 @@ export function createVaultRepo(
       [itemId],
     );
     const salt = rows[0]?.salt;
-    if (!salt) throw new Error(`vault item ${itemId} has no salt`);
+    if (!salt) throw new RefusalError("refusal.vaultItemSalt");
     const key = await deriveVaultKey(password, salt);
     const entry = { salt, key, tag: await deriveVaultTag(password, salt) };
     if (generation === keyGeneration) keyCache.set(itemId, entry);
@@ -362,7 +360,8 @@ export function createVaultRepo(
      * the first encrypted item). Fails if already set up.
      */
     async setupVault(password: string): Promise<void> {
-      if (await this.isSetUp()) throw new Error("vault is already set up");
+      if (await this.isSetUp())
+        throw new RefusalError("refusal.vaultAlreadySetUp");
       // Marker and verifier in ONE batch, so a failed seal rolls the marker
       // back with it. Committing the marker alone would leave isSetUp() true
       // with nothing to unlock against — setup unreachable forever.
@@ -517,7 +516,7 @@ export function createVaultRepo(
         [id],
       );
       const row = rows[0];
-      if (!row) throw new Error(`vault item ${id} not found`);
+      if (!row) throw new RefusalError("refusal.vaultItemGone");
       const { key } = await deriveItemKey(id, password);
       // The password is PROVEN here even when a new plaintext is supplied
       // (B5). `deriveItemKey` never fails on a wrong password — the tag only

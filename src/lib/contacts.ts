@@ -5,6 +5,7 @@ import type { DataDriver } from "../data/driver.ts";
 import { addDays, todayLocal } from "./dates.ts";
 import { formatBirthday } from "./format.ts";
 import type { Locale } from "./i18n.ts";
+import { RefusalError } from "./refusal.ts";
 import { createTrashRepo } from "./trash.ts";
 import type {
   ContactChannelKind,
@@ -336,9 +337,7 @@ export function createContactsRepo(
         [channelId, contactId],
       );
       if (!rows[0])
-        throw new Error(
-          `channel ${channelId} does not belong to contact ${contactId}`,
-        );
+        throw new RefusalError("refusal.channelNotOwned", { contactId });
       await driver.batch([
         {
           sql: "UPDATE contact_channels SET is_primary = 0 WHERE contact_id = ?",

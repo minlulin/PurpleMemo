@@ -1,7 +1,7 @@
 # Purple Memo 0.9.0 and 1.0.0 — plan
 
 Written 2026-12-14, after 0.8.0 published. This is the work between 0.8.0 and
-the 1.0.0 release on **2026-01-01**. Two releases remain, not three.
+the 1.0.0 release on **2027-01-01**. Two releases remain, not three.
 
 ## The shape
 
@@ -25,7 +25,7 @@ mistakes.
 | 2026-12-21 → 12-30 | Device pass on the Redmi, and the desktop update check | owner |
 | 2026-12-30 | Freeze: `dev` takes no change except a data-loss or crash fix | both |
 | 2026-12-31 | Version bump, notes, README promise, gate, build, publish 1.0.0 | agent |
-| 2026-01-01 | Release day: publish, then API-verify the four assets | owner |
+| 2027-01-01 | Release day: publish, then API-verify the four assets | owner |
 
 If the device pass finds a defect after 0.9.0 ships, the fix goes into 0.9.1 and
 1.0.0 is built from 0.9.1. A 0.9.1 costs one day and keeps the rule above.

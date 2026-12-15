@@ -9,6 +9,7 @@ import { audioExtSqlList } from "./audio.ts";
 import { MAX_BACKUP_PHOTO_BYTES } from "./backup.ts";
 import { sha256HexBytes } from "./crypto.ts";
 import { todayLocal } from "./dates.ts";
+import { RefusalError } from "./refusal.ts";
 import {
   createSettingsRepo,
   SETTING_KEYS,
@@ -170,9 +171,10 @@ export function photoExtFromName(fileName: string): string {
  */
 export function assertPickablePhotoSize(byteLength: number): void {
   if (byteLength <= MAX_BACKUP_PHOTO_BYTES) return;
-  throw new Error(
-    `this photo is ${(byteLength / (1024 * 1024)).toFixed(1)} MiB — Purple Memo accepts a single photo up to ${(MAX_BACKUP_PHOTO_BYTES / (1024 * 1024)).toFixed(0)} MiB, because a larger one would make every backup containing it unrestorable. Compress or resize the image and try again; nothing was saved.`,
-  );
+  throw new RefusalError("rust.error.photoTooLarge", {
+    size: (byteLength / (1024 * 1024)).toFixed(1),
+    limit: (MAX_BACKUP_PHOTO_BYTES / (1024 * 1024)).toFixed(0),
+  });
 }
 
 /**
@@ -543,9 +545,7 @@ export function createGalleryRepo(driver: DataDriver) {
         [id],
       );
       if (heldByTrash.length > 0) {
-        throw new Error(
-          "This photo is held by an item in Trash. Restore or permanently delete that item first.",
-        );
+        throw new RefusalError("refusal.photoInTrash");
       }
       await driver.batch([
         { sql: "DELETE FROM photos WHERE id = ?", params: [id] },

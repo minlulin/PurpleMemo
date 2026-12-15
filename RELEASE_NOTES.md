@@ -1,8 +1,45 @@
-# Purple Memo 0.8.0
+# Purple Memo 0.9.0
 
-> These notes describe 0.8.0, the work on `dev` after the published
-> 0.7.0. The database stays at schema v26 — this release changes no
-> schema and migrates nothing.
+> These notes describe 0.9.0, the last change release before 1.0.0. It
+> contains fixes and small completions only. The database stays at schema v26 —
+> this release changes no schema, no sync protocol and no dependency, and it
+> migrates nothing.
+
+## New in 0.9.0
+
+Nothing new is added in this release. The work below closes gaps in behaviour
+that already ships.
+
+### Failure messages now speak both languages
+
+Every refusal a person can meet on the main screens now comes from the
+translated catalogue. This release moves the remaining hard-coded English
+messages in the Health, Vault, Gallery and Contacts paths onto keyed refusals,
+each with a Burmese line. A Burmese user now sees a failure in Burmese on those
+screens too, and a test fails the gate when a Burmese line carries an English
+word.
+
+### Screen-reader guard for the two editors
+
+The Notes and Journal preview no longer announces every keystroke; that fix
+shipped in 0.8.0. This release adds a test that fails the gate if either page
+gains a live preview region, renders a second hidden status region, or stops
+using the shared settled-message hook.
+
+### Checks and cleanup
+
+- The last "unfinished build" text (`budget.viewTodo`) is removed from both
+  catalogues and from the Budget page.
+- Dependency pins were re-checked and deliberately left unchanged. The release
+  ships on the same versions as 0.8.0.
+- The release procedure now includes a first-hour plan for a broken release and
+  the checksum steps for the phone app (`docs/RELEASE.md`).
+
+### Not in this release
+
+Speech-to-text and OCR stay unmeasured, so no language is promised. There is no
+water home-screen widget, page redaction stays PNG-only, and no new theme,
+module or navigation section is added.
 
 ## New in 0.8.0
 
@@ -287,10 +324,10 @@ certutil -hashfile app-universal-release.apk SHA256     (Windows)
 sha256sum app-universal-release.apk                     (Linux, macOS)
 ```
 
-The 0.8.0 phone app is:
+The 0.9.0 phone app is:
 
 ```
-2EBCCA58 6E1302F4 1793F133 7489A544 C11A7692 04A42F63 2338305A 2AFA3CDD
+BE4B80D7 3833BDBD 09C3AA83 3CF5422B 68156DEE 1C828A65 5C1E1F79 3DADAD78
 ```
 
 Every release since 0.3.0 is signed with the same certificate, fingerprint
