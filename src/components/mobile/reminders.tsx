@@ -3,17 +3,30 @@
 
 import { isPermissionGranted } from "@tauri-apps/plugin-notification";
 import { useCallback, useState } from "react";
-import { localDeviceId, settingsRepo, tasksRepo } from "../../data/app.ts";
+import {
+  healthRepo,
+  localDeviceId,
+  settingsRepo,
+  tasksRepo,
+  waterRepo,
+} from "../../data/app.ts";
 import {
   isAndroidPlatform,
   syncAndroidReminders,
 } from "../../lib/android-reminders.ts";
 import { localISODateTime } from "../../lib/dates.ts";
+import { medAlarmRows } from "../../lib/medReminder.ts";
 import {
   reminderDraftReady,
   reminderIsFuture,
 } from "../../lib/mobileSettings.ts";
+import { SETTING_KEYS } from "../../lib/settings.ts";
 import { remindableHere } from "../../lib/sync/reminderDelivery.ts";
+import {
+  waterAlarmRows,
+  waterLogInstants,
+  waterTotalMl,
+} from "../../lib/waterReminder.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useT } from "../useTranslation.ts";
@@ -94,11 +107,33 @@ export function RemindersPanel() {
           const preview = await settingsRepo
             .getNotificationPreview()
             .catch(() => false);
-          const { outcomes } = await syncAndroidReminders(
-            rows,
-            preview,
-            localISODateTime(new Date()),
-          );
+          const now = localISODateTime(new Date());
+          // The water and medicine alarms ride the same armed set, and the
+          // bridge cancels any armed id a sync does not send — so this sync
+          // must carry the rest of today's slots too, or adding a task
+          // reminder would silently disarm them until the next app tick.
+          const [waterSettings, waterLogs, medications, doses, medSwitch] =
+            await Promise.all([
+              waterRepo.settings(),
+              waterRepo.logsForDay(now.slice(0, 10)),
+              healthRepo.listMedications(),
+              healthRepo.dosesForDay(now.slice(0, 10)),
+              settingsRepo.getJSON<unknown>(SETTING_KEYS.medRemindersEnabled),
+            ]);
+          const { outcomes } = await syncAndroidReminders(rows, preview, now, [
+            ...waterAlarmRows({
+              logsToday: waterLogInstants(waterLogs),
+              totalMl: waterTotalMl(waterLogs),
+              settings: waterSettings,
+              now,
+            }),
+            ...medAlarmRows({
+              medications,
+              doses,
+              enabled: medSwitch !== false,
+              now,
+            }),
+          ]);
           if (outcomes.length > 0) await tasksRepo.settleReminders(outcomes);
         } catch {
           // Best effort, exactly like the app-level sync.

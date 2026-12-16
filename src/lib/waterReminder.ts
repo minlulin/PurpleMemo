@@ -12,18 +12,32 @@ import {
   type WaterReminderSchedule,
   type WaterSettings,
   waterReminderSchedule,
+  waterReminderSlots,
 } from "./water.ts";
 
 /**
- * The id the phone's alarm bridge knows the water reminder by.
+ * The first id the phone's alarm bridge knows the water reminder by.
  *
  * Deliberately far above any `reminders` row id: the bridge keys its armed
- * set by id, and the water reminder is not a database row — but its alarm must
- * coexist with the task alarms in one set, so it needs an id that no row can
- * ever take. A delivered id of this value matches no outcome, which is exactly
- * right: the water reminder settles nothing.
+ * set by id, and the water reminder is not a database row — but its alarms
+ * must coexist with the task alarms in one set, so they need ids no row can
+ * ever take. A delivered id in this range matches no outcome, which is
+ * exactly right: the water reminder settles nothing.
+ *
+ * The whole remaining day is armed at once (see `waterAlarmRows`), one id per
+ * slot from this base. The wake window is under a day and the interval is at
+ * least half an hour, so 64 ids cover every slot the schedule can produce;
+ * the medicine range starts far above this one.
  */
 export const WATER_REMINDER_ID = 2_000_000_001;
+export const WATER_ALARM_ID_COUNT = 64;
+
+/** Whether a bridge id belongs to a water alarm. */
+export function isWaterAlarmId(id: number): boolean {
+  return (
+    id >= WATER_REMINDER_ID && id < WATER_REMINDER_ID + WATER_ALARM_ID_COUNT
+  );
+}
 
 export interface WaterReminderPlan extends WaterReminderSchedule {
   title: string;
@@ -64,6 +78,50 @@ export function planWaterReminder(input: {
     title: translate(locale, "water.reminderTitle"),
     body: translate(locale, "water.reminderBody"),
   };
+}
+
+/** One alarm the bridge arms, shaped like `ReminderSyncRow` without the import. */
+export interface WaterAlarmRow {
+  id: number;
+  title: string;
+  body: string;
+  due: string;
+}
+
+/**
+ * The phone's alarm rows for the rest of today — every remaining pace slot,
+ * not just the next one.
+ *
+ * Arming only the next slot was the one-alert-then-silence bug: the receiver
+ * posts the notification and cannot re-arm (the settings are in the encrypted
+ * database), so the chain only continued when the app was opened again. With
+ * the whole day armed, each slot fires on its own; a drink, a met goal or a
+ * settings change re-syncs and the bridge cancels whatever is no longer in
+ * the set. The words are the same generic pair every slot carries.
+ */
+export function waterAlarmRows(input: {
+  logsToday: readonly string[];
+  totalMl: number;
+  settings: WaterSettings;
+  now: string;
+}): WaterAlarmRow[] {
+  const slots = waterReminderSlots({
+    logsToday: input.logsToday,
+    totalMl: input.totalMl,
+    goalMl: dailyGoalMl(input.settings),
+    settings: input.settings,
+    now: input.now,
+  }).slice(0, WATER_ALARM_ID_COUNT);
+  if (slots.length === 0) return [];
+  const locale = getLocale();
+  const title = translate(locale, "water.reminderTitle");
+  const body = translate(locale, "water.reminderBody");
+  return slots.map((due, index) => ({
+    id: WATER_REMINDER_ID + index,
+    title,
+    body,
+    due,
+  }));
 }
 
 /**

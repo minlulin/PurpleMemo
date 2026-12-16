@@ -21,14 +21,23 @@ import { getLocale, translate } from "./i18n.ts";
 import type { MedicationDoseRow, MedicationRow } from "./types.ts";
 
 /**
- * The id the phone's alarm bridge knows the medicine reminder by.
+ * The first id the phone's alarm bridge knows the medicine reminder by.
  *
- * One above the water reminder's `2_000_000_001`, and far above any
- * `reminders` row id: the bridge keys its armed set by id, so two non-row
- * alarms must not share one. A delivered id of this value matches no outcome,
- * which is right — the medicine reminder settles no task.
+ * Far above any `reminders` row id and clear of the water reminder's id
+ * range: the bridge keys its armed set by id, so non-row alarms must not
+ * share one. A delivered id in this range matches no outcome, which is
+ * right — the medicine reminder settles no task.
+ *
+ * Every remaining dose today is armed at once (see `medAlarmRows`), one id
+ * per dose from this base, capped well past any real day's dose count.
  */
-export const MED_REMINDER_ID = 2_000_000_002;
+export const MED_REMINDER_ID = 2_000_001_001;
+export const MED_ALARM_ID_COUNT = 64;
+
+/** Whether a bridge id belongs to a medicine alarm. */
+export function isMedAlarmId(id: number): boolean {
+  return id >= MED_REMINDER_ID && id < MED_REMINDER_ID + MED_ALARM_ID_COUNT;
+}
 
 /** One alarm the bridge arms, shaped like `ReminderSyncRow` without the import. */
 export interface MedAlarmRow {
@@ -156,22 +165,63 @@ export function shouldNotifyMed(
 }
 
 /**
- * The phone's alarm row for a medicine plan — no database row behind it.
+ * The phone's alarm rows for the rest of today — every remaining unanswered
+ * dose, not just the next one.
  *
- * The bridge arms only future rows, so a plan the clock has already reached is
- * not armed here: the caller notifies that one itself, once per slot.
+ * Arming only the next dose was the one-alert-then-silence bug: the receiver
+ * posts the notification and cannot re-arm (the medicine list is in the
+ * encrypted database), so later doses only arrived if the app was opened
+ * again. It also cancelled itself: the plan skips the slot already recorded,
+ * so the sync after arming sent no medicine row and the bridge dropped the
+ * alarm it had just been handed. These rows therefore ignore the recorded
+ * slot entirely — arming is idempotent, and a dose answered, snoozed or
+ * removed simply leaves the set on the next sync, which cancels it.
+ *
+ * The bridge arms only future rows, so a dose the clock has already reached
+ * is not armed here: the caller notifies that one itself, once per slot.
+ * The words name the medicine, exactly as the plan's do.
  */
-export function medAlarmRow(
-  plan: MedReminderPlan | null,
-  now: string,
-): MedAlarmRow[] {
-  if (plan === null || plan.due <= now) return [];
-  return [
-    {
-      id: MED_REMINDER_ID,
-      title: plan.title,
-      body: plan.body,
-      due: plan.due,
-    },
-  ];
+export function medAlarmRows(input: {
+  medications: readonly MedicationRow[];
+  doses: readonly MedicationDoseRow[];
+  enabled: boolean;
+  now: string;
+}): MedAlarmRow[] {
+  if (!input.enabled) return [];
+  if (!isClockTime(input.now.slice(11, 16))) return [];
+  const date = input.now.slice(0, 10);
+  const locale = getLocale();
+  const rows: MedAlarmRow[] = [];
+  for (const slot of dayDoseSlots(input.medications, input.doses, date)) {
+    if (slot.status === "taken" || slot.status === "missed") continue;
+    const due =
+      slot.status === "snoozed" &&
+      slot.snoozedTo !== null &&
+      isClockTime(slot.snoozedTo.slice(11, 16))
+        ? slot.snoozedTo
+        : slot.dueAt;
+    if (due <= input.now) continue;
+    const medication = input.medications.find(
+      (row) => row.uid === slot.medicationUid,
+    );
+    const dose = (medication?.dose ?? "").trim();
+    rows.push({
+      id: MED_REMINDER_ID + rows.length,
+      title: translate(locale, "health.reminderTitle"),
+      body:
+        dose === ""
+          ? translate(locale, "health.reminderBody", {
+              name: slot.medicationName,
+            })
+          : translate(locale, "health.reminderBodyDose", {
+              name: slot.medicationName,
+              dose,
+            }),
+      due,
+    });
+    if (rows.length >= MED_ALARM_ID_COUNT) break;
+  }
+  return rows.sort((a, b) =>
+    a.due === b.due ? a.id - b.id : a.due < b.due ? -1 : 1,
+  );
 }

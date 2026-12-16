@@ -272,6 +272,48 @@ export function waterReminderSchedule(
   return { slot, due: slot > now ? slot : now };
 }
 
+/**
+ * Every pace slot still ahead today, earliest first.
+ *
+ * The phone arms these all at once: its alarm receiver posts a notification
+ * and cannot re-arm the next slot (the settings live in the encrypted
+ * database it cannot read), so arming only the next slot meant one alert and
+ * then silence until the app was opened again. The desktop poll does not need
+ * this — it re-asks every tick — but the slots are the schedule's own, so
+ * both paths agree on when a reminder belongs.
+ *
+ * The same gates as `waterReminderSchedule`, with one difference: asking
+ * before the wake window opens still returns today's slots, so a sync early
+ * in the morning arms the day instead of nothing. A met goal returns none,
+ * which is how the next sync cancels the rest of the day.
+ */
+export function waterReminderSlots(input: WaterReminderInput): string[] {
+  const { settings, now } = input;
+  if (settings.remindersEnabled === false) return [];
+  if (goalMet(input.totalMl, input.goalMl)) return [];
+  if (input.goalMl === null) return [];
+
+  const start = minutesOfDay(settings.wakeStart);
+  const end = minutesOfDay(settings.wakeEnd);
+  const nowMinutes = minutesOfIso(now);
+  if (nowMinutes > end) return [];
+
+  const interval = settings.intervalHours * 60;
+  const today = dayOf(now);
+  const logs = input.logsToday
+    .filter((entry) => dayOf(entry) === today)
+    .map(minutesOfIso);
+  const last = logs.length === 0 ? null : Math.max(...logs);
+  const baseline = last === null ? start : last;
+
+  const slots: string[] = [];
+  for (let minutes = baseline + interval; minutes <= end; minutes += interval) {
+    if (minutes < start || minutes <= nowMinutes) continue;
+    slots.push(`${today}T${clockOfMinutes(minutes)}`);
+  }
+  return slots;
+}
+
 /** A drink's timestamp for "now", the local shape every date column stores. */
 export function drinkNow(now: Date = new Date()): string {
   return localISODateTime(now);

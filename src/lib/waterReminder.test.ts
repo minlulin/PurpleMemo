@@ -4,8 +4,11 @@ import { test } from "node:test";
 import { DEFAULT_WATER_SETTINGS, type WaterSettings } from "./water.ts";
 import { notifyWaterChanged, onWaterChanged } from "./waterEvents.ts";
 import {
+  isWaterAlarmId,
   planWaterReminder,
   shouldNotifyWater,
+  WATER_REMINDER_ID,
+  waterAlarmRows,
   waterLogInstants,
   waterTotalMl,
 } from "./waterReminder.ts";
@@ -134,6 +137,63 @@ test("one slot notifies once, even after the caller keeps no memory of it", () =
     false,
   );
   assert.equal(shouldNotifyWater(null, null, "2026-11-29T11:05"), false);
+});
+
+test("the phone arms every remaining slot today, not just the next one", () => {
+  // The one-alert-then-silence regression: the alarm receiver cannot re-arm
+  // the next slot, so a sync hands the bridge the whole remaining day.
+  const input = {
+    settings: settings({ goalOverrideMl: 2000, intervalHours: 1 }),
+    logsToday: [] as string[],
+    totalMl: 0,
+  };
+  const rows = waterAlarmRows({ ...input, now: "2026-11-29T10:30" });
+  assert.deepEqual(
+    rows.map((row) => row.due),
+    [
+      "2026-11-29T11:00",
+      "2026-11-29T12:00",
+      "2026-11-29T13:00",
+      "2026-11-29T14:00",
+      "2026-11-29T15:00",
+      "2026-11-29T16:00",
+      "2026-11-29T17:00",
+      "2026-11-29T18:00",
+      "2026-11-29T19:00",
+      "2026-11-29T20:00",
+      "2026-11-29T21:00",
+      "2026-11-29T22:00",
+    ],
+  );
+  assert.equal(rows[0]?.id, WATER_REMINDER_ID);
+  assert.equal(new Set(rows.map((row) => row.id)).size, rows.length);
+  assert.ok(rows.every((row) => isWaterAlarmId(row.id)));
+  assert.ok(rows.every((row) => row.title === rows[0]?.title));
+
+  // Before the wake window opens, the day is still armed whole.
+  assert.equal(
+    waterAlarmRows({ ...input, now: "2026-11-29T06:00" })[0]?.due,
+    "2026-11-29T08:00",
+  );
+  // A drink moves the pace: slots follow the last drink, not the window.
+  assert.deepEqual(
+    waterAlarmRows({
+      ...input,
+      logsToday: ["2026-11-29T10:45"],
+      totalMl: 250,
+      now: "2026-11-29T10:50",
+    })
+      .slice(0, 2)
+      .map((row) => row.due),
+    ["2026-11-29T11:45", "2026-11-29T12:45"],
+  );
+  // A met goal arms nothing — the next sync cancels the rest of the day.
+  assert.deepEqual(
+    waterAlarmRows({ ...input, totalMl: 2000, now: "2026-11-29T10:30" }),
+    [],
+  );
+  // After the window, nothing.
+  assert.deepEqual(waterAlarmRows({ ...input, now: "2026-11-29T22:30" }), []);
 });
 
 test("the row helpers read the ledger as the schedule does", () => {

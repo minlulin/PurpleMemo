@@ -3,8 +3,9 @@ import { test } from "node:test";
 
 import { createHealthRepo, dayDoseSlots, snoozeTarget } from "./health.ts";
 import {
+  isMedAlarmId,
   MED_REMINDER_ID,
-  medAlarmRow,
+  medAlarmRows,
   planMedReminder,
   shouldNotifyMed,
 } from "./medReminder.ts";
@@ -43,14 +44,15 @@ function dose(patch: Partial<MedicationDoseRow> = {}): MedicationDoseRow {
 
 // -- The bridge id -----------------------------------------------------------
 
-test("the medicine reminder id collides with neither the water alarm nor a row", () => {
-  assert.notEqual(MED_REMINDER_ID, WATER_REMINDER_ID);
-  // Both sit far above any `reminders` row id, and the bridge keys a set: one
-  // id per alarm, or arming one would silently drop the other.
+test("the medicine id range collides with neither the water range nor a row", () => {
+  // Both ranges sit far above any `reminders` row id, and the bridge keys a
+  // set: one id per alarm, or arming one would silently drop the other. The
+  // whole remaining day is armed at once, so the ranges must not overlap.
   assert.ok(MED_REMINDER_ID > 2_000_000_000);
   assert.ok(WATER_REMINDER_ID > 2_000_000_000);
-  const armed = new Set([MED_REMINDER_ID, WATER_REMINDER_ID, 42, 7]);
-  assert.equal(armed.size, 4);
+  assert.ok(!isMedAlarmId(WATER_REMINDER_ID));
+  assert.ok(isMedAlarmId(MED_REMINDER_ID));
+  assert.ok(!isMedAlarmId(42));
 });
 
 // -- The plan ----------------------------------------------------------------
@@ -175,22 +177,52 @@ test("a snoozed dose comes round at the instant it was moved to, once more", () 
   );
 });
 
-test("a future dose arms the phone's alarm, a due one is shown by the app", () => {
-  const future = planMedReminder({
+test("every remaining dose arms the phone's alarm, a due one is shown by the app", () => {
+  // The whole day in one set: arming only the next dose was the
+  // one-alert-then-silence bug, because the receiver cannot re-arm.
+  const armed = medAlarmRows({
     medications: [medication()],
     doses: [],
     enabled: true,
-    lastSlot: null,
     now: "2026-12-06T07:00",
   });
-  const armed = medAlarmRow(future, "2026-12-06T07:00");
-  assert.equal(armed.length, 1);
+  assert.deepEqual(
+    armed.map((row) => row.due),
+    ["2026-12-06T08:00", "2026-12-06T20:00"],
+  );
   assert.equal(armed[0]?.id, MED_REMINDER_ID);
-  assert.equal(armed[0]?.due, "2026-12-06T08:00");
+  assert.equal(new Set(armed.map((row) => row.id)).size, armed.length);
+  assert.ok(armed.every((row) => isMedAlarmId(row.id)));
 
-  // Past due: the bridge arms only future rows, so it is not armed here.
-  assert.deepEqual(medAlarmRow(future, "2026-12-06T09:00"), []);
-  assert.deepEqual(medAlarmRow(null, "2026-12-06T07:00"), []);
+  // An answered dose leaves the set; a past-due one is not armed (the bridge
+  // arms only future rows, and the app shows that one itself).
+  assert.deepEqual(
+    medAlarmRows({
+      medications: [medication()],
+      doses: [dose()],
+      enabled: true,
+      now: "2026-12-06T07:00",
+    }).map((row) => row.due),
+    ["2026-12-06T20:00"],
+  );
+  assert.deepEqual(
+    medAlarmRows({
+      medications: [medication()],
+      doses: [],
+      enabled: true,
+      now: "2026-12-06T09:00",
+    }).map((row) => row.due),
+    ["2026-12-06T20:00"],
+  );
+  assert.deepEqual(
+    medAlarmRows({
+      medications: [medication()],
+      doses: [],
+      enabled: false,
+      now: "2026-12-06T07:00",
+    }),
+    [],
+  );
 });
 
 // -- Snooze target -----------------------------------------------------------

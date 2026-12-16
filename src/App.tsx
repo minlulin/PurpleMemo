@@ -93,8 +93,9 @@ import {
   translate,
 } from "./lib/i18n.ts";
 import {
+  isMedAlarmId,
   type MedReminderPlan,
-  medAlarmRow,
+  medAlarmRows,
   planMedReminder,
   shouldNotifyMed,
 } from "./lib/medReminder.ts";
@@ -121,10 +122,11 @@ import { remindableHere } from "./lib/sync/reminderDelivery.ts";
 import type { LinkableEntity } from "./lib/types.ts";
 import { onWaterChanged } from "./lib/waterEvents.ts";
 import {
+  isWaterAlarmId,
   planWaterReminder,
   shouldNotifyWater,
-  WATER_REMINDER_ID,
   type WaterReminderPlan,
+  waterAlarmRows,
   waterLogInstants,
   waterTotalMl,
 } from "./lib/waterReminder.ts";
@@ -283,23 +285,43 @@ async function lastNotifiedWaterSlot(): Promise<string | null> {
 }
 
 /**
- * The phone's alarm row for a water plan — no database row behind it.
+ * The phone's water alarm rows for the rest of today — every remaining pace
+ * slot, armed in one set.
  *
- * The bridge arms only future rows and reports only delivered ids, so a plan
- * whose slot the clock has already reached is not armed here. The caller
- * delivers that one itself, once per slot, exactly as the desktop tick does —
- * otherwise the bridge would drop it and the slot would never be notified.
+ * The bridge cancels any armed id a sync does not send, and its receiver
+ * cannot re-arm the next slot, so each sync hands over the whole remaining
+ * day or the chain breaks after the first alert. A slot the clock has
+ * already reached is not among them (the bridge arms only future rows); the
+ * caller delivers that one itself, once per slot.
  */
-function waterAlarmRow(plan: WaterReminderPlan | null, now: string) {
-  if (plan === null || plan.due <= now) return [];
-  return [
-    {
-      id: WATER_REMINDER_ID,
-      title: plan.title,
-      body: plan.body,
-      due: plan.due,
-    },
-  ];
+async function readWaterAlarmRows(now: string) {
+  const settings = await waterRepo.settings();
+  const logs = await waterRepo.logsForDay(now.slice(0, 10));
+  return waterAlarmRows({
+    logsToday: waterLogInstants(logs),
+    totalMl: waterTotalMl(logs),
+    settings,
+    now,
+  });
+}
+
+/**
+ * The phone's medicine alarm rows for the rest of today, on the same terms:
+ * every remaining unanswered dose in one set, so no dose depends on the app
+ * being opened again to be armed.
+ */
+async function readMedAlarmRows(now: string) {
+  const [medications, doses, stored] = await Promise.all([
+    healthRepo.listMedications(),
+    healthRepo.dosesForDay(now.slice(0, 10)),
+    settingsRepo.getJSON<unknown>(SETTING_KEYS.medRemindersEnabled),
+  ]);
+  return medAlarmRows({
+    medications,
+    doses,
+    enabled: stored !== false,
+    now,
+  });
 }
 
 /**
@@ -387,11 +409,17 @@ function useReminderPoll(
           const medSlot = await lastNotifiedMedSlot();
           const medPlan = await readMedPlan(now, medSlot).catch(() => null);
           if (cancelled) return;
+          // No catch here: sending a sync without these rows would make the
+          // bridge cancel the day's armed alarms, so a failed read aborts
+          // the pass and the next poll retries with the set untouched.
+          const waterRows = await readWaterAlarmRows(now);
+          const medRows = await readMedAlarmRows(now);
+          if (cancelled) return;
           const { report, outcomes } = await syncAndroidReminders(
             rows,
             preview,
             now,
-            [...waterAlarmRow(plan, now), ...medAlarmRow(medPlan, now)],
+            [...waterRows, ...medRows],
           );
           if (cancelled) return;
           // A slot the clock has already reached rides no OS alarm (the bridge
@@ -411,7 +439,17 @@ function useReminderPoll(
           } else if (plan !== null) {
             const notified = await lastNotifiedWaterSlot();
             if (cancelled) return;
-            if (shouldNotifyWater(plan, notified, now)) {
+            // The whole day was armed, so an overdue slot may already have
+            // been shown by the OS while the app was closed — the delivered
+            // ids say so, and showing it again here would be a duplicate.
+            // A slot no alarm delivered (notifications off, phone off) has
+            // no delivered id and is still shown late, once.
+            const shownByOs = (report.delivered ?? []).some(isWaterAlarmId);
+            if (shownByOs) {
+              await settingsRepo
+                .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
+                .catch(() => undefined);
+            } else if (shouldNotifyWater(plan, notified, now)) {
               await sendNotification({ title: plan.title, body: plan.body });
               await settingsRepo
                 .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
@@ -428,6 +466,12 @@ function useReminderPoll(
                   .setJSON(SETTING_KEYS.medLastReminderSlot, medPlan.slot)
                   .catch(() => undefined);
               }
+            } else if ((report.delivered ?? []).some(isMedAlarmId)) {
+              // Shown by the OS while the app was closed; record the slot
+              // instead of showing the dose a second time.
+              await settingsRepo
+                .setJSON(SETTING_KEYS.medLastReminderSlot, medPlan.slot)
+                .catch(() => undefined);
             } else if (shouldNotifyMed(medPlan, medSlot, now)) {
               await sendNotification({
                 title: medPlan.title,
@@ -470,17 +514,12 @@ function useReminderPoll(
             );
             if (!cancelled) {
               const rearmedNow = localISODateTime(new Date());
-              const rearmedPlan = await readWaterPlan(rearmedNow).catch(
-                () => null,
-              );
-              const rearmedMed = await readMedPlan(
-                rearmedNow,
-                await lastNotifiedMedSlot(),
-              ).catch(() => null);
+              const rearmedWater = await readWaterAlarmRows(rearmedNow);
+              const rearmedMed = await readMedAlarmRows(rearmedNow);
               if (!cancelled) {
                 await syncAndroidReminders(fresh, preview, rearmedNow, [
-                  ...waterAlarmRow(rearmedPlan, rearmedNow),
-                  ...medAlarmRow(rearmedMed, rearmedNow),
+                  ...rearmedWater,
+                  ...rearmedMed,
                 ]);
               }
             }
