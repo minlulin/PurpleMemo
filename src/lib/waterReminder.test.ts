@@ -8,6 +8,7 @@ import {
   planWaterReminder,
   shouldNotifyWater,
   WATER_REMINDER_ID,
+  waterAlarmId,
   waterAlarmRows,
   waterLogInstants,
   waterTotalMl,
@@ -165,10 +166,16 @@ test("the phone arms every remaining slot today, not just the next one", () => {
       "2026-11-29T22:00",
     ],
   );
-  assert.equal(rows[0]?.id, WATER_REMINDER_ID);
+  assert.equal(rows[0]?.id, waterAlarmId(rows[0]?.due ?? ""));
   assert.equal(new Set(rows.map((row) => row.id)).size, rows.length);
   assert.ok(rows.every((row) => isWaterAlarmId(row.id)));
   assert.ok(rows.every((row) => row.title === rows[0]?.title));
+  // The slot's id stays put as the clock moves and earlier slots drop out.
+  const later = waterAlarmRows({ ...input, now: "2026-11-29T12:30" });
+  const noon = later.find((row) => row.due === "2026-11-29T13:00");
+  const earlier = rows.find((row) => row.due === "2026-11-29T13:00");
+  assert.equal(noon?.id, earlier?.id);
+  assert.notEqual(noon?.id, WATER_REMINDER_ID + 1);
 
   // Before the wake window opens, the day is still armed whole.
   assert.equal(

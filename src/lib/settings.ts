@@ -116,6 +116,13 @@ export const SETTING_KEYS = {
    */
   medLastReminderSlot: "med_reminder_last_slot",
   /**
+   * The medicine slots the phone's alarms already showed, or its fallback pass
+   * already covered (`med_notified_slots`). DELIVERY state, DEVICE-LOCAL in
+   * `backup.ts`: the whole day is armed at once, so one slot is not enough to
+   * remember which doses on the phone have already been announced.
+   */
+  medNotifiedSlots: "med_notified_slots",
+  /**
    * The address each pinned desktop was last reached at (F7), as one JSON map
    * `{ [desktopDeviceId]: endpoint }`. DEVICE-LOCAL in `backup.ts`: it names a
    * place on THIS phone's network, so neither a backup nor a restore may carry

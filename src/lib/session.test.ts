@@ -703,7 +703,8 @@ test("water and medicine poll through the lock; task reminders do not", () => {
     task: false,
     waterMed: false,
   });
-  // Before boot settles, or on a boot error, nothing polls.
+  // Before boot settles, or on a boot error, water/medicine stay off; the
+  // task flag has no boot term because the shell cannot unlock before boot.
   assert.deepEqual(reminderPollsEnabled({ ...base, bootReady: false }), {
     task: true,
     waterMed: false,

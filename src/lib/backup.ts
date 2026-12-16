@@ -284,6 +284,8 @@ export const DEVICE_LOCAL_SETTING_KEYS = [
   // The medicine reminder's last shown slot (schema v24): the same delivery
   // state as the water slot above, and the same reason it cannot travel.
   SETTING_KEYS.medLastReminderSlot,
+  // The phone's whole-day medicine slots already announced by its alarms.
+  SETTING_KEYS.medNotifiedSlots,
 ] as const;
 
 /**

@@ -6,13 +6,14 @@ import {
   isMedAlarmId,
   MED_REMINDER_ID,
   medAlarmRows,
+  medDeliveredSlots,
   medNotificationBody,
   planMedReminder,
   shouldNotifyMed,
 } from "./medReminder.ts";
 import { openSyncStore } from "./sync/testSchema.ts";
 import type { MedicationDoseRow, MedicationRow } from "./types.ts";
-import { WATER_REMINDER_ID } from "./waterReminder.ts";
+import { isWaterAlarmId, WATER_REMINDER_ID } from "./waterReminder.ts";
 
 function medication(patch: Partial<MedicationRow> = {}): MedicationRow {
   return {
@@ -52,6 +53,7 @@ test("the medicine id range collides with neither the water range nor a row", ()
   assert.ok(MED_REMINDER_ID > 2_000_000_000);
   assert.ok(WATER_REMINDER_ID > 2_000_000_000);
   assert.ok(!isMedAlarmId(WATER_REMINDER_ID));
+  assert.ok(!isWaterAlarmId(MED_REMINDER_ID));
   assert.ok(isMedAlarmId(MED_REMINDER_ID));
   assert.ok(!isMedAlarmId(42));
 });
@@ -191,7 +193,7 @@ test("every remaining dose arms the phone's alarm, a due one is shown by the app
     armed.map((row) => row.due),
     ["2026-12-06T08:00", "2026-12-06T20:00"],
   );
-  assert.equal(armed[0]?.id, MED_REMINDER_ID);
+  assert.ok(isMedAlarmId(armed[0]?.id ?? 0));
   assert.equal(new Set(armed.map((row) => row.id)).size, armed.length);
   assert.ok(armed.every((row) => isMedAlarmId(row.id)));
 
@@ -206,14 +208,27 @@ test("every remaining dose arms the phone's alarm, a due one is shown by the app
     }).map((row) => row.due),
     ["2026-12-06T20:00"],
   );
+  const morningPassed = medAlarmRows({
+    medications: [medication()],
+    doses: [],
+    enabled: true,
+    now: "2026-12-06T09:00",
+  });
   assert.deepEqual(
-    medAlarmRows({
+    morningPassed.map((row) => row.due),
+    ["2026-12-06T20:00"],
+  );
+  // The evening dose keeps the same id after the morning slot passes.
+  assert.equal(morningPassed[0]?.id, armed[1]?.id);
+  // The morning alarm maps to the morning slot, not the evening one.
+  assert.deepEqual(
+    medDeliveredSlots({
       medications: [medication()],
       doses: [],
-      enabled: true,
+      deliveredIds: [armed[0]?.id ?? 0],
       now: "2026-12-06T09:00",
-    }).map((row) => row.due),
-    ["2026-12-06T20:00"],
+    }),
+    ["med-1@2026-12-06T08:00"],
   );
   assert.deepEqual(
     medAlarmRows({
@@ -285,6 +300,79 @@ test("two medicines due at once are read in time order, then by name", () => {
   });
   assert.equal(plan?.medicationName, "A");
   assert.equal(plan?.due, "2026-12-06T08:00");
+});
+
+test("alarms the phone delivered map back to their own dose slots", () => {
+  // The morning alarm fired; the evening one did not.
+  assert.deepEqual(
+    medDeliveredSlots({
+      medications: [medication()],
+      doses: [],
+      deliveredIds: [
+        medAlarmRows({
+          medications: [medication()],
+          doses: [],
+          enabled: true,
+          now: "2026-12-06T07:00",
+        })[0]?.id ?? 0,
+      ],
+      now: "2026-12-06T09:00",
+    }),
+    ["med-1@2026-12-06T08:00"],
+  );
+  // A future snooze that reuses the id is not treated as already shown.
+  assert.deepEqual(
+    medDeliveredSlots({
+      medications: [medication()],
+      doses: [
+        dose({
+          status: "snoozed",
+          snoozed_to: "2026-12-06T12:00",
+          snoozes: 1,
+        }),
+      ],
+      deliveredIds: [
+        medAlarmRows({
+          medications: [medication()],
+          doses: [],
+          enabled: true,
+          now: "2026-12-06T07:00",
+        })[0]?.id ?? 0,
+      ],
+      now: "2026-12-06T09:00",
+    }),
+    [],
+  );
+  // An answered dose needs no reminder, delivered or not.
+  assert.deepEqual(
+    medDeliveredSlots({
+      medications: [medication()],
+      doses: [dose()],
+      deliveredIds: [
+        medAlarmRows({
+          medications: [medication()],
+          doses: [],
+          enabled: true,
+          now: "2026-12-06T07:00",
+        })[0]?.id ?? 0,
+      ],
+      now: "2026-12-06T09:00",
+    }),
+    [],
+  );
+});
+
+test("the plan skips every phone-notified dose, not only one last slot", () => {
+  const plan = planMedReminder({
+    medications: [medication({ times: "08:00,10:00,20:00" })],
+    doses: [],
+    enabled: true,
+    lastSlot: null,
+    notifiedSlots: ["med-1@2026-12-06T08:00", "med-1@2026-12-06T10:00"],
+    now: "2026-12-06T21:00",
+  });
+  assert.equal(plan?.due, "2026-12-06T20:00");
+  assert.equal(plan?.slot, "med-1@2026-12-06T20:00");
 });
 
 test("the locked notification body names no medicine", () => {

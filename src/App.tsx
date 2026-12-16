@@ -63,11 +63,9 @@ import {
 import {
   ANDROID_REMINDER_SYNC_MS,
   isAndroidPlatform,
-  medAlarmArmed,
   missedOutcomes,
   reminderSyncRows,
   syncAndroidReminders,
-  waterAlarmArmed,
 } from "./lib/android-reminders.ts";
 import { takeSharedText } from "./lib/android-share.ts";
 import { applyWidgetAction, takeWidgetAction } from "./lib/android-widgets.ts";
@@ -93,9 +91,8 @@ import {
   translate,
 } from "./lib/i18n.ts";
 import {
-  isMedAlarmId,
-  type MedReminderPlan,
   medAlarmRows,
+  medDeliveredSlots,
   medNotificationBody,
   planMedReminder,
   shouldNotifyMed,
@@ -124,10 +121,10 @@ import { remindableHere } from "./lib/sync/reminderDelivery.ts";
 import type { LinkableEntity } from "./lib/types.ts";
 import { onWaterChanged } from "./lib/waterEvents.ts";
 import {
-  isWaterAlarmId,
   planWaterReminder,
   shouldNotifyWater,
   type WaterReminderPlan,
+  waterAlarmId,
   waterAlarmRows,
   waterLogInstants,
   waterTotalMl,
@@ -306,15 +303,18 @@ async function lastNotifiedWaterSlot(): Promise<string | null> {
  * already reached is not among them (the bridge arms only future rows); the
  * caller delivers that one itself, once per slot.
  */
-async function readWaterAlarmRows(now: string) {
+async function readWaterAlarmInput(now: string) {
   const settings = await waterRepo.settings();
   const logs = await waterRepo.logsForDay(now.slice(0, 10));
-  return waterAlarmRows({
+  return {
     logsToday: waterLogInstants(logs),
     totalMl: waterTotalMl(logs),
     settings,
-    now,
-  });
+  };
+}
+
+async function readWaterAlarmRows(now: string) {
+  return waterAlarmRows({ ...(await readWaterAlarmInput(now)), now });
 }
 
 /**
@@ -322,18 +322,49 @@ async function readWaterAlarmRows(now: string) {
  * every remaining unanswered dose in one set, so no dose depends on the app
  * being opened again to be armed.
  */
-async function readMedAlarmRows(now: string) {
+async function readMedAlarmInput(now: string) {
   const [medications, doses, stored] = await Promise.all([
     healthRepo.listMedications(),
     healthRepo.dosesForDay(now.slice(0, 10)),
     settingsRepo.getJSON<unknown>(SETTING_KEYS.medRemindersEnabled),
   ]);
-  return medAlarmRows({
-    medications,
-    doses,
-    enabled: stored !== false,
-    now,
-  });
+  return { medications, doses, enabled: stored !== false };
+}
+
+async function readMedAlarmRows(now: string) {
+  return medAlarmRows({ ...(await readMedAlarmInput(now)), now });
+}
+
+/**
+ * Medicine slots this phone has already announced today, whether by an OS
+ * alarm or by the in-app fallback. The whole day is armed at once, so a
+ * single last-slot marker cannot remember every dose that already fired.
+ */
+async function readMedNotifiedSlots(now: string): Promise<string[]> {
+  const stored = await settingsRepo.getJSON<unknown>(
+    SETTING_KEYS.medNotifiedSlots,
+  );
+  if (!Array.isArray(stored)) return [];
+  const day = `@${now.slice(0, 10)}T`;
+  return stored.filter(
+    (value): value is string =>
+      typeof value === "string" && value.includes(day),
+  );
+}
+
+async function rememberMedNotifiedSlots(
+  slots: readonly string[],
+  now: string,
+): Promise<void> {
+  if (slots.length === 0) return;
+  try {
+    const existing = await readMedNotifiedSlots(now);
+    await settingsRepo.setJSON(SETTING_KEYS.medNotifiedSlots, [
+      ...new Set([...existing, ...slots]),
+    ]);
+  } catch {
+    // Best effort: a failed write must not fail the rest of the sync.
+  }
 }
 
 /**
@@ -344,17 +375,10 @@ async function readMedAlarmRows(now: string) {
 async function readMedPlan(
   now: string,
   lastSlot: string | null,
-): Promise<MedReminderPlan | null> {
-  const [medications, doses, stored] = await Promise.all([
-    healthRepo.listMedications(),
-    healthRepo.dosesForDay(now.slice(0, 10)),
-    settingsRepo.getJSON<unknown>(SETTING_KEYS.medRemindersEnabled),
-  ]);
+): Promise<ReturnType<typeof planMedReminder>> {
+  const input = await readMedAlarmInput(now);
   return planMedReminder({
-    medications,
-    doses,
-    // An unset switch reads as on, the same rule the Health page applies.
-    enabled: stored !== false,
+    ...input,
     lastSlot,
     now,
   });
@@ -411,22 +435,24 @@ function useReminderPoll(
             .getNotificationPreview()
             .catch(() => false);
           const now = localISODateTime(new Date());
-          // The water reminder rides the same armed set, so the OS holds one
-          // set of alarms and one reschedule rule (§13.1's shape, not a
-          // second scheduler).
-          const plan = await readWaterPlan(now).catch(() => null);
-          if (cancelled) return;
-          // The medicine reminder rides the same armed set for the same reason:
-          // one set of alarms, one reschedule rule.
-          const medSlot = await lastNotifiedMedSlot();
-          const medPlan = await readMedPlan(now, medSlot).catch(() => null);
-          if (cancelled) return;
           // No catch here: sending a sync without these rows would make the
           // bridge cancel the day's armed alarms, so a failed read aborts
           // the pass and the next poll retries with the set untouched.
-          const waterRows = await readWaterAlarmRows(now);
-          const medRows = await readMedAlarmRows(now);
+          const [waterInput, medInput, notifiedBefore] = await Promise.all([
+            readWaterAlarmInput(now),
+            readMedAlarmInput(now),
+            readMedNotifiedSlots(now),
+          ]);
           if (cancelled) return;
+          const plan = planWaterReminder({ ...waterInput, now });
+          const medPlan = planMedReminder({
+            ...medInput,
+            lastSlot: null,
+            notifiedSlots: notifiedBefore,
+            now,
+          });
+          const waterRows = waterAlarmRows({ ...waterInput, now });
+          const medRows = medAlarmRows({ ...medInput, now });
           const { report, outcomes } = await syncAndroidReminders(
             rows,
             preview,
@@ -434,29 +460,14 @@ function useReminderPoll(
             [...waterRows, ...medRows],
           );
           if (cancelled) return;
-          // A slot the clock has already reached rides no OS alarm (the bridge
-          // arms only future rows), so it is notified here, late if need be,
-          // and its slot is recorded so the next poll does not repeat it. A
-          // future slot is recorded as soon as the OS holds it: the alarm will
-          // post it, and the overdue pass must not post it a second time
-          // afterwards. Only a report that proves the arm counts — `scheduled`
-          // is a count, and a skipped row is not an error — so a failed arm
-          // leaves the slot unrecorded and the reminder is not swallowed.
-          if (plan !== null && plan.due > now) {
-            if (waterAlarmArmed(report)) {
-              await settingsRepo
-                .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
-                .catch(() => undefined);
-            }
-          } else if (plan !== null) {
+          const delivered = report.delivered ?? [];
+          // A future slot is left to the OS alarm. Once its time has passed,
+          // the delivered ids say whether that exact slot was shown; only a
+          // slot with no delivered alarm is shown late by the app, once.
+          if (plan !== null && plan.due <= now) {
             const notified = await lastNotifiedWaterSlot();
             if (cancelled) return;
-            // The whole day was armed, so an overdue slot may already have
-            // been shown by the OS while the app was closed — the delivered
-            // ids say so, and showing it again here would be a duplicate.
-            // A slot no alarm delivered (notifications off, phone off) has
-            // no delivered id and is still shown late, once.
-            const shownByOs = (report.delivered ?? []).some(isWaterAlarmId);
+            const shownByOs = delivered.includes(waterAlarmId(plan.slot));
             if (shownByOs) {
               await settingsRepo
                 .setJSON(SETTING_KEYS.waterLastReminderSlot, plan.slot)
@@ -468,30 +479,22 @@ function useReminderPoll(
                 .catch(() => undefined);
             }
           }
-          // The medicine reminder follows the same two branches: a future dose
-          // is recorded once the OS holds it, a dose the clock has reached is
-          // shown here, once per slot.
-          if (medPlan !== null) {
-            if (medPlan.due > now) {
-              if (medAlarmArmed(report)) {
-                await settingsRepo
-                  .setJSON(SETTING_KEYS.medLastReminderSlot, medPlan.slot)
-                  .catch(() => undefined);
-              }
-            } else if ((report.delivered ?? []).some(isMedAlarmId)) {
-              // Shown by the OS while the app was closed; record the slot
-              // instead of showing the dose a second time.
-              await settingsRepo
-                .setJSON(SETTING_KEYS.medLastReminderSlot, medPlan.slot)
-                .catch(() => undefined);
-            } else if (shouldNotifyMed(medPlan, medSlot, now)) {
+          // Medicine is the same, except the fallback must remember every
+          // dose the OS already showed this day, not just one slot.
+          const deliveredMedSlots = medDeliveredSlots({
+            ...medInput,
+            deliveredIds: delivered,
+            now,
+          });
+          await rememberMedNotifiedSlots(deliveredMedSlots, now);
+          if (medPlan !== null && medPlan.due <= now) {
+            const handled = new Set([...notifiedBefore, ...deliveredMedSlots]);
+            if (!handled.has(medPlan.slot)) {
               await sendNotification({
                 title: medPlan.title,
                 body: medPlan.body,
               });
-              await settingsRepo
-                .setJSON(SETTING_KEYS.medLastReminderSlot, medPlan.slot)
-                .catch(() => undefined);
+              await rememberMedNotifiedSlots([medPlan.slot], now);
             }
           }
           // Rows that came due while no alarm could fire (phone off, app

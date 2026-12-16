@@ -32,10 +32,22 @@ import type { MedicationDoseRow, MedicationRow } from "./types.ts";
  * right — the medicine reminder settles no task.
  *
  * Every remaining dose today is armed at once (see `medAlarmRows`), one id
- * per dose from this base, capped well past any real day's dose count.
+ * per dose from this base. The id includes the date so a delivered alarm
+ * from an earlier day cannot map onto one of today's doses.
  */
-export const MED_REMINDER_ID = 2_000_001_001;
-export const MED_ALARM_ID_COUNT = 64;
+export const MED_REMINDER_ID = 2_000_024_000;
+const MED_ALARMS_PER_DAY = 64;
+const MED_ALARM_DAY_SPAN = 366;
+export const MED_ALARM_ID_COUNT = MED_ALARMS_PER_DAY * MED_ALARM_DAY_SPAN;
+
+function dayIndex(date: string): number {
+  const [year, month, day] = date.slice(0, 10).split("-").map(Number);
+  return (
+    Math.floor(
+      Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1) / 86_400_000,
+    ) % MED_ALARM_DAY_SPAN
+  );
+}
 
 /** Whether a bridge id belongs to a medicine alarm. */
 export function isMedAlarmId(id: number): boolean {
@@ -81,6 +93,8 @@ export function planMedReminder(input: {
   doses: readonly MedicationDoseRow[];
   enabled: boolean;
   lastSlot: string | null;
+  /** Slots already shown by the phone's alarms or its fallback pass. */
+  notifiedSlots?: readonly string[];
   now: string;
 }): MedReminderPlan | null {
   if (!input.enabled) return null;
@@ -103,7 +117,12 @@ export function planMedReminder(input: {
         ? slot.snoozedTo
         : slot.dueAt;
     const slotIdentity = `${slot.medicationUid}@${due}`;
-    if (slotIdentity === input.lastSlot) continue;
+    if (
+      slotIdentity === input.lastSlot ||
+      input.notifiedSlots?.includes(slotIdentity)
+    ) {
+      continue;
+    }
     const medication = input.medications.find(
       (row) => row.uid === slot.medicationUid,
     );
@@ -181,6 +200,53 @@ export function medNotificationBody(
     : plan.body;
 }
 
+interface MedDayAlarm {
+  id: number;
+  slot: string;
+  due: string;
+  answered: boolean;
+  medicationName: string;
+  dose: string;
+}
+
+/**
+ * Today's doses keyed by a stable alarm id: the slot's position in the whole
+ * day's schedule, including past and answered slots. Using the whole day
+ * keeps an id on the same dose as earlier slots pass or get answered; a
+ * medicine added or removed renumbers the day, and the next sync replaces
+ * the armed set anyway.
+ */
+function medDayAlarms(input: {
+  medications: readonly MedicationRow[];
+  doses: readonly MedicationDoseRow[];
+  now: string;
+}): MedDayAlarm[] {
+  if (!isClockTime(input.now.slice(11, 16))) return [];
+  const date = input.now.slice(0, 10);
+  const dayBase = MED_REMINDER_ID + dayIndex(date) * MED_ALARMS_PER_DAY;
+  return dayDoseSlots(input.medications, input.doses, date)
+    .slice(0, MED_ALARMS_PER_DAY)
+    .map((slot, index) => {
+      const due =
+        slot.status === "snoozed" &&
+        slot.snoozedTo !== null &&
+        isClockTime(slot.snoozedTo.slice(11, 16))
+          ? slot.snoozedTo
+          : slot.dueAt;
+      const medication = input.medications.find(
+        (row) => row.uid === slot.medicationUid,
+      );
+      return {
+        id: dayBase + index,
+        slot: `${slot.medicationUid}@${due}`,
+        due,
+        answered: slot.status === "taken" || slot.status === "missed",
+        medicationName: slot.medicationName,
+        dose: (medication?.dose ?? "").trim(),
+      };
+    });
+}
+
 /**
  * The phone's alarm rows for the rest of today — every remaining unanswered
  * dose, not just the next one.
@@ -205,40 +271,42 @@ export function medAlarmRows(input: {
   now: string;
 }): MedAlarmRow[] {
   if (!input.enabled) return [];
-  if (!isClockTime(input.now.slice(11, 16))) return [];
-  const date = input.now.slice(0, 10);
   const locale = getLocale();
-  const rows: MedAlarmRow[] = [];
-  for (const slot of dayDoseSlots(input.medications, input.doses, date)) {
-    if (slot.status === "taken" || slot.status === "missed") continue;
-    const due =
-      slot.status === "snoozed" &&
-      slot.snoozedTo !== null &&
-      isClockTime(slot.snoozedTo.slice(11, 16))
-        ? slot.snoozedTo
-        : slot.dueAt;
-    if (due <= input.now) continue;
-    const medication = input.medications.find(
-      (row) => row.uid === slot.medicationUid,
-    );
-    const dose = (medication?.dose ?? "").trim();
-    rows.push({
-      id: MED_REMINDER_ID + rows.length,
+  return medDayAlarms(input)
+    .filter((slot) => !slot.answered && slot.due > input.now)
+    .map((slot) => ({
+      id: slot.id,
       title: translate(locale, "health.reminderTitle"),
       body:
-        dose === ""
+        slot.dose === ""
           ? translate(locale, "health.reminderBody", {
               name: slot.medicationName,
             })
           : translate(locale, "health.reminderBodyDose", {
               name: slot.medicationName,
-              dose,
+              dose: slot.dose,
             }),
-      due,
-    });
-    if (rows.length >= MED_ALARM_ID_COUNT) break;
-  }
-  return rows.sort((a, b) =>
-    a.due === b.due ? a.id - b.id : a.due < b.due ? -1 : 1,
-  );
+      due: slot.due,
+    }))
+    .sort((a, b) => (a.due === b.due ? a.id - b.id : a.due < b.due ? -1 : 1));
+}
+
+/**
+ * The dose slots whose alarms the phone reports as delivered. Only a past or
+ * current slot can have fired; a future snooze that reuses the same id stays
+ * unhandled so its new time still rings.
+ */
+export function medDeliveredSlots(input: {
+  medications: readonly MedicationRow[];
+  doses: readonly MedicationDoseRow[];
+  deliveredIds: readonly number[];
+  now: string;
+}): string[] {
+  const delivered = new Set(input.deliveredIds);
+  return medDayAlarms(input)
+    .filter(
+      (slot) =>
+        !slot.answered && slot.due <= input.now && delivered.has(slot.id),
+    )
+    .map((slot) => slot.slot);
 }

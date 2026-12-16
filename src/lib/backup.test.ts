@@ -2276,6 +2276,8 @@ test("a payload carries the theme and the vault verifier, never the app PIN", as
       "water_reminder_last_slot",
       // The same delivery state for the medicine reminder (schema v24).
       "med_reminder_last_slot",
+      // The phone's whole-day medicine slots already announced by its alarms.
+      "med_notified_slots",
     ],
   );
 });

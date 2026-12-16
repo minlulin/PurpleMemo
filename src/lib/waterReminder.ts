@@ -30,7 +30,37 @@ import {
  * the medicine range starts far above this one.
  */
 export const WATER_REMINDER_ID = 2_000_000_001;
-export const WATER_ALARM_ID_COUNT = 64;
+const WATER_ALARMS_PER_DAY = 64;
+const WATER_ALARM_DAY_SPAN = 366;
+export const WATER_ALARM_ID_COUNT = WATER_ALARMS_PER_DAY * WATER_ALARM_DAY_SPAN;
+
+function dayIndex(date: string): number {
+  const [year, month, day] = date.slice(0, 10).split("-").map(Number);
+  return (
+    Math.floor(
+      Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1) / 86_400_000,
+    ) % WATER_ALARM_DAY_SPAN
+  );
+}
+
+/**
+ * The bridge id for a water slot (`yyyy-MM-ddTHH:mm`).
+ *
+ * The id comes from the slot's date and time of day, not its position in the
+ * sync's row list, so it stays the same as earlier slots pass and drop out,
+ * and a delivered alarm from yesterday cannot map onto today's slot. Half-hour
+ * buckets are enough because the shortest interval is 30 minutes; a wake
+ * window has at most 48 of them.
+ */
+export function waterAlarmId(slot: string): number {
+  const [hours, minutes] = slot.slice(11, 16).split(":").map(Number);
+  const dayMinutes = (hours ?? 0) * 60 + (minutes ?? 0);
+  return (
+    WATER_REMINDER_ID +
+    dayIndex(slot) * WATER_ALARMS_PER_DAY +
+    Math.floor(dayMinutes / 30)
+  );
+}
 
 /** Whether a bridge id belongs to a water alarm. */
 export function isWaterAlarmId(id: number): boolean {
@@ -111,13 +141,13 @@ export function waterAlarmRows(input: {
     goalMl: dailyGoalMl(input.settings),
     settings: input.settings,
     now: input.now,
-  }).slice(0, WATER_ALARM_ID_COUNT);
+  }).slice(0, WATER_ALARMS_PER_DAY);
   if (slots.length === 0) return [];
   const locale = getLocale();
   const title = translate(locale, "water.reminderTitle");
   const body = translate(locale, "water.reminderBody");
-  return slots.map((due, index) => ({
-    id: WATER_REMINDER_ID + index,
+  return slots.map((due) => ({
+    id: waterAlarmId(due),
     title,
     body,
     due,
