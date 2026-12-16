@@ -24,6 +24,7 @@ import {
   walkDueCycles,
   yearDisplay,
 } from "./budget.ts";
+import { onBudgetChanged } from "./budgetEvents.ts";
 import { isMessageKeyError } from "./i18n.ts";
 import { openSyncStore } from "./sync/testSchema.ts";
 import type { CategoryTargetRow } from "./types.ts";
@@ -325,6 +326,41 @@ test("createExpenseEntry stores integer cents", async () => {
     1,
     "exactly one op records the create",
   );
+});
+
+test("a wallet write tells the sidebar the money changed", async () => {
+  const driver = createMockDriver({ results: [[{ id: 1 }]] });
+  const budget = createBudgetRepo(driver);
+  let calls = 0;
+  const stop = onBudgetChanged(() => {
+    calls += 1;
+  });
+  try {
+    await budget.createWallet("Cash");
+  } finally {
+    stop();
+  }
+  assert.equal(calls, 1);
+});
+
+test("an entry write tells the sidebar the money changed", async () => {
+  const driver = createMockDriver({ results: [[], [], [{ id: 3 }]] });
+  const budget = createBudgetRepo(driver);
+  let calls = 0;
+  const stop = onBudgetChanged(() => {
+    calls += 1;
+  });
+  try {
+    await budget.createExpenseEntry({
+      amountCents: 1_500,
+      categoryId: 1,
+      walletId: 2,
+      entryDate: "2026-10-10",
+    });
+  } finally {
+    stop();
+  }
+  assert.equal(calls, 1);
 });
 
 test("a cleared entry date saves and refreshes against the same local day", async () => {

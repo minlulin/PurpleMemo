@@ -38,6 +38,7 @@ import {
 } from "./components/LockScreens.tsx";
 import { QuickAddChips, useQuickAdd } from "./components/QuickAddChips.tsx";
 import { ResetResultScreen } from "./components/ResetScreen.tsx";
+import { SidebarWalletCard } from "./components/SidebarWalletCard.tsx";
 import { Skeleton } from "./components/Skeleton.tsx";
 import { ToastProvider, useToast } from "./components/Toast.tsx";
 import { usePlural, useT } from "./components/useTranslation.ts";
@@ -1740,6 +1741,9 @@ function AppShell() {
             );
           })}
         </nav>
+        {!sidebarCollapsed ? (
+          <SidebarWalletCard refreshToken={refreshToken} />
+        ) : null}
         <div className="sidebar-foot">
           <button
             type="button"

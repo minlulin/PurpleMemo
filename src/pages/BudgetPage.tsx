@@ -66,6 +66,7 @@ import type {
   WalletKind,
   WalletRow,
 } from "../lib/types.ts";
+import { walletMoneySummary } from "../lib/walletMoney.ts";
 import { TargetsCard } from "./BudgetTargetsCard.tsx";
 
 /** Monday-first, the order the `weekday.*` keys are declared in. */
@@ -672,9 +673,7 @@ function ManageView() {
             <p className="wallet-total">
               <span className="muted">{t("budget.balanceTotal")}</span>{" "}
               <span className="figure amount-large">
-                {formatMMK(
-                  balances.reduce((sum, row) => sum + row.balanceCents, 0),
-                )}
+                {formatMMK(walletMoneySummary(balances).totalCents)}
               </span>
             </p>
           </>

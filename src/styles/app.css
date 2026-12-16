@@ -185,6 +185,71 @@
   gap: var(--space-1);
 }
 
+/* Actual In Hand Money, under the nav. The total is the first number; the
+ * rows are capped by `walletMoneySummary` so the card cannot grow unbounded. */
+.sidebar-wallet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background-color: var(--color-surface-raised);
+  background-image: var(--gradient-card-shine);
+  border: var(--border-width) solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+}
+
+.sidebar-wallet-title {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.sidebar-wallet-total {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  color: var(--color-text);
+}
+
+.sidebar-wallet-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar-wallet-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+
+.sidebar-wallet-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.sidebar-wallet-amount {
+  flex: none;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.sidebar-wallet-note,
+.sidebar-wallet-more {
+  margin: 0;
+  font-size: var(--text-2xs);
+  color: var(--color-text-muted);
+}
+
 .app-main {
   flex: 1;
   min-width: 0;
@@ -222,6 +287,10 @@
   display: none;
 }
 
+.app-sidebar.is-collapsed .sidebar-wallet {
+  display: none;
+}
+
 @media (max-width: 60rem) {
   .app-sidebar {
     width: var(--sidebar-width-rail);
@@ -246,6 +315,10 @@
   }
 
   .nav-item.is-active::before {
+    display: none;
+  }
+
+  .sidebar-wallet {
     display: none;
   }
 }

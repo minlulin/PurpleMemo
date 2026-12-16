@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ensurePairedPhoneReachableNow, pairingRepo } from "../data/app.ts";
 import type { PairingIdentityStatus } from "../data/driver.ts";
+import { notifyBudgetChanged } from "../lib/budgetEvents.ts";
 import { errText } from "../lib/errors.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import {
@@ -129,6 +130,8 @@ export function PairingPanel() {
   const startingRef = useRef(false);
   const stateRef = useRef<PairingPanelState | null>(null);
   stateRef.current = state;
+  /** The last applied upload/sync signature, so one apply refreshes once. */
+  const appliedRef = useRef<string | null>(null);
   /**
    * True once the panel is gone, so an `open()` that was awaiting the listener
    * cannot leave a bound `0.0.0.0` port behind a screen nobody can see (N4).
@@ -269,6 +272,19 @@ export function PairingPanel() {
       }
       stateRef.current = next;
       setState(next);
+      // A sync can change wallet rows while the card is on screen. The tick
+      // already sees the listener's verdict, so it is the one place that can
+      // tell the card without the sync module learning about the shell.
+      const applied = `${next.listener.uploadState}:${next.listener.uploadInserted}:${next.listener.syncState}:${next.listener.syncApplied}`;
+      if (applied !== appliedRef.current) {
+        appliedRef.current = applied;
+        if (
+          next.listener.uploadState === "applied" ||
+          next.listener.syncState === "applied"
+        ) {
+          notifyBudgetChanged();
+        }
+      }
       if (clockStillMatters(panelPhase(next))) {
         timer = window.setTimeout(() => void tick(), 1_000);
       }

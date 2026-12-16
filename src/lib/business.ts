@@ -5,6 +5,7 @@
 
 import type { DataDriver } from "../data/driver.ts";
 import { ledgerCreateEntry, ledgerInsertStatement } from "./budget.ts";
+import { notifyBudgetChanged } from "./budgetEvents.ts";
 import { addDays, todayLocal } from "./dates.ts";
 import { deleteLinkedEntity } from "./gallery.ts";
 import { getLocale, translate } from "./i18n.ts";
@@ -646,6 +647,7 @@ export function createBusinessRepo(driver: DataDriver) {
             await ledgerCreateEntry(driver, "income", entry),
           ]),
         ]);
+        notifyBudgetChanged();
         return { fullyPaid, appliedCents };
       });
     },
@@ -799,6 +801,7 @@ export function createBusinessRepo(driver: DataDriver) {
             await ledgerCreateEntry(driver, "expense", entry),
           ]),
         ]);
+        notifyBudgetChanged();
       });
     },
 

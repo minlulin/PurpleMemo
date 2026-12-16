@@ -7,6 +7,7 @@
 // loop).
 
 import type { BatchStatement, DataDriver } from "../data/driver.ts";
+import { notifyBudgetChanged } from "./budgetEvents.ts";
 import {
   addDays,
   advanceDate,
@@ -846,6 +847,7 @@ export function createBudgetRepo(driver: DataDriver) {
       ...outboxStatements([await ledgerCreateEntry(driver, kind, row)]),
       ...(await splitStatements(uid, splits, created)),
     ]);
+    notifyBudgetChanged();
     return readRowId(driver, table, uid);
   };
 
@@ -988,6 +990,7 @@ export function createBudgetRepo(driver: DataDriver) {
         ? await replaceSplitStatements(uid, splits, created)
         : []),
     ]);
+    notifyBudgetChanged();
   };
 
   /** Delete one ledger row, and record the delete with it (§5.1, §6.1). */
@@ -998,6 +1001,7 @@ export function createBudgetRepo(driver: DataDriver) {
       { sql: `DELETE FROM ${table} WHERE id = ?`, params: [id] },
       ...deleteStatements(uid ? [{ table, uid }] : []),
     ]);
+    notifyBudgetChanged();
   };
 
   return {
@@ -1045,6 +1049,7 @@ export function createBudgetRepo(driver: DataDriver) {
           },
         ]),
       ]);
+      notifyBudgetChanged();
       return readRowId(driver, "wallets", uid);
     },
 
@@ -1076,6 +1081,7 @@ export function createBudgetRepo(driver: DataDriver) {
             : [],
         ),
       ]);
+      notifyBudgetChanged();
     },
 
     /**
@@ -1113,6 +1119,7 @@ export function createBudgetRepo(driver: DataDriver) {
         { sql: "DELETE FROM wallets WHERE id = ?", params: [id] },
         ...deleteStatements(uid ? [{ table: "wallets", uid }] : []),
       ]);
+      notifyBudgetChanged();
     },
 
     /**
@@ -1256,6 +1263,7 @@ export function createBudgetRepo(driver: DataDriver) {
         ops.push(await ledgerCreateEntry(driver, "expense", feeEntry));
       }
       await driver.batch([...statements, ...outboxStatements(ops)]);
+      notifyBudgetChanged();
       return readRowId(driver, "transfers", uid);
     },
 
@@ -1817,6 +1825,7 @@ export function createBudgetRepo(driver: DataDriver) {
               : []),
           ]),
         ]);
+        notifyBudgetChanged();
       });
     },
 
@@ -2230,6 +2239,7 @@ export function createBudgetRepo(driver: DataDriver) {
           },
         ]),
       ]);
+      notifyBudgetChanged();
     },
 
     async deleteExpenseEntry(id: number): Promise<void> {
@@ -2804,6 +2814,7 @@ export function createBudgetRepo(driver: DataDriver) {
             })),
           ),
         ]);
+        notifyBudgetChanged();
         return dates;
       });
     },
