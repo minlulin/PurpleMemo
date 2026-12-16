@@ -124,14 +124,16 @@ The position, decided by the owner on 2026-11-16:
    npm run verify:release
    ```
 
-   That is `npm run verify` with the advisory audit **required**: the gate's
-   full chain (hook + signing-key + version + android checks, advisories, biome,
-   token-lint, dead code, tsc, JS + Rust tests, clippy, fmt, build), and
+   That is `npm run verify` with the release-only checks **required**: the
+   gate's full chain (hook + signing-key + version + android checks, advisories,
+   biome, token-lint, dead code, tsc, JS + Rust tests, clippy, fmt, build).
    `check-advisories` fails instead of skipping when `npm` or `cargo-audit` is
-   missing. A release must not be handed over from a machine that reported a
-   green gate without auditing anything. `npm run verify` alone keeps the skip,
-   so a fresh clone can still push. Install the tool with
-   `cargo install cargo-audit --locked`.
+   missing. `check-android-apk` fails when the release APK is missing, and
+   `check-android-target` fails when the Android toolchain is incomplete.
+   A release must not be handed over from a machine that reported a green gate
+   without auditing anything or without producing the Android artefact. Plain
+   `npm run verify` keeps those skips, so a fresh clone can still push. Install
+   the audit tool with `cargo install cargo-audit --locked`.
 
    Before it runs, read the accepted advisories it prints. Each entry names the
    crate, the version it was reviewed against, the reason and the condition that
@@ -146,11 +148,11 @@ The position, decided by the owner on 2026-11-16:
 
    Tag the commit `v<version>` (the tag keeps the `v`; the manifest does not).
 4. **Build and check the Android APK, then run the full gate** — the bump above
-   makes the gate red until this step is done, by design: `check-android-apk`
-   reads the artefact and the generated `app/tauri.properties` as well as
-   `package.json` (`docs/ANDROID_DISTRIBUTION.md` §3). Build it in the
-   environment `docs/ANDROID_TOOLCHAIN.md` pins, which also regenerates that
-   properties file:
+   makes `verify:release` red until this step is done, by design:
+   `check-android-apk` requires the artefact in release mode and reads the
+   generated `app/tauri.properties` as well as `package.json`
+   (`docs/ANDROID_DISTRIBUTION.md` §3). Build it in the environment
+   `docs/ANDROID_TOOLCHAIN.md` pins, which also regenerates that properties file:
 
    ```bash
    npx tauri android build --apk --target aarch64
@@ -255,9 +257,9 @@ The position, decided by the owner on 2026-11-16:
 
    `check-android-apk` prints the APK's own SHA-256 as well, so the two commands
    should agree — if they do not, the file changed between the build and the
-   check, and that is a stop. The certificate fingerprint is the same on every
-   release since 0.3.0 (`D5F8786D…D63F2089`); a different one means the APK was
-   signed by another key and no existing install can take it.
+   check, and that is a stop. The gate pins the release certificate fingerprint,
+   unchanged since 0.3.0 (`D5F8786D…D63F2089`), and fails if the APK was signed
+   by another key; the printed digest is still kept for the release record.
 
 9. **Publish** — with the GitHub CLI, or the web UI:
 

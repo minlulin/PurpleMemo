@@ -12,6 +12,7 @@ import {
   upcomingBirthday,
 } from "./contacts.ts";
 import { formatBirthday } from "./format.ts";
+import { createTrashRepo } from "./trash.ts";
 
 test("upcomingBirthday: within the window, same year", () => {
   assert.equal(upcomingBirthday("1990-10-20", "2026-10-10", 14), true);
@@ -357,6 +358,104 @@ test("mergeContacts unions facts onto the survivor and trashes the loser whole",
   assert.equal(trash.length, 1);
   assert.equal(trash[0]?.entity_id, 2);
   assert.match(trash[0]?.snapshot ?? "", /09222/);
+});
+
+test("mergeContacts rolls back every change when the batch fails", async () => {
+  const driver = mergeFixture();
+  // Fail after the Trash snapshot, the survivor update, and the channel copies
+  // have all run inside the same batch: the tag insert is the trigger point.
+  driver.db.exec(`
+    CREATE TRIGGER fail_merge_tag BEFORE INSERT ON contact_tags
+    WHEN NEW.tag = 'vip'
+    BEGIN SELECT RAISE(ABORT, 'injected merge failure'); END;
+  `);
+  const repo = createContactsRepo(driver);
+
+  await assert.rejects(
+    () => repo.mergeContacts(1, 2),
+    /injected merge failure/,
+  );
+
+  const survivor = await repo.getContact(1);
+  assert.equal(survivor?.notes, "first note", "survivor notes must roll back");
+  assert.equal(survivor?.address, "", "survivor address must roll back");
+  const loser = await repo.getContact(2);
+  assert.equal(loser?.notes, "second note", "loser must still be live");
+  assert.equal(loser?.address, "Yangon");
+  assert.deepEqual(
+    (await repo.listChannels(1)).map((channel) => channel.value),
+    ["09111"],
+  );
+  assert.deepEqual(await repo.listTags(1), ["family"]);
+  const links = driver.db.prepare("SELECT type_a, id_a FROM links").all();
+  assert.deepEqual(
+    links.map((link) => ({ ...link })),
+    [{ type_a: "contact", id_a: 2 }],
+  );
+  const trash = driver.db
+    .prepare("SELECT COUNT(*) AS n FROM trash_items")
+    .get() as { n: number };
+  assert.equal(trash.n, 0, "no Trash snapshot may survive a failed merge");
+});
+
+test("restoring a merged-away contact does not undo the merge", async () => {
+  const driver = mergeFixture();
+  const repo = createContactsRepo(driver);
+  const trash = createTrashRepo(driver);
+  await repo.mergeContacts(1, 2);
+
+  const item = (await trash.list())[0];
+  assert.ok(item, "the loser is in Trash");
+  await trash.restore(item.id);
+
+  const survivor = await repo.getContact(1);
+  assert.equal(
+    survivor?.notes,
+    "first note\nsecond note",
+    "restore leaves the survivor merged",
+  );
+  assert.deepEqual(
+    (await repo.listChannels(1)).map((channel) => channel.value),
+    ["09111", "09222", "a@mail.com"],
+  );
+
+  const restored = (await repo.listContacts()).find(
+    (contact) => contact.notes === "second note",
+  );
+  assert.ok(restored, "the loser comes back as its own contact");
+  assert.deepEqual(
+    (await repo.listChannels(restored.id)).map((channel) => channel.value),
+    ["09111", "09222", "a@mail.com"],
+  );
+  assert.deepEqual(await repo.listTags(restored.id), ["family", "vip"]);
+
+  const links = driver.db
+    .prepare(
+      "SELECT id_a FROM links WHERE type_a = 'contact' AND type_b = 'note' ORDER BY id_a",
+    )
+    .all() as { id_a: number }[];
+  assert.equal(links.length, 2, "both contacts keep a link to the note");
+});
+
+test("mergeContacts promotes a matching survivor channel from a loser primary", async () => {
+  const driver = mergeFixture();
+  driver.db.exec(
+    "UPDATE contact_channels SET is_primary = 0 WHERE contact_id = 1",
+  );
+  const repo = createContactsRepo(driver);
+  await repo.mergeContacts(1, 2);
+
+  const channels = await repo.listChannels(1);
+  assert.deepEqual(
+    channels.map((channel) => channel.value),
+    ["09111", "09222", "a@mail.com"],
+  );
+  const primary = channels.filter((channel) => channel.is_primary === 1);
+  assert.deepEqual(
+    primary.map((channel) => channel.value),
+    ["09111"],
+    "the existing duplicate channel takes the loser's primary flag",
+  );
 });
 
 test("deleteContacts trashes each selected contact once", async () => {

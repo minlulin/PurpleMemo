@@ -1140,6 +1140,26 @@ export function createTrashRepo(
 
   // The exported surface takes the lock; see the mutex's comment above.
   return {
+    /**
+     * Run a multi-step operation under the Trash lock. `locked.trashEntity`
+     * appends its extra statements to the same trash batch, which lets a
+     * caller commit related edits and the move to Trash as one transaction.
+     */
+    withLock: <T>(
+      work: (locked: {
+        trashEntity: (
+          type: TrashEntityType,
+          id: number,
+          extraStatements?: readonly BatchStatement[],
+        ) => Promise<void>;
+      }) => Promise<T>,
+    ) =>
+      mutex.withLock("trash", () =>
+        work({
+          trashEntity: (type, id, extraStatements = []) =>
+            trashEntityUnlocked(type, id, extraStatements),
+        }),
+      ),
     trashEntity: (
       type: TrashEntityType,
       id: number,

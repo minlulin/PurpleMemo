@@ -10,9 +10,10 @@
  * A desktop checkout cannot always run the check: it needs the target's std, the
  * NDK, a `make`, and a perl carrying the modules OpenSSL's `Configure` requires
  * (the recipe is docs/ANDROID_TOOLCHAIN.md, "Building the debug APK on Windows").
- * So this step runs when the machine can cross-compile, and skips naming the
- * missing piece when it cannot — the same rule check-android-apk.mjs applies to
- * a checkout with no APK in it.
+ * So plain `verify` runs when the machine can cross-compile, and skips naming
+ * the missing piece when it cannot. `--require` (or `PM_RELEASE_GATE=1`, set by
+ * `verify:release`) turns that skip into a failure so a release cannot ship
+ * without compiling the Android target.
  *
  * Two of those pieces are installed by `npm run setup:android-toolchain`: the
  * `make` shim and the perl module tree copied from Strawberry. They live in a
@@ -68,6 +69,20 @@ function skip(reasons) {
     `check-android: skipped — this machine cannot compile the ${TARGET} target:\n${missing}\n${REMEDY}`,
   );
   process.exit(0);
+}
+
+/** `--require` or the release-gate environment flag makes a skip fail. */
+export function requiresReleaseMode(
+  args = process.argv.slice(2),
+  env = process.env,
+) {
+  return args.includes("--require") || env.PM_RELEASE_GATE === "1";
+}
+
+/** What to do when the Android toolchain is incomplete. */
+export function missingToolchainAction(reasons, required) {
+  if (reasons.length === 0) return "run";
+  return required ? "fail" : "skip";
 }
 
 function run(command, args, env = process.env) {
@@ -215,52 +230,69 @@ function buildEnvironment(bin) {
   return env;
 }
 
-const bin = ndkBinDirectory();
-const env = buildEnvironment(bin);
+function main(args = process.argv.slice(2)) {
+  const bin = ndkBinDirectory();
+  const env = buildEnvironment(bin);
 
-const reasons = [];
-if (!hasTargetStd()) {
-  reasons.push(
-    `the ${TARGET} target's std is not installed (rustup target add ${TARGET})`,
-  );
-}
-if (!bin) {
-  reasons.push("no Android NDK toolchain (set ANDROID_NDK_HOME)");
-}
-if (!onPath("make", env)) {
-  reasons.push(
-    "no make on PATH and no installed shim (npm run setup:android-toolchain)",
-  );
-}
-if (!perlCanConfigure(env)) {
-  reasons.push(
-    "perl cannot load ExtUtils::MakeMaker/Pod::Usage/Locale::Maketext::Simple " +
-      "(no installed module tree — npm run setup:android-toolchain)",
-  );
-}
-if (reasons.length > 0) skip(reasons);
+  const reasons = [];
+  if (!hasTargetStd()) {
+    reasons.push(
+      `the ${TARGET} target's std is not installed (rustup target add ${TARGET})`,
+    );
+  }
+  if (!bin) {
+    reasons.push("no Android NDK toolchain (set ANDROID_NDK_HOME)");
+  }
+  if (!onPath("make", env)) {
+    reasons.push(
+      "no make on PATH and no installed shim (npm run setup:android-toolchain)",
+    );
+  }
+  if (!perlCanConfigure(env)) {
+    reasons.push(
+      "perl cannot load ExtUtils::MakeMaker/Pod::Usage/Locale::Maketext::Simple " +
+        "(no installed module tree — npm run setup:android-toolchain)",
+    );
+  }
+  const action = missingToolchainAction(reasons, requiresReleaseMode(args));
+  if (action === "fail") {
+    const missing = reasons.map((reason) => `  - ${reason}`).join("\n");
+    fail(
+      `this release gate requires the ${TARGET} target compile, but the toolchain is incomplete:\n${missing}`,
+      REMEDY,
+    );
+  }
+  if (action === "skip") skip(reasons);
 
-const checked = run(
-  "cargo",
-  [
-    "check",
-    "--target",
-    TARGET,
-    "--manifest-path",
-    join("src-tauri", "Cargo.toml"),
-  ],
-  env,
-);
-if (checked.status === null) {
-  fail(`cargo could not be started — ${checked.output}`);
-}
-if (checked.status !== 0) {
-  console.error(checked.output.trimEnd());
-  fail(
-    `cargo check --target ${TARGET} failed: code that compiles only for Android ` +
-      "is broken (the desktop build and clippy never compile it).",
+  const checked = run(
+    "cargo",
+    [
+      "check",
+      "--target",
+      TARGET,
+      "--manifest-path",
+      join("src-tauri", "Cargo.toml"),
+    ],
+    env,
+  );
+  if (checked.status === null) {
+    fail(`cargo could not be started — ${checked.output}`);
+  }
+  if (checked.status !== 0) {
+    console.error(checked.output.trimEnd());
+    fail(
+      `cargo check --target ${TARGET} failed: code that compiles only for Android ` +
+        "is broken (the desktop build and clippy never compile it).",
+    );
+  }
+  console.log(
+    `check-android: OK — cargo check --target ${TARGET} compiles the Android target`,
   );
 }
-console.log(
-  `check-android: OK — cargo check --target ${TARGET} compiles the Android target`,
-);
+
+if (
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main();
+}

@@ -11,8 +11,18 @@
  * Run with `node --test scripts/check-android-apk.test.mjs`.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { opensslSymbols, undefinedSymbols } from "./check-android-apk.mjs";
+import { fileURLToPath } from "node:url";
+import {
+  certificateMatches,
+  missingApkAction,
+  opensslSymbols,
+  RELEASE_CERT_SHA256,
+  requiresReleaseMode,
+  undefinedSymbols,
+} from "./check-android-apk.mjs";
 
 /** `llvm-readelf --dyn-syms` output, header and rows with the real spacing. */
 function readelf(...rows) {
@@ -70,4 +80,53 @@ test("a versioned OpenSSL reference is reported without its version suffix", () 
   assert.deepEqual(opensslSymbols(undefinedSymbols(output)), [
     "OPENSSL_init_crypto",
   ]);
+});
+
+test("only the pinned release certificate passes", () => {
+  assert.equal(
+    RELEASE_CERT_SHA256,
+    "D5F8786DE30C3E81CE3819EE0A69858C30DF487434F46BC19779DCD4D63F2089",
+  );
+  assert.equal(certificateMatches(RELEASE_CERT_SHA256), true);
+  assert.equal(
+    certificateMatches(RELEASE_CERT_SHA256.toLowerCase()),
+    true,
+    "apksigner's lower-case digest must match the upper-case pin",
+  );
+  assert.equal(
+    certificateMatches(
+      "D5:F8:78:6D:E3:0C:3E:81:CE:38:19:EE:0A:69:85:8C:30:DF:48:74:34:F4:6B:C1:97:79:DC:D4:D6:3F:20:89",
+    ),
+    true,
+    "colon-separated formatting must not hide a match",
+  );
+  assert.equal(
+    certificateMatches(
+      "0000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    false,
+  );
+  assert.equal(certificateMatches(""), false);
+  assert.equal(certificateMatches(undefined), false);
+});
+
+test("release mode requires an APK instead of skipping it", () => {
+  assert.equal(missingApkAction(false, false), "skip");
+  assert.equal(missingApkAction(true, false), "fail");
+  assert.equal(missingApkAction(false, true), "fail");
+  assert.equal(requiresReleaseMode(["--require"], {}), true);
+  assert.equal(requiresReleaseMode([], { PM_RELEASE_GATE: "1" }), true);
+  assert.equal(requiresReleaseMode([], {}), false);
+});
+
+test("--apk without a value is refused instead of falling back", () => {
+  const script = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "check-android-apk.mjs",
+  );
+  const result = spawnSync(process.execPath, [script, "--apk"], {
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--apk needs a path after it/);
 });

@@ -111,3 +111,19 @@ test("the README points a release at the audit that cannot skip", () => {
     "README.md does not say that the release chain requires the audit",
   );
 });
+
+test("verify:release requires the audit and the Android gates", () => {
+  const pkg = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
+  const release: unknown = pkg.scripts?.["verify:release"];
+  assert.equal(typeof release, "string");
+  assert.ok(
+    typeof release === "string" &&
+      release.includes("check-advisories.mjs --require"),
+    "verify:release must require the advisory audit",
+  );
+  assert.ok(
+    typeof release === "string" &&
+      release.includes("scripts/verify-release.mjs"),
+    "verify:release must run the release launcher that requires the Android gates",
+  );
+});

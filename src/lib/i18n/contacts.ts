@@ -60,7 +60,7 @@ export const enContacts = {
   "contacts.mergeTitle": "Merge two contacts",
   "contacts.mergeKeep": "Keep this contact",
   "contacts.mergeHint":
-    "The other contact moves to Trash. Its numbers, tags and missing details are added to the kept contact.",
+    "The other contact moves to Trash. Its numbers, tags and missing details are added to the kept contact. Restoring it later brings it back as a separate contact; it does not undo the merge.",
   "contacts.merged": "Merged into {name}.",
   "contacts.trashedMany": "{count} contacts moved to Trash.",
 } as const;

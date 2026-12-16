@@ -175,7 +175,9 @@ It only warns and exits 0 where there is nothing to arm: outside a git checkout
 `npm run verify:release` is the chain for a release. It runs
 `node scripts/check-advisories.mjs --require` first, which fails instead of
 skipping when `npm` or `cargo-audit` is missing, so a release machine cannot
-report a green gate while auditing nothing. Then it runs `npm run verify`.
+report a green gate while auditing nothing. Then it runs `npm run verify` with
+the release gate flag set: the Android APK and Android target checks also fail
+instead of skipping when the APK or toolchain is missing.
 
 Rules of the gate:
 
@@ -184,14 +186,15 @@ Rules of the gate:
   there, or when a link in a markdown file does not resolve. Comments are never
   executed and links are never followed by the build, so without this check a
   moved document leaves the source pointing at nothing for weeks.
-- The Android release APK, when one is present, is checked by
-  `node scripts/check-android-apk.mjs`: signed (and not with the debug key),
-  arm64-only, carrying the `versionCode` of the version in `package.json`, and
-  free of undefined `EVP_`/`CRYPTO_`/`OPENSSL_`/`SSL_` dynamic symbols in
-  `lib/arm64-v8a/libpurple_memo_lib.so` — the second failure class that shipped
-  once, read with the NDK's `llvm-readelf`, which the check requires rather
-  than skipping. With no APK it skips with a line, so a desktop clone runs the
-  gate unchanged.
+- The Android release APK is checked by `node scripts/check-android-apk.mjs`:
+  signed with the pinned release certificate SHA-256 (not any other key, and
+  not the debug key), arm64-only, carrying the `versionCode` of the version in
+  `package.json`, and free of undefined `EVP_`/`CRYPTO_`/`OPENSSL_`/`SSL_`
+  dynamic symbols in `lib/arm64-v8a/libpurple_memo_lib.so` — the second failure
+  class that shipped once, read with the NDK's `llvm-readelf`, which the check
+  requires rather than skipping. Plain `npm run verify` skips when no APK or
+  Android toolchain is present, so a desktop clone still runs; `verify:release`
+  fails instead.
 - Dependencies are audited on every run: `node scripts/check-advisories.mjs`
   runs `npm audit --omit=dev --audit-level=high` and `cargo audit`. A finding
   this project accepts is listed in the script with its ids, the crate version

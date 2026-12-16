@@ -31,14 +31,16 @@
  *
  * What it can and cannot prove: `apksigner` is the authority on the signature
  * (v1/v2/v3 schemes, certificate chain), so this script requires it rather than
- * parsing a signature block itself. It deliberately does NOT compare against
- * the keystore in key.properties: reading that file would mean handling the
- * store and key passwords in a gate that prints its own output, and the
- * property that actually needs proving is "signed, with the release identity,
- * for the version being handed over" — the signer's DN and digest are printed
- * so the operator can record them beside `git rev-parse HEAD`. Likewise, the
- * symbol table is read by the NDK's own `llvm-readelf` rather than by an ELF
- * parser written here.
+ * parsing a signature block itself. It compares the signer's SHA-256 digest
+ * against the pinned release certificate, without reading key.properties or
+ * handling store/key passwords in a gate that prints its own output. The
+ * signer's DN and digest are still printed for the release record. Likewise,
+ * the symbol table is read by the NDK's own `llvm-readelf` rather than by an
+ * ELF parser written here.
+ *
+ * Passing `--require` (or setting `PM_RELEASE_GATE=1`) makes a missing APK a
+ * failure instead of a skip. `verify:release` uses that mode; plain `verify`
+ * keeps the skip for desktop checkouts.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -62,6 +64,38 @@ const DEFAULT_APK =
 const TAURI_PROPERTIES = "src-tauri/gen/android/app/tauri.properties";
 const RELEASE_ABI = "arm64-v8a";
 const RUST_LIBRARY = `lib/${RELEASE_ABI}/libpurple_memo_lib.so`;
+/**
+ * The release signing certificate SHA-256, unchanged since 0.3.0
+ * (docs/RELEASE.md, docs/ANDROID_TOOLCHAIN.md). A different key produces an APK
+ * that cannot install over an existing release, so this is a hard gate.
+ */
+export const RELEASE_CERT_SHA256 =
+  "D5F8786DE30C3E81CE3819EE0A69858C30DF487434F46BC19779DCD4D63F2089";
+
+function normalizedDigest(value) {
+  return String(value ?? "")
+    .replace(/[\s:]/g, "")
+    .toUpperCase();
+}
+
+/** Whether apksigner's certificate digest is the pinned release certificate. */
+export function certificateMatches(digest) {
+  const normalized = normalizedDigest(digest);
+  return normalized.length > 0 && normalized === RELEASE_CERT_SHA256;
+}
+
+/** `--require` or the release-gate environment flag makes skips fail. */
+export function requiresReleaseMode(
+  args = process.argv.slice(2),
+  env = process.env,
+) {
+  return args.includes("--require") || env.PM_RELEASE_GATE === "1";
+}
+
+/** What to do when the default APK path is absent. */
+export function missingApkAction(explicit, required) {
+  return explicit || required ? "fail" : "skip";
+}
 
 /**
  * The proven failure class: crypto/evp objects missing from the statically
@@ -466,15 +500,24 @@ function signature(apk) {
 
 function main() {
   const apkArgument = process.argv.indexOf("--apk");
-  const requested = apkArgument > 0 ? process.argv[apkArgument + 1] : undefined;
+  let requested;
+  if (apkArgument > 0) {
+    requested = process.argv[apkArgument + 1];
+    if (!requested) {
+      fail(
+        "--apk needs a path after it, for example --apk path/to/app-release.apk.",
+      );
+    }
+  }
   const apkPath = resolve(
     REPO,
     requested ?? process.env.PM_ANDROID_APK ?? DEFAULT_APK,
   );
   const explicit = Boolean(requested ?? process.env.PM_ANDROID_APK);
+  const required = requiresReleaseMode();
 
   if (!existsSync(apkPath)) {
-    if (explicit) {
+    if (missingApkAction(explicit, required) === "fail") {
       fail(`there is no APK at ${apkPath}.`, BUILD_REMEDY);
     }
     skip(
@@ -582,6 +625,17 @@ function main() {
       [
         "  Create the keystore and key.properties as docs/ANDROID_DISTRIBUTION.md §1",
         "  describes, then rebuild the release APK.",
+      ].join("\n"),
+    );
+  }
+  if (!certificateMatches(signed.digest)) {
+    fail(
+      `the APK is signed with the wrong certificate (${signed.digest.toUpperCase()}). ` +
+        `The release certificate SHA-256 must be ${RELEASE_CERT_SHA256}. ` +
+        "An APK signed by another key cannot install over existing releases.",
+      [
+        "  Check that key.properties points at the release keystore",
+        "  (docs/ANDROID_DISTRIBUTION.md §1), then rebuild the release APK.",
       ].join("\n"),
     );
   }
