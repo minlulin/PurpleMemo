@@ -205,6 +205,30 @@ export const ENGLISH_REMINDER_MESSAGES: ReminderMessages = {
   dueBody: "Open Purple Memo to see the reminder.",
 };
 
+/**
+ * Which reminder polls may run, given the shell's state.
+ *
+ * Task reminders carry titles, so their poll runs only in the live
+ * (unlocked) workspace. Water and medicine reminders say nothing private —
+ * the medicine body goes generic while locked — so their poll runs whenever
+ * the database is readable: boot settled without error and no reset holding
+ * the closed database, locked or not. Before boot settles, or on a boot
+ * error, the water/medicine poll stays off: a read then would fail or,
+ * worse, be mistaken for an empty plan. (The task poll needs no boot term:
+ * the shell cannot be unlocked before boot settles.)
+ */
+export function reminderPollsEnabled(state: {
+  bootReady: boolean;
+  bootError: boolean;
+  resetActive: boolean;
+  unlocked: boolean;
+}): { task: boolean; waterMed: boolean } {
+  return {
+    task: state.unlocked && !state.resetActive,
+    waterMed: state.bootReady && !state.bootError && !state.resetActive,
+  };
+}
+
 /** Ports for one reminder tick. */
 export interface ReminderTickPorts {
   /** Local datetime (`yyyy-mm-ddTHH:mm`), injected so tests own the clock. */
@@ -265,9 +289,12 @@ export interface ReminderTickPorts {
  *   tick asks again rather than firing on an answer it never got.
  * * **Ticks never stack.** A tick that is still awaiting its query makes the
  *   next one a no-op, so a slow database cannot multiply notifications.
- * * **Nothing fires after the shell unmounts or locks** — the poll is paused
- *   while locked, so notifications never surface over the lock screen, and
- *   neither do the denial notice or the re-read signal.
+ * * **Nothing fires after the shell unmounts or locks** — this task poll is
+ *   paused while locked, so task notifications (which can carry a title)
+ *   never surface over the lock screen, and neither do the denial notice or
+ *   the re-read signal. Water and medicine reminders are the deliberate
+ *   exception: their words are generic, so their poll keeps running while
+ *   locked (owner decision, 2026-12-16) — see `reminderPollsEnabled`.
  * * **Notification text is opt-in, and bursts coalesce**. With previews off — the default — a single due reminder raises
  *   "Reminder due" and no reminder text reaches the OS. A tick that finds more
  *   than one (the unlock-after-downtime burst) raises one summary instead of a

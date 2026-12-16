@@ -94,6 +94,7 @@ export const enHealth = {
   "health.reminderTitle": "Time for your medicine",
   "health.reminderBody": "{name}",
   "health.reminderBodyDose": "{name} · {dose}",
+  "health.reminderBodyGeneric": "Open Purple Memo to see which medicine.",
   "health.trendsHeading": "The last four weeks",
   "health.trendsHint":
     "Mood and sleep, side by side. Just the record — nothing is concluded from it.",

@@ -87,6 +87,7 @@ export const myHealth: Record<keyof typeof enHealth, string> = {
   "health.reminderTitle": "ဆေးသောက်ရန် အချိန်ရောက်ပါပြီ",
   "health.reminderBody": "{name}",
   "health.reminderBodyDose": "{name} · {dose}",
+  "health.reminderBodyGeneric": "မည်သည့်ဆေးဖြစ်သည်ကို ကြည့်ရန် Purple Memo ကို ဖွင့်ပါ။",
   "health.trendsHeading": "နောက်ဆုံး လေးပတ်",
   "health.trendsHint": "ခံစားချက်နှင့် အိပ်ချိန်။ မှတ်တမ်းသာ ဖြစ်သည် — ကောက်ချက် မချပါ။",
   "health.trendMood": "ခံစားချက်",

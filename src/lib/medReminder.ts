@@ -13,8 +13,11 @@
 // `logDose` rather than by this module.
 //
 // A medicine reminder fires regardless of the PIN lock, exactly as the water
-// reminder does: the poll lives in the app shell, which pauses only when the
-// app is not enabled — the lock hides the screen, not the notification.
+// reminder does (owner decision, 2026-12-16): on the desktop their poll
+// keeps running while locked, and on the phone the OS alarms fire over the
+// lock screen. The lock hides the screen, not the notification — but while
+// locked the body goes generic (`medNotificationBody`), so the medicine's
+// name and dose never sit on the lock screen.
 
 import { dayDoseSlots, isClockTime } from "./health.ts";
 import { getLocale, translate } from "./i18n.ts";
@@ -162,6 +165,20 @@ export function shouldNotifyMed(
   if (plan === null) return false;
   if (plan.due > now) return false;
   return plan.slot !== lastSlot;
+}
+
+/**
+ * The body the desktop notification carries. Unlocked, the plan's own words
+ * name the medicine and dose. Locked, a generic line instead: the reminder
+ * still arrives over the lock screen, but what it is for does not.
+ */
+export function medNotificationBody(
+  plan: MedReminderPlan,
+  locked: boolean,
+): string {
+  return locked
+    ? translate(getLocale(), "health.reminderBodyGeneric")
+    : plan.body;
 }
 
 /**

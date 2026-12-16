@@ -6,6 +6,7 @@ import {
   isMedAlarmId,
   MED_REMINDER_ID,
   medAlarmRows,
+  medNotificationBody,
   planMedReminder,
   shouldNotifyMed,
 } from "./medReminder.ts";
@@ -284,4 +285,20 @@ test("two medicines due at once are read in time order, then by name", () => {
   });
   assert.equal(plan?.medicationName, "A");
   assert.equal(plan?.due, "2026-12-06T08:00");
+});
+
+test("the locked notification body names no medicine", () => {
+  const plan = planMedReminder({
+    medications: [medication()],
+    doses: [],
+    enabled: true,
+    lastSlot: null,
+    now: "2026-12-06T08:00",
+  });
+  assert.ok(plan !== null);
+  assert.equal(medNotificationBody(plan, false), "Aspirin · 1 tablet");
+  const locked = medNotificationBody(plan, true);
+  assert.ok(!locked.includes("Aspirin"), "no name on the lock screen");
+  assert.ok(!locked.includes("tablet"), "no dose on the lock screen");
+  assert.ok(locked.length > 0);
 });

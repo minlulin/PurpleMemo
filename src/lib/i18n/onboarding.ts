@@ -12,6 +12,6 @@ export const enOnboarding = {
     "Restoring a backup replaces all current data. Export first if you are unsure.",
   "onboarding.offlineTitle": "Offline, with limits",
   "onboarding.offlineBody":
-    "Reminders appear only while Purple Memo is open and unlocked. Nothing syncs to a server.",
+    "Water and medicine reminders can appear while Purple Memo is locked; task reminders appear only while it is open and unlocked. Nothing syncs to a server.",
   "onboarding.dismiss": "Got it",
 } as const;

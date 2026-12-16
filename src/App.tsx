@@ -96,6 +96,7 @@ import {
   isMedAlarmId,
   type MedReminderPlan,
   medAlarmRows,
+  medNotificationBody,
   planMedReminder,
   shouldNotifyMed,
 } from "./lib/medReminder.ts";
@@ -116,6 +117,7 @@ import {
   createReminderTicker,
   lockSession,
   type ReminderMessages,
+  reminderPollsEnabled,
 } from "./lib/session.ts";
 import { SETTING_KEYS, type Theme } from "./lib/settings.ts";
 import { remindableHere } from "./lib/sync/reminderDelivery.ts";
@@ -210,6 +212,15 @@ function activeNavKey(page: PageKey): PageKey {
   return NAV_ITEMS.some((item) => item.key === page) ? page : "more";
 }
 
+/** Whether notification permission is already granted; never asks. */
+async function notifyPermissionGranted(): Promise<boolean> {
+  try {
+    return await isPermissionGranted();
+  } catch {
+    return false;
+  }
+}
+
 /** Ask once for notification permission; false when denied. */
 async function ensureNotifyPermission(): Promise<boolean> {
   try {
@@ -245,10 +256,11 @@ function rejectAfter(ms: number): Promise<never> {
 export const RESET_DB_PROBE_TIMEOUT_MS = 3_000;
 
 /**
- * Reminder notification loop. Lives in the app shell — not in
+ * Task reminder notification loop. Lives in the app shell — not in
  * TasksPage — so navigating to another section never stops the polling, and
- * pauses while locked so notifications never surface over the lock
- * screen.
+ * pauses while locked so task notifications never surface over the lock
+ * screen. Water and medicine reminders poll separately
+ * (`useWaterMedPoll`) and keep firing while locked.
  *
  * The rules — permission asked once, ticks that never stack, and the re-arm
  * walk for a repeating reminder left overdue for many periods — are in
@@ -567,11 +579,38 @@ function useReminderPoll(
     });
     void tick();
     const timer = setInterval(() => void tick(), 30_000);
-    // Desktop water reminder: same schedule, notified through the same plugin
-    // as task reminders, and polled on the same 30-second beat. The dedupe is
-    // the persisted pace slot, not the arm time (which is clamped to the
-    // asking minute) and not a closure variable (the effect re-runs whenever
-    // the app locks or unlocks).
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [setNotifyNote, enabled, onFired, messages, permissionDeniedNote]);
+}
+
+/**
+ * Desktop water and medicine reminder polls. Unlike task reminders, these
+ * keep firing while the app is locked (owner decision, 2026-12-16): their
+ * words are generic — the medicine body goes generic while locked, so no
+ * name or dose sits on the lock screen — and a reminder that waits for an
+ * unlock is a reminder missed. `enabled` is therefore "the database is
+ * readable" (`reminderPollsEnabled`), not the live workspace; `locked` only
+ * chooses the medicine wording and forbids asking for notification
+ * permission over the lock screen (an ungranted permission simply defers
+ * the slot until the next unlocked tick — it is not recorded as shown).
+ *
+ * Android is not here: its water and medicine alarms are armed with the OS
+ * by the sync in `useReminderPoll` and already fire over the lock screen.
+ */
+function useWaterMedPoll(enabled: boolean, locked: boolean): void {
+  useEffect(() => {
+    if (!enabled || isAndroidPlatform()) return;
+    let cancelled = false;
+    const permission = () =>
+      locked ? notifyPermissionGranted() : ensureNotifyPermission();
+    // Same schedule as the phone's alarms, notified through the same plugin
+    // as task reminders, and polled on the same 30-second beat. The dedupe
+    // is the persisted pace slot, not the arm time (which is clamped to the
+    // asking minute) and not a closure variable (the effect re-runs
+    // whenever the app locks or unlocks).
     let waterInFlight = false;
     const waterTick = async () => {
       if (waterInFlight) return;
@@ -582,7 +621,7 @@ function useReminderPoll(
         if (cancelled || plan === null) return;
         const notified = await lastNotifiedWaterSlot();
         if (cancelled || !shouldNotifyWater(plan, notified, now)) return;
-        if (!(await ensureNotifyPermission())) return;
+        if (!(await permission())) return;
         if (cancelled) return;
         await sendNotification({ title: plan.title, body: plan.body });
         // Record the slot after showing it. A failed write is swallowed: the
@@ -599,7 +638,7 @@ function useReminderPoll(
     void waterTick();
     const waterTimer = setInterval(() => void waterTick(), 30_000);
     const stopWatchingWater = onWaterChanged(() => void waterTick());
-    // Desktop medicine reminder: the same beat, its own switch, and the same
+    // The medicine reminder: the same beat, its own switch, and the same
     // persisted slot — a dose answered on the Health page moves the next one
     // in at most one tick, because the plan re-reads the answers.
     let medInFlight = false;
@@ -612,9 +651,12 @@ function useReminderPoll(
         const plan = await readMedPlan(now, lastSlot);
         if (cancelled || plan === null) return;
         if (!shouldNotifyMed(plan, lastSlot, now)) return;
-        if (!(await ensureNotifyPermission())) return;
+        if (!(await permission())) return;
         if (cancelled) return;
-        await sendNotification({ title: plan.title, body: plan.body });
+        await sendNotification({
+          title: plan.title,
+          body: medNotificationBody(plan, locked),
+        });
         // Shown, so the slot is spent. A failed write is swallowed: repeating
         // the notification would be the worse failure.
         await settingsRepo
@@ -630,12 +672,11 @@ function useReminderPoll(
     const medTimer = setInterval(() => void medTick(), 30_000);
     return () => {
       cancelled = true;
-      clearInterval(timer);
       clearInterval(waterTimer);
       clearInterval(medTimer);
       stopWatchingWater();
     };
-  }, [setNotifyNote, enabled, onFired, messages, permissionDeniedNote]);
+  }, [enabled, locked]);
 }
 
 interface BootState {
@@ -658,7 +699,8 @@ interface BootState {
  * App shell: PIN lock gates everything — first run requires
  * setting a PIN + security question, later launches show the lock screen
  * (with the question fallback). Unlocked, the shell holds the header nav,
- * the reminder poll (paused while locked) and the configurable idle
+ * the reminder polls (task paused while locked; water and medicine
+ * firing through the lock) and the configurable idle
  * auto-lock. Navigation is state-based — the stack locks and has no
  * router dependency.
  */
@@ -1481,13 +1523,20 @@ function AppShell() {
     };
   }, [workspaceLive, boot.autoLockMinutes, lockNow]);
 
+  const reminderPolls = reminderPollsEnabled({
+    bootReady: boot.ready,
+    bootError: boot.error !== null,
+    resetActive: resetAttempt !== null,
+    unlocked,
+  });
   useReminderPoll(
     setNotifyNote,
-    workspaceLive,
+    reminderPolls.task,
     onReminderFired,
     reminderMessages,
     notificationsBlocked,
   );
+  useWaterMedPoll(reminderPolls.waterMed, !unlocked);
 
   // The overlay lists shortcuts by reading `data-shortcut` off the controls
   // themselves, so the help can never drift from what the app actually binds.

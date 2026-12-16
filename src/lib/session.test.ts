@@ -11,6 +11,7 @@ import {
   LISTENER_STOP_TIMEOUT_MS,
   lockSession,
   type ReminderTickPorts,
+  reminderPollsEnabled,
   stopListenersWithRetry,
 } from "./session.ts";
 import type { ReminderRow } from "./types.ts";
@@ -682,4 +683,33 @@ test("the reminder ticker settles every due reminder in one call", async () => {
     "repeating -> re-armed",
   );
   assert.equal(calls[0]?.[2]?.nextRemindAt, null);
+});
+
+test("water and medicine poll through the lock; task reminders do not", () => {
+  const base = {
+    bootReady: true,
+    bootError: false,
+    resetActive: false,
+    unlocked: true,
+  };
+  assert.deepEqual(reminderPollsEnabled(base), { task: true, waterMed: true });
+  // Locked: water/medicine keep firing, task titles stay off the lock screen.
+  assert.deepEqual(reminderPollsEnabled({ ...base, unlocked: false }), {
+    task: false,
+    waterMed: true,
+  });
+  // A reset holds the closed database: nothing may poll it.
+  assert.deepEqual(reminderPollsEnabled({ ...base, resetActive: true }), {
+    task: false,
+    waterMed: false,
+  });
+  // Before boot settles, or on a boot error, nothing polls.
+  assert.deepEqual(reminderPollsEnabled({ ...base, bootReady: false }), {
+    task: true,
+    waterMed: false,
+  });
+  assert.deepEqual(reminderPollsEnabled({ ...base, bootError: true }), {
+    task: true,
+    waterMed: false,
+  });
 });
