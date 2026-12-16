@@ -2,6 +2,7 @@
 // flag, order), tags, birthdays (full date or month-day).
 
 import type { BatchStatement, DataDriver } from "../data/driver.ts";
+import { contactChannelKey } from "./contactDuplicates.ts";
 import { addDays, todayLocal } from "./dates.ts";
 import { createLinkStatement } from "./entityLinks.ts";
 import { formatBirthday } from "./format.ts";
@@ -253,74 +254,115 @@ export function createContactsRepo(
     },
 
     /**
-     * Merge `loserId` into `survivorId` (same-name / same-number duplicates).
-     *
-     * The whole merge is one transaction inside the Trash lock: the loser's
-     * snapshot and removal, the survivor's filled fields, and the copied
-     * channels, tags and links commit together or not at all. The snapshot
-     * keeps the loser whole, but restoring it later brings it back as a
-     * separate contact and does NOT undo the merge: the survivor keeps the
-     * copied data. Contacts are desktop-only (excluded from sync), so no
-     * tombstone or UID work is involved.
+     * Merge one or more losers into `survivorId` (same-name / same-number
+     * duplicates). Passing a list merges the whole group in one transaction
+     * inside the Trash lock: every loser's snapshot and removal, the
+     * survivor's filled fields, and all copied channels, tags and links
+     * commit together or not at all. Each snapshot keeps its loser whole, but
+     * restoring one later brings it back as a separate contact and does NOT
+     * undo the merge: the survivor keeps the copied data. Contacts are
+     * desktop-only (excluded from sync), so no tombstone or UID work is
+     * involved.
      */
-    async mergeContacts(survivorId: number, loserId: number): Promise<void> {
-      if (survivorId === loserId) return;
+    async mergeContacts(
+      survivorId: number,
+      loserIds: number | readonly number[],
+    ): Promise<void> {
+      const requested =
+        typeof loserIds === "number" ? [loserIds] : [...loserIds];
+      const mergingIds = [...new Set(requested)].filter(
+        (id) => id !== survivorId,
+      );
+      if (mergingIds.length === 0) return;
       await trash.withLock(async (locked) => {
-        const [survivor, loser] = await Promise.all([
+        const [survivor, loserRows] = await Promise.all([
           this.getContact(survivorId),
-          this.getContact(loserId),
+          Promise.all(mergingIds.map((id) => this.getContact(id))),
         ]);
-        if (!survivor || !loser) {
-          throw new RefusalError("refusal.contactGone");
+        if (!survivor) throw new RefusalError("refusal.contactGone");
+        const losers: ContactRow[] = [];
+        for (const loser of loserRows) {
+          if (!loser) throw new RefusalError("refusal.contactGone");
+          losers.push(loser);
         }
         const [survivorChannels, loserChannels, loserTags, loserLinks] =
           await Promise.all([
             this.listChannels(survivorId),
-            this.listChannels(loserId),
-            this.listTags(loserId),
-            driver.query<{
-              type_a: string;
-              id_a: number;
-              type_b: string;
-              id_b: number;
-            }>(
-              "SELECT type_a, id_a, type_b, id_b FROM links WHERE (type_a = 'contact' AND id_a = ?) OR (type_b = 'contact' AND id_b = ?)",
-              [loserId, loserId],
+            Promise.all(mergingIds.map((id) => this.listChannels(id))),
+            Promise.all(mergingIds.map((id) => this.listTags(id))),
+            Promise.all(
+              mergingIds.map((id) =>
+                driver.query<{
+                  type_a: string;
+                  id_a: number;
+                  type_b: string;
+                  id_b: number;
+                }>(
+                  "SELECT type_a, id_a, type_b, id_b FROM links WHERE (type_a = 'contact' AND id_a = ?) OR (type_b = 'contact' AND id_b = ?)",
+                  [id, id],
+                ),
+              ),
             ),
           ]);
 
         const fill = (current: string, incoming: string) =>
           current.trim() === "" ? incoming : current;
-        const notes =
-          survivor.notes.trim() === "" ||
-          loser.notes.trim() === "" ||
-          survivor.notes.trim() === loser.notes.trim()
-            ? fill(survivor.notes, loser.notes)
-            : `${survivor.notes.trim()}\n${loser.notes.trim()}`;
+        const mergeNotes = (current: string, incoming: string) => {
+          const cur = current.trim();
+          const inc = incoming.trim();
+          if (cur === "" || inc === "" || cur === inc) {
+            return fill(current, incoming);
+          }
+          return `${cur}\n${inc}`;
+        };
+
+        let address = survivor.address;
+        let birthday = survivor.birthday;
+        let notes = survivor.notes;
+        let org = survivor.org;
+        let title = survivor.title;
+        let nickname = survivor.nickname;
+        let photo = survivor.photo;
+        for (const loser of losers) {
+          address = fill(address, loser.address);
+          birthday = birthday ?? loser.birthday;
+          notes = mergeNotes(notes, loser.notes);
+          org = fill(org, loser.org);
+          title = fill(title, loser.title);
+          nickname = fill(nickname, loser.nickname);
+          photo = fill(photo, loser.photo);
+        }
 
         const statements: BatchStatement[] = [
           {
             sql: `UPDATE contacts SET address = ?, birthday = ?, notes = ?, org = ?,
                title = ?, nickname = ?, photo = ? WHERE id = ?`,
             params: [
-              fill(survivor.address, loser.address),
-              survivor.birthday ?? loser.birthday,
+              address,
+              birthday,
               notes,
-              fill(survivor.org, loser.org),
-              fill(survivor.title, loser.title),
-              fill(survivor.nickname, loser.nickname),
-              fill(survivor.photo, loser.photo),
+              org,
+              title,
+              nickname,
+              photo,
               survivorId,
             ],
           },
         ];
 
         const channelKey = (channel: ContactChannelRow) =>
-          `${channel.kind}:${channel.value.trim().toLowerCase()}`;
+          contactChannelKey(channel.kind, channel.value) ||
+          `${channel.kind}:blank:${channel.id}`;
         const survivorByKey = new Map(
           survivorChannels.map((channel) => [channelKey(channel), channel]),
         );
-        const seen = new Set(survivorByKey.keys());
+        type PendingChannel = {
+          kind: ContactChannelRow["kind"];
+          value: string;
+          isPrimary: boolean;
+          sortOrder: number;
+        };
+        const pendingChannels = new Map<string, PendingChannel>();
         let survivorHasPrimary = survivorChannels.some(
           (c) => c.is_primary === 1,
         );
@@ -329,29 +371,49 @@ export function createContactsRepo(
             (maximum, channel) => Math.max(maximum, channel.sort_order),
             -1,
           ) + 1;
-        for (const channel of loserChannels) {
-          const key = channelKey(channel);
-          if (seen.has(key)) {
+        for (const channels of loserChannels) {
+          for (const channel of channels) {
+            const key = channelKey(channel);
             const existing = survivorByKey.get(key);
-            if (
-              existing &&
-              !survivorHasPrimary &&
-              channel.is_primary === 1 &&
-              existing.is_primary !== 1
-            ) {
-              // The loser's primary channel is already on the survivor as a
-              // non-primary row: promote it instead of leaving no primary.
-              statements.push({
-                sql: "UPDATE contact_channels SET is_primary = 1 WHERE id = ? AND contact_id = ?",
-                params: [existing.id, survivorId],
-              });
-              survivorHasPrimary = true;
+            if (existing) {
+              if (
+                !survivorHasPrimary &&
+                channel.is_primary === 1 &&
+                existing.is_primary !== 1
+              ) {
+                // A loser's primary channel is already on the survivor as a
+                // non-primary row: promote it instead of leaving no primary.
+                statements.push({
+                  sql: "UPDATE contact_channels SET is_primary = 1 WHERE id = ? AND contact_id = ?",
+                  params: [existing.id, survivorId],
+                });
+                survivorHasPrimary = true;
+              }
+              continue;
             }
-            continue;
+            const waiting = pendingChannels.get(key);
+            if (waiting) {
+              if (
+                !survivorHasPrimary &&
+                channel.is_primary === 1 &&
+                !waiting.isPrimary
+              ) {
+                waiting.isPrimary = true;
+                survivorHasPrimary = true;
+              }
+              continue;
+            }
+            const isPrimary = !survivorHasPrimary && channel.is_primary === 1;
+            if (isPrimary) survivorHasPrimary = true;
+            pendingChannels.set(key, {
+              kind: channel.kind,
+              value: channel.value,
+              isPrimary,
+              sortOrder: nextSortOrder++,
+            });
           }
-          seen.add(key);
-          const isPrimary = !survivorHasPrimary && channel.is_primary === 1;
-          if (isPrimary) survivorHasPrimary = true;
+        }
+        for (const channel of pendingChannels.values()) {
           statements.push({
             sql: `INSERT INTO contact_channels
                     (contact_id, kind, value, is_primary, sort_order)
@@ -360,32 +422,44 @@ export function createContactsRepo(
               survivorId,
               channel.kind,
               channel.value,
-              isPrimary ? 1 : 0,
-              nextSortOrder++,
+              channel.isPrimary ? 1 : 0,
+              channel.sortOrder,
             ],
           });
         }
-        for (const tag of loserTags) {
-          statements.push({
-            sql: "INSERT OR IGNORE INTO contact_tags (contact_id, tag) VALUES (?, ?)",
-            params: [survivorId, tag],
-          });
+        for (const tags of loserTags) {
+          for (const tag of tags) {
+            statements.push({
+              sql: "INSERT OR IGNORE INTO contact_tags (contact_id, tag) VALUES (?, ?)",
+              params: [survivorId, tag],
+            });
+          }
         }
-        for (const link of loserLinks) {
-          const other =
-            link.type_a === "contact" && link.id_a === loserId
-              ? { type: link.type_b, id: link.id_b }
-              : { type: link.type_a, id: link.id_a };
-          if (other.type === "contact" && other.id === survivorId) continue;
-          statements.push(
-            createLinkStatement(
-              { type: "contact", id: survivorId },
-              other as { type: "note" | "task" | "contact"; id: number },
-            ),
-          );
+        const loserIdSet = new Set(mergingIds);
+        for (const [index, links] of loserLinks.entries()) {
+          const loserId = mergingIds[index];
+          if (loserId === undefined) continue;
+          for (const link of links) {
+            const other =
+              link.type_a === "contact" && link.id_a === loserId
+                ? { type: link.type_b, id: link.id_b }
+                : { type: link.type_a, id: link.id_a };
+            if (
+              other.type === "contact" &&
+              (other.id === survivorId || loserIdSet.has(other.id))
+            ) {
+              continue;
+            }
+            statements.push(
+              createLinkStatement(
+                { type: "contact", id: survivorId },
+                other as { type: "note" | "task" | "contact"; id: number },
+              ),
+            );
+          }
         }
 
-        await locked.trashEntity("contact", loserId, statements);
+        await locked.trashEntities("contact", mergingIds, statements);
       });
     },
 
@@ -394,6 +468,13 @@ export function createContactsRepo(
       return driver.query<ContactChannelRow>(
         "SELECT * FROM contact_channels WHERE contact_id = ? ORDER BY sort_order, id",
         [contactId],
+      );
+    },
+
+    /** Every channel, for the duplicate finder's whole-address-book scan. */
+    async listAllChannels(): Promise<ContactChannelRow[]> {
+      return driver.query<ContactChannelRow>(
+        "SELECT * FROM contact_channels ORDER BY contact_id, sort_order, id",
       );
     },
 

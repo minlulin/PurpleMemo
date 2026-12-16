@@ -471,3 +471,97 @@ test("deleteContacts trashes each selected contact once", async () => {
     .get() as { n: number };
   assert.equal(count.n, 2);
 });
+
+function addFourthContact(driver: ReturnType<typeof mergeFixture>) {
+  driver.db.exec(`
+INSERT INTO contacts (id, name, address, birthday, notes, created_at, org, title, nickname, photo)
+  VALUES (4, 'Aung Aung', '', '1990-05-05', 'third note', '2026-01-04', '', '', '', '');
+INSERT INTO contact_channels (contact_id, kind, value, is_primary, sort_order) VALUES
+  (4, 'phone', '09 111', 0, 0),
+  (4, 'phone', '09333', 0, 1);
+INSERT INTO contact_tags (contact_id, tag) VALUES (4, 'work');
+INSERT INTO notes (id, title) VALUES (10, 'linked two');
+INSERT INTO links (kind, type_a, id_a, type_b, id_b, created_at) VALUES
+  ('related', 'contact', 4, 'note', 10, '2026-01-02'),
+  ('related', 'contact', 2, 'contact', 4, '2026-01-03');
+`);
+}
+
+test("mergeContacts merges a three-contact duplicate group into the survivor", async () => {
+  const driver = mergeFixture();
+  addFourthContact(driver);
+  const repo = createContactsRepo(driver);
+  await repo.mergeContacts(1, [2, 4]);
+
+  const survivor = await repo.getContact(1);
+  assert.equal(survivor?.address, "Yangon");
+  assert.equal(survivor?.birthday, "1990-05-05");
+  assert.equal(survivor?.notes, "first note\nsecond note\nthird note");
+  assert.equal(await repo.getContact(2), undefined);
+  assert.equal(await repo.getContact(4), undefined);
+
+  const channels = await repo.listChannels(1);
+  assert.deepEqual(
+    channels.map((c) => c.value),
+    ["09111", "09222", "a@mail.com", "09333"],
+  );
+  assert.equal(channels.filter((c) => c.is_primary === 1).length, 1);
+  assert.deepEqual(await repo.listTags(1), ["family", "vip", "work"]);
+
+  const links = driver.db
+    .prepare("SELECT type_a, id_a, type_b, id_b FROM links ORDER BY id")
+    .all() as { type_a: string; id_a: number; type_b: string; id_b: number }[];
+  assert.deepEqual(
+    links.map((link) => ({ ...link })),
+    [
+      { type_a: "contact", id_a: 1, type_b: "note", id_b: 9 },
+      { type_a: "contact", id_a: 1, type_b: "note", id_b: 10 },
+    ],
+    "both note links move to the survivor and links between losers disappear",
+  );
+
+  const trash = driver.db
+    .prepare("SELECT entity_id, snapshot FROM trash_items ORDER BY entity_id")
+    .all() as { entity_id: number; snapshot: string }[];
+  assert.deepEqual(
+    trash.map((row) => row.entity_id),
+    [2, 4],
+  );
+  assert.match(trash[0]?.snapshot ?? "", /09222/);
+  assert.match(trash[1]?.snapshot ?? "", /09333/);
+});
+
+test("mergeContacts rolls back every loser when a group merge fails", async () => {
+  const driver = mergeFixture();
+  addFourthContact(driver);
+  driver.db.exec(`
+    CREATE TRIGGER fail_group_merge_tag BEFORE INSERT ON contact_tags
+    WHEN NEW.tag = 'vip'
+    BEGIN SELECT RAISE(ABORT, 'injected group merge failure'); END;
+  `);
+  const repo = createContactsRepo(driver);
+
+  await assert.rejects(
+    () => repo.mergeContacts(1, [2, 4]),
+    /injected group merge failure/,
+  );
+
+  const survivor = await repo.getContact(1);
+  assert.equal(survivor?.notes, "first note");
+  assert.equal(survivor?.birthday, null);
+  assert.equal((await repo.getContact(2))?.notes, "second note");
+  assert.equal((await repo.getContact(4))?.notes, "third note");
+  assert.deepEqual(
+    (await repo.listChannels(1)).map((channel) => channel.value),
+    ["09111"],
+  );
+  assert.deepEqual(await repo.listTags(1), ["family"]);
+  const trash = driver.db
+    .prepare("SELECT COUNT(*) AS n FROM trash_items")
+    .get() as { n: number };
+  assert.equal(
+    trash.n,
+    0,
+    "no Trash snapshot may survive a failed group merge",
+  );
+});

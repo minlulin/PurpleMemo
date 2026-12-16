@@ -57,10 +57,20 @@ export const enContacts = {
   "contacts.selectedCount": "{count} selected",
   "contacts.clearSelection": "Clear",
   "contacts.merge": "Merge",
+  "contacts.mergeAll": "Merge all ({count})",
   "contacts.mergeTitle": "Merge two contacts",
+  "contacts.mergeTitleMany": "Merge all contacts",
   "contacts.mergeKeep": "Keep this contact",
   "contacts.mergeHint":
     "The other contact moves to Trash. Its numbers, tags and missing details are added to the kept contact. Restoring it later brings it back as a separate contact; it does not undo the merge.",
+  "contacts.mergeHintMany":
+    "The other contacts move to Trash. Their numbers, tags and missing details are added to the kept contact. Restoring a contact later brings it back separately; it does not undo the merge.",
   "contacts.merged": "Merged into {name}.",
+  "contacts.mergedMany": "Merged {count} contacts into {name}.",
+  "contacts.findDuplicates": "Find duplicates",
+  "contacts.duplicatesTitle": "Duplicate contacts",
+  "contacts.duplicatesHint":
+    "Each group below has contacts with the same name or number. Choose a group to merge.",
+  "contacts.duplicatesNone": "No duplicate contacts found.",
   "contacts.trashedMany": "{count} contacts moved to Trash.",
 } as const;

@@ -612,39 +612,42 @@ export function createTrashRepo(
    * the moment a batch failed in between. The caller reads the uid first; the
    * trash statements here address the row by its local id, as ever.
    */
-  async function trashEntityUnlocked(
+  async function trashEntitiesUnlocked(
     type: TrashEntityType,
-    id: number,
+    ids: readonly number[],
     extraStatements: readonly BatchStatement[] = [],
   ): Promise<void> {
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) return;
     const table = TABLES[type];
-    const snapshotId = crypto.randomUUID();
     const today = todayLocal();
     const snapshotGuard =
       "EXISTS (SELECT 1 FROM trash_items WHERE json_extract(snapshot, '$.snapshotId') = ?)";
-    const snapshot = snapshotJsonSql(type, snapshotId);
-    const statements: BatchStatement[] = [
-      {
+    const statements: BatchStatement[] = [];
+    for (const id of uniqueIds) {
+      const snapshotId = crypto.randomUUID();
+      const snapshot = snapshotJsonSql(type, snapshotId);
+      statements.push({
         sql: `INSERT INTO trash_items (entity_type, entity_id, snapshot, deleted_at, created_at) SELECT ?, source.id, ${snapshot.sql}, ?, ? FROM ${table} source WHERE source.id = ?`,
         params: [type, ...snapshot.params, today, today, id],
-      },
-    ];
-    if (linkType(type)) {
+      });
+      if (linkType(type)) {
+        statements.push({
+          sql: `DELETE FROM links WHERE ((type_a = ? AND id_a = ?) OR (type_b = ? AND id_b = ?)) AND ${snapshotGuard}`,
+          params: [type, id, type, id, snapshotId],
+        });
+      }
+      if (type === "note" || type === "memory") {
+        statements.push({
+          sql: `DELETE FROM photo_refs WHERE entity_type = ? AND entity_id = ? AND ${snapshotGuard}`,
+          params: [type, id, snapshotId],
+        });
+      }
       statements.push({
-        sql: `DELETE FROM links WHERE ((type_a = ? AND id_a = ?) OR (type_b = ? AND id_b = ?)) AND ${snapshotGuard}`,
-        params: [type, id, type, id, snapshotId],
+        sql: `DELETE FROM ${table} WHERE id = ? AND ${snapshotGuard}`,
+        params: [id, snapshotId],
       });
     }
-    if (type === "note" || type === "memory") {
-      statements.push({
-        sql: `DELETE FROM photo_refs WHERE entity_type = ? AND entity_id = ? AND ${snapshotGuard}`,
-        params: [type, id, snapshotId],
-      });
-    }
-    statements.push({
-      sql: `DELETE FROM ${table} WHERE id = ? AND ${snapshotGuard}`,
-      params: [id, snapshotId],
-    });
     statements.push(...extraStatements);
     await driver.batch(statements);
     try {
@@ -652,6 +655,14 @@ export function createTrashRepo(
     } catch {
       // The user deletion is already committed; maintenance must not mask it.
     }
+  }
+
+  async function trashEntityUnlocked(
+    type: TrashEntityType,
+    id: number,
+    extraStatements: readonly BatchStatement[] = [],
+  ): Promise<void> {
+    await trashEntitiesUnlocked(type, [id], extraStatements);
   }
 
   /**
@@ -1152,12 +1163,19 @@ export function createTrashRepo(
           id: number,
           extraStatements?: readonly BatchStatement[],
         ) => Promise<void>;
+        trashEntities: (
+          type: TrashEntityType,
+          ids: readonly number[],
+          extraStatements?: readonly BatchStatement[],
+        ) => Promise<void>;
       }) => Promise<T>,
     ) =>
       mutex.withLock("trash", () =>
         work({
           trashEntity: (type, id, extraStatements = []) =>
             trashEntityUnlocked(type, id, extraStatements),
+          trashEntities: (type, ids, extraStatements = []) =>
+            trashEntitiesUnlocked(type, ids, extraStatements),
         }),
       ),
     trashEntity: (

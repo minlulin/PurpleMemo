@@ -10,6 +10,7 @@ import { ImportDialog } from "../components/ImportDialog.tsx";
 import {
   IconCalendar,
   IconContacts,
+  IconCopy,
   IconEdit,
   IconSearch,
   IconTrash,
@@ -25,6 +26,10 @@ import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, usePlural, useT } from "../components/useTranslation.ts";
 import { contactsRepo, insertImportedContacts } from "../data/app.ts";
+import {
+  type ContactDuplicateGroup,
+  findContactDuplicateGroups,
+} from "../lib/contactDuplicates.ts";
 import { parseContactsFile } from "../lib/contactImport.ts";
 import {
   birthdayLabel,
@@ -143,8 +148,20 @@ export default function ContactsPage(p: ContactsPageProps) {
   /** Checked rows for bulk trash / merge (owner request, 2026-12-15). */
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<number>>(new Set());
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeCandidates, setMergeCandidates] = useState<ContactRow[]>([]);
+  const [mergeSource, setMergeSource] = useState<"checked" | "duplicates">(
+    "checked",
+  );
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [duplicateGroups, setDuplicateGroups] = useState<
+    ContactDuplicateGroup[]
+  >([]);
+  const [duplicatesError, setDuplicatesError] = useState<string | null>(null);
+  const [duplicatesLoading, setDuplicatesLoading] = useState(false);
+  const findingDuplicatesRef = useRef(false);
   const mergingRef = useRef(false);
   const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
   const [survivorId, setSurvivorId] = useState<number | null>(null);
   const [detail, setDetail] = useState<{
     contact: ContactRow | undefined;
@@ -430,9 +447,53 @@ export default function ContactsPage(p: ContactsPageProps) {
 
   const checkedContacts = contacts.filter((c) => checkedIds.has(c.id));
 
+  const loadDuplicateGroups = async () => {
+    if (findingDuplicatesRef.current) return;
+    findingDuplicatesRef.current = true;
+    setDuplicatesLoading(true);
+    setDuplicatesError(null);
+    try {
+      const [allContacts, allChannels] = await Promise.all([
+        contactsRepo.listContacts(),
+        contactsRepo.listAllChannels(),
+      ]);
+      setDuplicateGroups(findContactDuplicateGroups(allContacts, allChannels));
+    } catch (e) {
+      setDuplicatesError(errText(e));
+    } finally {
+      findingDuplicatesRef.current = false;
+      setDuplicatesLoading(false);
+    }
+  };
+
+  const openDuplicateFinder = async () => {
+    setDuplicateOpen(true);
+    await loadDuplicateGroups();
+  };
+
+  const openGroupMerge = (group: ContactDuplicateGroup) => {
+    if (group.contacts.length < 2) return;
+    setMergeError(null);
+    setMergeSource("duplicates");
+    setMergeCandidates(group.contacts);
+    setSurvivorId(group.contacts[0]?.id ?? null);
+    setDuplicateOpen(false);
+    setMergeOpen(true);
+  };
+
+  const closeMerge = () => {
+    if (mergingRef.current) return;
+    setMergeOpen(false);
+    setMergeError(null);
+    if (mergeSource === "duplicates") setDuplicateOpen(true);
+  };
+
   const openMerge = () => {
-    if (checkedContacts.length !== 2) return;
+    if (checkedContacts.length < 2) return;
     // The open contact is the natural survivor; otherwise the first checked.
+    setMergeError(null);
+    setMergeSource("checked");
+    setMergeCandidates(checkedContacts);
     setSurvivorId(
       checkedIds.has(selectedIdRef.current ?? -1)
         ? selectedIdRef.current
@@ -443,21 +504,36 @@ export default function ContactsPage(p: ContactsPageProps) {
 
   const doMerge = async () => {
     if (mergingRef.current) return;
-    if (survivorId === null || checkedContacts.length !== 2) return;
-    const loser = checkedContacts.find((c) => c.id !== survivorId);
-    const survivor = checkedContacts.find((c) => c.id === survivorId);
-    if (!loser || !survivor) return;
+    if (survivorId === null || mergeCandidates.length < 2) return;
+    const survivor = mergeCandidates.find((c) => c.id === survivorId);
+    if (!survivor) return;
+    const loserIds = mergeCandidates
+      .filter((c) => c.id !== survivorId)
+      .map((c) => c.id);
+    if (loserIds.length === 0) return;
     mergingRef.current = true;
     setMerging(true);
     try {
-      await contactsRepo.mergeContacts(survivorId, loser.id);
+      await contactsRepo.mergeContacts(survivorId, loserIds);
       setMergeOpen(false);
+      setMergeError(null);
       setCheckedIds(new Set());
-      toast.success(t("contacts.merged", { name: survivor.name }));
+      toast.success(
+        mergeCandidates.length > 2
+          ? t("contacts.mergedMany", {
+              name: survivor.name,
+              count: mergeCandidates.length,
+            })
+          : t("contacts.merged", { name: survivor.name }),
+      );
       await reload();
       await select(survivorId);
+      if (mergeSource === "duplicates") {
+        setDuplicateOpen(true);
+        await loadDuplicateGroups();
+      }
     } catch (e) {
-      setError(errText(e));
+      setMergeError(errText(e));
     } finally {
       mergingRef.current = false;
       setMerging(false);
@@ -631,6 +707,16 @@ export default function ContactsPage(p: ContactsPageProps) {
     return entry ? t(entry.labelKey) : kind;
   };
 
+  const duplicateChannelPreview = (
+    group: ContactDuplicateGroup,
+    contactId: number,
+  ): string =>
+    group.channels
+      .filter((channel) => channel.contact_id === contactId)
+      .slice(0, 2)
+      .map((channel) => channel.value)
+      .join(" · ");
+
   return (
     <div className="budget-page">
       <header className="page-header">
@@ -645,6 +731,15 @@ export default function ContactsPage(p: ContactsPageProps) {
           </div>
         </div>
         <div className="page-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={duplicatesLoading}
+            onClick={() => void openDuplicateFinder()}
+          >
+            <IconCopy className="icon" />
+            {t("contacts.findDuplicates")}
+          </button>
           <button
             type="button"
             className="btn btn-ghost"
@@ -728,13 +823,17 @@ export default function ContactsPage(p: ContactsPageProps) {
                   <span className="badge">
                     {t("contacts.selectedCount", { count: checkedIds.size })}
                   </span>
-                  {checkedIds.size === 2 ? (
+                  {checkedContacts.length >= 2 ? (
                     <button
                       type="button"
                       className="btn btn-ghost"
                       onClick={openMerge}
                     >
-                      {t("contacts.merge")}
+                      {checkedContacts.length > 2
+                        ? t("contacts.mergeAll", {
+                            count: checkedContacts.length,
+                          })
+                        : t("contacts.merge")}
                     </button>
                   ) : null}
                   <ConfirmButton
@@ -1120,16 +1219,28 @@ export default function ContactsPage(p: ContactsPageProps) {
         </section>
       </div>
 
-      {mergeOpen && checkedContacts.length === 2 ? (
+      {mergeOpen && mergeCandidates.length >= 2 ? (
         <Dialog
           labelledBy="contacts-merge-title"
-          onClose={() => setMergeOpen(false)}
+          onClose={closeMerge}
+          locked={merging}
         >
           <h3 className="settings-heading" id="contacts-merge-title">
-            {t("contacts.mergeTitle")}
+            {mergeCandidates.length > 2
+              ? t("contacts.mergeTitleMany")
+              : t("contacts.mergeTitle")}
           </h3>
-          <p className="muted">{t("contacts.mergeHint")}</p>
-          {checkedContacts.map((c) => (
+          <p className="muted">
+            {mergeCandidates.length > 2
+              ? t("contacts.mergeHintMany")
+              : t("contacts.mergeHint")}
+          </p>
+          {mergeError !== null ? (
+            <p className="alert alert-error" role="alert">
+              {mergeError}
+            </p>
+          ) : null}
+          {mergeCandidates.map((c) => (
             <label key={c.id} className="exports-group">
               <input
                 type="radio"
@@ -1151,14 +1262,101 @@ export default function ContactsPage(p: ContactsPageProps) {
               disabled={merging}
               onClick={() => void doMerge()}
             >
-              {t("contacts.merge")}
+              {mergeCandidates.length > 2
+                ? t("contacts.mergeAll", { count: mergeCandidates.length })
+                : t("contacts.merge")}
             </button>
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => setMergeOpen(false)}
+              disabled={merging}
+              onClick={closeMerge}
             >
               {t("common.cancel")}
+            </button>
+          </div>
+        </Dialog>
+      ) : null}
+
+      {duplicateOpen ? (
+        <Dialog
+          labelledBy="contacts-duplicates-title"
+          onClose={() => setDuplicateOpen(false)}
+        >
+          <h3 className="settings-heading" id="contacts-duplicates-title">
+            {t("contacts.duplicatesTitle")}
+          </h3>
+          {duplicatesLoading ? (
+            <Skeleton count={3} />
+          ) : duplicatesError !== null ? (
+            <>
+              <p className="alert alert-error" role="alert">
+                {duplicatesError}
+              </p>
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => void loadDuplicateGroups()}
+                >
+                  {t("contacts.findDuplicates")}
+                </button>
+              </div>
+            </>
+          ) : duplicateGroups.length === 0 ? (
+            <p className="muted">{t("contacts.duplicatesNone")}</p>
+          ) : (
+            <>
+              <p className="muted">{t("contacts.duplicatesHint")}</p>
+              <div className="duplicate-groups">
+                {duplicateGroups.map((group) => (
+                  <section key={group.key} className="duplicate-group">
+                    <div className="duplicate-group-head">
+                      <span className="badge">{group.contacts.length}</span>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => openGroupMerge(group)}
+                      >
+                        {group.contacts.length > 2
+                          ? t("contacts.mergeAll", {
+                              count: group.contacts.length,
+                            })
+                          : t("contacts.merge")}
+                      </button>
+                    </div>
+                    <ul className="budget-list">
+                      {group.contacts.map((c) => {
+                        const preview = duplicateChannelPreview(group, c.id);
+                        return (
+                          <li key={c.id} className="budget-row">
+                            <span className="duplicate-contact">
+                              <span className="row-title">
+                                <ContactAvatar contact={c} />
+                                <span>{c.name}</span>
+                              </span>
+                              {preview !== "" ? (
+                                <span className="muted duplicate-contact-channels">
+                                  {preview}
+                                </span>
+                              ) : null}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setDuplicateOpen(false)}
+            >
+              {t("common.close")}
             </button>
           </div>
         </Dialog>

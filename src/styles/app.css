@@ -2228,6 +2228,40 @@ html:lang(my) {
   margin-bottom: var(--space-2);
 }
 
+.duplicate-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.duplicate-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+
+.duplicate-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.duplicate-contact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.duplicate-contact-channels {
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
 .side-list {
   list-style: none;
   margin: 0;
