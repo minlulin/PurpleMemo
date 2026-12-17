@@ -41,8 +41,9 @@ import {
   AUTO_LOCK_CHOICES,
   classifyPin,
   MIN_PIN_LENGTH,
+  pinChangeProblem,
+  pinStateProblem,
   securityReloadNeeded,
-  UNREADABLE_PIN_REASON,
 } from "../lib/appLock.ts";
 import {
   MAX_BACKUP_ARCHIVE_BYTES,
@@ -452,37 +453,26 @@ export default function SettingsPage(p: SettingsPageProps) {
       const state = classifyPin(
         await settingsRepo.getRaw(SETTING_KEYS.pinHash),
       );
-      if (state.kind === "absent") {
-        setError(t("settings.pinAbsent"));
-        return;
-      }
-      if (state.kind === "unreadable") {
-        // The reason is a key chosen beside the classifier (D6), so this banner
-        // reads in the same language as the rest of the page.
-        setError(t(UNREADABLE_PIN_REASON[state.reason]));
+      if (state.kind !== "stored") {
+        // Absent and unreadable both fail closed; the reason is a key chosen
+        // beside the classifier (D6), shared with the phone's Settings form.
+        setError(t(pinStateProblem(state) ?? "settings.pinAbsent"));
         return;
       }
       if (!(await verifyPin(pin.current, state.hash))) {
         setError(t("settings.pinWrong"));
         return;
       }
-      if (pin.next.length < MIN_PIN_LENGTH) {
-        setError(t("settings.pinTooShort", { count: MIN_PIN_LENGTH }));
-        return;
-      }
-      if (pin.next !== pin.confirm) {
-        setError(t("settings.pinMismatch"));
-        return;
-      }
       // The question/answer change is optional — empty fields keep the old
       // ones (the fallback must never be silently wiped). Validate the pair
       // BEFORE any write so a half-filled change writes nothing at all.
-      const question = pin.question.trim();
-      const answer = pin.answer.trim();
-      if (question.length > 0 !== answer.length > 0) {
-        setError(t("settings.pinQuestionPair"));
+      const problem = pinChangeProblem(pin);
+      if (problem !== null) {
+        setError(t(problem, { count: MIN_PIN_LENGTH }));
         return;
       }
+      const question = pin.question.trim();
+      const answer = pin.answer.trim();
       setBusy(true);
       const changes: { key: string; value: unknown }[] = [
         { key: SETTING_KEYS.pinHash, value: await hashPin(pin.next) },

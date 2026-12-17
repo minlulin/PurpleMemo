@@ -1794,6 +1794,7 @@ function AppShell() {
           onLock={lockNow}
           onBackground={evictCachesOnBackground}
           onResetFinished={handleResetFinished}
+          onSecurityChanged={() => void loadSecurity()}
         />
       </Suspense>
     );

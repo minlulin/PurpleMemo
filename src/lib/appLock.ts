@@ -253,6 +253,46 @@ export const UNREADABLE_PIN_REASON: Record<PinUnreadable, MessageKey> = {
   "weak-iterations": "settings.pinUnreadable.weakIterations",
 };
 
+/** The Change-PIN form's draft, as the screen holds it. */
+export interface PinChangeDraft {
+  current: string;
+  next: string;
+  confirm: string;
+  question: string;
+  answer: string;
+}
+
+/**
+ * The static rule for changing the PIN: the first reason the new PIN (or the
+ * optional question/answer pair) is refused, or `null`. The current PIN is
+ * verified by the caller against the stored hash; nothing is written here.
+ *
+ * Order matches the desktop Settings form: length, match, then the pair — a
+ * half-filled pair must not reach the multi-row write and leave the fallback
+ * partly changed.
+ */
+export function pinChangeProblem(draft: PinChangeDraft): MessageKey | null {
+  if (draft.next.length < MIN_PIN_LENGTH) return "settings.pinTooShort";
+  if (draft.next !== draft.confirm) return "settings.pinMismatch";
+  const question = draft.question.trim();
+  const answer = draft.answer.trim();
+  if (question.length > 0 !== answer.length > 0) {
+    return "settings.pinQuestionPair";
+  }
+  return null;
+}
+
+/**
+ * Why a stored PIN state cannot be changed, as a catalogue key, or `null`
+ * when the stored hash can be verified against. Absent and unreadable both
+ * fail closed — the caller shows the sentence instead of guessing at a hash.
+ */
+export function pinStateProblem(state: PinState): MessageKey | null {
+  if (state.kind === "absent") return "settings.pinAbsent";
+  if (state.kind === "unreadable") return UNREADABLE_PIN_REASON[state.reason];
+  return null;
+}
+
 export function lockGate(pin: PinState, answerHash: unknown): LockGate {
   // Only a PIN that was never stored may open the setup screen.
   if (pin.kind === "absent") return "setup";

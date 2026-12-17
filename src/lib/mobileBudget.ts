@@ -4,6 +4,10 @@
 // Decision 4 (docs/ANDROID_DESIGN.md): Budget is append-only on the phone —
 // the surface can create entries, never edit or delete them. These helpers
 // describe the numbers that surface shows and when its create form may submit.
+// Wallets and categories are definitions, not entries: the phone's Manage panel
+// creates, renames and deletes them through the same repo the desktop uses.
+
+import { parseMMK } from "./money.ts";
 
 /**
  * The recorded balance: the sum of the wallet balances the records produce.
@@ -40,4 +44,27 @@ export function entryFormReady(state: EntryFormState): boolean {
     state.walletId !== null &&
     state.categoryId !== null
   );
+}
+
+export interface WalletDraft {
+  name: string;
+  /** Opening balance as typed (MMK); blank means zero. */
+  openingRaw: string;
+}
+
+export type WalletDraftProblem = "name" | "amount";
+
+/**
+ * Why the new-wallet form cannot submit yet, or `null`. Mirrors the desktop
+ * Manage form: a name that trims to nothing is refused, and an opening balance
+ * that is not blank must parse as MMK (blank means zero).
+ */
+export function walletDraftProblem(
+  draft: WalletDraft,
+): WalletDraftProblem | null {
+  if (draft.name.trim() === "") return "name";
+  if (draft.openingRaw.trim() !== "" && parseMMK(draft.openingRaw) === null) {
+    return "amount";
+  }
+  return null;
 }

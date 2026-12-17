@@ -100,12 +100,18 @@ interface MobileShellProps {
    * replaces the workspace with the terminal result screen.
    */
   onResetFinished: (attempt: ResetAttempt) => void;
+  /**
+   * Re-reads the shell's security state after a Settings change that touches
+   * the PIN or the security-question fallback.
+   */
+  onSecurityChanged: () => void;
 }
 
 export function MobileShell({
   onLock,
   onBackground,
   onResetFinished,
+  onSecurityChanged,
 }: MobileShellProps) {
   const t = useT();
   const [route, setRoute] = useState<MobileRoute>(MOBILE_LANDING);
@@ -292,6 +298,7 @@ export function MobileShell({
             onOpenNote={(id) => go(routeForNote(id))}
             onOpenWater={() => go(routeForPage("water"))}
             onResetFinished={onResetFinished}
+            onSecurityChanged={onSecurityChanged}
           />
         ) : route.tab === "more" ? (
           <section className="mobile-page"></section>
@@ -302,6 +309,7 @@ export function MobileShell({
             onOpenNote={(id) => go(routeForNote(id))}
             onOpenWater={() => go(routeForPage("water"))}
             onResetFinished={onResetFinished}
+            onSecurityChanged={onSecurityChanged}
           />
         )}
       </main>
@@ -428,6 +436,7 @@ function SectionBody({
   onOpenNote,
   onOpenWater,
   onResetFinished,
+  onSecurityChanged,
 }: {
   page: PageKey;
   onCompose: (id: FabActionId) => void;
@@ -440,6 +449,8 @@ function SectionBody({
   onOpenWater: () => void;
   /** Forwarded to Settings, the only screen here that can finish a reset. */
   onResetFinished: (attempt: ResetAttempt) => void;
+  /** Forwarded to Settings for a PIN or security-question change. */
+  onSecurityChanged: () => void;
 }) {
   const t = useT();
   const label = t(sectionLabel(page));
@@ -463,6 +474,7 @@ function SectionBody({
       <SettingsScreen
         onOpenWater={onOpenWater}
         onResetFinished={onResetFinished}
+        onSecurityChanged={onSecurityChanged}
       />
     );
   if (page === "dashboard")

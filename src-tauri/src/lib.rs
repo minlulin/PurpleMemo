@@ -14,6 +14,7 @@ mod file_write;
 mod key_store;
 mod lifecycle;
 mod messages;
+mod mobile_backup;
 mod navigation;
 // Public for the same reason as `envelope`: the pairing identity and the
 // listener are the sync boundary both halves speak, and their API is proved by
@@ -243,6 +244,9 @@ pub fn run() {
             widgets::take_widget_action,
             biometric::biometric_status,
             biometric::biometric_authenticate,
+            mobile_backup::mobile_backup_export_begin,
+            mobile_backup::mobile_backup_export_chunk,
+            mobile_backup::mobile_backup_export_finish,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| report_run_failure(&e.to_string()));

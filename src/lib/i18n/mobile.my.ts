@@ -44,8 +44,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
 
   "mobile.dashboard.recordedBalance": "မှတ်တမ်းရှိ လက်ကျန်ငွေ",
   "mobile.dashboard.walletsAria": "ပိုက်ဆံအိတ် လက်ကျန်များ",
-  "mobile.dashboard.noWallets":
-    "ပိုက်ဆံအိတ် မရှိသေးပါ။ ၎င်းတို့ကို ကွန်ပျူတာပေါ်တွင် ဖန်တီးသည် — မှတ်တမ်းမရှိသော လက်ကျန်ကို သုညအဖြစ် မပြပါ။",
+  "mobile.dashboard.noWallets": "ပိုက်ဆံအိတ် မရှိသေးပါ။ ဘတ်ဂျက်တွင် တစ်ခု ထည့်ပါ။",
   "mobile.dashboard.tasksHeading": "ယနေ့ လုပ်ရမည့်အရာများ",
   "mobile.dashboard.tasksAria": "ယနေ့ သို့မဟုတ် ကျော်လွန်နေသော လုပ်ငန်းများ",
   "mobile.dashboard.noTasks": "ယနေ့ လုပ်ရန် မရှိပါ။",
@@ -60,14 +59,13 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.dashboard.onThisDayNote": "မှတ်စု · {year}",
   "mobile.dashboard.habitsHeading": "ယနေ့ အလေ့အထများ",
   "mobile.dashboard.habitsAria": "ယနေ့ အလေ့အထ မှတ်တမ်းများ",
-  "mobile.dashboard.noHabits": "အလေ့အထ မရှိသေးပါ။ အလေ့အထများကို ကွန်ပျူတာပေါ်တွင် ဖန်တီးသည်။",
+  "mobile.dashboard.noHabits": "အလေ့အထ မရှိသေးပါ။ အလေ့အထ စာမျက်နှာတွင် တစ်ခု ထည့်ပါ။",
   "mobile.noteReader.title": "မှတ်စု",
   "mobile.noteReader.empty": "ဤမှတ်စုသည် အလွတ်ဖြစ်သည်။",
   "mobile.noteReader.notFound": "ထိုမှတ်စု မရှိတော့ပါ — ဖျက်လိုက်ခြင်း ဖြစ်နိုင်သည်။",
 
   "mobile.budget.walletsAria": "ပိုက်ဆံအိတ်များ",
-  "mobile.budget.noWallets":
-    "ပိုက်ဆံအိတ် မရှိသေးပါ။ ကွန်ပျူတာပေါ်တွင် တစ်ခု ဖန်တီးပြီး ပြန်လာပါ — ဤနေရာတွင် ဘာမှ ဖန်တီးမပေးပါ။",
+  "mobile.budget.noWallets": "ပိုက်ဆံအိတ် မရှိသေးပါ။",
   "mobile.budget.entriesHeading": "မှတ်တမ်းများ",
   "mobile.budget.entriesAria": "ပိုက်ဆံအိတ် မှတ်တမ်းများ",
   "mobile.budget.noEntries": "ဤပိုက်ဆံအိတ်တွင် မှတ်တမ်း မရှိသေးပါ။",
@@ -83,10 +81,8 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.entry.dateLabel": "ရက်စွဲ",
   "mobile.entry.noteLabel": "မှတ်ချက် (မဖြစ်မနေ မဟုတ်)",
   "mobile.entry.notePlaceholder": "ဘာအတွက်လဲ။",
-  "mobile.entry.noWalletGuide":
-    "ပိုက်ဆံအိတ် မရှိသေးပါ။ ကွန်ပျူတာပေါ်တွင် တစ်ခု ဖန်တီးပြီး ပြန်လာပါ — ဤဖောင်က ဘာမှ ဖန်တီးမပေးပါ။",
-  "mobile.entry.noCategoryGuide":
-    "{kind} အမျိုးအစား မရှိသေးပါ။ ကွန်ပျူတာပေါ်တွင် တစ်ခု ဖန်တီးပြီး ပြန်လာပါ။",
+  "mobile.entry.noWalletGuide": "ပိုက်ဆံအိတ် မရှိသေးပါ။",
+  "mobile.entry.noCategoryGuide": "{kind} အမျိုးအစား မရှိသေးပါ။",
   "mobile.entry.kindIncome": "ဝင်ငွေ",
   "mobile.entry.kindExpense": "အသုံးစရိတ်",
   "mobile.entry.saveIncome": "ဝင်ငွေ သိမ်းရန်",
@@ -142,9 +138,10 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.loan.save": "ချေးငွေ သိမ်းရန်",
 
   "mobile.habits.listAria": "အလေ့အထများ",
-  "mobile.habits.empty": "အလေ့အထ မရှိသေးပါ။ အလေ့အထများကို ကွန်ပျူတာပေါ်တွင် ဖန်တီးသည်။",
-  "mobile.habits.noCreate":
-    "အလေ့အထများကို ကွန်ပျူတာပေါ်တွင် ဖန်တီးသည် — ဤဖုန်းတွင် အမှတ်အသား လုပ်နိုင်သည် သာ။",
+  "mobile.habits.empty": "အလေ့အထ မရှိသေးပါ။",
+  "mobile.habits.noCreate": "ယနေ့ အမှတ်အသား လုပ်ရန် အလေ့အထကို နှိပ်ပါ။ အထက်တွင် တစ်ခု ထည့်ပါ။",
+  "mobile.habits.saveFailed": "အလေ့အထကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.habits.deleteFailed": "အလေ့အထကို မဖျက်နိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.habits.streak": "လက်ရှိ ဆက်တိုက်: {count} ရက်",
   "mobile.habits.best": "အကောင်းဆုံး: {count} ရက်",
   "mobile.habits.notDue": "ယနေ့ မလုပ်ရန် မဟုတ်ပါ",
@@ -295,6 +292,16 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.keystoreBacking": "Keystore အနောက်ခံ",
   "mobile.settings.diagnosticsFailed": "စစ်ဆေးမှု အချက်အလက်ကို မဖတ်နိုင်ပါ။",
   "mobile.settings.unknown": "မသိ",
+  "mobile.settings.languageFailed": "ဘာသာစကားကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.settings.changePinFailed": "PIN ကို မပြောင်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.settings.backupHint":
+    "ထုတ်ယူခြင်းသည် သင်ရွေးသော နေရာတွင် အရန်သိမ်းဆည်းမှု ဖိုင်ကို သိမ်းသည်။ တင်သွင်းခြင်းသည် အတည်ပြုပြီးနောက် ဤဖုန်းရှိ အားလုံးကို အစားထိုးသည်။",
+  "mobile.settings.backupSaved":
+    "အရန်သိမ်းဆည်းမှု သိမ်းပြီးပါပြီ — အတန်း {rows}၊ ဓာတ်ပုံ {photos}။",
+  "mobile.settings.backupFailed": "အရန်သိမ်းဆည်းမှုကို မသိမ်းနိုင်ပါ။",
+  "mobile.settings.backupUnavailable": "အရန်သိမ်းဆည်းမှု သိမ်းခြင်းကို ဖုန်းတွင်သာ ပြုနိုင်သည်။",
+  "mobile.settings.backupConfirmTitle": "ဤအရန်သိမ်းဆည်းမှုကို တင်သွင်းမည်လား?",
+  "mobile.settings.backupPasswordTitle": "အရန်သိမ်းဆည်းမှု စကားဝှက် ထည့်ပါ",
 
   "mobile.reset.title": "Purple Memo ကို ရိစတေ့ပြုရန်",
   "mobile.reset.lead":

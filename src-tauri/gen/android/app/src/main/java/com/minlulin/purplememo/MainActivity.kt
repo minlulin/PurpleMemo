@@ -46,6 +46,9 @@ class MainActivity : TauriActivity() {
     // a configuration change hands it the current Activity without keeping a
     // finished one alive.
     BiometricBridge.attach(this)
+    // The backup export picker is the same shape: it needs the live Activity
+    // to launch the system save screen.
+    BackupExportBridge.attach(this)
     // Another app's "Share" arrives as an intent on the activity, not in the
     // webview. Store it before the webview can ask, and only on a real cold
     // start: a configuration change re-delivers the original intent, and the
@@ -104,5 +107,6 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     BiometricBridge.attach(this)
+    BackupExportBridge.attach(this)
   }
 }

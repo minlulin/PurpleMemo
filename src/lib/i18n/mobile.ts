@@ -43,8 +43,7 @@ export const enMobile = {
 
   "mobile.dashboard.recordedBalance": "Recorded balance",
   "mobile.dashboard.walletsAria": "Wallet balances",
-  "mobile.dashboard.noWallets":
-    "No wallets yet. They are created on the desktop — a balance with no records is not shown as zero.",
+  "mobile.dashboard.noWallets": "No wallets yet. Add one in Budget.",
   "mobile.dashboard.tasksHeading": "Due today",
   "mobile.dashboard.tasksAria": "Tasks due today or overdue",
   "mobile.dashboard.noTasks": "Nothing due today.",
@@ -59,16 +58,14 @@ export const enMobile = {
   "mobile.dashboard.onThisDayNote": "Note · {year}",
   "mobile.dashboard.habitsHeading": "Today's habits",
   "mobile.dashboard.habitsAria": "Today's habit check-ins",
-  "mobile.dashboard.noHabits":
-    "No habits yet. Habits are created on the desktop.",
+  "mobile.dashboard.noHabits": "No habits yet. Add one in Habits.",
   "mobile.noteReader.title": "Note",
   "mobile.noteReader.empty": "This note is empty.",
   "mobile.noteReader.notFound":
     "That note no longer exists — it may have been deleted.",
 
   "mobile.budget.walletsAria": "Wallets",
-  "mobile.budget.noWallets":
-    "No wallets yet. Create one on the desktop, then come back — nothing is invented here.",
+  "mobile.budget.noWallets": "No wallets yet.",
   "mobile.budget.entriesHeading": "Entries",
   "mobile.budget.entriesAria": "Wallet entries",
   "mobile.budget.noEntries": "No entries in this wallet yet.",
@@ -84,10 +81,8 @@ export const enMobile = {
   "mobile.entry.dateLabel": "Date",
   "mobile.entry.noteLabel": "Note (optional)",
   "mobile.entry.notePlaceholder": "What was it for?",
-  "mobile.entry.noWalletGuide":
-    "No wallet exists yet. Create one on the desktop, then come back — this form never invents one.",
-  "mobile.entry.noCategoryGuide":
-    "No {kind} category exists yet. Create one on the desktop, then come back.",
+  "mobile.entry.noWalletGuide": "No wallet yet.",
+  "mobile.entry.noCategoryGuide": "No {kind} category yet.",
   "mobile.entry.kindIncome": "Income",
   "mobile.entry.kindExpense": "Expense",
   "mobile.entry.saveIncome": "Save income",
@@ -143,9 +138,11 @@ export const enMobile = {
   "mobile.loan.save": "Save loan",
 
   "mobile.habits.listAria": "Habits",
-  "mobile.habits.empty": "No habits yet. Habits are created on the desktop.",
+  "mobile.habits.empty": "No habits yet.",
   "mobile.habits.noCreate":
-    "Habits are created on the desktop — this phone can only check them in.",
+    "Tap a habit to check it in for today. Add one above.",
+  "mobile.habits.saveFailed": "Could not save the habit. Try again.",
+  "mobile.habits.deleteFailed": "Could not delete the habit. Try again.",
   "mobile.habits.streak": "Current streak (days): {count}",
   "mobile.habits.best": "Best (days): {count}",
   "mobile.habits.notDue": "Not due today",
@@ -303,6 +300,16 @@ export const enMobile = {
   "mobile.settings.keystoreBacking": "Keystore backing",
   "mobile.settings.diagnosticsFailed": "Could not read diagnostics.",
   "mobile.settings.unknown": "unknown",
+  "mobile.settings.languageFailed": "Could not save the language. Try again.",
+  "mobile.settings.changePinFailed": "Could not change the PIN. Try again.",
+  "mobile.settings.backupHint":
+    "Export saves a backup file where you choose. Import replaces everything on this phone after you confirm.",
+  "mobile.settings.backupSaved": "Backup saved — {rows} rows, {photos} photos.",
+  "mobile.settings.backupFailed": "Could not save the backup.",
+  "mobile.settings.backupUnavailable":
+    "Saving a backup works only on the phone.",
+  "mobile.settings.backupConfirmTitle": "Import this backup?",
+  "mobile.settings.backupPasswordTitle": "Enter the backup password",
 
   "mobile.reset.title": "Reset Purple Memo",
   "mobile.reset.lead":

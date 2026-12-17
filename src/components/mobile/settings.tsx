@@ -9,21 +9,41 @@ import {
   requestPermission,
 } from "@tauri-apps/plugin-notification";
 import { useEffect, useRef, useState } from "react";
-import { readMobileDiagnostics, settingsRepo } from "../../data/app.ts";
+import {
+  publishUiLocale,
+  readMobileDiagnostics,
+  settingsRepo,
+} from "../../data/app.ts";
 import { factoryReset } from "../../data/driver.ts";
 import {
   type BiometricStatus,
   biometricStatus,
 } from "../../lib/android-biometric.ts";
 import { isAndroidPlatform } from "../../lib/android-reminders.ts";
-import { classifyPin, type PinState } from "../../lib/appLock.ts";
+import {
+  classifyPin,
+  MIN_PIN_LENGTH,
+  type PinChangeDraft,
+  type PinState,
+  pinChangeProblem,
+  pinStateProblem,
+  securityReloadNeeded,
+} from "../../lib/appLock.ts";
 import {
   BIOMETRIC_TOGGLE_REASON,
   biometricToggleBlock,
 } from "../../lib/biometricUnlock.ts";
-import { verifyPin } from "../../lib/crypto.ts";
+import { hashAnswer, hashPin, verifyPin } from "../../lib/crypto.ts";
 import { errText } from "../../lib/errors.ts";
-import type { MessageKey } from "../../lib/i18n.ts";
+import {
+  isLocale,
+  LOCALE_LABELS,
+  LOCALES,
+  type Locale,
+  loadLocaleCatalogue,
+  type MessageKey,
+  setLocale,
+} from "../../lib/i18n.ts";
 import { formatBytes } from "../../lib/mobileSettings.ts";
 import {
   type ResetAttempt,
@@ -35,7 +55,9 @@ import { SETTING_KEYS, THEMES, type Theme } from "../../lib/settings.ts";
 import { Dialog } from "../Dialog.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { MobilePairingCard } from "../MobilePairingCard.tsx";
-import { useT } from "../useTranslation.ts";
+import { useToast } from "../Toast.tsx";
+import { useLocale, useT } from "../useTranslation.ts";
+import { MobileBackupCard } from "./backup.tsx";
 
 type ExactState = "exact" | "inexact" | "unknown";
 
@@ -89,6 +111,7 @@ const EMPTY_FACTS: SettingsFacts = {
 export function SettingsScreen({
   onOpenWater,
   onResetFinished,
+  onSecurityChanged,
 }: {
   /**
    * The phone's own water setup page. Water settings are device-local, so the
@@ -101,13 +124,21 @@ export function SettingsScreen({
    * desktop's Settings page uses, so both paths end in one place.
    */
   onResetFinished: (attempt: ResetAttempt) => void;
+  /**
+   * Re-reads the shell's security state after a PIN or security-question
+   * change, so the next lock verifies against the new hash.
+   */
+  onSecurityChanged: () => void;
 }) {
   const t = useT();
+  const locale = useLocale();
   const [facts, setFacts] = useState<SettingsFacts>(EMPTY_FACTS);
   const [theme, setThemeState] = useState<Theme>("dark");
   const [diagnosticsFailed, setDiagnosticsFailed] = useState(false);
   const [asking, setAsking] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [languageFailed, setLanguageFailed] = useState(false);
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
 
   // The reset act's two-step state machine: `confirm` is the consequence
   // disclosure (plus the PIN gate), `erase` is the second, explicit
@@ -225,6 +256,29 @@ export function SettingsScreen({
     } catch {
       setThemeState(previous);
       document.documentElement.dataset.theme = previous;
+    }
+  };
+
+  /**
+   * Presentation first, like the desktop language switch: load the Burmese
+   * catalogue, switch the store, tell the tray/boot dialogs, then persist. A
+   * failed persist shows a plain line and keeps the readable language on screen.
+   */
+  const changeLocale = async (next: Locale) => {
+    if (!isLocale(next)) return;
+    setLanguageFailed(false);
+    try {
+      await loadLocaleCatalogue(next);
+    } catch {
+      setLanguageFailed(true);
+      return;
+    }
+    setLocale(next);
+    publishUiLocale(next);
+    try {
+      await settingsRepo.setLocale(next);
+    } catch {
+      setLanguageFailed(true);
     }
   };
 
@@ -411,6 +465,27 @@ export function SettingsScreen({
         </fieldset>
       </div>
 
+      <p className="mobile-section-kicker">{t("settings.language")}</p>
+      <div className="mobile-card">
+        <select
+          className="input"
+          aria-label={t("settings.language")}
+          value={locale}
+          onChange={(event) => void changeLocale(event.target.value as Locale)}
+        >
+          {LOCALES.map((option) => (
+            <option key={option} value={option}>
+              {LOCALE_LABELS[option]}
+            </option>
+          ))}
+        </select>
+        {languageFailed ? (
+          <p className="mobile-error" role="alert">
+            {t("mobile.settings.languageFailed")}
+          </p>
+        ) : null}
+      </div>
+
       <div className="mobile-section-head">
         <p className="mobile-section-kicker">{t("settings.section.water")}</p>
         <HelpTip text={t("mobile.settings.waterBody")} />
@@ -482,6 +557,16 @@ export function SettingsScreen({
         {pinText !== "" ? <li className="mobile-row-text">{pinText}</li> : null}
         <li className="mobile-row-text">{t("mobile.settings.screenshots")}</li>
       </ul>
+      <div className="mobile-card">
+        <button
+          type="button"
+          className="btn"
+          disabled={facts.pin === null || facts.pin.kind !== "stored"}
+          onClick={() => setPinDialogOpen(true)}
+        >
+          {t("settings.changePin")}
+        </button>
+      </div>
       {/* The phone's Settings is the Android shell (App.tsx picks MobileShell
           on the same platform signal), so desktop never renders this block. */}
       {isAndroidPlatform() && biometric !== null ? (
@@ -574,6 +659,8 @@ export function SettingsScreen({
         </div>
       ) : null}
 
+      <MobileBackupCard />
+
       <p className="mobile-section-kicker">
         {t("mobile.settings.diagnosticsHeading")}
       </p>
@@ -620,6 +707,13 @@ export function SettingsScreen({
           {t("mobile.reset.action")}
         </button>
       </div>
+
+      {pinDialogOpen ? (
+        <ChangePinDialog
+          onClose={() => setPinDialogOpen(false)}
+          onSecurityChanged={onSecurityChanged}
+        />
+      ) : null}
 
       {resetStage === "confirm" ? (
         <Dialog
@@ -748,5 +842,195 @@ export function SettingsScreen({
         </Dialog>
       ) : null}
     </section>
+  );
+}
+
+const EMPTY_PIN_DRAFT: PinChangeDraft = {
+  current: "",
+  next: "",
+  confirm: "",
+  question: "",
+  answer: "",
+};
+
+/**
+ * Change the app PIN and (optionally) the security question/answer pair.
+ *
+ * Same rules as the desktop form: the stored PIN is classified, the current
+ * PIN is verified against it, `pinChangeProblem` validates the new PIN and
+ * pair, and one `setManyJSON` writes the hash rows together. The shell's
+ * security state is reloaded through `onSecurityChanged` so the next lock
+ * verifies against the new hash.
+ */
+function ChangePinDialog({
+  onClose,
+  onSecurityChanged,
+}: {
+  onClose: () => void;
+  onSecurityChanged: () => void;
+}) {
+  const t = useT();
+  const toast = useToast();
+  const [draft, setDraft] = useState<PinChangeDraft>(EMPTY_PIN_DRAFT);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
+  const setField = (field: keyof PinChangeDraft, value: string) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+  };
+
+  const submit = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const state = classifyPin(
+        await settingsRepo.getRaw(SETTING_KEYS.pinHash),
+      );
+      if (state.kind !== "stored") {
+        setError(t(pinStateProblem(state) ?? "settings.pinAbsent"));
+        return;
+      }
+      let matches = false;
+      try {
+        matches = await verifyPin(draft.current, state.hash);
+      } catch {
+        matches = false;
+      }
+      if (!matches) {
+        setError(t("settings.pinWrong"));
+        return;
+      }
+      const problem = pinChangeProblem(draft);
+      if (problem !== null) {
+        setError(t(problem, { count: MIN_PIN_LENGTH }));
+        return;
+      }
+      const question = draft.question.trim();
+      const answer = draft.answer.trim();
+      const changes: { key: string; value: unknown }[] = [
+        { key: SETTING_KEYS.pinHash, value: await hashPin(draft.next) },
+      ];
+      if (question.length > 0) {
+        changes.push(
+          { key: SETTING_KEYS.securityQuestion, value: question },
+          {
+            key: SETTING_KEYS.securityAnswerHash,
+            value: await hashAnswer(answer),
+          },
+        );
+      }
+      await settingsRepo.setManyJSON(changes);
+      setDraft(EMPTY_PIN_DRAFT);
+      // Re-read the security state: the shell's `boot.pin` is what the lock
+      // screen verifies against, so without this the next lock rejects the PIN
+      // just set and accepts the previous one.
+      if (securityReloadNeeded(changes.map((change) => change.key))) {
+        onSecurityChanged();
+      }
+      toast.success(t("settings.pinUpdated"));
+      onClose();
+    } catch {
+      setError(t("mobile.settings.changePinFailed"));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      labelledBy="mobile-pin-change-title"
+      onClose={onClose}
+      locked={busy}
+    >
+      <h2 className="editor-title" id="mobile-pin-change-title">
+        {t("settings.changePin")}
+      </h2>
+      <form
+        className="mobile-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <label className="mobile-field">
+          <span>{t("settings.currentPin")}</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={draft.current}
+            disabled={busy}
+            onChange={(event) => setField("current", event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("settings.newPin", { count: MIN_PIN_LENGTH })}</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={draft.next}
+            disabled={busy}
+            onChange={(event) => setField("next", event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("settings.confirmNewPin")}</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={draft.confirm}
+            disabled={busy}
+            onChange={(event) => setField("confirm", event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("settings.newQuestion")}</span>
+          <input
+            className="input"
+            type="text"
+            value={draft.question}
+            disabled={busy}
+            onChange={(event) =>
+              setField("question", event.currentTarget.value)
+            }
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("settings.newAnswer")}</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            value={draft.answer}
+            disabled={busy}
+            onChange={(event) => setField("answer", event.currentTarget.value)}
+          />
+        </label>
+        {error !== null ? (
+          <p className="mobile-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="row-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={busy}
+            onClick={onClose}
+          >
+            {t("common.cancel")}
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? t("settings.changingPin") : t("settings.changePin")}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

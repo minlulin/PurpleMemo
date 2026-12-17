@@ -1,15 +1,21 @@
-// The phone's Habits screen: 1-tap check-ins, no creation.
+// The phone's Habits screen: 1-tap check-ins, creating a habit with its plain
+// schedule picker, and deleting one with its history.
 //
 // One row component serves this screen and the Dashboard's habit card, so a
 // habit behaves the same wherever the phone shows it: a scheduled day offers
 // a live check-in, a day the schedule skips rests, and a habit with a target
 // asks for the amount instead of silently writing zero.
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { habitsRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
+import type { HabitScheduleKind } from "../../lib/habits.ts";
+import { DAY_LABEL_KEYS } from "../../lib/journal.ts";
 import { phoneHabitState } from "../../lib/mobileDashboard.ts";
+import { habitDraftProblem, habitDraftValues } from "../../lib/mobileHabits.ts";
 import type { HabitRow } from "../../lib/types.ts";
+import { ConfirmButton } from "../ConfirmButton.tsx";
+import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useT } from "../useTranslation.ts";
@@ -173,14 +179,206 @@ export function HabitCheckinRow({
   );
 }
 
+/**
+ * The create-habit dialog: name, the plain schedule picker (every day, certain
+ * days, or times per week) and an optional target. The schedule and target are
+ * normalized by `lib/mobileHabits.ts`, the same rules the desktop form applies,
+ * before `habitsRepo.createHabit` writes the row.
+ */
+function HabitCreateDialog({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const t = useT();
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<HabitScheduleKind>("daily");
+  const [days, setDays] = useState<ReadonlySet<number>>(() => new Set());
+  const [timesPerWeek, setTimesPerWeek] = useState("3");
+  const [target, setTarget] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  const toggleDay = (day: number) => {
+    setDays((current) => {
+      const next = new Set(current);
+      if (next.has(day)) next.delete(day);
+      else next.add(day);
+      return next;
+    });
+  };
+
+  const submit = async () => {
+    if (savingRef.current) return;
+    const draft = {
+      name,
+      kind,
+      days: [...days].sort((a, b) => a - b),
+      timesPerWeek,
+      target,
+    };
+    const problem = habitDraftProblem(draft);
+    if (problem === "name") return;
+    if (problem === "days") {
+      setError(t("habits.daysRequired"));
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const { schedule, targetAmount } = habitDraftValues(draft);
+      await habitsRepo.createHabit(draft.name.trim(), schedule, targetAmount);
+      onCreated();
+    } catch {
+      setError(t("mobile.habits.saveFailed"));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      labelledBy="mobile-habit-create-title"
+      onClose={onClose}
+      locked={saving}
+    >
+      <h2 className="editor-title" id="mobile-habit-create-title">
+        {t("habits.add")}
+      </h2>
+      <form
+        className="mobile-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <label className="mobile-field">
+          <span>{t("habits.newNameAria")}</span>
+          <input
+            className="input"
+            type="text"
+            value={name}
+            placeholder={t("habits.namePlaceholder")}
+            disabled={saving}
+            onChange={(event) => setName(event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("habits.scheduleAria")}</span>
+          <select
+            className="input"
+            value={kind}
+            disabled={saving}
+            onChange={(event) =>
+              setKind(event.currentTarget.value as HabitScheduleKind)
+            }
+          >
+            <option value="daily">{t("habits.scheduleDaily")}</option>
+            <option value="weekdays">{t("habits.scheduleWeekdays")}</option>
+            <option value="weekly">{t("habits.scheduleWeekly")}</option>
+          </select>
+        </label>
+        {kind === "weekdays" ? (
+          <fieldset className="editor-viewmodes">
+            <legend className="visually-hidden">{t("habits.daysAria")}</legend>
+            {DAY_LABEL_KEYS.map((key, index) => {
+              const day = index === 0 ? 7 : index;
+              const on = days.has(day);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={on ? "btn is-on" : "btn"}
+                  aria-pressed={on}
+                  disabled={saving}
+                  onClick={() => toggleDay(day)}
+                >
+                  {t(key)}
+                </button>
+              );
+            })}
+          </fieldset>
+        ) : null}
+        {kind === "weekly" ? (
+          <label className="mobile-field">
+            <span>{t("habits.timesPerWeekAria")}</span>
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={7}
+              inputMode="numeric"
+              value={timesPerWeek}
+              disabled={saving}
+              onChange={(event) => setTimesPerWeek(event.currentTarget.value)}
+            />
+          </label>
+        ) : null}
+        <label className="mobile-field">
+          <span>{t("habits.targetAria")}</span>
+          <input
+            className="input"
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={target}
+            placeholder={t("habits.targetPlaceholder")}
+            disabled={saving}
+            onChange={(event) => setTarget(event.currentTarget.value)}
+          />
+        </label>
+        {error !== null ? (
+          <p className="mobile-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="row-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={saving}
+            onClick={onClose}
+          >
+            {t("common.cancel")}
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={saving || name.trim() === ""}
+          >
+            {saving ? t("notes.saving") : t("habits.add")}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 export function HabitsScreen() {
   const t = useT();
   const today = todayLocal();
   const load = useCallback(() => habitsRepo.habitProgressList(today), [today]);
   const { data, failed, reload } = useLoad(load);
   const [writeFailed, setWriteFailed] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const habits = data ?? [];
+
+  const removeHabit = async (id: number) => {
+    setDeleteFailed(false);
+    try {
+      await habitsRepo.deleteHabit(id);
+      reload();
+    } catch {
+      setDeleteFailed(true);
+    }
+  };
 
   return (
     <section className="mobile-page">
@@ -188,7 +386,21 @@ export function HabitsScreen() {
         <p className="mobile-section-kicker">{t("nav.habits")}</p>
         <HelpTip text={t("mobile.habits.noCreate")} />
       </div>
+      <div className="mobile-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setCreating(true)}
+        >
+          {t("habits.add")}
+        </button>
+      </div>
       <LoadMessage failed={failed || writeFailed} />
+      {deleteFailed ? (
+        <p className="mobile-error" role="alert">
+          {t("mobile.habits.deleteFailed")}
+        </p>
+      ) : null}
       {data !== null && habits.length === 0 ? (
         <EmptyState>{t("mobile.habits.empty")}</EmptyState>
       ) : null}
@@ -201,6 +413,15 @@ export function HabitsScreen() {
               onChanged={reload}
               onFailed={() => setWriteFailed(true)}
             />
+            <div className="row-actions">
+              <ConfirmButton
+                className="btn btn-ghost"
+                what={t("habits.deleteWhat", { name: progress.habit.name })}
+                onConfirm={() => removeHabit(progress.habit.id)}
+              >
+                {t("common.delete")}
+              </ConfirmButton>
+            </div>
           </li>
         ))}
       </ul>
@@ -212,6 +433,15 @@ export function HabitsScreen() {
       >
         {t("common.tryAgain")}
       </button>
+      {creating ? (
+        <HabitCreateDialog
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false);
+            reload();
+          }}
+        />
+      ) : null}
     </section>
   );
 }

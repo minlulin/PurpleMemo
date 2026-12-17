@@ -13,6 +13,7 @@ import { HelpTip } from "../HelpTip.tsx";
 import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
 import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
+import { BudgetManageDialog } from "./budgetManage.tsx";
 import { LoadMessage, useLoad } from "./common.tsx";
 
 /**
@@ -65,6 +66,7 @@ export function BudgetScreen({
   const { data, failed, reload } = useLoad(load);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [entries, setEntries] = useState<WalletEntryRow[]>([]);
+  const [manageOpen, setManageOpen] = useState(false);
 
   const wallets = data?.wallets ?? [];
   const balanceById = new Map(
@@ -129,10 +131,28 @@ export function BudgetScreen({
         >
           {t("mobile.fab.expense")}
         </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setManageOpen(true)}
+        >
+          {t("budget.view.manage")}
+        </button>
       </div>
       <LoadMessage failed={failed} />
       {data !== null && wallets.length === 0 ? (
-        <EmptyState>{t("mobile.budget.noWallets")}</EmptyState>
+        <>
+          <EmptyState>{t("mobile.budget.noWallets")}</EmptyState>
+          <div className="mobile-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setManageOpen(true)}
+            >
+              {t("budget.addWallet")}
+            </button>
+          </div>
+        </>
       ) : null}
       {plans.length > 0 ? (
         <div className="mobile-quick">
@@ -249,6 +269,12 @@ export function BudgetScreen({
       >
         {t("common.tryAgain")}
       </button>
+      {manageOpen ? (
+        <BudgetManageDialog
+          onClose={() => setManageOpen(false)}
+          onChanged={reload}
+        />
+      ) : null}
     </section>
   );
 }
@@ -257,7 +283,7 @@ export function BudgetScreen({
  * The create form for one ledger side, opened from the FAB or the Budget tab.
  *
  * The wallet and category lists come from the database. When either is empty
- * the form says where to create one (the desktop) and refuses to save — it
+ * the form offers the Manage dialog to create one, and refuses to save — it
  * never invents a wallet, a category or a balance.
  */
 export function EntryCompose({
@@ -276,7 +302,8 @@ export function EntryCompose({
     ]);
     return { wallets, incomeCategories, expenseCategories };
   }, []);
-  const { data, failed } = useLoad(load);
+  const { data, failed, reload } = useLoad(load);
+  const [manageOpen, setManageOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [walletId, setWalletId] = useState<number | null>(null);
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -356,17 +383,39 @@ export function EntryCompose({
       </div>
       <LoadMessage failed={failed} />
       {data !== null && wallets.length === 0 ? (
-        <EmptyState>{t("mobile.entry.noWalletGuide")}</EmptyState>
+        <>
+          <EmptyState>{t("mobile.entry.noWalletGuide")}</EmptyState>
+          <div className="mobile-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setManageOpen(true)}
+            >
+              {t("budget.addWallet")}
+            </button>
+          </div>
+        </>
       ) : null}
       {data !== null && wallets.length > 0 && categories.length === 0 ? (
-        <EmptyState>
-          {t("mobile.entry.noCategoryGuide", {
-            kind:
-              kind === "income"
-                ? t("mobile.entry.kindIncome")
-                : t("mobile.entry.kindExpense"),
-          })}
-        </EmptyState>
+        <>
+          <EmptyState>
+            {t("mobile.entry.noCategoryGuide", {
+              kind:
+                kind === "income"
+                  ? t("mobile.entry.kindIncome")
+                  : t("mobile.entry.kindExpense"),
+            })}
+          </EmptyState>
+          <div className="mobile-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setManageOpen(true)}
+            >
+              {t("budget.addCategory")}
+            </button>
+          </div>
+        </>
       ) : null}
       <form
         className="mobile-form"
@@ -463,6 +512,12 @@ export function EntryCompose({
           </button>
         </div>
       </form>
+      {manageOpen ? (
+        <BudgetManageDialog
+          onClose={() => setManageOpen(false)}
+          onChanged={reload}
+        />
+      ) : null}
     </section>
   );
 }
