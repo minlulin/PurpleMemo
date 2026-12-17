@@ -113,6 +113,8 @@ const GUARDS: {
   busy: string;
   /** How the flag is released. */
   cleared: string;
+  /** Source that carries the in-flight button label when it is not `page`. */
+  labelPage?: string;
   /**
    * What raises the flag, when the shape is not one of the two the table below
    * infers from `cleared`. A per-row flag keeps the row id, which neither
@@ -213,6 +215,10 @@ const GUARDS: {
     cleared: "setCapturing(false)",
     raised: "setCapturing(true)",
     labelKey: "capture.capturing",
+    // The capture markup moved into the shared dialog (P4); the handler and
+    // its guard stay in App.tsx, the in-flight button label lives with the
+    // dialog both platforms render.
+    labelPage: "../components/CaptureDialog.tsx",
   },
   // Today's actions. Not money, but the failure they guard against
   // is the same class: double-clicking Complete on a repeating task rolls its
@@ -859,7 +865,9 @@ test("an in-flight submit says so on the button, not just by going grey", () => 
       // Localized pages say it through the catalogue, so the wording lives in
       // both languages instead of one hard-coded string.
       assert.ok(
-        readPage(guard.page).includes(`t("${guard.labelKey}")`),
+        readPage(guard.labelPage ?? guard.page).includes(
+          `t("${guard.labelKey}")`,
+        ),
         `${guard.page} ${guard.handler} must say ${guard.labelKey} while in flight`,
       );
     }

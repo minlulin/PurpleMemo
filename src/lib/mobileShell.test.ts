@@ -44,6 +44,9 @@ test("More holds the remaining sections and nothing desktop-only", () => {
       "loans",
       "habits",
       "health",
+      "journal",
+      "inbox",
+      "memories",
       "vault",
       "trash",
       "settings",
@@ -51,21 +54,18 @@ test("More holds the remaining sections and nothing desktop-only", () => {
   );
 });
 
-test("the mobile surface is the agreed sections plus water and trash", () => {
+test("the mobile surface is the agreed sections plus water, trash and P4 modules", () => {
   // 10 modules + Dashboard + Settings, the phone-only water setup page
-  // (water settings never sync), and Trash (the phone's own restore path).
-  assert.equal(MOBILE_SECTIONS.length, 14);
+  // (water settings never sync), Trash (the phone's own restore path), and
+  // Journal, Inbox and Memories (Batch P4).
+  assert.equal(MOBILE_SECTIONS.length, 17);
   assert.ok(MOBILE_SECTIONS.includes("water"));
   assert.ok(MOBILE_SECTIONS.includes("health"));
   assert.ok(MOBILE_SECTIONS.includes("trash"));
-  for (const excluded of [
-    "gallery",
-    "contacts",
-    "journal",
-    "memories",
-    "inbox",
-    "exports",
-  ]) {
+  assert.ok(MOBILE_SECTIONS.includes("journal"));
+  assert.ok(MOBILE_SECTIONS.includes("inbox"));
+  assert.ok(MOBILE_SECTIONS.includes("memories"));
+  for (const excluded of ["gallery", "contacts", "exports"]) {
     assert.ok(
       !MOBILE_SECTIONS.includes(excluded as never),
       `${excluded} must stay desktop-only`,

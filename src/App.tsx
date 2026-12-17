@@ -12,8 +12,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { CaptureDialog } from "./components/CaptureDialog.tsx";
 import { Dialog } from "./components/Dialog.tsx";
-import { HelpTip } from "./components/HelpTip.tsx";
 import {
   IconBudget,
   IconCalendar,
@@ -28,7 +28,6 @@ import {
   IconNotes,
   IconSearch,
   IconShopping,
-  IconSpinner,
   IconTasks,
 } from "./components/icons.tsx";
 import {
@@ -36,7 +35,7 @@ import {
   LockScreen,
   SetupScreen,
 } from "./components/LockScreens.tsx";
-import { QuickAddChips, useQuickAdd } from "./components/QuickAddChips.tsx";
+import { useQuickAdd } from "./components/QuickAddChips.tsx";
 import { ResetResultScreen } from "./components/ResetScreen.tsx";
 import { SidebarWalletCard } from "./components/SidebarWalletCard.tsx";
 import { Skeleton } from "./components/Skeleton.tsx";
@@ -1796,6 +1795,16 @@ function AppShell() {
           onResetFinished={handleResetFinished}
           onSecurityChanged={() => void loadSecurity()}
         />
+        <CaptureDialog
+          open={captureOpen}
+          text={captureText}
+          error={captureError}
+          capturing={capturing}
+          quick={captureQuick}
+          onText={setCaptureText}
+          onSubmit={() => void submitCapture()}
+          onClose={() => setCaptureOpen(false)}
+        />
       </Suspense>
     );
   }
@@ -2083,83 +2092,16 @@ function AppShell() {
       </main>
       {/* Capture from anywhere. A Dialog, so Escape, the focus trap
           and focus restore come from the one place that owns them. */}
-      {captureOpen && (
-        <Dialog
-          labelledBy="capture-title"
-          className="vault-narrow"
-          onClose={() => setCaptureOpen(false)}
-        >
-          <div className="modal-head">
-            <h2 className="side-heading" id="capture-title">
-              {t("capture.title")}
-            </h2>
-            <HelpTip text={t("capture.hint")} />
-            <button
-              type="button"
-              className="btn btn-icon"
-              aria-label={t("capture.close")}
-              title={t("common.close")}
-              // biome-ignore lint/a11y/noAutofocus: the dialog's first stop
-              autoFocus
-              onClick={() => setCaptureOpen(false)}
-            >
-              <IconClose className="icon" />
-            </button>
-          </div>
-          <form
-            className="entry-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitCapture();
-            }}
-          >
-            <label>
-              {t("capture.label")}
-              <textarea
-                className="input"
-                rows={4}
-                aria-label={t("capture.aria")}
-                placeholder={t("capture.placeholder")}
-                value={captureText}
-                onChange={(e) => setCaptureText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void submitCapture();
-                  }
-                }}
-              />
-              <QuickAddChips
-                parts={captureQuick.parts}
-                onRemove={captureQuick.dismiss}
-              />
-            </label>
-            {captureError ? (
-              <p className="alert alert-error" role="alert">
-                {captureError}
-              </p>
-            ) : null}
-            <div className="editor-actions">
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={capturing}
-              >
-                {capturing && <IconSpinner className="icon" />}
-                {capturing ? t("capture.capturing") : t("capture.submit")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={capturing}
-                onClick={() => setCaptureOpen(false)}
-              >
-                {t("common.cancel")}
-              </button>
-            </div>
-          </form>
-        </Dialog>
-      )}
+      <CaptureDialog
+        open={captureOpen}
+        text={captureText}
+        error={captureError}
+        capturing={capturing}
+        quick={captureQuick}
+        onText={setCaptureText}
+        onSubmit={() => void submitCapture()}
+        onClose={() => setCaptureOpen(false)}
+      />
       {searchOpen && (
         <Suspense fallback={null}>
           <GlobalSearchDialog

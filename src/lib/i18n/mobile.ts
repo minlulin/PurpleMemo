@@ -149,11 +149,10 @@ export const enMobile = {
   "mobile.vault.listAria": "Vault items",
   "mobile.vault.notSetUp":
     "There is no vault on this phone yet. Set up the vault password on the desktop, then come back — this screen never creates one.",
-  "mobile.vault.lockedHint": "Enter the vault password to look up a secret.",
+  "mobile.vault.lockedNote": "Enter the vault password to look up a secret.",
   "mobile.vault.noCreate":
-    "Lookup and copy only: adding, editing and deleting secrets stay on the desktop.",
-  "mobile.vault.empty":
-    "This vault holds no secrets yet. Secrets are added on the desktop.",
+    "Secrets stay encrypted on this phone. Add, edit or delete them here.",
+  "mobile.vault.empty": "The vault is empty — add a secret.",
   "mobile.vault.revealHint": "Tap a secret to reveal it.",
   "mobile.vault.copy": "Copy",
   "mobile.vault.copyDisclosure":
@@ -358,6 +357,31 @@ export const enMobile = {
     "This Trash shows only items deleted on this phone.",
   "mobile.trash.cannotUndo": "Permanent delete cannot be undone.",
   "mobile.trash.failed": "Could not change that item. Try again.",
+  "mobile.journal.localNote":
+    "Journal entries stay on this phone. A backup saves them.",
+  "mobile.journal.localHint":
+    "Journal does not sync between this phone and the desktop. A backup keeps a copy of what you write here.",
+  "mobile.journal.unsavedSwitch": "You have unsaved changes on this day.",
+  "mobile.inbox.empty": "Nothing waiting.",
+  "mobile.inbox.listAria": "Open captures",
+  "mobile.inbox.deleteWhat": "capture for good — it does not go to Trash",
+  "mobile.inbox.noChoices": "Add a wallet and an expense category first.",
+  "mobile.inbox.chooseCategory": "Choose a category",
+  "mobile.inbox.chooseWallet": "Choose a wallet",
+  "mobile.vault.setupWarning":
+    "If you pair this phone with a desktop that has a vault, the desktop's vault replaces this phone's vault when they sync.",
+  "mobile.vault.setupHint":
+    "Vault sync moves from the desktop to this phone only. A desktop with a vault replaces this phone's vault on first pairing and on every sync. A password change on this phone changes this phone only. Keep a backup of secrets you add here.",
+  "mobile.vault.pairWarning":
+    "If this desktop has a vault, its vault replaces any vault on this phone when they sync.",
+  "mobile.vault.pairHint":
+    "Vault sync is one way: desktop to phone. A desktop that has a vault replaces this phone's vault on first pairing and on sync, so secrets kept only on this phone can be lost. Save a backup first if you keep secrets here.",
+  "mobile.vault.saved": "Saved.",
+  "mobile.vault.deleteWhat": "secret — this cannot be undone",
+  "mobile.memories.localNote":
+    "Memories stay on this phone. A backup saves them.",
+  "mobile.memories.localHint":
+    "Memories do not sync between this phone and the desktop. A backup keeps a copy of what you write here. Contact birthdays stay on the desktop.",
   "mobile.loan.appliedCapped":
     "Applied {amount} — a repayment never pays more than what is left.",
   "mobile.business.paymentSaved": "Payment recorded.",

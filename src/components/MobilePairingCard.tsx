@@ -658,6 +658,12 @@ export function MobilePairingCard() {
               {t("mobile.settings.pairMergeWarning")}
             </p>
           ) : null}
+          {/* C3: vault sync is desktop to phone only. Say it plainly before
+              the person confirms, not after the first sync replaces it. */}
+          <p className="alert alert-warn" role="status">
+            {t("mobile.vault.pairWarning")}
+          </p>
+          <HelpTip text={t("mobile.vault.pairHint")} />
           <div className="mobile-action-stack">
             <button
               type="button"

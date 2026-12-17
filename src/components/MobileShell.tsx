@@ -36,8 +36,11 @@ import {
   IconClose,
   IconDashboard,
   IconHabits,
+  IconInbox,
+  IconJournal,
   IconLoans,
   IconLock,
+  IconMemories,
   IconMore,
   IconNotes,
   IconPlus,
@@ -55,9 +58,12 @@ import {
   EntryCompose,
   HabitsScreen,
   HealthScreen,
+  InboxScreen,
   JobCompose,
+  JournalScreen,
   LoanCompose,
   LoansScreen,
+  MemoriesScreen,
   NoteCompose,
   NoteReaderScreen,
   NotesScreen,
@@ -87,6 +93,9 @@ const SECTION_ICONS: Partial<Record<PageKey, typeof IconDashboard>> = {
   loans: IconLoans,
   habits: IconHabits,
   health: IconHabits,
+  journal: IconJournal,
+  inbox: IconInbox,
+  memories: IconMemories,
   vault: IconVault,
   trash: IconTrash,
   settings: IconSettings,
@@ -506,6 +515,9 @@ function SectionBody({
     return <LoansScreen onCompose={() => onCompose("loan")} />;
   if (page === "habits") return <HabitsScreen />;
   if (page === "health") return <HealthScreen />;
+  if (page === "journal") return <JournalScreen />;
+  if (page === "inbox") return <InboxScreen />;
+  if (page === "memories") return <MemoriesScreen />;
   if (page === "calendar") return <CalendarScreen />;
   if (page === "vault") return <VaultScreen />;
   if (page === "settings")

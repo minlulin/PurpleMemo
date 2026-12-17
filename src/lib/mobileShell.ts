@@ -43,18 +43,23 @@ export const MORE_SHEET_ITEMS: readonly { page: PageKey; label: MessageKey }[] =
     { page: "loans", label: "nav.loans" },
     { page: "habits", label: "nav.habits" },
     { page: "health", label: "nav.health" },
+    { page: "journal", label: "nav.journal" },
+    { page: "inbox", label: "nav.inbox" },
+    { page: "memories", label: "nav.memories" },
     { page: "vault", label: "nav.vault" },
     { page: "trash", label: "nav.trash" },
     { page: "settings", label: "nav.settings" },
   ];
 
 /**
- * The sections the phone is allowed to show: 10 modules + Dashboard + Settings
- * (design §2), plus the phone-only water setup page opened from Settings and
- * from the Dashboard card's setup invitation, and Trash (the phone's own
- * restore path). Gallery, Contacts, Journal, Memories, Inbox and Exports stay
- * desktop-only and are *not* reachable from the shell — the list is the
- * allowlist, so a navigation path cannot smuggle one in.
+ * The sections the phone is allowed to show: the modules designed for the
+ * phone plus Dashboard and Settings (design §2), the phone-only water setup
+ * page opened from Settings and from the Dashboard card's setup invitation,
+ * Trash (the phone's own restore path), and the three modules added in Batch
+ * P4: Journal and Memories (phone-local, no sync) and Inbox (captures waiting
+ * to be converted). Gallery, Contacts and Exports stay desktop-only and are
+ * *not* reachable from the shell — the list is the allowlist, so a navigation
+ * path cannot smuggle one in.
  */
 export const MOBILE_SECTIONS: readonly PageKey[] = [
   "dashboard",
@@ -67,6 +72,9 @@ export const MOBILE_SECTIONS: readonly PageKey[] = [
   "loans",
   "habits",
   "health",
+  "journal",
+  "inbox",
+  "memories",
   "vault",
   "settings",
   "water",
