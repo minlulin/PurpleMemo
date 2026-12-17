@@ -72,7 +72,7 @@ export const enMobile = {
   "mobile.budget.showEntries": "Tap for entries",
   "mobile.budget.hideEntries": "Hide entries",
   "mobile.budget.appendOnly":
-    "Entries are append-only on the phone: you can add a record here, but never edit or delete one.",
+    "Add, edit or delete entries here. Transfers move money between your wallets.",
   "mobile.entry.amountLabel": "Amount (MMK)",
   "mobile.entry.amountPlaceholder": "e.g. 12,500",
   "mobile.entry.invalidAmount": "Enter an amount greater than zero.",
@@ -100,7 +100,7 @@ export const enMobile = {
   "mobile.job.statusPaid": "Paid",
   "mobile.job.outstanding": "{amount} outstanding",
   "mobile.job.noPayment":
-    "Payments are recorded on the desktop — this phone can add a job, never take a payment.",
+    "Record a payment on an open job. A full payment marks the job paid and records the income in the wallet you choose.",
   "mobile.job.titleLabel": "Job",
   "mobile.job.titlePlaceholder": "What work was done?",
   "mobile.job.shopLabel": "Shop (optional)",
@@ -128,7 +128,7 @@ export const enMobile = {
   "mobile.loan.due": "due {date}",
   "mobile.loan.remaining": "{amount} remaining",
   "mobile.loan.noRepayment":
-    "Repayments are recorded on the desktop — this phone can add a loan, never record a repayment.",
+    "Record a repayment on an open loan. A repayment never pays more than what is left.",
   "mobile.loan.directionLabel": "Direction",
   "mobile.loan.counterpartyLabel": "With whom?",
   "mobile.loan.counterpartyPlaceholder": "Name",
@@ -140,7 +140,7 @@ export const enMobile = {
   "mobile.habits.listAria": "Habits",
   "mobile.habits.empty": "No habits yet.",
   "mobile.habits.noCreate":
-    "Tap a habit to check it in for today. Add one above.",
+    "Tap a habit to check it in for today. Skip a day when you cannot do it — a skip does not break your streak.",
   "mobile.habits.saveFailed": "Could not save the habit. Try again.",
   "mobile.habits.deleteFailed": "Could not delete the habit. Try again.",
   "mobile.habits.streak": "Current streak (days): {count}",
@@ -358,4 +358,17 @@ export const enMobile = {
     "This Trash shows only items deleted on this phone.",
   "mobile.trash.cannotUndo": "Permanent delete cannot be undone.",
   "mobile.trash.failed": "Could not change that item. Try again.",
+  "mobile.loan.appliedCapped":
+    "Applied {amount} — a repayment never pays more than what is left.",
+  "mobile.business.paymentSaved": "Payment recorded.",
+  "mobile.business.paymentCapped":
+    "Applied {amount} — a payment never pays more than what is left.",
+  "mobile.shop.editTitle": "Edit shop",
+  "mobile.habits.legendDone": "Done ✓",
+  "mobile.habits.legendSkipped": "Skipped –",
+  "mobile.habits.legendMissed": "Missed ×",
+  "mobile.habits.dayDone": "Done",
+  "mobile.habits.daySkipped": "Skipped",
+  "mobile.habits.dayMissed": "Missed",
+  "mobile.habits.dayNotRecorded": "Not recorded",
 } as const;

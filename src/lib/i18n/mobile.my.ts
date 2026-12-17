@@ -73,7 +73,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.budget.showEntries": "မှတ်တမ်းများ ကြည့်ရန်",
   "mobile.budget.hideEntries": "မှတ်တမ်းများ ပိတ်ရန်",
   "mobile.budget.appendOnly":
-    "ဖုန်းတွင် မှတ်တမ်းများကို ထပ်ဖြည့်သာ ပြုနိုင်သည် — ဤနေရာတွင် ထည့်၍ရသော်လည်း ပြင်ဆင်ခြင်း သို့မဟုတ် ဖျက်ခြင်း မပြုနိုင်ပါ။",
+    "ဤနေရာတွင် မှတ်တမ်းများ ထည့်ခြင်း၊ တည်းဖြတ်ခြင်း၊ ဖျက်ခြင်း ပြုလုပ်နိုင်သည်။ ငွေလွှဲခြင်းဖြင့် ပိုက်ဆံအိတ်များကြား ငွေရွှေ့နိုင်သည်။",
   "mobile.entry.amountLabel": "ပမာဏ (ကျပ်)",
   "mobile.entry.amountPlaceholder": "ဥပမာ 12,500",
   "mobile.entry.invalidAmount": "သုညထက် ကြီးသော ပမာဏ ထည့်ပါ။",
@@ -101,7 +101,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.job.statusPaid": "ပေးချေပြီး",
   "mobile.job.outstanding": "ကျန်ငွေ {amount}",
   "mobile.job.noPayment":
-    "ငွေပေးချေမှုများကို ကွန်ပျူတာပေါ်တွင် မှတ်တမ်းတင်သည် — ဤဖုန်းတွင် အလုပ် ထည့်နိုင်သော်လည်း ငွေလက်ခံခြင်း မပြုနိုင်ပါ။",
+    "ဖွင့်ထားသော အလုပ်တွင် ငွေပေးချေမှုကို မှတ်တမ်းတင်နိုင်သည်။ အပြည့်အဝ ပေးချေလျှင် အလုပ်ကို ပေးပြီးဟု မှတ်မည်ဖြစ်ပြီး ဝင်ငွေကို ရွေးထားသော ပိုက်ဆံအိတ်တွင် မှတ်တမ်းတင်မည်။",
   "mobile.job.titleLabel": "အလုပ်",
   "mobile.job.titlePlaceholder": "ဘာအလုပ် လုပ်ခဲ့သလဲ။",
   "mobile.job.shopLabel": "ဆိုင် (မဖြစ်မနေ မဟုတ်)",
@@ -129,7 +129,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.loan.due": "{date} တွင် ပြန်ဆပ်ရန်",
   "mobile.loan.remaining": "ကျန် {amount}",
   "mobile.loan.noRepayment":
-    "ပြန်ဆပ်မှုများကို ကွန်ပျူတာပေါ်တွင် မှတ်တမ်းတင်သည် — ဤဖုန်းတွင် ချေးငွေ ထည့်နိုင်သော်လည်း ပြန်ဆပ်မှု မှတ်တမ်း မတင်နိုင်ပါ။",
+    "ဖွင့်ထားသော ချေးငွေတွင် ပြန်ဆပ်မှုကို မှတ်တမ်းတင်နိုင်သည်။ ကျန်ရှိသော ငွေထက် ပို၍ ပြန်မဆပ်နိုင်ပါ။",
   "mobile.loan.directionLabel": "ဦးတည်ချက်",
   "mobile.loan.counterpartyLabel": "မည်သူနှင့်။",
   "mobile.loan.counterpartyPlaceholder": "အမည်",
@@ -140,7 +140,8 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
 
   "mobile.habits.listAria": "အလေ့အထများ",
   "mobile.habits.empty": "အလေ့အထ မရှိသေးပါ။",
-  "mobile.habits.noCreate": "ယနေ့ အမှတ်အသား လုပ်ရန် အလေ့အထကို နှိပ်ပါ။ အထက်တွင် တစ်ခု ထည့်ပါ။",
+  "mobile.habits.noCreate":
+    "ယနေ့ အမှတ်အသား လုပ်ရန် အလေ့အထကို နှိပ်ပါ။ မလုပ်နိုင်လျှင် ယနေ့ကို ကျော်နိုင်သည် — ကျော်ခြင်းသည် ဆက်တိုက်အရေအတွက်ကို မပျက်စေပါ။",
   "mobile.habits.saveFailed": "အလေ့အထကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.habits.deleteFailed": "အလေ့အထကို မဖျက်နိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.habits.streak": "လက်ရှိ ဆက်တိုက်: {count} ရက်",
@@ -349,4 +350,17 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.trash.deviceOnly": "ဤအမှိုက်ပုံးတွင် ဤဖုန်းပေါ်၌ ဖျက်ထားသော အရာများကိုသာ ပြသည်။",
   "mobile.trash.cannotUndo": "အပြီးအပိုင် ဖျက်ခြင်းကို ပြန်ပယ်ဖျက်၍ မရပါ။",
   "mobile.trash.failed": "ထိုအရာကို မပြောင်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.loan.appliedCapped":
+    "သွင်းယူသည့် ပမာဏ — {amount}။ ကျန်ရှိသော ငွေထက် ပို၍ ပြန်မဆပ်နိုင်ပါ။",
+  "mobile.business.paymentSaved": "ငွေပေးချေမှုကို မှတ်တမ်းတင်ပြီးပါပြီ။",
+  "mobile.business.paymentCapped":
+    "သွင်းယူသည့် ပမာဏ — {amount}။ ကျန်ရှိသော ငွေထက် ပို၍ ပေးမရပါ။",
+  "mobile.shop.editTitle": "ဆိုင်ကို တည်းဖြတ်ရန်",
+  "mobile.habits.legendDone": "ပြီးပြီ ✓",
+  "mobile.habits.legendSkipped": "ကျော်ပြီး –",
+  "mobile.habits.legendMissed": "လွတ်သွား ×",
+  "mobile.habits.dayDone": "ပြီးပြီ",
+  "mobile.habits.daySkipped": "ကျော်ထားသည်",
+  "mobile.habits.dayMissed": "လွတ်သွားသည်",
+  "mobile.habits.dayNotRecorded": "မှတ်တမ်းမရှိ",
 };

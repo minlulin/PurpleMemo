@@ -2,7 +2,15 @@
 // can be pinned by tests. Mirrors the desktop Habits form: the schedule and
 // target a saved habit gets are computed here, never in the JSX.
 
-import type { HabitSchedule, HabitScheduleKind } from "./habits.ts";
+import { addDays } from "./dates.ts";
+import {
+  type HabitSchedule,
+  type HabitScheduleKind,
+  isScheduledOn,
+  parseSchedule,
+  weekStart,
+} from "./habits.ts";
+import { buildMonthGrid } from "./journal.ts";
 
 export interface HabitDraft {
   name: string;
@@ -48,4 +56,60 @@ export function habitDraftValues(draft: HabitDraft): {
     },
     targetAmount: Math.max(0, Math.round(Number(draft.target) || 0)),
   };
+}
+
+/** One day in a habit's month history. */
+export type HabitMonthStatus = "done" | "skipped" | "missed" | "none";
+
+/** A dated cell in the habit month grid, or null for leading/trailing pad. */
+export type HabitMonthCell = { date: string; status: HabitMonthStatus } | null;
+
+/**
+ * A habit's month history, one Sunday-first week per row, built from the log
+ * dates and skips `habitProgressList` already carries. Done and skipped days
+ * come straight from the log rows. A past scheduled day with no row is
+ * `missed`; for a weekly habit a day only counts as missed when its week
+ * still has fewer answers than the habit asks for.
+ */
+export function habitMonthGrid(
+  habit: Parameters<typeof parseSchedule>[0] & {
+    weekly_target?: number | null;
+  },
+  dates: readonly string[],
+  skips: readonly string[],
+  yearMonth: string,
+  today: string,
+): HabitMonthCell[][] {
+  const schedule = parseSchedule(habit);
+  const done = new Set(dates);
+  const skipped = new Set(skips);
+  const answeredByWeek = new Map<string, number>();
+  for (const date of [...done, ...skipped]) {
+    const key = weekStart(date);
+    answeredByWeek.set(key, (answeredByWeek.get(key) ?? 0) + 1);
+  }
+  const grid = buildMonthGrid(yearMonth, []);
+  return grid.map((week) =>
+    week.map((cell) => {
+      if (cell === null) return null;
+      const date = cell.date;
+      let status: HabitMonthStatus = "none";
+      if (done.has(date)) {
+        status = "done";
+      } else if (skipped.has(date)) {
+        status = "skipped";
+      } else if (date < today && isScheduledOn(schedule, date)) {
+        const weekOk =
+          schedule.kind !== "weekly" ||
+          (answeredByWeek.get(weekStart(date)) ?? 0) < schedule.timesPerWeek;
+        if (weekOk) status = "missed";
+      }
+      return { date, status };
+    }),
+  );
+}
+
+/** The ISO date `delta` days away from `date` (used by day browsing). */
+export function shiftISODate(date: string, delta: number): string {
+  return addDays(date, delta);
 }

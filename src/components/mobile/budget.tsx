@@ -1,13 +1,31 @@
-// The phone's Budget screen (wallets and the append-only entries) and the
-// entry composer it appends through.
+// The phone's Budget screen: wallets, actual in hand money, day browsing with
+// entry edit/delete, the month report, transfers, and the entry composer.
 
 import { useCallback, useEffect, useState } from "react";
 import { budgetRepo } from "../../data/app.ts";
-import { targetStatuses, type WalletEntryRow } from "../../lib/budget.ts";
+import {
+  type DayEntry,
+  type MonthDisplay,
+  monthSummaryDisplay,
+  targetStatuses,
+  type WalletEntryRow,
+} from "../../lib/budget.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
+import { errText } from "../../lib/errors.ts";
 import { formatDate } from "../../lib/format.ts";
+import { monthLabel } from "../../lib/journal.ts";
 import { entryFormReady } from "../../lib/mobileBudget.ts";
+import { shiftISODate } from "../../lib/mobileHabits.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
+import type {
+  ExpenseCategoryRow,
+  IncomeCategoryRow,
+  TransferRow,
+  WalletRow,
+} from "../../lib/types.ts";
+import { walletMoneySummary } from "../../lib/walletMoney.ts";
+import { ConfirmButton } from "../ConfirmButton.tsx";
+import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
@@ -17,13 +35,9 @@ import { BudgetManageDialog } from "./budgetManage.tsx";
 import { LoadMessage, useLoad } from "./common.tsx";
 
 /**
- * The Budget tab: every wallet with its recorded balance, and the entries of
- * the wallet that was tapped.
- *
- * Append-only (decision 4): the screen offers the two create forms and nothing
- * else. There is no edit or delete control anywhere on the mobile surface, and
- * the repo methods behind it (`createIncomeEntry` / `createExpenseEntry`) only
- * INSERT.
+ * The Budget tab: actual in hand money, the month report, day browsing with
+ * entry edit/delete, transfers between wallets, and every wallet with its
+ * recorded balance. All money logic stays in the shared budget repository.
  */
 export function BudgetScreen({
   onCompose,
@@ -44,6 +58,7 @@ export function BudgetScreen({
       targets,
       thisMonth,
       prevMonth,
+      transfers,
     ] = await Promise.all([
       budgetRepo.listWallets(),
       budgetRepo.listWalletBalances(),
@@ -52,6 +67,7 @@ export function BudgetScreen({
       budgetRepo.listTargets(),
       budgetRepo.monthlySummary(month),
       budgetRepo.monthlySummary(shiftYearMonth(month, -1)),
+      budgetRepo.listTransfers(),
     ]);
     return {
       wallets,
@@ -61,16 +77,33 @@ export function BudgetScreen({
       targets,
       thisMonth,
       prevMonth,
+      transfers,
     };
   }, []);
   const { data, failed, reload } = useLoad(load);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [entries, setEntries] = useState<WalletEntryRow[]>([]);
   const [manageOpen, setManageOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(() => todayLocal());
+  const [dayEntries, setDayEntries] = useState<DayEntry[]>([]);
+  const [dayTotals, setDayTotals] = useState({
+    incomeCents: 0,
+    expenseCents: 0,
+  });
+  const [editingEntry, setEditingEntry] = useState<DayEntry | null>(null);
+  const [dayError, setDayError] = useState<string | null>(null);
+  const [displayMonth, setDisplayMonth] = useState(() =>
+    yearMonthOf(todayLocal()),
+  );
+  const [monthDisplay, setMonthDisplay] = useState<MonthDisplay | null>(null);
 
   const wallets = data?.wallets ?? [];
+  const balances = data?.balances ?? [];
   const balanceById = new Map(
-    (data?.balances ?? []).map((wallet) => [wallet.id, wallet.balanceCents]),
+    balances.map((wallet) => [wallet.id, wallet.balanceCents]),
+  );
+  const walletNames = new Map(
+    wallets.map((wallet) => [wallet.id, wallet.name]),
   );
   // Income and expense categories are separate id spaces (the schema keeps
   // them in separate tables), so they need separate maps: merged by id, an
@@ -82,6 +115,7 @@ export function BudgetScreen({
     (data?.expenseCategories ?? []).map((row) => [row.id, row.name]),
   );
   const selected = wallets.find((wallet) => wallet.id === selectedId) ?? null;
+  const money = walletMoneySummary(balances);
   // Each plan as the month measures it: the plan (with rollover) and what is
   // still needed. Read-only on the phone — editing a plan is the desktop's.
   const plans = targetStatuses(
@@ -90,6 +124,55 @@ export function BudgetScreen({
     data?.prevMonth.expenseByCategory ?? [],
     yearMonthOf(todayLocal()),
   );
+
+  const loadDay = useCallback(async (date: string) => {
+    const [rows, totals] = await Promise.all([
+      budgetRepo.listDayEntries(date),
+      budgetRepo.dayTotals(date),
+    ]);
+    setDayEntries(rows);
+    setDayTotals(totals);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    budgetRepo
+      .listDayEntries(selectedDate)
+      .then(async (rows) => {
+        const totals = await budgetRepo.dayTotals(selectedDate);
+        if (cancelled) return;
+        setDayEntries(rows);
+        setDayTotals(totals);
+        setDayError(null);
+      })
+      .catch((error) => {
+        if (!cancelled) setDayError(errText(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      budgetRepo.monthlySummary(displayMonth),
+      budgetRepo.listIncomeCategories(),
+      budgetRepo.listExpenseCategories(),
+    ])
+      .then(([summary, incomeCategories, expenseCategories]) => {
+        if (cancelled) return;
+        setMonthDisplay(
+          monthSummaryDisplay(summary, incomeCategories, expenseCategories),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setMonthDisplay(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [displayMonth]);
 
   useEffect(() => {
     if (selectedId === null) {
@@ -109,6 +192,32 @@ export function BudgetScreen({
       cancelled = true;
     };
   }, [selectedId]);
+
+  const refreshAll = async () => {
+    reload();
+    await loadDay(selectedDate).catch(() => undefined);
+  };
+
+  const removeEntry = async (entry: DayEntry) => {
+    setDayError(null);
+    try {
+      if (entry.kind === "income") {
+        await budgetRepo.deleteIncomeEntry(entry.id);
+      } else {
+        await budgetRepo.deleteExpenseEntry(entry.id);
+      }
+      if (
+        editingEntry !== null &&
+        editingEntry.id === entry.id &&
+        editingEntry.kind === entry.kind
+      ) {
+        setEditingEntry(null);
+      }
+      await refreshAll();
+    } catch (error) {
+      setDayError(errText(error));
+    }
+  };
 
   return (
     <section className="mobile-page">
@@ -140,6 +249,14 @@ export function BudgetScreen({
         </button>
       </div>
       <LoadMessage failed={failed} />
+      {data !== null ? (
+        <div className="mobile-card">
+          <span className="mobile-card-meta">{t("shell.walletCardTitle")}</span>
+          <span className="mobile-card-title">
+            {formatMMK(money.totalCents, locale)}
+          </span>
+        </div>
+      ) : null}
       {data !== null && wallets.length === 0 ? (
         <>
           <EmptyState>{t("mobile.budget.noWallets")}</EmptyState>
@@ -153,6 +270,201 @@ export function BudgetScreen({
             </button>
           </div>
         </>
+      ) : null}
+      {data !== null ? (
+        <div className="mobile-quick">
+          <p className="mobile-section-kicker">{t("budget.month.title")}</p>
+          <div className="mobile-actions">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={t("month.previous")}
+              onClick={() => setDisplayMonth((m) => shiftYearMonth(m, -1))}
+            >
+              {t("month.previous")}
+            </button>
+            <span className="mobile-card-title">
+              {monthLabel(displayMonth, t)}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={t("month.next")}
+              onClick={() => setDisplayMonth((m) => shiftYearMonth(m, 1))}
+            >
+              {t("month.next")}
+            </button>
+          </div>
+          {monthDisplay !== null ? (
+            <div className="mobile-card">
+              <span className="mobile-wallet-line">
+                <span className="mobile-card-meta">{t("budget.income")}</span>
+                <span className="mobile-card-title">
+                  {formatMMK(monthDisplay.incomeCents, locale)}
+                </span>
+              </span>
+              <span className="mobile-wallet-line">
+                <span className="mobile-card-meta">{t("budget.expense")}</span>
+                <span className="mobile-card-title">
+                  {formatMMK(monthDisplay.expenseCents, locale)}
+                </span>
+              </span>
+              <span className="mobile-wallet-line">
+                <span className="mobile-card-meta">{t("budget.net")}</span>
+                <span className="mobile-card-title">
+                  {formatMMK(monthDisplay.netCents, locale)}
+                </span>
+              </span>
+              <span className="mobile-card-meta">
+                {t("budget.expensesByCategory")}
+              </span>
+              {monthDisplay.expenseRows.length === 0 ? (
+                <p className="muted">{t("budget.noExpenses")}</p>
+              ) : (
+                monthDisplay.expenseRows.map((row) => (
+                  <span
+                    key={`expense-${row.name}`}
+                    className="mobile-wallet-line"
+                  >
+                    <span className="mobile-row-meta">{row.name}</span>
+                    <span>{formatMMK(row.totalCents, locale)}</span>
+                  </span>
+                ))
+              )}
+              <span className="mobile-card-meta">
+                {t("budget.incomeByCategory")}
+              </span>
+              {monthDisplay.incomeRows.length === 0 ? (
+                <p className="muted">{t("budget.noIncome")}</p>
+              ) : (
+                monthDisplay.incomeRows.map((row) => (
+                  <span
+                    key={`income-${row.name}`}
+                    className="mobile-wallet-line"
+                  >
+                    <span className="mobile-row-meta">{row.name}</span>
+                    <span>{formatMMK(row.totalCents, locale)}</span>
+                  </span>
+                ))
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {data !== null ? (
+        <div className="mobile-quick">
+          <p className="mobile-section-kicker">{t("budget.entries.title")}</p>
+          <div className="mobile-actions">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setSelectedDate((d) => shiftISODate(d, -1))}
+            >
+              {t("budget.previousDay")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setSelectedDate((d) => shiftISODate(d, 1))}
+            >
+              {t("budget.nextDay")}
+            </button>
+            {selectedDate !== todayLocal() ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setSelectedDate(todayLocal())}
+              >
+                {t("budget.today")}
+              </button>
+            ) : null}
+          </div>
+          <p className="mobile-card-meta">
+            {t("budget.entriesFor", {
+              date: formatDate(locale, selectedDate),
+            })}
+          </p>
+          <span className="mobile-wallet-line">
+            <span className="mobile-row-meta">{t("budget.income")}</span>
+            <span>{formatMMK(dayTotals.incomeCents, locale)}</span>
+          </span>
+          <span className="mobile-wallet-line">
+            <span className="mobile-row-meta">{t("budget.expense")}</span>
+            <span>{formatMMK(dayTotals.expenseCents, locale)}</span>
+          </span>
+          {dayError !== null ? (
+            <p className="mobile-error" role="alert">
+              {dayError}
+            </p>
+          ) : null}
+          {dayEntries.length === 0 ? (
+            <p className="muted">{t("budget.noTransactions")}</p>
+          ) : (
+            <ul
+              className="mobile-list"
+              aria-label={t("budget.transactionsOn", {
+                date: formatDate(locale, selectedDate),
+              })}
+            >
+              {dayEntries.map((entry) => (
+                <li key={`${entry.kind}-${entry.id}`} className="mobile-card">
+                  <span className="mobile-wallet-line">
+                    <span className="mobile-row-text">
+                      <span>
+                        {entry.kind === "income"
+                          ? t("mobile.entry.kindIncome")
+                          : t("mobile.entry.kindExpense")}
+                        {" · "}
+                        {(entry.kind === "income"
+                          ? incomeNames
+                          : expenseNames
+                        ).get(entry.category_id) ?? ""}
+                        {" · "}
+                        {walletNames.get(entry.wallet_id) ?? ""}
+                      </span>
+                      {entry.note.trim() !== "" ? (
+                        <span className="mobile-row-meta">{entry.note}</span>
+                      ) : null}
+                    </span>
+                    <span className="mobile-card-title">
+                      {formatMMK(entry.amount_cents, locale)}
+                    </span>
+                  </span>
+                  <span className="row-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setEditingEntry(entry)}
+                    >
+                      {t("budget.edit")}
+                    </button>
+                    <ConfirmButton
+                      className="btn btn-ghost"
+                      what={t("budget.deleteEntryWhat", {
+                        kind:
+                          entry.kind === "income"
+                            ? t("budget.income")
+                            : t("budget.expense"),
+                      })}
+                      onConfirm={() => removeEntry(entry)}
+                    >
+                      {t("common.delete")}
+                    </ConfirmButton>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+      {data !== null ? (
+        <TransferSection
+          wallets={wallets}
+          expenseCategories={data.expenseCategories}
+          transfers={data.transfers}
+          walletNames={walletNames}
+          onChanged={reload}
+        />
       ) : null}
       {plans.length > 0 ? (
         <div className="mobile-quick">
@@ -275,7 +587,418 @@ export function BudgetScreen({
           onChanged={reload}
         />
       ) : null}
+      {editingEntry !== null && data !== null ? (
+        <EntryEditDialog
+          entry={editingEntry}
+          wallets={wallets}
+          incomeCategories={data.incomeCategories}
+          expenseCategories={data.expenseCategories}
+          onClose={() => setEditingEntry(null)}
+          onSaved={() => {
+            setEditingEntry(null);
+            void refreshAll();
+          }}
+        />
+      ) : null}
     </section>
+  );
+}
+
+/** Edit one day entry over the shared update wrapper for its kind. */
+function EntryEditDialog({
+  entry,
+  wallets,
+  incomeCategories,
+  expenseCategories,
+  onClose,
+  onSaved,
+}: {
+  entry: DayEntry;
+  wallets: WalletRow[];
+  incomeCategories: IncomeCategoryRow[];
+  expenseCategories: ExpenseCategoryRow[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useT();
+  const [amount, setAmount] = useState((entry.amount_cents / 100).toFixed(2));
+  const [walletId, setWalletId] = useState(entry.wallet_id);
+  const [categoryId, setCategoryId] = useState(entry.category_id);
+  const [entryDate, setEntryDate] = useState(entry.entry_date);
+  const [note, setNote] = useState(entry.note);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const categories =
+    entry.kind === "income" ? incomeCategories : expenseCategories;
+  const amountCents = parseMMK(amount);
+  const ready =
+    entryFormReady({
+      amountCents,
+      walletId,
+      categoryId,
+    }) && entryDate !== "";
+
+  const save = async () => {
+    if (!ready || saving || amountCents === null) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const fields = {
+        amountCents,
+        walletId,
+        categoryId,
+        entryDate,
+        note: note.trim(),
+      };
+      if (entry.kind === "income") {
+        await budgetRepo.updateIncomeEntry(entry.id, fields);
+      } else {
+        await budgetRepo.updateExpenseEntry(entry.id, fields);
+      }
+      onSaved();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      labelledBy="mobile-entry-edit-title"
+      onClose={onClose}
+      locked={saving}
+    >
+      <h2 className="editor-title" id="mobile-entry-edit-title">
+        {t("budget.editTransaction")}
+      </h2>
+      <form
+        className="mobile-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <label className="mobile-field">
+          <span>{t("mobile.entry.amountLabel")}</span>
+          <input
+            className="input"
+            type="text"
+            inputMode="decimal"
+            value={amount}
+            disabled={saving}
+            aria-invalid={amount.trim() !== "" && !ready}
+            onChange={(event) => setAmount(event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("mobile.entry.walletLabel")}</span>
+          <select
+            className="input"
+            value={String(walletId)}
+            disabled={saving}
+            onChange={(event) => setWalletId(Number(event.currentTarget.value))}
+          >
+            {wallets.map((wallet) => (
+              <option key={wallet.id} value={wallet.id}>
+                {wallet.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mobile-field">
+          <span>{t("mobile.entry.categoryLabel")}</span>
+          <select
+            className="input"
+            value={String(categoryId)}
+            disabled={saving}
+            onChange={(event) =>
+              setCategoryId(Number(event.currentTarget.value))
+            }
+          >
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mobile-field">
+          <span>{t("mobile.entry.dateLabel")}</span>
+          <input
+            className="input"
+            type="date"
+            value={entryDate}
+            disabled={saving}
+            onChange={(event) => setEntryDate(event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("mobile.entry.noteLabel")}</span>
+          <input
+            className="input"
+            type="text"
+            value={note}
+            disabled={saving}
+            onChange={(event) => setNote(event.currentTarget.value)}
+          />
+        </label>
+        {error !== null ? (
+          <p className="mobile-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="row-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={saving}
+            onClick={onClose}
+          >
+            {t("common.cancel")}
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={saving || !ready}
+          >
+            {saving ? t("notes.saving") : t("budget.updateEntry")}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Move money between two wallets over the shared atomic transfer write. */
+function TransferSection({
+  wallets,
+  expenseCategories,
+  transfers,
+  walletNames,
+  onChanged,
+}: {
+  wallets: WalletRow[];
+  expenseCategories: ExpenseCategoryRow[];
+  transfers: TransferRow[];
+  walletNames: Map<number, string>;
+  onChanged: () => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const [fromId, setFromId] = useState<number | null>(null);
+  const [toId, setToId] = useState<number | null>(null);
+  const [amount, setAmount] = useState("");
+  const [fee, setFee] = useState("");
+  const [feeCategoryId, setFeeCategoryId] = useState<number | null>(null);
+  const [transferDate, setTransferDate] = useState(() => todayLocal());
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const move = async () => {
+    if (busy) return;
+    const amountCents = parseMMK(amount);
+    const feeCents = fee.trim() === "" ? 0 : parseMMK(fee);
+    if (
+      fromId === null ||
+      toId === null ||
+      amountCents === null ||
+      amountCents <= 0
+    ) {
+      setError(t("budget.transferIncomplete"));
+      return;
+    }
+    if (feeCents === null || feeCents < 0) {
+      setError(t("budget.invalidAmount"));
+      return;
+    }
+    if (feeCents > 0 && feeCategoryId === null) {
+      setError(t("budget.transferFeeNeedsCategory"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await budgetRepo.createTransfer({
+        fromWalletId: fromId,
+        toWalletId: toId,
+        amountCents,
+        feeCents,
+        feeCategoryId: feeCents > 0 ? feeCategoryId : null,
+        transferDate: transferDate === "" ? todayLocal() : transferDate,
+        note: note.trim(),
+      });
+      setAmount("");
+      setFee("");
+      setFeeCategoryId(null);
+      setNote("");
+      onChanged();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mobile-quick">
+      <p className="mobile-section-kicker">{t("budget.transfersHeading")}</p>
+      {error !== null ? (
+        <p className="mobile-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <form
+        className="mobile-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void move();
+        }}
+      >
+        <label className="mobile-field">
+          <span>{t("budget.transferFromAria")}</span>
+          <select
+            className="input"
+            value={fromId === null ? "" : String(fromId)}
+            disabled={busy}
+            onChange={(event) =>
+              setFromId(
+                event.currentTarget.value === ""
+                  ? null
+                  : Number(event.currentTarget.value),
+              )
+            }
+          >
+            <option value="">{t("budget.transferFrom")}</option>
+            {wallets.map((wallet) => (
+              <option key={wallet.id} value={wallet.id}>
+                {wallet.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mobile-field">
+          <span>{t("budget.transferToAria")}</span>
+          <select
+            className="input"
+            value={toId === null ? "" : String(toId)}
+            disabled={busy}
+            onChange={(event) =>
+              setToId(
+                event.currentTarget.value === ""
+                  ? null
+                  : Number(event.currentTarget.value),
+              )
+            }
+          >
+            <option value="">{t("budget.transferTo")}</option>
+            {wallets.map((wallet) => (
+              <option key={wallet.id} value={wallet.id}>
+                {wallet.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mobile-field">
+          <span>{t("budget.transferAmount")}</span>
+          <input
+            className="input"
+            type="text"
+            inputMode="decimal"
+            value={amount}
+            disabled={busy}
+            onChange={(event) => setAmount(event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("budget.transferFee")}</span>
+          <input
+            className="input"
+            type="text"
+            inputMode="decimal"
+            value={fee}
+            disabled={busy}
+            onChange={(event) => setFee(event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("budget.transferFeeCategoryAria")}</span>
+          <select
+            className="input"
+            value={feeCategoryId === null ? "" : String(feeCategoryId)}
+            disabled={busy}
+            onChange={(event) =>
+              setFeeCategoryId(
+                event.currentTarget.value === ""
+                  ? null
+                  : Number(event.currentTarget.value),
+              )
+            }
+          >
+            <option value="">{t("budget.transferFeeCategory")}</option>
+            {expenseCategories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mobile-field">
+          <span>{t("budget.transferDateAria")}</span>
+          <input
+            className="input"
+            type="date"
+            value={transferDate}
+            disabled={busy}
+            onChange={(event) => setTransferDate(event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("mobile.entry.noteLabel")}</span>
+          <input
+            className="input"
+            type="text"
+            value={note}
+            disabled={busy}
+            onChange={(event) => setNote(event.currentTarget.value)}
+          />
+        </label>
+        <div className="mobile-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? t("notes.saving") : t("budget.addTransfer")}
+          </button>
+        </div>
+      </form>
+      {transfers.length === 0 ? (
+        <p className="muted">{t("budget.noTransfers")}</p>
+      ) : (
+        <ul className="mobile-list" aria-label={t("budget.transfersHeading")}>
+          {transfers.map((transfer) => (
+            <li key={transfer.id} className="mobile-card">
+              <span className="mobile-wallet-line">
+                <span className="mobile-card-title">
+                  {walletNames.get(transfer.from_wallet_id) ?? ""}
+                  {" → "}
+                  {walletNames.get(transfer.to_wallet_id) ?? ""}
+                </span>
+                <span className="mobile-card-title">
+                  {formatMMK(transfer.amount_cents, locale)}
+                </span>
+              </span>
+              <span className="mobile-card-meta">
+                {formatDate(locale, transfer.transfer_date)}
+                {transfer.fee_cents > 0
+                  ? ` · ${t("budget.transferFeeLine", {
+                      amount: formatMMK(transfer.fee_cents, locale),
+                    })}`
+                  : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

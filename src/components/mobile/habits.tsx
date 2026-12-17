@@ -1,18 +1,18 @@
-// The phone's Habits screen: 1-tap check-ins, creating a habit with its plain
-// schedule picker, and deleting one with its history.
-//
-// One row component serves this screen and the Dashboard's habit card, so a
-// habit behaves the same wherever the phone shows it: a scheduled day offers
-// a live check-in, a day the schedule skips rests, and a habit with a target
-// asks for the amount instead of silently writing zero.
+// The phone's Habits screen: 1-tap check-ins, skip, a 7-day week strip with
+// backfill, the month history, creating a habit with its plain schedule
+// picker, and deleting one with its history.
 
 import { useCallback, useRef, useState } from "react";
 import { habitsRepo } from "../../data/app.ts";
-import { todayLocal } from "../../lib/dates.ts";
-import type { HabitScheduleKind } from "../../lib/habits.ts";
-import { DAY_LABEL_KEYS } from "../../lib/journal.ts";
+import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
+import type { HabitDayLog, HabitScheduleKind } from "../../lib/habits.ts";
+import { DAY_LABEL_KEYS, monthLabel } from "../../lib/journal.ts";
 import { phoneHabitState } from "../../lib/mobileDashboard.ts";
-import { habitDraftProblem, habitDraftValues } from "../../lib/mobileHabits.ts";
+import {
+  habitDraftProblem,
+  habitDraftValues,
+  habitMonthGrid,
+} from "../../lib/mobileHabits.ts";
 import type { HabitRow } from "../../lib/types.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { Dialog } from "../Dialog.tsx";
@@ -27,6 +27,9 @@ export interface HabitProgressRow {
   current: number;
   best: number;
   week: { date: string; done: boolean; skipped: boolean }[];
+  dates: string[];
+  skips: string[];
+  logs: HabitDayLog[];
   score: number;
   due: boolean;
 }
@@ -367,8 +370,31 @@ export function HabitsScreen() {
   const [writeFailed, setWriteFailed] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [showMonth, setShowMonth] = useState(false);
+  const [month, setMonth] = useState(() => yearMonthOf(today));
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const habits = data ?? [];
+
+  const runRow = async (key: string, write: () => Promise<unknown>) => {
+    if (busyKey !== null) return;
+    setBusyKey(key);
+    setWriteFailed(false);
+    try {
+      await write();
+      reload();
+    } catch {
+      setWriteFailed(true);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const skip = (habitId: number) =>
+    runRow(`skip-${habitId}`, () => habitsRepo.skipDay(habitId, today));
+
+  const toggleDate = (habitId: number, date: string) =>
+    runRow(`day-${habitId}-${date}`, () => habitsRepo.toggleLog(habitId, date));
 
   const removeHabit = async (id: number) => {
     setDeleteFailed(false);
@@ -394,7 +420,46 @@ export function HabitsScreen() {
         >
           {t("habits.add")}
         </button>
+        <button
+          type="button"
+          className={showMonth ? "btn btn-ghost is-on" : "btn btn-ghost"}
+          aria-pressed={showMonth}
+          onClick={() => setShowMonth((open) => !open)}
+        >
+          {showMonth ? t("habits.hideMonth") : t("habits.showMonth")}
+        </button>
       </div>
+      {showMonth ? (
+        <div className="mobile-quick">
+          <p className="mobile-section-kicker">{t("habits.monthHistory")}</p>
+          <div className="mobile-actions">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={t("month.previous")}
+              onClick={() => setMonth((m) => shiftYearMonth(m, -1))}
+            >
+              {t("month.previous")}
+            </button>
+            <span className="mobile-card-title">{monthLabel(month, t)}</span>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={t("month.next")}
+              onClick={() => setMonth((m) => shiftYearMonth(m, 1))}
+            >
+              {t("month.next")}
+            </button>
+          </div>
+          <span className="mobile-card-meta">
+            {t("mobile.habits.legendDone")}
+            {" · "}
+            {t("mobile.habits.legendSkipped")}
+            {" · "}
+            {t("mobile.habits.legendMissed")}
+          </span>
+        </div>
+      ) : null}
       <LoadMessage failed={failed || writeFailed} />
       {deleteFailed ? (
         <p className="mobile-error" role="alert">
@@ -405,25 +470,146 @@ export function HabitsScreen() {
         <EmptyState>{t("mobile.habits.empty")}</EmptyState>
       ) : null}
       <ul className="mobile-list" aria-label={t("mobile.habits.listAria")}>
-        {habits.map((progress) => (
-          <li key={progress.habit.id}>
-            <HabitCheckinRow
-              progress={progress}
-              today={today}
-              onChanged={reload}
-              onFailed={() => setWriteFailed(true)}
-            />
-            <div className="row-actions">
-              <ConfirmButton
-                className="btn btn-ghost"
-                what={t("habits.deleteWhat", { name: progress.habit.name })}
-                onConfirm={() => removeHabit(progress.habit.id)}
-              >
-                {t("common.delete")}
-              </ConfirmButton>
-            </div>
-          </li>
-        ))}
+        {habits.map((progress) => {
+          const todayCell = progress.week.find((d) => d.date === today);
+          const doneToday = todayCell?.done ?? false;
+          const skippedToday = todayCell?.skipped ?? false;
+          const cells = habitMonthGrid(
+            progress.habit,
+            progress.dates,
+            progress.skips,
+            month,
+            today,
+          );
+          return (
+            <li key={progress.habit.id}>
+              <div className="mobile-card">
+                <HabitCheckinRow
+                  progress={progress}
+                  today={today}
+                  onChanged={reload}
+                  onFailed={() => setWriteFailed(true)}
+                />
+                {!doneToday ? (
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className={skippedToday ? "btn is-on" : "btn btn-ghost"}
+                      aria-pressed={skippedToday}
+                      disabled={busyKey !== null}
+                      onClick={() => void skip(progress.habit.id)}
+                    >
+                      {skippedToday
+                        ? t("habits.skippedToday")
+                        : t("habits.skipToday")}
+                    </button>
+                  </div>
+                ) : null}
+                <div className="habit-week-block">
+                  <span className="editor-pane-label">{t("habits.last7")}</span>
+                  <div className="habit-week-strip">
+                    {progress.week.map((d) => {
+                      const dayIdx = new Date(`${d.date}T00:00:00`).getDay();
+                      const dayKey = DAY_LABEL_KEYS[dayIdx];
+                      return (
+                        <button
+                          key={d.date}
+                          type="button"
+                          className={
+                            d.done
+                              ? "habit-day-btn is-on"
+                              : d.skipped
+                                ? "habit-day-btn is-skipped"
+                                : "habit-day-btn"
+                          }
+                          aria-pressed={d.done || d.skipped}
+                          aria-label={d.date}
+                          disabled={busyKey !== null}
+                          onClick={() =>
+                            void toggleDate(progress.habit.id, d.date)
+                          }
+                        >
+                          <span>{dayKey === undefined ? "" : t(dayKey)}</span>
+                          <span>
+                            {d.done
+                              ? "✓"
+                              : d.skipped
+                                ? "–"
+                                : Number(d.date.slice(8))}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {showMonth ? (
+                  <section
+                    className="mobile-habit-month"
+                    aria-label={progress.habit.name}
+                  >
+                    {cells.map((week) => {
+                      const first = week.find((cell) => cell !== null);
+                      let blank = 0;
+                      return (
+                        <div
+                          className="mobile-habit-month-row"
+                          key={first?.date ?? "blank"}
+                        >
+                          {week.map((cell) => {
+                            if (cell === null) {
+                              blank += 1;
+                              return (
+                                <span
+                                  key={`${first?.date ?? "week"}-blank-${blank}`}
+                                  className="mobile-habit-month-cell is-blank"
+                                />
+                              );
+                            }
+                            return (
+                              <span
+                                key={cell.date}
+                                className={`mobile-habit-month-cell is-${cell.status}`}
+                                title={t(
+                                  cell.status === "done"
+                                    ? "mobile.habits.dayDone"
+                                    : cell.status === "skipped"
+                                      ? "mobile.habits.daySkipped"
+                                      : cell.status === "missed"
+                                        ? "mobile.habits.dayMissed"
+                                        : "mobile.habits.dayNotRecorded",
+                                )}
+                              >
+                                {Number(cell.date.slice(8))}
+                                {cell.status === "done"
+                                  ? " ✓"
+                                  : cell.status === "skipped"
+                                    ? " –"
+                                    : cell.status === "missed"
+                                      ? " ×"
+                                      : ""}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </section>
+                ) : null}
+                <div className="row-actions">
+                  <ConfirmButton
+                    className="btn btn-ghost"
+                    what={t("habits.deleteWhat", {
+                      name: progress.habit.name,
+                    })}
+                    onConfirm={() => removeHabit(progress.habit.id)}
+                  >
+                    {t("common.delete")}
+                  </ConfirmButton>
+                </div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       <button
         type="button"
