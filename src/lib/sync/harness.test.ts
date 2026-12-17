@@ -441,6 +441,13 @@ test("the handshake refuses a peer that cannot share the same line of data", () 
   });
   assert.equal(oldBuild.ok, false);
   assert.equal(oldBuild.ok ? null : oldBuild.code, "protocol-unsupported");
+
+  // Protocol v2: an old v1 peer paired with a v2 build is refused cleanly with
+  // the update-both message, never wedged.
+  const v1Peer = handshake(local, { ...desktop, protocolVersion: 1 });
+  assert.equal(v1Peer.ok, false);
+  assert.equal(v1Peer.ok ? null : v1Peer.code, "protocol-unsupported");
+  assert.match(v1Peer.ok ? "" : v1Peer.message, /update both/);
 });
 
 test("first pairing never plans a deletion", () => {
@@ -485,18 +492,50 @@ test("the phone cannot write what the allowlist does not grant it", () => {
     false,
     "the phone may rename a saved search, not rewrite what it searches for",
   );
-  // Schema v18: a capture travels both ways, but a conversion is the
-  // desktop's answer. The phone creates and deletes captures and reads what
-  // became of one; it never writes the conversion triple that records it.
+  // Schema v18 / protocol v2: the phone is a standalone editor, so it may
+  // archive and convert a capture itself. `converted_id` is a local row id and
+  // never crosses the wire; a receiver records no dangling reference.
   assert.equal(writeAllowed("inbox_items", "create", "mobile").allowed, true);
   assert.equal(writeAllowed("inbox_items", "delete", "mobile").allowed, true);
-  for (const field of ["status", "converted_type", "converted_id"]) {
+  for (const field of ["status", "converted_type"]) {
     assert.equal(
       updateFieldsAllowed("inbox_items", [field], "mobile").allowed,
-      false,
-      `the phone never writes ${field} on a capture`,
+      true,
+      `the phone may write ${field} on a capture`,
     );
   }
+  assert.equal(
+    updateFieldsAllowed("inbox_items", ["converted_id"], "mobile").allowed,
+    false,
+    "the phone never sends a local row id on a capture",
+  );
+  // Protocol v2: the expanded standalone-editor matrix.
+  for (const [table, fields] of [
+    ["notes", ["title", "content", "pinned", "archived", "updated_at"]],
+    ["tasks", ["done", "due_date", "title", "repeat", "note"]],
+    ["shopping_lists", ["name"]],
+    ["shopping_items", ["done"]],
+    ["reminders", ["fired", "remind_at", "title", "repeat"]],
+    ["habit_logs", ["done", "skipped", "amount"]],
+  ] as const) {
+    for (const field of fields) {
+      assert.equal(
+        updateFieldsAllowed(table, [field], "mobile").allowed,
+        true,
+        `the phone may write ${field} on ${table}`,
+      );
+    }
+  }
+  // Fields no phone editor emits stay refused by name.
+  assert.equal(
+    updateFieldsAllowed("notes", ["ocr_text"], "mobile").allowed,
+    false,
+  );
+  assert.equal(updateFieldsAllowed("notes", ["tags"], "mobile").allowed, false);
+  assert.equal(
+    updateFieldsAllowed("shopping_items", ["sort_order"], "mobile").allowed,
+    false,
+  );
 });
 
 // ---------------------------------------------------------------------------

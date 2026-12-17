@@ -107,6 +107,16 @@ export const UNLOCKED_TABLES = [
 
 const OP_KINDS: readonly OpKind[] = ["create", "update", "toggle", "delete"];
 
+/**
+ * The local `inbox_items.converted_id` a receiver records when a conversion
+ * arrives without one. `converted_id` is a local row id and never crosses the
+ * wire (protocol v2 §2.3), so the receiver has no local target to name; the
+ * schema's CHECK still requires a converted row to carry an id, and 0 can
+ * never be a row id — the UI reads it as "converted, no local target" rather
+ * than showing a dangling reference.
+ */
+const NO_LOCAL_TARGET = 0;
+
 /** A field name an op may carry: lowercase, unquoted, never SQL. */
 const IDENTIFIER = /^[a-z][a-z0-9_]*$/;
 
@@ -1190,7 +1200,18 @@ async function composeOp(
   const delivered = parseFieldStamps(op);
   // A payload names its parents by uid, and a uid this batch has folded is a
   // loser: resolve it to the winner before anything is composed with it.
-  const fields = await resolveParentUids(aliases, table, parsePayload(op));
+  let fields = await resolveParentUids(aliases, table, parsePayload(op));
+  if (
+    table === "inbox_items" &&
+    op.op === "update" &&
+    fields.status === "converted" &&
+    typeof fields.converted_type === "string" &&
+    fields.converted_id === undefined
+  ) {
+    // Protocol v2: the conversion payload names no local row id. Store the
+    // marker instead of a phone's id, which would be dangling here.
+    fields = { ...fields, converted_id: NO_LOCAL_TARGET };
+  }
   const key = batchKey(table, op.entity_uid);
   const prior = overlay.get(key);
 

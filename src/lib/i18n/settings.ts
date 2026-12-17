@@ -79,7 +79,7 @@ export const enSettings = {
   "settings.keySaved":
     "Encryption key saved to {path}. Store it separately from backups.",
   "settings.pairTitle": "Pair a phone",
-  "settings.protocolBadge": "Protocol v1",
+  "settings.protocolBadge": "Protocol v2",
   "settings.signedReleases": "Signed releases",
   "settings.checkUpdates": "Check for updates",
   "settings.downloading": "Downloading…",

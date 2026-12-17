@@ -371,7 +371,7 @@ const BASE_LATIN = new Set([
   "kg",
   "k",
   "m",
-  "v1",
+  "v2",
   "aes-256-gcm",
   "pbkdf2-sha256",
   "key-derivation",

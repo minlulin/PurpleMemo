@@ -830,7 +830,7 @@ test("an expense conversion writes the entry and claims the capture in one batch
   assert.equal(count.n, 1);
 });
 
-test("the conversion's sync payload names the expense the batch created", async () => {
+test("the conversion's sync payload carries status and type, never a local row id", async () => {
   const driver = sqliteDriver();
   const repo = createInboxRepo(driver);
   driver.db
@@ -865,7 +865,11 @@ test("the conversion's sync payload names the expense the batch created", async 
   >;
   assert.equal(payload.status, "converted");
   assert.equal(payload.converted_type, "expense");
-  assert.equal(payload.converted_id, 1);
+  assert.equal(
+    "converted_id" in payload,
+    false,
+    "protocol v2: converted_id is a local row id and stays on this device",
+  );
 });
 
 function openRow(): InboxRow {

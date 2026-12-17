@@ -521,7 +521,9 @@ export default function InboxPage(p: InboxPageProps) {
                 <div className="row-main">
                   <p className="row-title inbox-body">{row.body}</p>
                   <span className="row-sub">
-                    {row.converted_type !== null && row.converted_id !== null
+                    {row.converted_type !== null &&
+                    row.converted_id !== null &&
+                    row.converted_id > 0
                       ? isTargetLive(live, row)
                         ? t("inbox.convertedTo", {
                             target: t(TARGET_LABELS[row.converted_type]),
@@ -693,6 +695,12 @@ export default function InboxPage(p: InboxPageProps) {
  * became.
  */
 function isTargetLive(live: Map<string, boolean>, row: InboxRow): boolean {
-  if (row.converted_type === null || row.converted_id === null) return false;
+  if (
+    row.converted_type === null ||
+    row.converted_id === null ||
+    row.converted_id <= 0
+  ) {
+    return false;
+  }
   return live.get(targetKey(row.converted_type, row.converted_id)) ?? false;
 }

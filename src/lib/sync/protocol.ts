@@ -1,4 +1,5 @@
-// Sync protocol v1 — docs/ANDROID_SYNC_PROTOCOL.md (Phase C Session 1).
+// Sync protocol v2 — docs/ANDROID_SYNC_PROTOCOL.md (Phase C Session 1;
+// v2 expands the mobile update matrix for the standalone phone editors).
 //
 // The protocol's *pure* rules: the 30-table allowlist and the write authority
 // each table grants, the clock-free version order that decides conflicts, the
@@ -15,7 +16,7 @@
 // cannot drift away from the document it implements.
 
 /** The only protocol version this build speaks (§8.2). */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /**
  * Bounds for a single batch (§8.3). Small enough that an interrupted batch is
@@ -159,31 +160,46 @@ export interface WriteVerdict {
 /**
  * The fields each two-way table allows the phone to update (§2.3).
  *
- * A table absent from this map has no mobile update at all: notes are
- * create/delete, a habit check-in is a `habit_logs` row, and a shopping list is
- * created or deleted rather than renamed from the phone.
+ * Protocol v2: the phone is a standalone editor (parity P1–P4), so the matrix
+ * opens exactly the fields a phone editor actually emits — no more. Each
+ * entry below names the phone surface that emits it:
  *
- * Two entries are wider than a single toggle flag, and both are settled
- * decisions rather than defaults:
+ *  - `notes`: the phone note editor saves `title` and `content` (with
+ *    `updated_at`), and pins or archives a note (`pinned`, `archived`).
+ *    `tags` and `collection_uid` stay closed: the phone has no tag or
+ *    collection control.
+ *  - `tasks`: the phone task editor saves `title`, `due_date`, `repeat` and
+ *    `note`; completing a repeating task rolls `due_date`; a toggle carries
+ *    `done`.
+ *  - `shopping_lists`: the phone renames a list (`name`).
+ *  - `shopping_items`: the phone toggles an item (`done`); it has no text
+ *    edit or reorder control, so `text` and `sort_order` stay closed.
+ *  - `reminders`: the phone editor saves `title`, `remind_at`, `repeat` (and
+ *    `remind_at` also re-arms a reminder); a settle writes `fired`/`remind_at`.
+ *    §13.1 still narrows every mobile reminder update to the creator's own row
+ *    (`reminderUpdateOwnedBy`), because the field list has no row context.
+ *  - `inbox_items`: the phone archives a capture (`status`) and converts it
+ *    (`status`, `converted_type`). `converted_id` is a local row id and stays
+ *    phone-local — the phone records it without an op field, and the desktop
+ *    never receives a dangling id.
+ *  - `habit_logs`: a measurable check-in corrects an existing day's `amount`
+ *    (`done`, `skipped`, `amount`).
+ *  - `mood_logs` / `medication_doses`: schema v24 health check-ins, unchanged
+ *    from v1.
+ *  - `saved_filters`: schema v19 (D1) rename, unchanged from v1.
  *
- *  - `tasks` carries `due_date` beside `done` because completing a repeating
- *    task rolls it (§2.1's note): the roll is the completion, and §2.1 records
- *    completion as an action both surfaces take. No other task field opens up.
- *  - `reminders` carries `fired` and `remind_at` - a settle and a re-arm -
- *    because §13.1 makes the creating device the one that arms and settles its
- *    own reminders. The field list cannot express "its own": this matrix has
- *    no row context, so it admits the settle fields and the per-row check
- *    (`reminderUpdateOwnedBy`) runs where the row is read during apply
- *    (`composeOp`). Every other mobile reminder update is still refused here.
- *
- * Schema v19 adds `saved_filters`, which is not a toggle either: D1 makes a
- * saved search two-way, so the phone may rename one (the name and its
- * timestamp; the query and bounds are set when the filter is created).
+ * Tables absent from this map have no mobile update at all: the phone creates
+ * and deletes them only (e.g. `collections`, `health_logs`), or appends rows
+ * (`water_logs`).
  */
 const MOBILE_TOGGLE_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
-  tasks: ["done", "due_date"],
+  notes: ["title", "content", "pinned", "archived", "updated_at"],
+  tasks: ["done", "due_date", "title", "repeat", "note"],
+  shopping_lists: ["name"],
   shopping_items: ["done"],
-  reminders: ["fired", "remind_at"],
+  reminders: ["fired", "remind_at", "title", "repeat"],
+  inbox_items: ["status", "converted_type"],
+  habit_logs: ["done", "skipped", "amount"],
   // Schema v24: a check-in is the phone's own record, so the phone may correct
   // the day it recorded (the scale values, the tag list and the journal flag).
   mood_logs: [

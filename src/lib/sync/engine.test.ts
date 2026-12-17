@@ -1685,7 +1685,7 @@ test("a phone completing a repeating task applies and the rolled due date conver
   assert.equal(rows[0]?.done, 0, "a repeating task stays open");
 });
 
-test("a phone task update carrying any other field is still refused", async () => {
+test("a phone task update carrying an unopened field is still refused", async () => {
   const pair = await openPair();
   const id = await createTasksRepo(pair.a.driver).createTask({
     title: "Desktop task",
@@ -1704,7 +1704,7 @@ test("a phone task update carrying any other field is still refused", async () =
     "tasks",
     task.uid,
     "update",
-    { title: "Phone title" },
+    { created_at: "2026-01-01" },
     5,
   );
   await assert.rejects(
@@ -1714,7 +1714,7 @@ test("a phone task update carrying any other field is still refused", async () =
         origin: "mobile",
         ops: [edit],
       }),
-    /cannot change title on tasks/,
+    /cannot change created_at on tasks/,
   );
   const [held] = await pair.a.driver.query<{ title: string }>(
     "SELECT title FROM tasks",

@@ -33,7 +33,13 @@ const TARGET_BUTTONS: { target: InboxTarget; label: MessageKey }[] = [
 ];
 
 function isTargetLive(live: Map<string, boolean>, row: InboxRow): boolean {
-  if (row.converted_type === null || row.converted_id === null) return false;
+  if (
+    row.converted_type === null ||
+    row.converted_id === null ||
+    row.converted_id <= 0
+  ) {
+    return false;
+  }
   return live.get(targetKey(row.converted_type, row.converted_id)) ?? false;
 }
 
@@ -243,7 +249,9 @@ export function InboxScreen() {
                 <li key={`converted-${row.id}`} className="mobile-card">
                   <p className="mobile-row-text">{row.body}</p>
                   <span className="mobile-card-meta">
-                    {row.converted_type !== null && row.converted_id !== null
+                    {row.converted_type !== null &&
+                    row.converted_id !== null &&
+                    row.converted_id > 0
                       ? isTargetLive(live, row)
                         ? t("inbox.convertedTo", {
                             target: t(TARGET_LABELS[row.converted_type]),

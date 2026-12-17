@@ -1,4 +1,4 @@
-# Purple Memo — Android sync protocol, version 1
+# Purple Memo — Android sync protocol, version 2
 
 **Status:** written, **awaiting MinLulin's approval** (Phase C Session 1,
 2026-11-08). Nothing in this document is implemented: Phase C Session 1
@@ -10,7 +10,7 @@ exists yet, and none was added in this session.
 **Authority.** This document, together with the F1/F3 findings of the Android
 design review (archived outside the repo; the fixes live in this document and
 in the code), is the contract every later Phase C session is measured against.
-It is versioned as a whole: protocol version `1`.
+It is versioned as a whole: protocol version `2`.
 
 ---
 
@@ -121,19 +121,19 @@ phone's authority only:
 
 | Module | Tables | Phone may |
 |---|---|---|
-| Notes | `collections`, `notes` | create, delete, view |
-| Tasks | `tasks`, `reminders` | create; toggle `tasks.done`; complete a repeating task (`done` + `due_date`); delete; reminders per §13.1 |
+| Notes | `collections`, `notes` | create, delete, view; edit a note (`title`, `content`, `pinned`, `archived`) |
+| Tasks | `tasks`, `reminders` | create; toggle `tasks.done`; complete a repeating task (`done` + `due_date`); edit `title`/`due_date`/`repeat`/`note`; delete; edit/settle its own reminders per §13.1 |
 | Budget | `income_entries`, `expense_entries`, `transfers` | **append** only — never edit or delete |
 | Budget | `wallets`, `income_categories`, `expense_categories` | read only (desktop-owned) |
 | Business | `shops` | create only — edits and deletes are desktop-only (F-3, 2026-11-16: a new shop walking in is the quick-capture case; the phone could add a job but had no shop to attach it to) |
 | Business | `jobs` | create only — payment fields are desktop-only |
 | Loans | `loans` | create only — repayments are desktop-only |
 | Habits | `habits` | read only |
-| Habits | `habit_logs` | create/delete (a check-in is a row) |
-| Shopping | `shopping_lists`, `shopping_items` | create, delete; toggle `shopping_items.done` |
+| Habits | `habit_logs` | create/delete; update a measurable day's `done`/`skipped`/`amount` |
+| Shopping | `shopping_lists`, `shopping_items` | lists: create, rename, delete; items: create, delete, toggle `shopping_items.done` |
 | Vault | `vault_items` | read only (one-way desktop→mobile) |
 | Water | `water_logs` | create, delete (a drink is a row, like a habit check-in) |
-| Capture | `inbox_items` | create, delete (a capture is a row); a conversion is the desktop's answer, so the phone never writes `status` or the target it records |
+| Capture | `inbox_items` | create, delete, archive, and convert (`status`, `converted_type`); `converted_id` stays local and never crosses the wire |
 | Search | `saved_filters` | create, rename, delete (a saved search is a small named query either device may keep) |
 | Budget | `schedules`, `schedule_drafts` | read only (desktop-owned: a standing bill drafts money the person approves on the desktop) |
 | Budget | `entry_rules`, `entry_splits` | read only (desktop-owned: a rule prefills the desktop's form, and a split is written whole with its entry) |
@@ -141,29 +141,38 @@ phone's authority only:
 | Health | `mood_logs` | create, edit the day's values, delete (a check-in is a row, and the phone is where a check-in happens) |
 | Health | `medications` | read only (desktop-owned: the medicine list is a definition this desktop keeps, like a habit or a standing bill) |
 | Health | `medication_doses` | create, and change `status`/`snoozed_to`/`snoozes` — answering a slot is the reminder action's job, and the reminder fires on the phone |
-| Health | `health_logs` | create, delete (a short note about the day's body) |
+| Health | `health_logs` | create, delete (a short note about the day's body); no phone update |
 
 `src/lib/sync/protocol.ts` encodes this table as data (`SYNC_TABLES`,
 `writeAllowed`, `updateFieldsAllowed`); the harness asserts the boundary.
 
-**Note (D-1, full-sweep fix wave 1).** Two mobile updates are wider than a
-toggle flag, and both are named here so the matrix and this table cannot drift
-apart again:
+**Note (D-1, full-sweep fix wave 1; expanded by protocol v2).** The phone is a
+standalone editor (parity P1–P4), so the mobile update matrix opens exactly the
+fields a phone editor emits, and no more:
 
-- **A repeating task's completion roll.** Completing a repeating task writes
-  `due_date` (and `done` for a one-off), from either surface — the roll *is* the
-  completion, and completion is an action both surfaces take. So a mobile-op
-  `update` on `tasks` may carry `done`, `due_date`, or both. No other task field
-  opens up.
-- **A reminder's settle and re-arm.** §13.1 makes the creating device the one
-  that arms and settles its own reminders, so a mobile-origin `update` on
-  `reminders` is allowed **iff** the row's `created_by_device_id` is the op's
-  `device_id`. A NULL creator never matches a mobile op (a NULL-creator row is
-  the receiving device's own legacy-local row); only a desktop-origin op may
-  update it. `updateFieldsAllowed` has no row context, so the matrix admits the
-  settle fields (`fired`, `remind_at`) and the per-row check runs where the row
-  is read during apply (`composeOp`); every other mobile reminder update is
+- **Notes.** The phone note editor saves `title` and `content` (with
+  `updated_at`), pins (`pinned`) and archives (`archived`). `tags` and
+  `collection_uid` stay closed: the phone has no tag or collection control.
+- **Tasks.** `tasks` carries `done`, `due_date`, `title`, `repeat` and `note`:
+  the editor saves the latter four, a repeating task's completion roll writes
+  `due_date`, and a toggle carries `done`.
+- **Shopping.** `shopping_lists` allows `name` (the phone renames a list).
+  `shopping_items` allows only `done`; the phone has no item text edit or
+  reorder control, so `text` and `sort_order` stay closed.
+- **Reminders.** The phone editor saves `title`, `remind_at` and `repeat`; a
+  settle or re-arm writes `fired` and `remind_at`. §13.1 still makes a
+  mobile-origin `update` on `reminders` legal **iff** the row's
+  `created_by_device_id` is the op's `device_id`. A NULL creator never matches a
+  mobile op (a NULL-creator row is the receiving device's own legacy-local row);
+  only a desktop-origin op may update it. `updateFieldsAllowed` has no row
+  context, so the matrix admits the fields and the per-row check runs where the
+  row is read during apply (`composeOp`); every other mobile reminder update is
   refused in the matrix.
+- **Habit logs.** A measurable check-in corrects an existing day's amount
+  through `done`, `skipped` and `amount`.
+- **Tables with no phone update.** `collections` and `health_logs` have no phone
+  update editor, so they stay absent from the matrix and the phone only creates
+  or deletes their rows.
 
 **The health module (schema v24).** Four tables, and the split follows where
 the action happens. `mood_logs` is two-way because a check-in is a one-tap row
@@ -180,12 +189,16 @@ aborts a peer's apply, and §4's merge has no way to fold one. A duplicated day
 created on two offline devices therefore reads as the newest row rather than
 wedging the exchange.
 
-**The capture inbox (schema v18).** `inbox_items` is two-way so a capture
-travels in both directions: a line captured on either device reaches the other,
-and archiving or deleting one there removes it here. The conversion is not a
-mobile write — `status`, `converted_type` and `converted_id` are the desktop's
-answer, and the matrix gives this table no mobile update at all, so a phone may
-create and delete a capture and read what became of it, never convert it.
+**The capture inbox (schema v18; protocol v2).** `inbox_items` is two-way so a
+capture travels in both directions: a line captured on either device reaches
+the other, and archiving or deleting one there removes it here. Archiving and
+converting are phone actions too: the matrix opens `status` and
+`converted_type`. `converted_id` is a local row id — it means nothing on the
+peer, and for a journal target it names a table that never syncs — so the
+phone records it in its own row without an op field, and the desktop never
+records a dangling reference. A receiver that gets a conversion with no local
+target stores 0 in `converted_id` (a row id is never 0), which the UI reads as
+"converted" without linking to a row.
 
 **Saved searches (schema v19).** `saved_filters` is two-way (D1, owner,
 2026-12-04): a search saved on either device appears on the other, and a
@@ -219,11 +232,21 @@ wire, no `db_execute` over LAN, and the receiving side validates the table, the
 op kind, the field set and the payload shape **before** any effect (§7.1). A
 `toggle` names the single field it flips; it is not a general update.
 
-The mobile field matrix is `tasks: {done, due_date}` (the completion roll,
-§2.1's note), `shopping_items: {done}`, and `reminders: {fired, remind_at}` —
-the last narrowed per row by §13.1 (only the creator's own reminder). Everything
-else a phone's `update` names is refused by name (§7.7); `inbox_items` is absent
-from the matrix on purpose (§2.1), so a capture has no mobile update either.
+The mobile field matrix is:
+
+- `notes`: `{title, content, pinned, archived, updated_at}`
+- `tasks`: `{done, due_date, title, repeat, note}`
+- `shopping_lists`: `{name}`
+- `shopping_items`: `{done}`
+- `reminders`: `{fired, remind_at, title, repeat}` — narrowed per row by §13.1
+  (only the creator's own reminder)
+- `inbox_items`: `{status, converted_type}` — never `converted_id`
+- `habit_logs`: `{done, skipped, amount}`
+- `mood_logs`: `{mood, energy, sleep_hours, activities, show_in_journal, updated_at}`
+- `medication_doses`: `{status, snoozed_to, snoozes, updated_at}`
+- `saved_filters`: `{name, updated_at}`
+
+Everything else a phone's `update` names is refused by name (§7.7).
 
 #### §2.4 Which peer's data is authoritative
 
@@ -1356,6 +1379,7 @@ protocol bug even when the tests happen to pass.
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-11-08 | First version. Supersedes `ANDROID_DESIGN.md` §5's `updated_at` + watermark scheme (F1). Written in Phase C Session 1; awaiting approval. |
+| 2 | 2026-12-17 | Mobile Parity Fix Wave, Session 1: the phone is a standalone editor. The mobile update matrix opens the fields phone editors actually emit on `notes`, `tasks`, `shopping_lists`, `shopping_items`, `reminders`, `inbox_items` (archive/convert) and `habit_logs`; `converted_id` is local and never crosses the wire. §2.1/§2.3 updated. |
 
 #### §15.2 When to bump
 

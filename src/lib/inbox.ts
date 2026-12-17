@@ -164,15 +164,15 @@ function claimStatement(
 /**
  * The capture's own update, recorded for sync in the same batch.
  *
- * Its payload names the target by a subselect: the converted row's id exists
- * only after the insert above it in this batch, and the peer's CHECK requires
- * a converted row to name its id. Guarded on `status = 'open'`, exactly like
- * the write, so a lost race records nothing.
+ * Protocol v2: the payload carries only `status` and `converted_type`.
+ * `converted_id` is a local row id — it means nothing on the peer (and for a
+ * journal target it names a table that never syncs), so the local claim above
+ * records it without it ever travelling. Guarded on `status = 'open'`, exactly
+ * like the write, so a lost race records nothing.
  */
 function inboxConvertedStatements(
   inboxUid: string | null,
   target: InboxTarget,
-  ref: TargetRef,
   id: number,
 ): BatchStatement[] {
   if (inboxUid === null) return [];
@@ -181,8 +181,8 @@ function inboxConvertedStatements(
       table: "inbox_items",
       uid: inboxUid,
       kind: "update",
-      payloadSql: `json_object('status', 'converted', 'converted_type', ?, 'converted_id', ${ref.sql})`,
-      payloadParams: [target, ...ref.params],
+      payloadSql: `json_object('status', 'converted', 'converted_type', ?)`,
+      payloadParams: [target],
     },
     undefined,
     { sql: OPEN_CLAIM, params: [id] },
@@ -241,7 +241,7 @@ export function convertStatements(
         undefined,
         { sql: OPEN_CLAIM, params: [id] },
       ),
-      ...inboxConvertedStatements(inboxUid, "note", ref, id),
+      ...inboxConvertedStatements(inboxUid, "note", id),
       claimStatement("note", ref, id),
     ];
   }
@@ -273,7 +273,7 @@ export function convertStatements(
         undefined,
         { sql: OPEN_CLAIM, params: [id] },
       ),
-      ...inboxConvertedStatements(inboxUid, "task", ref, id),
+      ...inboxConvertedStatements(inboxUid, "task", id),
       claimStatement("task", ref, id),
     ];
   }
@@ -296,7 +296,7 @@ export function convertStatements(
                 updated_at = excluded.updated_at`,
         params: [entryDate, body, today, today, id, JOURNAL_BLOCK_SEPARATOR],
       },
-      ...inboxConvertedStatements(inboxUid, "journal", ref, id),
+      ...inboxConvertedStatements(inboxUid, "journal", id),
       claimStatement("journal", ref, id),
     ];
   }
@@ -342,7 +342,7 @@ export function convertStatements(
         undefined,
         { sql: OPEN_CLAIM, params: [id] },
       ),
-      ...inboxConvertedStatements(inboxUid, "expense", ref, id),
+      ...inboxConvertedStatements(inboxUid, "expense", id),
       claimStatement("expense", ref, id),
     ];
   }
