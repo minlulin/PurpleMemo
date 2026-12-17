@@ -1,7 +1,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { DataDriver } from "../data/driver.ts";
-import { isMobileSearchType, mobileSearch } from "./mobileSearch.ts";
+import {
+  isMobileSearchType,
+  MOBILE_SEARCH_TYPES,
+  mobileSearch,
+} from "./mobileSearch.ts";
 
 /** A driver that records every statement and answers "no rows". */
 function recordingDriver(): DataDriver & { statements: string[] } {
@@ -46,7 +50,7 @@ function recordingDriver(): DataDriver & { statements: string[] } {
   return driver;
 }
 
-test("mobileSearch: queries notes and tasks only, never an excluded module", async () => {
+test("mobileSearch: queries notes, tasks, jobs, loans and shopping items only", async () => {
   const driver = recordingDriver();
   const groups = await mobileSearch(driver, "market");
 
@@ -54,19 +58,25 @@ test("mobileSearch: queries notes and tasks only, never an excluded module", asy
     assert.ok(isMobileSearchType(group.type), `${group.type} is not mobile`);
   }
   const sql = driver.statements.join("\n");
-  // Both allowlisted entities were queried, so the assertion below is not
+  // Every allowlisted entity was queried, so the assertions below are not
   // passing merely because nothing ran.
-  assert.ok(sql.includes("FROM notes"), "notes are searched");
-  assert.ok(sql.includes("FROM tasks"), "tasks are searched");
+  for (const included of [
+    "FROM notes",
+    "FROM tasks",
+    "FROM jobs",
+    "FROM loans",
+    "FROM shopping_items",
+  ]) {
+    assert.ok(sql.includes(included), `${included} is searched on the phone`);
+  }
   for (const excluded of [
     "journal_entries",
     "contacts",
     "memories",
     "photos",
-    "loans",
-    "jobs",
     "payables",
-    "shopping_items",
+    "vault_items",
+    "settings",
   ]) {
     assert.ok(
       !sql.includes(excluded),
@@ -77,7 +87,9 @@ test("mobileSearch: queries notes and tasks only, never an excluded module", asy
 
 test("mobileSearch: the caller cannot widen the allowlist", async () => {
   const driver = recordingDriver();
-  await mobileSearch(driver, "market", { types: ["journal", "contact"] });
+  await mobileSearch(driver, "market", {
+    types: ["journal", "contact", "memory", "payable", "vault_item"],
+  });
   assert.deepEqual(
     driver.statements,
     [],
@@ -93,18 +105,32 @@ test("mobileSearch: a caller may narrow the allowlist to one mobile type", async
   assert.ok(!sql.includes("FROM tasks"), "tasks were not asked for");
 });
 
-test("isMobileSearchType: only the allowlisted entities pass", () => {
-  assert.equal(isMobileSearchType("note"), true);
-  assert.equal(isMobileSearchType("task"), true);
+test("isMobileSearchType: the widened allowlist includes jobs, loans and shopping items", () => {
+  for (const type of ["note", "task", "job", "loan", "shopping_item"]) {
+    assert.equal(isMobileSearchType(type), true, `${type} is searchable`);
+  }
   for (const type of [
     "journal",
     "contact",
     "memory",
-    "job",
-    "loan",
     "payable",
-    "shopping_item",
+    "vault",
+    "vault_item",
   ]) {
-    assert.equal(isMobileSearchType(type), false, `${type} is desktop-only`);
+    assert.equal(isMobileSearchType(type), false, `${type} is not mobile`);
+  }
+});
+
+test("the mobile allowlist never includes contacts, journal, memories or the vault", () => {
+  const allow = MOBILE_SEARCH_TYPES as readonly string[];
+  for (const type of [
+    "contact",
+    "journal",
+    "memory",
+    "vault",
+    "vault_item",
+    "payable",
+  ]) {
+    assert.equal(allow.includes(type), false, `${type} stays off the phone`);
   }
 });

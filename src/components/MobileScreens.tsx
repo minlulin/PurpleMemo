@@ -9,9 +9,6 @@
 // `addItem` do that, so a record typed on the phone is as sync-ready as one
 // typed on the desktop.
 //
-// Mobile is view + add + mark-done toggles only (design, interaction model):
-// a screen can create a record and flip exactly the one boolean the design
-// allows. No other edit exists there on purpose.
 
 export { BudgetScreen, EntryCompose } from "./mobile/budget.tsx";
 export { BusinessScreen, JobCompose, ShopCompose } from "./mobile/business.tsx";
@@ -26,5 +23,6 @@ export { MobileSearch } from "./mobile/search.tsx";
 export { SettingsScreen } from "./mobile/settings.tsx";
 export { ShoppingItemCompose, ShoppingScreen } from "./mobile/shopping.tsx";
 export { TaskCompose, TasksScreen } from "./mobile/tasks.tsx";
+export { TrashScreen } from "./mobile/trash.tsx";
 export { VaultScreen } from "./mobile/vault.tsx";
 export { WaterSetupScreen } from "./mobile/water.tsx";

@@ -6,6 +6,7 @@
 // gesture, the visual-viewport inset for the keyboard, and the markup.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SearchResult } from "../lib/globalSearch.ts";
 import {
   backgroundAwayMs,
   composeActionFor,
@@ -43,6 +44,7 @@ import {
   IconSettings,
   IconShopping,
   IconTasks,
+  IconTrash,
   IconVault,
 } from "./icons.tsx";
 import {
@@ -65,6 +67,7 @@ import {
   ShoppingScreen,
   TaskCompose,
   TasksScreen,
+  TrashScreen,
   VaultScreen,
   WaterSetupScreen,
 } from "./MobileScreens.tsx";
@@ -85,6 +88,7 @@ const SECTION_ICONS: Partial<Record<PageKey, typeof IconDashboard>> = {
   habits: IconHabits,
   health: IconHabits,
   vault: IconVault,
+  trash: IconTrash,
   settings: IconSettings,
 };
 
@@ -153,6 +157,30 @@ export function MobileShell({
   const goBack = useCallback(() => {
     history.back();
   }, []);
+
+  // Tapping a search result opens the phone screen for its type; a note opens
+  // in the reader. Vault, contacts, journal and memories never reach search.
+  const openSearchResult = useCallback(
+    (result: SearchResult) => {
+      if (result.id === null) return;
+      if (result.type === "note") {
+        go(routeForNote(result.id));
+        return;
+      }
+      const page: PageKey | null =
+        result.type === "task"
+          ? "tasks"
+          : result.type === "job"
+            ? "business"
+            : result.type === "loan"
+              ? "loans"
+              : result.type === "shopping_item"
+                ? "shopping"
+                : null;
+      if (page !== null) go(routeForPage(page));
+    },
+    [go],
+  );
 
   // Screen transition (Phase 3): a 200 ms push/pop, the length Material 3
   // gives a screen change. The element is animated where it stands, so nothing
@@ -284,6 +312,7 @@ export function MobileShell({
           <NoteReaderScreen
             noteId={route.noteId}
             onOpenNote={(id) => go(routeForNote(id))}
+            onDeleted={goBack}
           />
         ) : composeAction !== null ? (
           <ComposeBody
@@ -296,6 +325,7 @@ export function MobileShell({
             page={route.page}
             onCompose={(id) => go(routeForCompose(id))}
             onOpenNote={(id) => go(routeForNote(id))}
+            onOpenResult={openSearchResult}
             onOpenWater={() => go(routeForPage("water"))}
             onResetFinished={onResetFinished}
             onSecurityChanged={onSecurityChanged}
@@ -307,6 +337,7 @@ export function MobileShell({
             page={route.tab}
             onCompose={(id) => go(routeForCompose(id))}
             onOpenNote={(id) => go(routeForNote(id))}
+            onOpenResult={openSearchResult}
             onOpenWater={() => go(routeForPage("water"))}
             onResetFinished={onResetFinished}
             onSecurityChanged={onSecurityChanged}
@@ -434,6 +465,7 @@ function SectionBody({
   page,
   onCompose,
   onOpenNote,
+  onOpenResult,
   onOpenWater,
   onResetFinished,
   onSecurityChanged,
@@ -441,6 +473,8 @@ function SectionBody({
   page: PageKey;
   onCompose: (id: FabActionId) => void;
   onOpenNote: (id: number) => void;
+  /** A search result opens its mobile screen. */
+  onOpenResult: (result: SearchResult) => void;
   /**
    * The phone's own water setup page. Settings opens it from its Water entry,
    * and the Dashboard card's setup invitation opens it when no goal is set —
@@ -455,7 +489,12 @@ function SectionBody({
   const t = useT();
   const label = t(sectionLabel(page));
   if (page === "notes")
-    return <NotesScreen onCompose={() => onCompose("note")} />;
+    return (
+      <NotesScreen
+        onCompose={() => onCompose("note")}
+        onOpenNote={onOpenNote}
+      />
+    );
   if (page === "tasks")
     return <TasksScreen onCompose={() => onCompose("task")} />;
   if (page === "shopping") {
@@ -479,9 +518,14 @@ function SectionBody({
     );
   if (page === "dashboard")
     return (
-      <DashboardScreen onOpenNote={onOpenNote} onOpenWater={onOpenWater} />
+      <DashboardScreen
+        onOpenNote={onOpenNote}
+        onOpenWater={onOpenWater}
+        onOpenResult={onOpenResult}
+      />
     );
   if (page === "water") return <WaterSetupScreen />;
+  if (page === "trash") return <TrashScreen />;
   return (
     <section className="mobile-page">
       <p className="mobile-section-kicker">{label}</p>

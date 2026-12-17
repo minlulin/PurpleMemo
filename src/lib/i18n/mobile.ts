@@ -35,10 +35,10 @@ export const enMobile = {
   "mobile.shoppingItemLabel": "Item",
   "mobile.shoppingItemPlaceholder": "e.g. Milk",
   "mobile.searchLabel": "Search",
-  "mobile.searchPlaceholder": "Search notes and tasks…",
+  "mobile.searchPlaceholder": "Search notes, tasks, jobs, loans, shopping…",
   "mobile.searchHint":
-    "The phone searches notes and tasks only. To narrow it, add tag:home, before:2026-12-31, after:tomorrow, has:photo, is:overdue, or type:task.",
-  "mobile.searchNoResults": "Nothing found in notes or tasks.",
+    "The phone searches notes, tasks, jobs, loans and shopping items. To narrow it, add tag:home, before:2026-12-31, after:tomorrow, has:photo, is:overdue, or type:task.",
+  "mobile.searchNoResults": "Nothing found.",
   "mobile.searchResultsAria": "Search results",
 
   "mobile.dashboard.recordedBalance": "Recorded balance",
@@ -337,4 +337,25 @@ export const enMobile = {
   "mobile.reset.erase": "Erase everything",
   "mobile.reset.running":
     "Erasing this phone — the database is being closed and everything is being deleted. Do not close the app.",
+
+  "mobile.note.saveFailed": "Could not save the note. Try again.",
+  "mobile.note.deleteFailed": "Could not delete the note. Try again.",
+  "mobile.note.flagFailed": "Could not change the note. Try again.",
+  "mobile.tasks.editTitle": "Edit task",
+  "mobile.tasks.saveFailed": "Could not save the task. Try again.",
+  "mobile.tasks.deleteFailed": "Could not delete the task. Try again.",
+  "mobile.shopping.renameFailed": "Could not save that change. Try again.",
+  "mobile.health.deleteEntryWhat": "health entry",
+  "mobile.health.deleteFailed": "Could not delete that entry. Try again.",
+  "mobile.health.medsSyncNote":
+    "Medicine edits on this phone do not sync to a desktop.",
+  "mobile.health.medsSyncHint":
+    "Medicine changes made on this phone stay on this phone. If this phone pairs with a desktop later, the first pairing adds the phone's medicines to the desktop as new records. After that, medicine changes stay on this phone and do not reach the desktop.",
+  "mobile.reminders.editTitle": "Edit reminder",
+  "mobile.reminders.saveFailed": "Could not save the reminder.",
+  "mobile.reminders.deleteFailed": "Could not delete the reminder.",
+  "mobile.trash.deviceOnly":
+    "This Trash shows only items deleted on this phone.",
+  "mobile.trash.cannotUndo": "Permanent delete cannot be undone.",
+  "mobile.trash.failed": "Could not change that item. Try again.",
 } as const;

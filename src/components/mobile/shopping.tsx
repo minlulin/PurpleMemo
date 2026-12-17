@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { shoppingRepo } from "../../data/app.ts";
+import type { MessageKey } from "../../lib/i18n.ts";
 import type { ShoppingItemRow, ShoppingListRow } from "../../lib/types.ts";
+import { ConfirmButton } from "../ConfirmButton.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
@@ -16,6 +18,9 @@ export function ShoppingScreen({ onCompose }: { onCompose: () => void }) {
   const [creating, setCreating] = useState(false);
   const [items, setItems] = useState<ShoppingItemRow[]>([]);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [renameText, setRenameText] = useState("");
+  const [actionError, setActionError] = useState<MessageKey | null>(null);
 
   const all = lists ?? [];
   const selected = all.find((list) => list.id === selectedId) ?? all[0];
@@ -41,12 +46,62 @@ export function ShoppingScreen({ onCompose }: { onCompose: () => void }) {
     };
   }, [selected]);
 
-  const toggleItem = async (item: ShoppingItemRow) => {
+  const refreshItems = useCallback(async (listId: number) => {
+    const rows = await shoppingRepo.listItems(listId);
+    setItems(rows);
+  }, []);
+
+  const runItem = async (item: ShoppingItemRow, work: () => Promise<void>) => {
+    if (busyId !== null) return;
     setBusyId(item.id);
+    setActionError(null);
     try {
-      await shoppingRepo.toggleItem(item.id, item.done === 0);
-      const rows = await shoppingRepo.listItems(item.list_id);
-      setItems(rows);
+      await work();
+      await refreshItems(item.list_id);
+    } catch {
+      setActionError("mobile.shopping.renameFailed");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const toggleItem = (item: ShoppingItemRow) =>
+    runItem(item, () => shoppingRepo.toggleItem(item.id, item.done === 0));
+
+  const deleteItem = (item: ShoppingItemRow) =>
+    runItem(item, () => shoppingRepo.deleteItem(item.id));
+
+  const renameList = async () => {
+    if (selected === undefined || busyId !== null) return;
+    const name = renameText.trim();
+    if (name === "") return;
+    setBusyId(selected.id);
+    setActionError(null);
+    try {
+      await shoppingRepo.renameList(selected.id, name);
+      setRenaming(false);
+      reload();
+    } catch {
+      setActionError("mobile.shopping.renameFailed");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deleteList = async () => {
+    if (selected === undefined || busyId !== null) return;
+    const id = selected.id;
+    setBusyId(id);
+    setActionError(null);
+    try {
+      await shoppingRepo.deleteList(id);
+      setRenaming(false);
+      setItems([]);
+      const remaining = await shoppingRepo.listLists();
+      setSelectedId(remaining[0]?.id ?? null);
+      reload();
+    } catch {
+      setActionError("mobile.shopping.renameFailed");
     } finally {
       setBusyId(null);
     }
@@ -80,6 +135,11 @@ export function ShoppingScreen({ onCompose }: { onCompose: () => void }) {
         </button>
       </div>
       <LoadMessage failed={failed} />
+      {actionError !== null ? (
+        <p className="mobile-error" role="alert">
+          {t(actionError)}
+        </p>
+      ) : null}
       {all.length === 0 ? (
         <EmptyState>{t("mobile.shoppingNoLists")}</EmptyState>
       ) : (
@@ -128,9 +188,80 @@ export function ShoppingScreen({ onCompose }: { onCompose: () => void }) {
               />
               <span className="mobile-row-text">{item.text}</span>
             </label>
+            <div className="row-actions">
+              <ConfirmButton
+                className="btn btn-ghost"
+                what={t("shopping.deleteItemWhat")}
+                disabled={busyId !== null}
+                onConfirm={() => deleteItem(item)}
+              >
+                {t("common.delete")}
+              </ConfirmButton>
+            </div>
           </li>
         ))}
       </ul>
+      {selected !== undefined ? (
+        <div className="mobile-quick">
+          {renaming ? (
+            <form
+              className="mobile-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void renameList();
+              }}
+            >
+              <input
+                className="input"
+                type="text"
+                value={renameText}
+                aria-label={t("shopping.listNameAria")}
+                onChange={(event) => setRenameText(event.currentTarget.value)}
+              />
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busyId !== null}
+                  onClick={() => setRenaming(false)}
+                >
+                  {t("common.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={busyId !== null || renameText.trim() === ""}
+                >
+                  {t("common.save")}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="row-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busyId !== null}
+                onClick={() => {
+                  setRenameText(selected.name);
+                  setActionError(null);
+                  setRenaming(true);
+                }}
+              >
+                {t("shopping.rename")}
+              </button>
+              <ConfirmButton
+                className="btn btn-ghost"
+                what={t("shopping.deleteListWhat", { name: selected.name })}
+                disabled={busyId !== null}
+                onConfirm={deleteList}
+              >
+                {t("common.delete")}
+              </ConfirmButton>
+            </div>
+          )}
+        </div>
+      ) : null}
       <form
         className="mobile-actions"
         onSubmit={(event) => {

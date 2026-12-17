@@ -45,17 +45,19 @@ test("More holds the remaining sections and nothing desktop-only", () => {
       "habits",
       "health",
       "vault",
+      "trash",
       "settings",
     ],
   );
 });
 
-test("the mobile surface is the agreed sections plus the water setup page", () => {
-  // 10 modules + Dashboard + Settings, and the phone-only water setup page
-  // (water settings never sync, so this installation needs its own surface).
-  assert.equal(MOBILE_SECTIONS.length, 13);
+test("the mobile surface is the agreed sections plus water and trash", () => {
+  // 10 modules + Dashboard + Settings, the phone-only water setup page
+  // (water settings never sync), and Trash (the phone's own restore path).
+  assert.equal(MOBILE_SECTIONS.length, 14);
   assert.ok(MOBILE_SECTIONS.includes("water"));
   assert.ok(MOBILE_SECTIONS.includes("health"));
+  assert.ok(MOBILE_SECTIONS.includes("trash"));
   for (const excluded of [
     "gallery",
     "contacts",
@@ -63,7 +65,6 @@ test("the mobile surface is the agreed sections plus the water setup page", () =
     "memories",
     "inbox",
     "exports",
-    "trash",
   ]) {
     assert.ok(
       !MOBILE_SECTIONS.includes(excluded as never),

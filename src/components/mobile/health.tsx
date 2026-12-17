@@ -18,6 +18,7 @@ import {
 } from "../../lib/health.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
 import type { HealthLogRow } from "../../lib/types.ts";
+import { ConfirmButton } from "../ConfirmButton.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { HealthCheckinCard } from "../HealthCheckinCard.tsx";
 import { HealthHeatmap } from "../HealthHeatmap.tsx";
@@ -66,6 +67,7 @@ export function HealthScreen() {
   const [weight, setWeight] = useState("");
   const [busy, setBusy] = useState(false);
   const [writeFailed, setWriteFailed] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
 
   const addEntry = async () => {
     if (busy) return;
@@ -83,6 +85,20 @@ export function HealthScreen() {
       reload();
     } catch {
       setWriteFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeEntry = async (uid: string) => {
+    if (busy) return;
+    setBusy(true);
+    setDeleteFailed(false);
+    try {
+      await healthRepo.removeHealthEntry(uid);
+      reload();
+    } catch {
+      setDeleteFailed(true);
     } finally {
       setBusy(false);
     }
@@ -106,6 +122,11 @@ export function HealthScreen() {
     <section className="mobile-page">
       <p className="mobile-section-kicker">{t("nav.health")}</p>
       <LoadMessage failed={failed || writeFailed} />
+      {deleteFailed ? (
+        <p className="mobile-error" role="alert">
+          {t("mobile.health.deleteFailed")}
+        </p>
+      ) : null}
 
       <div className="mobile-quick">
         <HealthCheckinCard date={today} compact onChanged={reload} />
@@ -142,6 +163,10 @@ export function HealthScreen() {
         </div>
       ) : null}
 
+      <div className="mobile-section-head">
+        <p className="mobile-note">{t("mobile.health.medsSyncNote")}</p>
+        <HelpTip text={t("mobile.health.medsSyncHint")} />
+      </div>
       <MedicinesCard date={today} compact onChanged={reload} />
 
       <div className="mobile-quick">
@@ -205,15 +230,27 @@ export function HealthScreen() {
         ) : null}
         <ul className="mobile-list">
           {entries.map((entry) => (
-            <li key={entry.uid} className="mobile-row">
-              <span className="mobile-row-text">
-                {t(`health.kind.${entry.kind}` as MessageKey)}
-                <span className="mobile-row-meta">
-                  {entry.kind === "weight" && entry.value !== null
-                    ? `${entry.value} ${t("health.weightKg")}`
-                    : entry.note}
+            <li key={entry.uid}>
+              <span className="mobile-row">
+                <span className="mobile-row-text">
+                  {t(`health.kind.${entry.kind}` as MessageKey)}
+                  <span className="mobile-row-meta">
+                    {entry.kind === "weight" && entry.value !== null
+                      ? `${entry.value} ${t("health.weightKg")}`
+                      : entry.note}
+                  </span>
                 </span>
               </span>
+              <div className="row-actions">
+                <ConfirmButton
+                  className="btn btn-ghost"
+                  what={t("mobile.health.deleteEntryWhat")}
+                  disabled={busy}
+                  onConfirm={() => removeEntry(entry.uid)}
+                >
+                  {t("common.delete")}
+                </ConfirmButton>
+              </div>
             </li>
           ))}
         </ul>

@@ -19,10 +19,17 @@ import {
 /**
  * The only entities the phone may search.
  *
- * Phase A ships Notes and Tasks; Shopping joins when its search surface does.
- * Everything else — including the excluded modules — stays on the desktop.
+ * Notes, Tasks, Jobs, Loans and Shopping items — the desktop entities that
+ * have a mobile screen to open. Contacts, journal and memories stay excluded
+ * because the phone has no surface for them; the vault is never searchable.
  */
-export const MOBILE_SEARCH_TYPES = ["note", "task"] as const;
+export const MOBILE_SEARCH_TYPES = [
+  "note",
+  "task",
+  "job",
+  "loan",
+  "shopping_item",
+] as const;
 
 /** True when a result type may be shown on the phone. */
 export function isMobileSearchType(

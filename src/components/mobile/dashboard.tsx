@@ -18,6 +18,7 @@ import {
 import { dayMoneyTotals, onThisDay } from "../../lib/dashboard.ts";
 import { localISODateTime, todayLocal } from "../../lib/dates.ts";
 import { formatDate, formatLongDate } from "../../lib/format.ts";
+import type { SearchResult } from "../../lib/globalSearch.ts";
 import { recordedBalanceCents } from "../../lib/mobileBudget.ts";
 import { pinnedNotes, urgentTasks } from "../../lib/mobileDashboard.ts";
 import { formatMMK } from "../../lib/money.ts";
@@ -37,8 +38,11 @@ import { MobileSearch } from "./search.tsx";
 export function DashboardScreen({
   onOpenNote,
   onOpenWater,
+  onOpenResult,
 }: {
   onOpenNote: (id: number) => void;
+  /** A search result was tapped: open the phone screen it belongs to. */
+  onOpenResult: (result: SearchResult) => void;
   /**
    * Where the water card's no-goal invitation leads: the phone's own setup
    * page, because water settings never sync and the desktop's goal cannot
@@ -531,7 +535,7 @@ export function DashboardScreen({
           </p>
         ) : null}
       </div>
-      <MobileSearch />
+      <MobileSearch onOpenResult={onOpenResult} />
     </section>
   );
 }

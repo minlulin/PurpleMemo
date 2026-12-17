@@ -4,8 +4,11 @@ import { useCallback, useState } from "react";
 import { tasksRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import { formatDate } from "../../lib/format.ts";
+import type { MessageKey } from "../../lib/i18n.ts";
 import { quickAddReminderAt } from "../../lib/quickAdd.ts";
 import type { TaskRow } from "../../lib/types.ts";
+import { ConfirmButton } from "../ConfirmButton.tsx";
+import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
 import { useToast } from "../Toast.tsx";
@@ -13,18 +16,67 @@ import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 import { RemindersPanel } from "./reminders.tsx";
 
+type Repeat = TaskRow["repeat"];
+
+const REPEAT_LABEL_KEYS: Record<Repeat, MessageKey> = {
+  none: "tasks.repeat.none",
+  daily: "tasks.repeat.daily",
+  weekly: "tasks.repeat.weekly",
+  monthly: "tasks.repeat.monthly",
+};
+
+const REPEATS: readonly Repeat[] = ["none", "daily", "weekly", "monthly"];
+
 export function TasksScreen({ onCompose }: { onCompose: () => void }) {
   const t = useT();
   const locale = useLocale();
   const load = useCallback(() => tasksRepo.listTasks(true), []);
   const { data, failed, reload } = useLoad(load);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<TaskRow | null>(null);
+  const [actionError, setActionError] = useState<MessageKey | null>(null);
 
-  const toggle = async (task: TaskRow) => {
+  // Completing goes through `completeTask`, the function the desktop Tasks
+  // page and the Dashboard already share: a repeating task rolls its due date
+  // forward and stays open, and a one-off is closed. Reopening keeps the
+  // desktop's `toggleTask(id, false)`.
+  const complete = async (task: TaskRow) => {
+    if (busyId !== null) return;
     setBusyId(task.id);
+    setActionError(null);
     try {
-      await tasksRepo.toggleTask(task.id, task.done === 0);
+      await tasksRepo.completeTask(task.id, todayLocal());
       reload();
+    } catch {
+      setActionError("mobile.tasks.saveFailed");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const reopen = async (task: TaskRow) => {
+    if (busyId !== null) return;
+    setBusyId(task.id);
+    setActionError(null);
+    try {
+      await tasksRepo.toggleTask(task.id, false);
+      reload();
+    } catch {
+      setActionError("mobile.tasks.saveFailed");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const remove = async (id: number) => {
+    if (busyId !== null) return;
+    setBusyId(id);
+    setActionError(null);
+    try {
+      await tasksRepo.deleteTask(id);
+      reload();
+    } catch {
+      setActionError("mobile.tasks.deleteFailed");
     } finally {
       setBusyId(null);
     }
@@ -43,6 +95,11 @@ export function TasksScreen({ onCompose }: { onCompose: () => void }) {
         </button>
       </div>
       <LoadMessage failed={failed} />
+      {actionError !== null ? (
+        <p className="mobile-error" role="alert">
+          {t(actionError)}
+        </p>
+      ) : null}
       {data !== null && open.length === 0 ? (
         <EmptyState>{t("tasks.empty")}</EmptyState>
       ) : null}
@@ -55,7 +112,7 @@ export function TasksScreen({ onCompose }: { onCompose: () => void }) {
                 checked={false}
                 disabled={busyId === task.id}
                 aria-label={t("mobile.markDoneOf", { title: task.title })}
-                onChange={() => void toggle(task)}
+                onChange={() => void complete(task)}
               />
               <span className="mobile-row-text">
                 {task.title}
@@ -68,8 +125,34 @@ export function TasksScreen({ onCompose }: { onCompose: () => void }) {
                         })}
                   </span>
                 ) : null}
+                {task.repeat !== "none" ? (
+                  <span className="mobile-row-meta">
+                    {t(REPEAT_LABEL_KEYS[task.repeat])}
+                  </span>
+                ) : null}
+                {task.note !== "" ? (
+                  <span className="mobile-row-meta">{task.note}</span>
+                ) : null}
               </span>
             </label>
+            <div className="row-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busyId !== null}
+                onClick={() => setEditing(task)}
+              >
+                {t("common.edit")}
+              </button>
+              <ConfirmButton
+                className="btn btn-ghost"
+                what={t("tasks.deleteWhat")}
+                disabled={busyId !== null}
+                onConfirm={() => remove(task.id)}
+              >
+                {t("common.moveToTrash")}
+              </ConfirmButton>
+            </div>
           </li>
         ))}
       </ul>
@@ -87,17 +170,159 @@ export function TasksScreen({ onCompose }: { onCompose: () => void }) {
                     aria-label={t("mobile.markNotDoneOf", {
                       title: task.title,
                     })}
-                    onChange={() => void toggle(task)}
+                    onChange={() => void reopen(task)}
                   />
                   <span className="mobile-row-text">{task.title}</span>
                 </label>
+                <div className="row-actions">
+                  <ConfirmButton
+                    className="btn btn-ghost"
+                    what={t("tasks.deleteWhat")}
+                    disabled={busyId !== null}
+                    onConfirm={() => remove(task.id)}
+                  >
+                    {t("common.moveToTrash")}
+                  </ConfirmButton>
+                </div>
               </li>
             ))}
           </ul>
         </>
       ) : null}
+      {editing !== null ? (
+        <TaskEditDialog
+          task={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
+      ) : null}
       <RemindersPanel />
     </section>
+  );
+}
+
+/** Edit a task's title, due date, repeat and note through `updateTask`. */
+function TaskEditDialog({
+  task,
+  onClose,
+  onSaved,
+}: {
+  task: TaskRow;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useT();
+  const [title, setTitle] = useState(task.title);
+  const [dueDate, setDueDate] = useState(task.due_date ?? "");
+  const [repeat, setRepeat] = useState<Repeat>(task.repeat);
+  const [note, setNote] = useState(task.note);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const save = async () => {
+    const trimmed = title.trim();
+    if (trimmed === "" || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await tasksRepo.updateTask(task.id, {
+        title: trimmed,
+        dueDate: dueDate === "" ? null : dueDate,
+        repeat,
+        note,
+      });
+      onSaved();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog labelledBy="mobile-task-edit-title" onClose={onClose} locked={busy}>
+      <h2 className="editor-title" id="mobile-task-edit-title">
+        {t("mobile.tasks.editTitle")}
+      </h2>
+      <form
+        className="mobile-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <label className="mobile-field">
+          <span>{t("tasks.titleLabel")}</span>
+          <input
+            className="input"
+            type="text"
+            value={title}
+            placeholder={t("tasks.titlePlaceholder")}
+            onChange={(event) => setTitle(event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("tasks.dueLabel")}</span>
+          <input
+            className="input"
+            type="date"
+            value={dueDate}
+            aria-label={t("tasks.dueAria")}
+            onChange={(event) => setDueDate(event.currentTarget.value)}
+          />
+        </label>
+        <label className="mobile-field">
+          <span>{t("tasks.repeatLabel")}</span>
+          <select
+            className="input"
+            value={repeat}
+            aria-label={t("tasks.repeatAria")}
+            onChange={(event) => setRepeat(event.currentTarget.value as Repeat)}
+          >
+            {REPEATS.map((value) => (
+              <option key={value} value={value}>
+                {t(REPEAT_LABEL_KEYS[value])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mobile-field">
+          <span>{t("tasks.noteLabel")}</span>
+          <input
+            className="input"
+            type="text"
+            value={note}
+            placeholder={t("tasks.notePlaceholder")}
+            onChange={(event) => setNote(event.currentTarget.value)}
+          />
+        </label>
+        {failed ? (
+          <p className="mobile-error" role="alert">
+            {t("mobile.tasks.saveFailed")}
+          </p>
+        ) : null}
+        <div className="mobile-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={busy}
+            onClick={onClose}
+          >
+            {t("common.cancel")}
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy || title.trim() === ""}
+          >
+            {busy ? t("notes.saving") : t("common.save")}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

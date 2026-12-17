@@ -36,10 +36,11 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.shoppingItemLabel": "ပစ္စည်း",
   "mobile.shoppingItemPlaceholder": "ဥပမာ နို့",
   "mobile.searchLabel": "ရှာဖွေရန်",
-  "mobile.searchPlaceholder": "မှတ်စုနှင့် လုပ်ငန်းများကို ရှာပါ…",
+  "mobile.searchPlaceholder":
+    "မှတ်စုများ၊ လုပ်ငန်းများ၊ အလုပ်များ၊ ချေးငွေများနှင့် ဈေးဝယ်ပစ္စည်းများကို ရှာပါ…",
   "mobile.searchHint":
-    "ဖုန်းတွင် မှတ်စုနှင့် လုပ်ငန်းများကိုသာ ရှာသည်။ ပိုကျဉ်းစေရန် tag:home၊ before:2026-12-31၊ after:မနက်ဖြန်၊ has:photo၊ is:overdue သို့မဟုတ် type:task ကို ထည့်ပါ။",
-  "mobile.searchNoResults": "မှတ်စုနှင့် လုပ်ငန်းများထဲတွင် မတွေ့ပါ။",
+    "ဖုန်းတွင် မှတ်စုများ၊ လုပ်ငန်းများ၊ အလုပ်များ၊ ချေးငွေများနှင့် ဈေးဝယ်ပစ္စည်းများကို ရှာသည်။ ပိုကျဉ်းစေရန် tag:home၊ before:2026-12-31၊ after:မနက်ဖြန်၊ has:photo၊ is:overdue သို့မဟုတ် type:task ကို ထည့်ပါ။",
+  "mobile.searchNoResults": "မတွေ့ပါ။",
   "mobile.searchResultsAria": "ရှာဖွေမှု ရလဒ်များ",
 
   "mobile.dashboard.recordedBalance": "မှတ်တမ်းရှိ လက်ကျန်ငွေ",
@@ -328,4 +329,24 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.reset.erase": "အားလုံးကို ဖျက်မည်",
   "mobile.reset.running":
     "ဤဖုန်းကို ဖျက်နေပါသည် — ဒေတာဘေ့စ်ကို ပိတ်ပြီး အားလုံးကို ဖျက်နေပါသည်။ အက်ပ်ကို မပိတ်ပါနှင့်။",
+
+  "mobile.note.saveFailed": "မှတ်စုကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.note.deleteFailed": "မှတ်စုကို မဖျက်နိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.note.flagFailed": "မှတ်စုကို မပြောင်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.tasks.editTitle": "လုပ်ငန်းကို တည်းဖြတ်ရန်",
+  "mobile.tasks.saveFailed": "လုပ်ငန်းကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.tasks.deleteFailed": "လုပ်ငန်းကို မဖျက်နိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.shopping.renameFailed": "ထိုပြောင်းလဲမှုကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.health.deleteEntryWhat": "ကျန်းမာရေး မှတ်တမ်း",
+  "mobile.health.deleteFailed": "ထိုမှတ်တမ်းကို မဖျက်နိုင်ပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.health.medsSyncNote":
+    "ဤဖုန်းရှိ ဆေးဝါးပြောင်းလဲမှုများသည် ဤဖုန်းပေါ်တွင်သာ ရှိပြီး ကွန်ပျူတာနှင့် မမျှဝေပါ။",
+  "mobile.health.medsSyncHint":
+    "ဤဖုန်းတွင် ဆေးဝါးပြောင်းလဲမှုများသည် ဤဖုန်းပေါ်တွင်သာ ရှိသည်။ နောက်ပိုင်း ကွန်ပျူတာနှင့် တွဲချိတ်လျှင် ပထမတွဲချိတ်မှုက ဤဖုန်း၏ ဆေးဝါးများကို ကွန်ပျူတာသို့ မှတ်တမ်းအသစ်များအဖြစ် ထည့်သည်။ ထို့နောက် ဆေးဝါးပြောင်းလဲမှုများသည် ဤဖုန်းပေါ်တွင်သာ ရှိပြီး ကွန်ပျူတာသို့ မပို့ပါ။",
+  "mobile.reminders.editTitle": "သတိပေးချက်ကို တည်းဖြတ်ရန်",
+  "mobile.reminders.saveFailed": "သတိပေးချက်ကို မသိမ်းနိုင်ပါ။",
+  "mobile.reminders.deleteFailed": "သတိပေးချက်ကို မဖျက်နိုင်ပါ။",
+  "mobile.trash.deviceOnly": "ဤအမှိုက်ပုံးတွင် ဤဖုန်းပေါ်၌ ဖျက်ထားသော အရာများကိုသာ ပြသည်။",
+  "mobile.trash.cannotUndo": "အပြီးအပိုင် ဖျက်ခြင်းကို ပြန်ပယ်ဖျက်၍ မရပါ။",
+  "mobile.trash.failed": "ထိုအရာကို မပြောင်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
 };

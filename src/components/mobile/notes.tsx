@@ -6,8 +6,10 @@ import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { notesRepo, settingsRepo } from "../../data/app.ts";
 import { formatDateTime } from "../../lib/format.ts";
+import type { MessageKey } from "../../lib/i18n.ts";
 import { wikiLinksToMarkdown } from "../../lib/noteLinks.ts";
 import { pickerPrompts, seedContent } from "../../lib/templates.ts";
+import { ConfirmButton } from "../ConfirmButton.tsx";
 import { DocumentPagesCard } from "../DocumentPagesCard.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import {
@@ -25,7 +27,13 @@ import {
 import { WikiLinkProvider } from "../WikiLinkContext.tsx";
 import { LoadMessage, useLoad } from "./common.tsx";
 
-export function NotesScreen({ onCompose }: { onCompose: () => void }) {
+export function NotesScreen({
+  onCompose,
+  onOpenNote,
+}: {
+  onCompose: () => void;
+  onOpenNote: (id: number) => void;
+}) {
   const t = useT();
   const locale = useLocale();
   const load = useCallback(() => notesRepo.listNotes({ limit: 100 }), []);
@@ -45,16 +53,24 @@ export function NotesScreen({ onCompose }: { onCompose: () => void }) {
       ) : null}
       <ul className="mobile-list" aria-label={t("notes.notesAria")}>
         {(data ?? []).map((note) => (
-          <li key={note.id} className="mobile-card">
-            <p className="mobile-card-title">
-              {note.title.trim() === "" ? t("notes.untitled") : note.title}
-            </p>
-            <p className="mobile-card-body">
-              {note.content.trim() === "" ? t("notes.noExcerpt") : note.content}
-            </p>
-            <p className="mobile-card-meta">
-              {formatDateTime(locale, note.updated_at)}
-            </p>
+          <li key={note.id}>
+            <button
+              type="button"
+              className="mobile-card mobile-card-btn"
+              onClick={() => onOpenNote(note.id)}
+            >
+              <span className="mobile-card-title">
+                {note.title.trim() === "" ? t("notes.untitled") : note.title}
+              </span>
+              <span className="mobile-card-body">
+                {note.content.trim() === ""
+                  ? t("notes.noExcerpt")
+                  : note.content}
+              </span>
+              <span className="mobile-card-meta">
+                {formatDateTime(locale, note.updated_at)}
+              </span>
+            </button>
           </li>
         ))}
       </ul>
@@ -183,15 +199,23 @@ export function NoteCompose({ onDone }: { onDone: () => void }) {
 export function NoteReaderScreen({
   noteId,
   onOpenNote,
+  onDeleted,
 }: {
   noteId: number;
   /** A wiki link in the body: push that note's reader route (back returns). */
   onOpenNote?: (id: number) => void;
+  /** The note went to Trash: leave the reader (back returns to the list). */
+  onDeleted?: () => void;
 }) {
   const t = useT();
   const locale = useLocale();
   const load = useCallback(() => notesRepo.getNote(noteId), [noteId]);
   const { data, failed, reload } = useLoad(load);
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editContent, setEditContent] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<MessageKey | null>(null);
   // Wiki links (`[[Note name]]`): the same resolver as the desktop, with the
   // phone's own navigation — opening pushes a reader route, creating pushes
   // the compose form's route back to the list. The link text already synced
@@ -217,6 +241,59 @@ export function NoteReaderScreen({
     },
   };
 
+  const startEdit = () => {
+    if (data === null || data === undefined) return;
+    setEditTitle(data.title);
+    setEditContent(data.content);
+    setActionError(null);
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await notesRepo.updateNote(noteId, {
+        title: editTitle.trim(),
+        content: editContent,
+      });
+      setEditing(false);
+      reload();
+    } catch {
+      setActionError("mobile.note.saveFailed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await notesRepo.deleteNote(noteId);
+      onDeleted?.();
+    } catch {
+      setActionError("mobile.note.deleteFailed");
+      setBusy(false);
+    }
+  };
+
+  const setFlag = async (work: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await work();
+      reload();
+    } catch {
+      setActionError("mobile.note.flagFailed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="mobile-page">
       <LoadMessage failed={failed} />
@@ -228,6 +305,11 @@ export function NoteReaderScreen({
       >
         {t("common.tryAgain")}
       </button>
+      {actionError !== null ? (
+        <p className="mobile-error" role="alert">
+          {t(actionError)}
+        </p>
+      ) : null}
       {data === null ? null : data === undefined ? (
         <EmptyState>{t("mobile.noteReader.notFound")}</EmptyState>
       ) : (
@@ -237,8 +319,107 @@ export function NoteReaderScreen({
           </h2>
           <p className="mobile-card-meta">
             {formatDateTime(locale, data.updated_at)}
+            {data.pinned === 1 ? ` · ${t("notes.pinned")}` : ""}
+            {data.archived === 1 ? ` · ${t("notes.archivedBadge")}` : ""}
           </p>
-          {data.content.trim() === "" ? (
+          {editing ? (
+            <form
+              className="mobile-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveEdit();
+              }}
+            >
+              <label className="mobile-field">
+                <span>{t("notes.titleAria")}</span>
+                <input
+                  className="input"
+                  type="text"
+                  value={editTitle}
+                  placeholder={t("mobile.noteTitlePlaceholder")}
+                  onChange={(event) => setEditTitle(event.currentTarget.value)}
+                />
+              </label>
+              <label className="mobile-field">
+                <span>{t("notes.contentAria")}</span>
+                <textarea
+                  className="input mobile-textarea"
+                  value={editContent}
+                  placeholder={t("notes.contentPlaceholder")}
+                  rows={8}
+                  onChange={(event) =>
+                    setEditContent(event.currentTarget.value)
+                  }
+                />
+              </label>
+              <div className="mobile-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setEditing(false);
+                    setActionError(null);
+                  }}
+                >
+                  {t("common.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={busy}
+                >
+                  {busy ? t("notes.saving") : t("notes.save")}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="mobile-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={startEdit}
+              >
+                {t("common.edit")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() =>
+                  void setFlag(() =>
+                    notesRepo.setPinned(noteId, data.pinned === 0),
+                  )
+                }
+              >
+                {data.pinned === 0 ? t("notes.pin") : t("notes.unpin")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() =>
+                  void setFlag(() =>
+                    notesRepo.setArchived(noteId, data.archived === 0),
+                  )
+                }
+              >
+                {data.archived === 0
+                  ? t("notes.archive")
+                  : t("notes.unarchive")}
+              </button>
+              <ConfirmButton
+                className="btn btn-ghost"
+                what={t("notes.deleteWhat")}
+                disabled={busy}
+                onConfirm={remove}
+              >
+                {t("common.moveToTrash")}
+              </ConfirmButton>
+            </div>
+          )}
+          {editing ? null : data.content.trim() === "" ? (
             <EmptyState>{t("mobile.noteReader.empty")}</EmptyState>
           ) : (
             <>

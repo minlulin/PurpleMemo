@@ -454,6 +454,61 @@ export function createTasksRepo(
     },
 
     /**
+     * Edit a reminder's words, time or repeat.
+     *
+     * The phone's reminder editor calls this; changing the time re-arms the
+     * reminder (`fired = 0`) so it notifies again. The outbox op mirrors
+     * `updateTask`: only the fields that changed travel.
+     */
+    async updateReminder(
+      id: number,
+      fields: Partial<ReminderInput>,
+    ): Promise<void> {
+      const sets: string[] = [];
+      const params: unknown[] = [];
+      const changed: Record<string, unknown> = {};
+      if (fields.title !== undefined) {
+        sets.push("title = ?");
+        params.push(fields.title);
+        changed.title = fields.title;
+      }
+      if (fields.repeat !== undefined) {
+        sets.push("repeat = ?");
+        params.push(fields.repeat);
+        changed.repeat = fields.repeat;
+      }
+      if (fields.note !== undefined) {
+        sets.push("note = ?");
+        params.push(fields.note);
+        changed.note = fields.note;
+      }
+      if (fields.remindAt !== undefined) {
+        sets.push("remind_at = ?", "fired = 0");
+        params.push(fields.remindAt);
+        changed.remind_at = fields.remindAt;
+        changed.fired = 0;
+      }
+      if (sets.length === 0) return;
+      params.push(id);
+      const uid = await readRowUid(driver, "reminders", id);
+      await driver.batch([
+        { sql: `UPDATE reminders SET ${sets.join(", ")} WHERE id = ?`, params },
+        ...outboxStatements(
+          uid
+            ? [
+                {
+                  table: "reminders" as const,
+                  uid,
+                  kind: "update",
+                  fields: changed,
+                },
+              ]
+            : [],
+        ),
+      ]);
+    },
+
+    /**
      * Settle a whole reminder tick in ONE batch.
      *
      * The ticker used to await one `UPDATE` per due reminder — after a wake
