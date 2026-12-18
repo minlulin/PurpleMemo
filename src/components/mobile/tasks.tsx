@@ -1,6 +1,6 @@
 // The phone's Tasks screen and its create form.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { tasksRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import { formatDate } from "../../lib/format.ts";
@@ -27,7 +27,14 @@ const REPEAT_LABEL_KEYS: Record<Repeat, MessageKey> = {
 
 const REPEATS: readonly Repeat[] = ["none", "daily", "weekly", "monthly"];
 
-export function TasksScreen({ onCompose }: { onCompose: () => void }) {
+export function TasksScreen({
+  onCompose,
+  focusId = null,
+}: {
+  onCompose: () => void;
+  /** A task opened from search: open its edit surface once it has loaded. */
+  focusId?: number | null;
+}) {
   const t = useT();
   const locale = useLocale();
   const load = useCallback(() => tasksRepo.listTasks(true), []);
@@ -85,6 +92,16 @@ export function TasksScreen({ onCompose }: { onCompose: () => void }) {
   const tasks = data ?? [];
   const open = tasks.filter((task) => task.done === 0);
   const done = tasks.filter((task) => task.done === 1);
+  const focusedRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (focusId === null || data === null || focusedRef.current === focusId) {
+      return;
+    }
+    focusedRef.current = focusId;
+    const task = data.find((row) => row.id === focusId);
+    if (task !== undefined) setEditing(task);
+  }, [focusId, data]);
 
   return (
     <section className="mobile-page">

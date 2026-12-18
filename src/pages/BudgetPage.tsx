@@ -2071,7 +2071,10 @@ function MonthView() {
                           )
                         : 0;
                     return (
-                      <li key={r.name} className="category-breakdown-item">
+                      <li
+                        key={r.categoryId}
+                        className="category-breakdown-item"
+                      >
                         <div className="category-breakdown-top">
                           <span>
                             <b>{r.name}</b>{" "}
@@ -2115,7 +2118,10 @@ function MonthView() {
                           )
                         : 0;
                     return (
-                      <li key={r.name} className="category-breakdown-item">
+                      <li
+                        key={r.categoryId}
+                        className="category-breakdown-item"
+                      >
                         <div className="category-breakdown-top">
                           <span>
                             <b>{r.name}</b>{" "}

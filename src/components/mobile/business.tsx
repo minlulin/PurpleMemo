@@ -2,7 +2,7 @@
 // and delete; the shop directory with edit and delete; and the two create
 // forms, one per kind.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { budgetRepo, businessRepo } from "../../data/app.ts";
 import type { ReceivableJob } from "../../lib/business.ts";
 import { todayLocal } from "../../lib/dates.ts";
@@ -24,8 +24,11 @@ import { LoadMessage, useLoad } from "./common.tsx";
  */
 export function BusinessScreen({
   onCompose,
+  focusId = null,
 }: {
   onCompose: (id: "job" | "shop") => void;
+  /** An open job opened from search: open its edit surface once it loads. */
+  focusId?: number | null;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -52,6 +55,16 @@ export function BusinessScreen({
   const shops = data?.shops ?? [];
   const wallets = data?.wallets ?? [];
   const shopNames = new Map(shops.map((shop) => [shop.id, shop.name]));
+  const focusedRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (focusId === null || data === null || focusedRef.current === focusId) {
+      return;
+    }
+    focusedRef.current = focusId;
+    const job = data.jobs.find((row) => row.id === focusId);
+    if (job !== undefined) setEditingJob(job);
+  }, [focusId, data]);
 
   const startPay = (job: ReceivableJob) => {
     setPayFor(job.id);

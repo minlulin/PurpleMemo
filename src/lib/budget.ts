@@ -273,6 +273,8 @@ export interface MonthSummary {
 export type LimitStatus = "ok" | "warn" | "exceeded";
 
 export interface SummaryCategoryRow {
+  /** Category row id — unique even when two categories share a name. */
+  categoryId: number;
   name: string;
   totalCents: number;
 }
@@ -293,6 +295,7 @@ function toDisplayRows(
 ): SummaryCategoryRow[] {
   return totals
     .map((t) => ({
+      categoryId: t.category_id,
       name: names.get(t.category_id) ?? `Category #${t.category_id}`,
       totalCents: t.total_cents,
     }))

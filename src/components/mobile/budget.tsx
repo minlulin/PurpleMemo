@@ -14,7 +14,7 @@ import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
 import { errText } from "../../lib/errors.ts";
 import { formatDate } from "../../lib/format.ts";
 import { monthLabel } from "../../lib/journal.ts";
-import { entryFormReady } from "../../lib/mobileBudget.ts";
+import { amountInputText, entryFormReady } from "../../lib/mobileBudget.ts";
 import { shiftISODate } from "../../lib/mobileHabits.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import type {
@@ -96,6 +96,9 @@ export function BudgetScreen({
     yearMonthOf(todayLocal()),
   );
   const [monthDisplay, setMonthDisplay] = useState<MonthDisplay | null>(null);
+  // Bumped after every ledger write, so the month report and an expanded
+  // wallet re-read even though neither the month nor the selected wallet moved.
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   const wallets = data?.wallets ?? [];
   const balances = data?.balances ?? [];
@@ -154,6 +157,7 @@ export function BudgetScreen({
   }, [selectedDate]);
 
   useEffect(() => {
+    void refreshVersion; // the counter is the reason this effect re-reads
     let cancelled = false;
     Promise.all([
       budgetRepo.monthlySummary(displayMonth),
@@ -172,9 +176,10 @@ export function BudgetScreen({
     return () => {
       cancelled = true;
     };
-  }, [displayMonth]);
+  }, [displayMonth, refreshVersion]);
 
   useEffect(() => {
+    void refreshVersion; // the counter is the reason this effect re-reads
     if (selectedId === null) {
       setEntries([]);
       return;
@@ -191,9 +196,10 @@ export function BudgetScreen({
     return () => {
       cancelled = true;
     };
-  }, [selectedId]);
+  }, [selectedId, refreshVersion]);
 
   const refreshAll = async () => {
+    setRefreshVersion((version) => version + 1);
     reload();
     await loadDay(selectedDate).catch(() => undefined);
   };
@@ -323,7 +329,7 @@ export function BudgetScreen({
               ) : (
                 monthDisplay.expenseRows.map((row) => (
                   <span
-                    key={`expense-${row.name}`}
+                    key={`expense-${row.categoryId}`}
                     className="mobile-wallet-line"
                   >
                     <span className="mobile-row-meta">{row.name}</span>
@@ -339,7 +345,7 @@ export function BudgetScreen({
               ) : (
                 monthDisplay.incomeRows.map((row) => (
                   <span
-                    key={`income-${row.name}`}
+                    key={`income-${row.categoryId}`}
                     className="mobile-wallet-line"
                   >
                     <span className="mobile-row-meta">{row.name}</span>
@@ -463,7 +469,7 @@ export function BudgetScreen({
           expenseCategories={data.expenseCategories}
           transfers={data.transfers}
           walletNames={walletNames}
-          onChanged={reload}
+          onChanged={() => void refreshAll()}
         />
       ) : null}
       {plans.length > 0 ? (
@@ -584,7 +590,7 @@ export function BudgetScreen({
       {manageOpen ? (
         <BudgetManageDialog
           onClose={() => setManageOpen(false)}
-          onChanged={reload}
+          onChanged={() => void refreshAll()}
         />
       ) : null}
       {editingEntry !== null && data !== null ? (
@@ -621,7 +627,7 @@ function EntryEditDialog({
   onSaved: () => void;
 }) {
   const t = useT();
-  const [amount, setAmount] = useState((entry.amount_cents / 100).toFixed(2));
+  const [amount, setAmount] = useState(amountInputText(entry.amount_cents));
   const [walletId, setWalletId] = useState(entry.wallet_id);
   const [categoryId, setCategoryId] = useState(entry.category_id);
   const [entryDate, setEntryDate] = useState(entry.entry_date);

@@ -345,6 +345,65 @@ test("habitMonthGrid marks done, skipped and missed days from the log rows", asy
     "missed",
     "an earlier week with too few answers marks the day missed",
   );
+
+  const created = habitMonthGrid(
+    { ...daily, created_at: "2026-12-15" },
+    ["2026-12-15"],
+    [],
+    "2026-12",
+    "2026-12-17",
+  );
+  const createdByDate = new Map(
+    created
+      .flat()
+      .filter((c) => c !== null)
+      .map((c) => [c?.date, c?.status]),
+  );
+  assert.equal(
+    createdByDate.get("2026-12-14"),
+    "none",
+    "a day before the habit existed is never missed",
+  );
+  assert.equal(createdByDate.get("2026-12-16"), "missed");
+
+  const reachable = habitMonthGrid(
+    { ...weekly, weekly_target: 3 },
+    ["2026-12-14"],
+    [],
+    "2026-12",
+    "2026-12-17",
+  );
+  const reachableByDate = new Map(
+    reachable
+      .flat()
+      .filter((c) => c !== null)
+      .map((c) => [c?.date, c?.status]),
+  );
+  assert.equal(
+    reachableByDate.get("2026-12-15"),
+    "none",
+    "the current week is not marked missed while the target is reachable",
+  );
+  assert.equal(reachableByDate.get("2026-12-16"), "none");
+
+  const hopeless = habitMonthGrid(
+    { ...weekly, weekly_target: 7 },
+    [],
+    [],
+    "2026-12",
+    "2026-12-17",
+  );
+  const hopelessByDate = new Map(
+    hopeless
+      .flat()
+      .filter((c) => c !== null)
+      .map((c) => [c?.date, c?.status]),
+  );
+  assert.equal(
+    hopelessByDate.get("2026-12-16"),
+    "missed",
+    "an unreachable weekly target still marks past days missed",
+  );
 });
 
 test("mobile money screens call the shared repo paths, never parallel ledger logic", () => {
@@ -364,6 +423,15 @@ test("mobile money screens call the shared repo paths, never parallel ledger log
     assert.ok(budget.includes(call), `budget.tsx must call ${call}`);
   }
   assert.ok(!budget.includes("INSERT INTO"), "no inline ledger writes");
+  assert.match(budget, /amountInputText\(entry\.amount_cents\)/);
+  assert.match(budget, /key=\{`expense-\$\{row\.categoryId\}`\}/);
+  assert.match(budget, /key=\{`income-\$\{row\.categoryId\}`\}/);
+  assert.ok(
+    budget.includes("const [refreshVersion, setRefreshVersion] = useState(0)"),
+  );
+  assert.ok(budget.includes("[displayMonth, refreshVersion]"));
+  assert.ok(budget.includes("[selectedId, refreshVersion]"));
+  assert.match(budget, /onChanged=\{\(\) => void refreshAll\(\)\}/);
 
   const loans = read("../components/mobile/loans.tsx");
   for (const call of [
@@ -392,9 +460,13 @@ test("mobile money screens call the shared repo paths, never parallel ledger log
   for (const call of [
     "habitsRepo.skipDay(",
     "habitsRepo.toggleLog(",
+    "habitsRepo.logAmount(",
     "habitMonthGrid(",
     "habits.showMonth",
   ]) {
     assert.ok(habits.includes(call), `habits.tsx must call ${call}`);
   }
+  assert.match(habits, /!doneToday && \(habitState\.due \|\| skippedToday\)/);
+  assert.match(habits, /weekTarget > 0 && !d\.done && !d\.skipped/);
+  assert.match(habits, /setWeekAmountFor\(/);
 });

@@ -20,7 +20,7 @@ import {
 import { createBudgetRepo } from "./budget.ts";
 import { createHabitsRepo } from "./habits.ts";
 import { isMessageKeyError } from "./i18n.ts";
-import { walletDraftProblem } from "./mobileBudget.ts";
+import { amountInputText, walletDraftProblem } from "./mobileBudget.ts";
 import { habitDraftProblem, habitDraftValues } from "./mobileHabits.ts";
 import { openBaselineStore } from "./sync/testSchema.ts";
 import type { WalletKind } from "./types.ts";
@@ -101,6 +101,12 @@ test("walletDraftProblem refuses a blank name and a non-MMK opening balance", ()
     walletDraftProblem({ name: "Cash", openingRaw: "1,500.50" }),
     null,
   );
+});
+
+test("amountInputText prefills whole MMK without dropping stored cents", () => {
+  assert.equal(amountInputText(1_250_000), "12500");
+  assert.equal(amountInputText(0), "0");
+  assert.equal(amountInputText(125_050), "1250.50");
 });
 
 test("habitDraftProblem and habitDraftValues mirror the desktop Habit form", () => {

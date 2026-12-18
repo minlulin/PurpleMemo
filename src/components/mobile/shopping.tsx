@@ -1,6 +1,6 @@
 // The phone's Shopping screen and its item form.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { shoppingRepo } from "../../data/app.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
 import type { ShoppingItemRow, ShoppingListRow } from "../../lib/types.ts";
@@ -9,7 +9,14 @@ import { EmptyState } from "../EmptyState.tsx";
 import { useT } from "../useTranslation.ts";
 import { LoadMessage, useLoad } from "./common.tsx";
 
-export function ShoppingScreen({ onCompose }: { onCompose: () => void }) {
+export function ShoppingScreen({
+  onCompose,
+  focusId = null,
+}: {
+  onCompose: () => void;
+  /** A shopping list opened from search: select the list that holds the item. */
+  focusId?: number | null;
+}) {
   const t = useT();
   const load = useCallback(() => shoppingRepo.listLists(), []);
   const { data: lists, failed, reload } = useLoad(load);
@@ -24,6 +31,15 @@ export function ShoppingScreen({ onCompose }: { onCompose: () => void }) {
 
   const all = lists ?? [];
   const selected = all.find((list) => list.id === selectedId) ?? all[0];
+  const focusedRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (focusId === null || lists === null || focusedRef.current === focusId) {
+      return;
+    }
+    focusedRef.current = focusId;
+    if (lists.some((list) => list.id === focusId)) setSelectedId(focusId);
+  }, [focusId, lists]);
 
   // The item list follows the selected list; `reloadIfEmpty` re-reads the
   // lists after the create form adds one.

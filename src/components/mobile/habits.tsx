@@ -373,6 +373,11 @@ export function HabitsScreen() {
   const [showMonth, setShowMonth] = useState(false);
   const [month, setMonth] = useState(() => yearMonthOf(today));
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [weekAmountFor, setWeekAmountFor] = useState<{
+    habitId: number;
+    logDate: string;
+  } | null>(null);
+  const [weekAmount, setWeekAmount] = useState("");
 
   const habits = data ?? [];
 
@@ -395,6 +400,16 @@ export function HabitsScreen() {
 
   const toggleDate = (habitId: number, date: string) =>
     runRow(`day-${habitId}-${date}`, () => habitsRepo.toggleLog(habitId, date));
+
+  const saveWeekAmount = (habitId: number, date: string) => {
+    const value = Number(weekAmount);
+    if (!Number.isFinite(value) || value <= 0) return;
+    void runRow(`amount-${habitId}-${date}`, async () => {
+      await habitsRepo.logAmount(habitId, date, value);
+      setWeekAmountFor(null);
+      setWeekAmount("");
+    });
+  };
 
   const removeHabit = async (id: number) => {
     setDeleteFailed(false);
@@ -474,6 +489,8 @@ export function HabitsScreen() {
           const todayCell = progress.week.find((d) => d.date === today);
           const doneToday = todayCell?.done ?? false;
           const skippedToday = todayCell?.skipped ?? false;
+          const habitState = phoneHabitState(progress, today);
+          const weekTarget = progress.habit.target_amount ?? 0;
           const cells = habitMonthGrid(
             progress.habit,
             progress.dates,
@@ -490,7 +507,7 @@ export function HabitsScreen() {
                   onChanged={reload}
                   onFailed={() => setWriteFailed(true)}
                 />
-                {!doneToday ? (
+                {!doneToday && (habitState.due || skippedToday) ? (
                   <div className="row-actions">
                     <button
                       type="button"
@@ -525,9 +542,24 @@ export function HabitsScreen() {
                           aria-pressed={d.done || d.skipped}
                           aria-label={d.date}
                           disabled={busyKey !== null}
-                          onClick={() =>
-                            void toggleDate(progress.habit.id, d.date)
-                          }
+                          onClick={() => {
+                            if (weekTarget > 0 && !d.done && !d.skipped) {
+                              setWeekAmountFor({
+                                habitId: progress.habit.id,
+                                logDate: d.date,
+                              });
+                              setWeekAmount("");
+                              return;
+                            }
+                            if (
+                              weekAmountFor?.habitId === progress.habit.id &&
+                              weekAmountFor.logDate === d.date
+                            ) {
+                              setWeekAmountFor(null);
+                              setWeekAmount("");
+                            }
+                            void toggleDate(progress.habit.id, d.date);
+                          }}
                         >
                           <span>{dayKey === undefined ? "" : t(dayKey)}</span>
                           <span>
@@ -541,6 +573,62 @@ export function HabitsScreen() {
                       );
                     })}
                   </div>
+                  {weekAmountFor?.habitId === progress.habit.id ? (
+                    <div className="mobile-habit-amount">
+                      <input
+                        className="input"
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        value={weekAmount}
+                        disabled={busyKey !== null}
+                        placeholder={t("habits.amountPlaceholder", {
+                          target: weekTarget,
+                        })}
+                        aria-label={t("habits.amountAria", {
+                          name: progress.habit.name,
+                        })}
+                        onChange={(event) =>
+                          setWeekAmount(event.currentTarget.value)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            if (weekAmountFor !== null) {
+                              saveWeekAmount(
+                                weekAmountFor.habitId,
+                                weekAmountFor.logDate,
+                              );
+                            }
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busyKey !== null || weekAmount.trim() === ""}
+                        onClick={() =>
+                          saveWeekAmount(
+                            weekAmountFor.habitId,
+                            weekAmountFor.logDate,
+                          )
+                        }
+                      >
+                        {t("habits.logAmount")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={busyKey !== null}
+                        onClick={() => {
+                          setWeekAmountFor(null);
+                          setWeekAmount("");
+                        }}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
                 {showMonth ? (
                   <section

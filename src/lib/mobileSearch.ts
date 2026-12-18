@@ -1,5 +1,6 @@
-// The phone's search allowlist (design §2: Gallery, Contacts, Journal and
-// Memories are desktop-only, so no mobile surface may show their data).
+// The phone's search allowlist: Gallery and Contacts are desktop-only; Journal
+// and Memories have phone-local screens but stay outside the phone search
+// allowlist. No mobile search may show the data of an excluded entity.
 //
 // The desktop search contract already refuses the vault, settings, photos and
 // money, but it *includes* contacts, journal entries, memories, jobs, payables,
@@ -20,8 +21,9 @@ import {
  * The only entities the phone may search.
  *
  * Notes, Tasks, Jobs, Loans and Shopping items — the desktop entities that
- * have a mobile screen to open. Contacts, journal and memories stay excluded
- * because the phone has no surface for them; the vault is never searchable.
+ * have a mobile screen to open. Contacts stay excluded because they have no
+ * phone surface; journal and memories have phone-local screens now but remain
+ * outside this allowlist; the vault is never searchable.
  */
 export const MOBILE_SEARCH_TYPES = [
   "note",

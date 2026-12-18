@@ -1,13 +1,23 @@
 // The phone Budget screen's rules, kept out of the React tree so they can be
 // pinned by tests.
 //
-// Decision 4 (docs/ANDROID_DESIGN.md): Budget is append-only on the phone —
-// the surface can create entries, never edit or delete them. These helpers
-// describe the numbers that surface shows and when its create form may submit.
-// Wallets and categories are definitions, not entries: the phone's Manage panel
-// creates, renames and deletes them through the same repo the desktop uses.
+// The phone Budget screen creates, edits and deletes entries and transfers
+// money through the shared ledger repo. These helpers describe the numbers
+// that surface shows and when its forms may submit. Wallets and categories are
+// definitions, not entries: the phone's Manage panel creates, renames and
+// deletes them through the same repo the desktop uses.
 
 import { parseMMK } from "./money.ts";
+
+/**
+ * The amount field text for an existing ledger entry, in whole MMK where the
+ * stored amount is whole (the way the money inputs are typed), keeping cents
+ * only when the row actually carries them so an edit never rounds money away.
+ */
+export function amountInputText(cents: number): string {
+  const major = cents / 100;
+  return Number.isInteger(major) ? String(major) : major.toFixed(2);
+}
 
 /**
  * The recorded balance: the sum of the wallet balances the records produce.

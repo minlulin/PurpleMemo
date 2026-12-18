@@ -1,10 +1,7 @@
-// Rules for the two money modules that are create-only on the phone.
-//
-// Decision 4 (docs/ANDROID_DESIGN.md): Business and Loans can be created from
-// the mobile surface, and nothing about their money can be changed there —
-// job payments and loan repayments stay desktop-only. These helpers decide
-// only when a create form may submit and how a derived loan state is labelled;
-// they never describe a payment, because there is none to describe.
+// Rules for the job and loan create forms. The phone can also record payments
+// and repayments, edit and delete rows through the shared repos; these helpers
+// decide only when a create form may submit and how a derived loan state is
+// labelled.
 
 import type { MessageKey } from "./i18n.ts";
 import type { LoanState } from "./types.ts";
@@ -34,8 +31,7 @@ export interface ShopFormState {
 /**
  * True when a shop may be saved (F-3): a name is the whole requirement —
  * the schema's one NOT NULL without a default, and the only field a new
- * shop walking in always has. Phone and the rest are optional and stay
- * editable on the desktop.
+ * shop walking in always has. Phone and the rest are optional.
  */
 export function shopFormReady(state: ShopFormState): boolean {
   return state.name.trim() !== "";

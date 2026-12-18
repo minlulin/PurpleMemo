@@ -408,9 +408,9 @@ export function DashboardScreen({
       </div>
 
       {/* On This Day: nothing written on this day before means no card at
-          all. A journal entry has no phone screen to open — `mobileShell.ts`
-          keeps Journal desktop-only — so it reads as plain text while a note
-          opens in the reader, exactly as the pinned cards do. */}
+          all. A journal entry has no per-entry reader route on the phone, so
+          it reads as plain text while a note opens in the reader, exactly as
+          the pinned cards do. */}
       {data !== null && data.onThisDay.length > 0 ? (
         <div className="mobile-quick">
           <div className="mobile-section-head">

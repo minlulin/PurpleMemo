@@ -825,12 +825,12 @@ test("monthSummaryDisplay sorts categories by total and labels unknown ids", () 
   );
   assert.equal(display.netCents, -500);
   assert.deepEqual(display.incomeRows, [
-    { name: "Business", totalCents: 15_000 },
-    { name: "Salary", totalCents: 5_000 },
+    { categoryId: 2, name: "Business", totalCents: 15_000 },
+    { categoryId: 1, name: "Salary", totalCents: 5_000 },
   ]);
   assert.deepEqual(display.expenseRows, [
-    { name: "Food", totalCents: 20_000 },
-    { name: "Category #9", totalCents: 500 },
+    { categoryId: 1, name: "Food", totalCents: 20_000 },
+    { categoryId: 9, name: "Category #9", totalCents: 500 },
   ]);
 });
 

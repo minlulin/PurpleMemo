@@ -279,4 +279,6 @@ test("the phone search screen offers filters and tappable results", () => {
   assert.match(search, /search\.from/);
   assert.match(search, /search\.through/);
   assert.match(search, /search\.includeInactive/);
+  const shell = read("../components/MobileShell.tsx");
+  assert.match(shell, /routeForSearchResult\(result\)/);
 });

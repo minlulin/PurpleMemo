@@ -6,6 +6,7 @@
 // Nothing here touches the DOM or Tauri. `MobileShell.tsx` is the wiring; this
 // is the contract (docs/ANDROID_DESIGN.md §4 and decision 6).
 
+import type { SearchResult } from "./globalSearch.ts";
 import type { MessageKey } from "./i18n.ts";
 import type { PageKey } from "./navigation.ts";
 
@@ -31,7 +32,7 @@ export const MOBILE_TABS: readonly MobileTab[] = [
 ];
 
 /**
- * The sections behind the "More" sheet. Seven items, in reading order — the
+ * The sections behind the "More" sheet. Twelve items, in reading order — the
  * modules behind More plus Settings, minus the five that already have a tab or
  * are the sheet itself.
  */
@@ -139,6 +140,12 @@ export interface MobileRoute {
    * so the Android back gesture closes the reader instead of leaving the app.
    */
   noteId: number | null;
+  /**
+   * The row a page screen focuses when opened from search: the task, job or
+   * loan to open, or the shopping list that holds the found item. Null for
+   * ordinary navigation.
+   */
+  focusId: number | null;
 }
 
 export const MOBILE_LANDING: MobileRoute = {
@@ -146,6 +153,7 @@ export const MOBILE_LANDING: MobileRoute = {
   page: null,
   compose: null,
   noteId: null,
+  focusId: null,
 };
 
 /** The only state from which a back press leaves the app. */
@@ -154,18 +162,32 @@ export function isLanding(route: MobileRoute): boolean {
     route.tab === "dashboard" &&
     route.page === null &&
     route.compose === null &&
-    route.noteId === null
+    route.noteId === null &&
+    route.focusId === null
   );
 }
 
 /** Pressing a tab shows that tab's own screen. */
 export function routeForTab(tab: MobileTabKey): MobileRoute {
-  return { tab, page: null, compose: null, noteId: null };
+  return { tab, page: null, compose: null, noteId: null, focusId: null };
 }
 
 /** Opening a section keeps the tab that owns it, so the tab bar stays truthful. */
-export function routeForPage(page: PageKey): MobileRoute {
-  return { tab: tabForPage(page), page, compose: null, noteId: null };
+export function routeForPage(
+  page: PageKey,
+  focusId: number | null = null,
+): MobileRoute {
+  const focus =
+    focusId !== null && Number.isInteger(focusId) && focusId > 0
+      ? focusId
+      : null;
+  return {
+    tab: tabForPage(page),
+    page,
+    compose: null,
+    noteId: null,
+    focusId: focus,
+  };
 }
 
 /**
@@ -173,7 +195,36 @@ export function routeForPage(page: PageKey): MobileRoute {
  * so the reader sits on that tab and back returns to it.
  */
 export function routeForNote(id: number): MobileRoute {
-  return { tab: "dashboard", page: null, compose: null, noteId: id };
+  return {
+    tab: "dashboard",
+    page: null,
+    compose: null,
+    noteId: id,
+    focusId: null,
+  };
+}
+
+/**
+ * The phone route for a search result, or null when the phone has no surface
+ * for its type. A note opens its reader; a task, job or loan opens on its own
+ * edit surface; a shopping item selects the list that holds it.
+ */
+export function routeForSearchResult(result: SearchResult): MobileRoute | null {
+  if (result.id === null) return null;
+  switch (result.type) {
+    case "note":
+      return routeForNote(result.id);
+    case "task":
+      return routeForPage("tasks", result.id);
+    case "job":
+      return routeForPage("business", result.id);
+    case "loan":
+      return routeForPage("loans", result.id);
+    case "shopping_item":
+      return routeForPage("shopping", result.parentId ?? result.id);
+    default:
+      return null;
+  }
 }
 
 /**
@@ -246,6 +297,7 @@ export function routeForCompose(id: FabActionId): MobileRoute {
     page: action.page,
     compose: action.id,
     noteId: null,
+    focusId: null,
   };
 }
 
@@ -265,6 +317,7 @@ export function routeFromHistoryState(state: unknown): MobileRoute {
     page?: unknown;
     compose?: unknown;
     noteId?: unknown;
+    focusId?: unknown;
   };
   if (typeof raw.tab !== "string" || !MOBILE_TAB_KEYS.includes(raw.tab)) {
     return MOBILE_LANDING;
@@ -286,8 +339,15 @@ export function routeFromHistoryState(state: unknown): MobileRoute {
   // A compose route without a page cannot be shown; a page that belongs to a
   // different tab would make the tab bar lie, so the tab is derived from it.
   if (compose !== null && page === null) return MOBILE_LANDING;
-  if (page !== null)
-    return { tab: tabForPage(page), page, compose, noteId: null };
+  if (page !== null) {
+    const focusId =
+      typeof raw.focusId === "number" &&
+      Number.isInteger(raw.focusId) &&
+      raw.focusId > 0
+        ? raw.focusId
+        : null;
+    return { tab: tabForPage(page), page, compose, noteId: null, focusId };
+  }
   const noteId =
     typeof raw.noteId === "number" &&
     Number.isInteger(raw.noteId) &&
@@ -297,9 +357,9 @@ export function routeFromHistoryState(state: unknown): MobileRoute {
   if (noteId !== null) {
     return page === null && compose === null
       ? routeForNote(noteId)
-      : { tab, page, compose, noteId };
+      : { tab, page, compose, noteId, focusId: null };
   }
-  return { tab, page: null, compose: null, noteId: null };
+  return { tab, page: null, compose: null, noteId: null, focusId: null };
 }
 
 /** The value written to `history.state` for a route. */
@@ -310,6 +370,7 @@ export function historyStateFor(route: MobileRoute): Record<string, unknown> {
     page: route.page,
     compose: route.compose,
     noteId: route.noteId,
+    focusId: route.focusId,
   };
 }
 

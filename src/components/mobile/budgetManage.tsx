@@ -1,7 +1,7 @@
 // The phone's Manage dialog: wallets and categories, through the same budget
-// repo methods the desktop's Manage view calls. Entries themselves stay
-// append-only on the phone; these are definitions, and their delete rules
-// (refuse while an entry uses the row) are the repo's.
+// repo methods the desktop's Manage view calls. Entries themselves are edited
+// and deleted on the Budget screen; these are definitions, and their delete
+// rules (refuse while an entry uses the row) are the repo's.
 
 import { useCallback, useRef, useState } from "react";
 import { budgetRepo } from "../../data/app.ts";

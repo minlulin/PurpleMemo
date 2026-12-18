@@ -21,6 +21,7 @@ import {
   routeForCompose,
   routeForNote,
   routeForPage,
+  routeForSearchResult,
   routeForTab,
   routeFromHistoryState,
   sectionLabel,
@@ -167,26 +168,14 @@ export function MobileShell({
     history.back();
   }, []);
 
-  // Tapping a search result opens the phone screen for its type; a note opens
-  // in the reader. Vault, contacts, journal and memories never reach search.
+  // Tapping a search result opens the phone surface for that item where one
+  // exists: a note opens its reader, a task/job/loan opens on its edit surface,
+  // and a shopping item selects its list. The phone search allowlist never
+  // includes vault, contacts, journal or memories.
   const openSearchResult = useCallback(
     (result: SearchResult) => {
-      if (result.id === null) return;
-      if (result.type === "note") {
-        go(routeForNote(result.id));
-        return;
-      }
-      const page: PageKey | null =
-        result.type === "task"
-          ? "tasks"
-          : result.type === "job"
-            ? "business"
-            : result.type === "loan"
-              ? "loans"
-              : result.type === "shopping_item"
-                ? "shopping"
-                : null;
-      if (page !== null) go(routeForPage(page));
+      const next = routeForSearchResult(result);
+      if (next !== null) go(next);
     },
     [go],
   );
@@ -332,6 +321,7 @@ export function MobileShell({
         ) : route.page !== null ? (
           <SectionBody
             page={route.page}
+            focusId={route.focusId}
             onCompose={(id) => go(routeForCompose(id))}
             onOpenNote={(id) => go(routeForNote(id))}
             onOpenResult={openSearchResult}
@@ -344,6 +334,7 @@ export function MobileShell({
         ) : (
           <SectionBody
             page={route.tab}
+            focusId={route.focusId}
             onCompose={(id) => go(routeForCompose(id))}
             onOpenNote={(id) => go(routeForNote(id))}
             onOpenResult={openSearchResult}
@@ -472,6 +463,7 @@ export function MobileShell({
  */
 function SectionBody({
   page,
+  focusId,
   onCompose,
   onOpenNote,
   onOpenResult,
@@ -480,6 +472,8 @@ function SectionBody({
   onSecurityChanged,
 }: {
   page: PageKey;
+  /** The row a search result asked this screen to focus, when any. */
+  focusId: number | null;
   onCompose: (id: FabActionId) => void;
   onOpenNote: (id: number) => void;
   /** A search result opens its mobile screen. */
@@ -505,14 +499,24 @@ function SectionBody({
       />
     );
   if (page === "tasks")
-    return <TasksScreen onCompose={() => onCompose("task")} />;
+    return (
+      <TasksScreen onCompose={() => onCompose("task")} focusId={focusId} />
+    );
   if (page === "shopping") {
-    return <ShoppingScreen onCompose={() => onCompose("shopping")} />;
+    return (
+      <ShoppingScreen
+        onCompose={() => onCompose("shopping")}
+        focusId={focusId}
+      />
+    );
   }
   if (page === "budget") return <BudgetScreen onCompose={onCompose} />;
-  if (page === "business") return <BusinessScreen onCompose={onCompose} />;
+  if (page === "business")
+    return <BusinessScreen onCompose={onCompose} focusId={focusId} />;
   if (page === "loans")
-    return <LoansScreen onCompose={() => onCompose("loan")} />;
+    return (
+      <LoansScreen onCompose={() => onCompose("loan")} focusId={focusId} />
+    );
   if (page === "habits") return <HabitsScreen />;
   if (page === "health") return <HealthScreen />;
   if (page === "journal") return <JournalScreen />;

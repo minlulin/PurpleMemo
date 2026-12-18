@@ -6,6 +6,7 @@ import { addDays } from "./dates.ts";
 import {
   type HabitSchedule,
   type HabitScheduleKind,
+  isoWeekday,
   isScheduledOn,
   parseSchedule,
   weekStart,
@@ -69,11 +70,14 @@ export type HabitMonthCell = { date: string; status: HabitMonthStatus } | null;
  * dates and skips `habitProgressList` already carries. Done and skipped days
  * come straight from the log rows. A past scheduled day with no row is
  * `missed`; for a weekly habit a day only counts as missed when its week
- * still has fewer answers than the habit asks for.
+ * still has fewer answers than the habit asks for. Days before the habit was
+ * created are never marked missed, and an unfinished current week is never
+ * marked missed while its weekly target is still reachable.
  */
 export function habitMonthGrid(
   habit: Parameters<typeof parseSchedule>[0] & {
     weekly_target?: number | null;
+    created_at?: string | null;
   },
   dates: readonly string[],
   skips: readonly string[],
@@ -83,6 +87,13 @@ export function habitMonthGrid(
   const schedule = parseSchedule(habit);
   const done = new Set(dates);
   const skipped = new Set(skips);
+  const created =
+    typeof habit.created_at === "string" && habit.created_at !== ""
+      ? habit.created_at.slice(0, 10)
+      : null;
+  const currentWeek = weekStart(today);
+  const todayAnswered = done.has(today) || skipped.has(today);
+  const remainingDays = 8 - isoWeekday(today) - (todayAnswered ? 1 : 0);
   const answeredByWeek = new Map<string, number>();
   for (const date of [...done, ...skipped]) {
     const key = weekStart(date);
@@ -98,11 +109,23 @@ export function habitMonthGrid(
         status = "done";
       } else if (skipped.has(date)) {
         status = "skipped";
-      } else if (date < today && isScheduledOn(schedule, date)) {
-        const weekOk =
-          schedule.kind !== "weekly" ||
-          (answeredByWeek.get(weekStart(date)) ?? 0) < schedule.timesPerWeek;
-        if (weekOk) status = "missed";
+      } else if (
+        date < today &&
+        (created === null || date >= created) &&
+        isScheduledOn(schedule, date)
+      ) {
+        const week = weekStart(date);
+        const answered = answeredByWeek.get(week) ?? 0;
+        if (schedule.kind === "weekly") {
+          const reachable =
+            week === currentWeek &&
+            answered + remainingDays >= schedule.timesPerWeek;
+          if (answered < schedule.timesPerWeek && !reachable) {
+            status = "missed";
+          }
+        } else {
+          status = "missed";
+        }
       }
       return { date, status };
     }),

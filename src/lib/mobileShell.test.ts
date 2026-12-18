@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import type { SearchResult } from "./globalSearch.ts";
 import {
   BACKGROUND_LOCK_GRACE_MS,
   backgroundAwayMs,
@@ -14,6 +15,7 @@ import {
   routeForCompose,
   routeForNote,
   routeForPage,
+  routeForSearchResult,
   routeForTab,
   routeFromHistoryState,
   sectionLabel,
@@ -211,6 +213,57 @@ test("routes survive a round trip through history state", () => {
 test("a section's tab is derived, never taken from a stale entry", () => {
   const route = routeFromHistoryState({ tab: "shopping", page: "notes" });
   assert.equal(route.tab, "more");
+});
+
+test("search results open the item surface the phone has, not only the section", () => {
+  const base: SearchResult = {
+    type: "note",
+    label: "Note",
+    id: 1,
+    dateKey: null,
+    title: "Found",
+    excerpt: null,
+    date: null,
+    state: null,
+    entity: null,
+    parentId: null,
+  };
+  assert.deepEqual(
+    routeForSearchResult({ ...base, type: "note", id: 7 }),
+    routeForNote(7),
+  );
+  const task = routeForSearchResult({ ...base, type: "task", id: 3 });
+  assert.equal(task?.page, "tasks");
+  assert.equal(task?.focusId, 3);
+  assert.equal(task?.tab, "tasks");
+  const job = routeForSearchResult({ ...base, type: "job", id: 4 });
+  assert.equal(job?.page, "business");
+  assert.equal(job?.focusId, 4);
+  const loan = routeForSearchResult({ ...base, type: "loan", id: 5 });
+  assert.equal(loan?.page, "loans");
+  assert.equal(loan?.focusId, 5);
+  const item = routeForSearchResult({
+    ...base,
+    type: "shopping_item",
+    id: 9,
+    parentId: 2,
+  });
+  assert.equal(item?.page, "shopping");
+  assert.equal(item?.focusId, 2, "selects the list that holds the item");
+  const itemNoParent = routeForSearchResult({
+    ...base,
+    type: "shopping_item",
+    id: 9,
+  });
+  assert.equal(itemNoParent?.focusId, 9);
+  assert.equal(routeForSearchResult({ ...base, type: "journal" }), null);
+  assert.equal(routeForSearchResult({ ...base, id: null }), null);
+  assert.deepEqual(routeFromHistoryState(historyStateFor(task)), task);
+  assert.equal(
+    routeFromHistoryState({ tab: "tasks", page: "tasks", focusId: 0 }).focusId,
+    null,
+    "a non-positive focus id is ignored",
+  );
 });
 
 test("the background grace is one minute and fails closed", () => {

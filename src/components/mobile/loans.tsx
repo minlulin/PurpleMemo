@@ -1,6 +1,6 @@
 // The phone's Loans screen: repayment, edit/delete and the create form.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { loansRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import { errText } from "../../lib/errors.ts";
@@ -20,7 +20,14 @@ import { LoadMessage, useLoad } from "./common.tsx";
  * direction and note. Open loans can take a repayment through the shared
  * serialized write, which never pays more than what is left.
  */
-export function LoansScreen({ onCompose }: { onCompose: () => void }) {
+export function LoansScreen({
+  onCompose,
+  focusId = null,
+}: {
+  onCompose: () => void;
+  /** A loan opened from search: open its edit surface once it has loaded. */
+  focusId?: number | null;
+}) {
   const t = useT();
   const locale = useLocale();
   const load = useCallback(
@@ -35,6 +42,16 @@ export function LoansScreen({ onCompose }: { onCompose: () => void }) {
   const [repayAmount, setRepayAmount] = useState("");
   const [payBusy, setPayBusy] = useState(false);
   const [editing, setEditing] = useState<LoanRow | null>(null);
+  const focusedRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (focusId === null || data === null || focusedRef.current === focusId) {
+      return;
+    }
+    focusedRef.current = focusId;
+    const loan = data.find((row) => row.id === focusId);
+    if (loan !== undefined) setEditing(loan);
+  }, [focusId, data]);
 
   const startRepay = (loan: LoanRow & { remaining_cents: number }) => {
     setPayingId(loan.id);

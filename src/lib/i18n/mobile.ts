@@ -53,7 +53,7 @@ export const enMobile = {
   "mobile.dashboard.openNote": "Open note",
   "mobile.dashboard.onThisDayHeading": "On this day",
   "mobile.dashboard.onThisDayHint":
-    "Journal entries and notes from this same day in earlier years, newest first. Journal entries open on the desktop — the phone has no Journal screen.",
+    "Journal entries and notes from this same day in earlier years, newest first. Journal entries read as text here; tap a note to open it in the reader.",
   "mobile.dashboard.onThisDayJournal": "Journal · {year}",
   "mobile.dashboard.onThisDayNote": "Note · {year}",
   "mobile.dashboard.habitsHeading": "Today's habits",
@@ -72,7 +72,7 @@ export const enMobile = {
   "mobile.budget.showEntries": "Tap for entries",
   "mobile.budget.hideEntries": "Hide entries",
   "mobile.budget.appendOnly":
-    "Add, edit or delete entries here. Transfers move money between your wallets.",
+    "Add, edit or delete entries and transfer money between wallets here. Changes sync with your paired desktop.",
   "mobile.entry.amountLabel": "Amount (MMK)",
   "mobile.entry.amountPlaceholder": "e.g. 12,500",
   "mobile.entry.invalidAmount": "Enter an amount greater than zero.",
@@ -100,7 +100,7 @@ export const enMobile = {
   "mobile.job.statusPaid": "Paid",
   "mobile.job.outstanding": "{amount} outstanding",
   "mobile.job.noPayment":
-    "Record a payment on an open job. A full payment marks the job paid and records the income in the wallet you choose.",
+    "Add, edit or delete jobs and record a payment here. A full payment marks the job paid and records the income in the wallet you choose. Changes sync with your paired desktop.",
   "mobile.job.titleLabel": "Job",
   "mobile.job.titlePlaceholder": "What work was done?",
   "mobile.job.shopLabel": "Shop (optional)",
@@ -128,7 +128,7 @@ export const enMobile = {
   "mobile.loan.due": "due {date}",
   "mobile.loan.remaining": "{amount} remaining",
   "mobile.loan.noRepayment":
-    "Record a repayment on an open loan. A repayment never pays more than what is left.",
+    "Add, edit or delete loans and record a repayment here. A repayment never pays more than what is left. Changes sync with your paired desktop.",
   "mobile.loan.directionLabel": "Direction",
   "mobile.loan.counterpartyLabel": "With whom?",
   "mobile.loan.counterpartyPlaceholder": "Name",
@@ -140,7 +140,7 @@ export const enMobile = {
   "mobile.habits.listAria": "Habits",
   "mobile.habits.empty": "No habits yet.",
   "mobile.habits.noCreate":
-    "Tap a habit to check it in for today. Skip a day when you cannot do it — a skip does not break your streak.",
+    "Tap a habit to check it in for today. Skip a day when you cannot do it — a skip does not break your streak. Add or delete habits here; changes sync with your paired desktop.",
   "mobile.habits.saveFailed": "Could not save the habit. Try again.",
   "mobile.habits.deleteFailed": "Could not delete the habit. Try again.",
   "mobile.habits.streak": "Current streak (days): {count}",
@@ -148,7 +148,7 @@ export const enMobile = {
   "mobile.habits.notDue": "Not due today",
   "mobile.vault.listAria": "Vault items",
   "mobile.vault.notSetUp":
-    "There is no vault on this phone yet. Set up the vault password on the desktop, then come back — this screen never creates one.",
+    "There is no vault on this phone yet. Set up the vault password here to start.",
   "mobile.vault.lockedNote": "Enter the vault password to look up a secret.",
   "mobile.vault.noCreate":
     "Secrets stay encrypted on this phone. Add, edit or delete them here.",
@@ -162,7 +162,7 @@ export const enMobile = {
 
   "mobile.reminders.heading": "Reminders",
   "mobile.reminders.subtitle":
-    "Scheduled with this phone's own alarm clock, so a reminder fires even when Purple Memo is closed. This phone schedules and notifies its own reminders; it does not receive the desktop's.",
+    "Scheduled with this phone's own alarm clock, so a reminder fires even when Purple Memo is closed. Reminder definitions sync with your paired desktop; each device schedules and notifies only the reminders it created.",
   "mobile.reminders.empty": "No reminders yet.",
   "mobile.reminders.listAria": "Reminders",
   "mobile.reminders.title": "What to remind you about",
@@ -224,7 +224,7 @@ export const enMobile = {
   "mobile.settings.pullDone":
     "Copied: {rows} record(s) and {tombstones} deletion(s).",
   "mobile.settings.pullReplaced":
-    "Copying from the desktop replaced {count} of this phone's edits with the desktop's newer version. The replaced copies are in this phone's Trash, and this phone has no Trash screen yet.",
+    "Copying from the desktop replaced {count} of this phone's edits with the desktop's newer version. The replaced copies are in this phone's Trash.",
   "mobile.settings.pullFailed":
     "Nothing was copied. The whole snapshot has to arrive before any of it is applied — try again.",
   "mobile.settings.pullTooLarge":
@@ -257,7 +257,7 @@ export const enMobile = {
   "mobile.settings.forgotDesktop":
     "Desktop forgotten. Scan a fresh code to pair with it again.",
   "mobile.settings.syncReplaced":
-    "Sync replaced {count} of this phone's edits with the desktop's newer version. The replaced copies are in this phone's Trash, and this phone has no Trash screen yet.",
+    "Sync replaced {count} of this phone's edits with the desktop's newer version. The replaced copies are in this phone's Trash.",
   "mobile.settings.syncUnconfirmed":
     "The desktop did not confirm in time. Your changes stay on this phone — sync again on the same network.",
   "mobile.settings.syncFailed": "The sync stopped:",
@@ -361,7 +361,6 @@ export const enMobile = {
   "mobile.trash.deviceOnly":
     "This Trash shows only items deleted on this phone.",
   "mobile.trash.cannotUndo": "Permanent delete cannot be undone.",
-  "mobile.trash.failed": "Could not change that item. Try again.",
   "mobile.journal.localNote":
     "Journal entries stay on this phone. A backup saves them.",
   "mobile.journal.localHint":
