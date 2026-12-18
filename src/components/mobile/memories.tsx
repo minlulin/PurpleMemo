@@ -97,7 +97,7 @@ export function MemoriesScreen() {
         </p>
       ) : null}
       {view === "month" ? (
-        <div className="mobile-actions">
+        <div className="mobile-actions mobile-nav-row">
           <button
             type="button"
             className="btn btn-ghost"

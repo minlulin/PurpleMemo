@@ -298,7 +298,7 @@ export function BudgetScreen({
       {data !== null ? (
         <div className="mobile-quick">
           <p className="mobile-section-kicker">{t("budget.month.title")}</p>
-          <div className="mobile-actions">
+          <div className="mobile-actions mobile-nav-row">
             <button
               type="button"
               className="btn btn-ghost"

@@ -483,7 +483,7 @@ export function HabitsScreen() {
       {showMonth ? (
         <div className="mobile-quick">
           <p className="mobile-section-kicker">{t("habits.monthHistory")}</p>
-          <div className="mobile-actions">
+          <div className="mobile-actions mobile-nav-row">
             <button
               type="button"
               className="btn btn-ghost"

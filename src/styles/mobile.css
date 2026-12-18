@@ -628,3 +628,170 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* Affordance + alignment polish (owner feedback 2026-12-18) ---------------
+ * On the phone a control must look tappable: the desktop ghost button
+ * (transparent, no border) reads as plain text at arm's length — Budget's
+ * Previous/Next month were the reported case. Every phone button therefore
+ * carries a surface and a border, one radius, one padding, and the 48dp
+ * floor; spacing comes from the parent gap alone so cards never double it. */
+
+.mobile-shell .btn {
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-mobile);
+  box-shadow: none;
+}
+
+.mobile-shell .btn-ghost {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.mobile-shell .btn-ghost:hover:not(:disabled),
+.mobile-shell .btn-ghost:active:not(:disabled) {
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-strong);
+}
+
+.mobile-shell .btn.is-on {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* Icon buttons in the header get the same visible surface. */
+.mobile-icon-btn {
+  background: var(--color-surface-raised);
+  border-color: var(--color-border);
+}
+
+.mobile-icon-btn:active {
+  background: var(--color-surface-hover);
+}
+
+/* Text links become real pill buttons, never underlined text. */
+.mobile-link-btn {
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.mobile-link-btn:active {
+  background: var(--color-surface-hover);
+}
+
+/* Month/date navigation: equal-width buttons, label centred between them,
+ * so Previous / label / Next line up on every screen that has one. */
+.mobile-nav-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+}
+
+.mobile-nav-row .btn {
+  width: 100%;
+}
+
+.mobile-nav-row .mobile-card-title {
+  min-width: 7rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* One spacing source: flex parents already gap their children, so the
+ * card-to-card margin only doubled it unevenly inside them. */
+.mobile-page > .mobile-card + .mobile-card,
+.mobile-quick > .mobile-card + .mobile-card,
+.mobile-form > .mobile-card + .mobile-card {
+  margin-top: 0;
+}
+
+/* A card nested in a raised section takes the base surface plus a border,
+ * so its edge is visible instead of blending into the section. */
+.mobile-quick .mobile-card {
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-subtle);
+}
+
+.mobile-card {
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.mobile-quick {
+  gap: var(--space-3);
+}
+
+/* Rows align their text with card text instead of sitting flush to the
+ * screen edge while cards inset theirs. */
+.mobile-row {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-mobile);
+}
+
+.mobile-row:active {
+  background: var(--color-surface-hover);
+}
+
+.mobile-row input[type="checkbox"] {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* Sheet items are buttons too: surface + border on the raised sheet. */
+.mobile-sheet-item {
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-subtle);
+}
+
+.mobile-sheet-item:active {
+  background: var(--color-surface-hover);
+}
+
+.mobile-chip {
+  cursor: pointer;
+}
+
+.mobile-chip:active {
+  background: var(--color-surface-hover);
+}
+
+/* Inputs share the button radius and inset so forms line up. */
+.mobile-shell .input,
+.mobile-shell .select,
+.mobile-shell .textarea {
+  border-radius: var(--radius-mobile);
+  padding-inline: var(--space-3);
+}
+
+/* Money lines: figures align in a column. */
+.mobile-balance,
+.mobile-wallet-line,
+.mobile-facts dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-wallet-line {
+  min-height: 1.75rem;
+  align-items: center;
+}
+
+/* Visible focus for keyboard/switch access, same ring everywhere. */
+.mobile-shell .btn:focus-visible,
+.mobile-shell .mobile-link-btn:focus-visible,
+.mobile-shell .mobile-chip:focus-visible,
+.mobile-shell .mobile-row:focus-visible,
+.mobile-shell .mobile-sheet-item:focus-visible,
+.mobile-shell .mobile-icon-btn:focus-visible {
+  outline: var(--focus-outline-width) solid var(--color-accent-ring);
+  outline-offset: var(--space-1);
+}

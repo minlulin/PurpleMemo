@@ -179,7 +179,7 @@ export function JournalScreen() {
         <div className="mobile-section-head">
           <p className="mobile-section-kicker">{t("journal.calendar")}</p>
         </div>
-        <div className="mobile-actions">
+        <div className="mobile-actions mobile-nav-row">
           <button
             type="button"
             className="btn btn-ghost"
