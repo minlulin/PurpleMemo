@@ -595,16 +595,16 @@ test("a desktop-created wallet and category arrive on the phone", async () => {
   assert.equal(entryId > 0, true);
 });
 
-test("a mobile-origin wallet create is refused and writes nothing", async () => {
+test("a mobile-origin create on a desktop-owned table is refused and writes nothing", async () => {
   const pair = await openPair();
   const phoneId = await deviceOf(pair.b);
   const op = syntheticOp(
     phoneId,
     1,
-    "wallets",
+    "schedules",
     "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     "create",
-    { name: "Phone wallet", created_at: "2026-11-13" },
+    { name: "Phone schedule", created_at: "2026-11-13" },
     1,
   );
 
@@ -618,9 +618,9 @@ test("a mobile-origin wallet create is refused and writes nothing", async () => 
     /desktop-owned/,
   );
   assert.equal(
-    await count(pair.a, "SELECT count(*) AS n FROM wallets"),
+    await count(pair.a, "SELECT count(*) AS n FROM schedules"),
     0,
-    "§2.3: the phone never writes a wallet, so the desktop never holds one",
+    "§2.3: the phone never writes a schedule, so the desktop never holds one",
   );
   assert.equal(
     await count(pair.a, "SELECT count(*) AS n FROM sync_row_stamps"),
@@ -628,7 +628,7 @@ test("a mobile-origin wallet create is refused and writes nothing", async () => 
   );
 });
 
-test("a mobile-origin entry edit is refused, and the same edit from the desktop applies", async () => {
+test("a mobile-origin entry edit now applies, and a desktop correction still flows", async () => {
   const pair = await openPair();
   const onA = createBudgetRepo(pair.a.driver);
   const walletId = await onA.createWallet("Cash");
@@ -643,8 +643,8 @@ test("a mobile-origin entry edit is refused, and the same edit from the desktop 
   assert.ok(row?.uid);
   assert.equal(entryId > 0, true);
 
-  // A correction an append-only table does not take from the phone (§2.3). The
-  // op is written the way the wire writes one, because no phone writer makes it.
+  // Protocol v2, FixWave Session 2: the phone edits and deletes its own
+  // ledger rows, so the same op lands from `mobile` too.
   const phoneId = await deviceOf(pair.b);
   const edit = syntheticOp(
     phoneId,
@@ -655,29 +655,34 @@ test("a mobile-origin entry edit is refused, and the same edit from the desktop 
     { amount_cents: 900 },
     10,
   );
-  await assert.rejects(
-    () =>
-      applyOps(pair.a.driver, {
-        peerId: phoneId,
-        origin: "mobile",
-        ops: [edit],
-      }),
-    /never edits or deletes expense_entries/,
-  );
-  assert.equal(
-    (await entryOn(pair.a, "expense_entries"))[0]?.amount_cents,
-    1_000,
-    "the refused edit wrote nothing",
-  );
-
   await applyOps(pair.a.driver, {
     peerId: phoneId,
-    origin: "desktop",
+    origin: "mobile",
     ops: [edit],
   }).then((statements) => pair.a.driver.batch(statements));
   assert.equal(
     (await entryOn(pair.a, "expense_entries"))[0]?.amount_cents,
     900,
+    "the phone's edit landed",
+  );
+
+  const desktopEdit = syntheticOp(
+    phoneId,
+    10,
+    "expense_entries",
+    row.uid,
+    "update",
+    { amount_cents: 800 },
+    11,
+  );
+  await applyOps(pair.a.driver, {
+    peerId: phoneId,
+    origin: "desktop",
+    ops: [desktopEdit],
+  }).then((statements) => pair.a.driver.batch(statements));
+  assert.equal(
+    (await entryOn(pair.a, "expense_entries"))[0]?.amount_cents,
+    800,
     "§2.3: the desktop is the authority for every synced table, so a correction flows",
   );
 });
@@ -1175,7 +1180,7 @@ test("a desktop job payment reaches the phone, paid amount and income included",
   assert.equal(entry.category_id, phoneCategory?.id);
 });
 
-test("a mobile-origin job edit is refused and writes nothing", async () => {
+test("a mobile-origin job edit lands and the aggregate guard keeps the status consistent", async () => {
   const pair = await openPair();
   const jobId = await createBusinessRepo(pair.a.driver).createJob({
     title: "Fix roof",
@@ -1195,22 +1200,24 @@ test("a mobile-origin job edit is refused and writes nothing", async () => {
     "jobs",
     job.uid,
     "update",
-    { paid_cents: 1_000 },
+    { paid_cents: 1_000, status: "paid" },
     10,
   );
-  await assert.rejects(
-    () =>
-      applyOps(pair.a.driver, {
-        peerId: phoneId,
-        origin: "mobile",
-        ops: [edit],
-      }),
-    /never updates or deletes jobs/,
+  await applyOps(pair.a.driver, {
+    peerId: phoneId,
+    origin: "mobile",
+    ops: [edit],
+  }).then((statements) => pair.a.driver.batch(statements));
+  const [held] = await pair.a.driver.query<{
+    paid_cents: number;
+    status: string;
+  }>("SELECT paid_cents, status FROM jobs");
+  assert.equal(held?.paid_cents, 1_000, "the phone's payment lands");
+  assert.equal(
+    held?.status,
+    "open",
+    "the status is derived from the paid total, not taken from the payload",
   );
-  const [held] = await pair.a.driver.query<{ paid_cents: number }>(
-    "SELECT paid_cents FROM jobs",
-  );
-  assert.equal(held?.paid_cents, 0, "§2.3: payment fields are desktop-only");
 });
 
 test("a phone's loan arrives on the desktop", async () => {
@@ -1280,8 +1287,7 @@ test("a shop crosses both ways: desktop shops flow down, a phone-created shop la
     "the phone's shop landed on the desktop",
   );
 
-  // …but create-only is not two-way: an edit or a delete from the phone is
-  // still refused, and the desktop's row is untouched.
+  // Protocol v2, FixWave Session 2: the shop edit now lands from the phone.
   const update = syntheticOp(
     phoneId,
     3,
@@ -1291,22 +1297,18 @@ test("a shop crosses both ways: desktop shops flow down, a phone-created shop la
     { name: "Renamed by phone" },
     6,
   );
-  await assert.rejects(
-    () =>
-      applyOps(pair.a.driver, {
-        peerId: phoneId,
-        origin: "mobile",
-        ops: [update],
-      }),
-    /never updates or deletes/,
-  );
+  await applyOps(pair.a.driver, {
+    peerId: phoneId,
+    origin: "mobile",
+    ops: [update],
+  }).then((statements) => pair.a.driver.batch(statements));
   assert.equal(
     await count(
       pair.a,
-      "SELECT count(*) AS n FROM shops WHERE name = 'Phone shop'",
+      "SELECT count(*) AS n FROM shops WHERE name = 'Renamed by phone'",
     ),
     1,
-    "the refused edit changed nothing",
+    "the phone's rename landed on the desktop",
   );
 });
 

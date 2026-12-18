@@ -280,9 +280,8 @@ export interface ConflictLoser {
 
 /**
  * §9.5/§13.2: a shared UID that both sides changed differently produces one
- * loser, on one device, archived locally. Habit check-ins and append-only rows
- * never archive anything — a check-in is not content, and the phone cannot
- * edit those tables at all.
+ * loser, on one device, archived locally. Habit check-ins and money rows
+ * never archive anything — only Notes, Tasks and Shopping keep conflict copies.
  */
 export function conflictLosers(shared: readonly SharedUid[]): ConflictLoser[] {
   const losers: ConflictLoser[] = [];

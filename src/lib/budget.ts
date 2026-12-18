@@ -971,6 +971,20 @@ export function createBudgetRepo(driver: DataDriver) {
     // A split-only change (the amount and its parts corrected together) is
     // still a write: the row itself may not move, but its parts do.
     if (sets.length === 0 && splits === undefined) return;
+    // FixWave Session 2: an expense that has split parts cannot be edited
+    // from a caller that is not supplying the parts (the phone editor). The
+    // parts would keep the old amount/category and disagree with the row, so
+    // the edit is refused in plain words instead; the desktop edit form
+    // writes the parts together with the row.
+    if (kind === "expense" && splits === undefined) {
+      const parts = await driver.query<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM entry_splits WHERE entry_id = ?",
+        [id],
+      );
+      if ((parts[0]?.n ?? 0) > 0) {
+        throw new RefusalError("refusal.splitExpenseEdit");
+      }
+    }
     params.push(id);
     const uid = await readRowUid(driver, table, id);
     const created = todayLocal();

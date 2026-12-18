@@ -889,13 +889,59 @@ function mergeOp(
   const won: Record<string, unknown> = {};
   const moved: VersionStamp[] = [];
 
+  // FixWave Session 2's aggregate guard (protocol §4.4, §12.2): the money
+  // counters `jobs.paid_cents` and `loans.repaid_cents` are facts, not plain
+  // LWW fields. They can only move forwards: an update below this device's
+  // current value is ignored, and a higher value lands even when its stamp
+  // loses, so a concurrent payment on either device is never rolled back.
+  // `jobs.status` follows the resulting paid total and is derived here.
+  const aggregateField =
+    table === "jobs"
+      ? "paid_cents"
+      : table === "loans"
+        ? "repaid_cents"
+        : undefined;
+  const heldAggregate =
+    aggregateField === undefined
+      ? undefined
+      : Number(held.row[aggregateField] ?? 0);
+  const incomingAggregate =
+    aggregateField !== undefined && typeof fields[aggregateField] === "number"
+      ? (fields[aggregateField] as number)
+      : undefined;
+  const effectiveAggregate =
+    heldAggregate === undefined
+      ? undefined
+      : incomingAggregate !== undefined
+        ? Math.max(heldAggregate, incomingAggregate)
+        : heldAggregate;
+  const touchesJobAggregate =
+    table === "jobs" &&
+    (fields.paid_cents !== undefined ||
+      fields.total_cents !== undefined ||
+      fields.status !== undefined);
+
   for (const [field, value] of Object.entries(fields)) {
     const destination = destinationOf(table, field, op);
     const incoming = fieldStamps[field] ?? stamp;
     const local = held.fieldStamps[field] ?? held.stamp;
-    // This device's value stands, and the peer's value is the loser — which
-    // the PEER archives, on its own device (§13.2). Nothing to copy here.
-    if (!outranks(incoming, local)) continue;
+    if (aggregateField !== undefined && field === aggregateField) {
+      const current = heldAggregate ?? 0;
+      const next = typeof value === "number" ? value : current;
+      // Never move a money counter backwards.
+      if (next < current) continue;
+      // A higher fact survives even when its stamp loses; an equal value is
+      // an ordinary LWW field.
+      if (next === current && !outranks(incoming, local)) continue;
+    } else if (table === "jobs" && field === "status") {
+      // `status` is derived after the fields above, never trusted from a
+      // payload that disagrees with the resulting paid total.
+      continue;
+    } else if (!outranks(incoming, local)) {
+      // This device's value stands, and the peer's value is the loser — which
+      // the PEER archives, on its own device (§13.2). Nothing to copy here.
+      continue;
+    }
 
     // The incoming value wins, so the value this device was holding is the
     // §13.2 loser and is archived here, in this same transaction — unless
@@ -917,6 +963,24 @@ function mergeOp(
     mergedFields[field] = incoming;
     moved.push(incoming);
     won[destination.column] = value ?? null;
+  }
+
+  if (touchesJobAggregate) {
+    const effectiveTotal =
+      typeof fields.total_cents === "number"
+        ? fields.total_cents
+        : Number(held.row.total_cents ?? 0);
+    const derived =
+      (effectiveAggregate ?? 0) >= effectiveTotal ? "paid" : "open";
+    if (derived !== held.row.status) {
+      const destination = destinationOf(table, "status", op);
+      const statusStamp = fieldStamps.status ?? stamp;
+      assignments.push(`"${destination.column}" = ?`);
+      params.push(derived);
+      mergedFields.status = statusStamp;
+      moved.push(statusStamp);
+      won.status = derived;
+    }
   }
 
   if (assignments.length === 0) {

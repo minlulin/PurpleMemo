@@ -35,6 +35,8 @@ export const enRefusal = {
     "This job has already been paid {amount}, so its total cannot be lowered below that.",
   "refusal.totalBelowRepaid":
     "This loan has already been repaid {amount}, so its amount cannot be lowered below that.",
+  "refusal.splitExpenseEdit":
+    "This expense is split into parts. Change it on the desktop, where its parts can be edited.",
   "refusal.payablePaid":
     "This payable is already paid, and its amount is recorded in the Budget as an expense. Change that expense entry instead.",
   "refusal.dataMissing":

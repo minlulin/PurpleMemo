@@ -123,12 +123,12 @@ phone's authority only:
 |---|---|---|
 | Notes | `collections`, `notes` | create, delete, view; edit a note (`title`, `content`, `pinned`, `archived`) |
 | Tasks | `tasks`, `reminders` | create; toggle `tasks.done`; complete a repeating task (`done` + `due_date`); edit `title`/`due_date`/`repeat`/`note`; delete; edit/settle its own reminders per §13.1 |
-| Budget | `income_entries`, `expense_entries`, `transfers` | **append** only — never edit or delete |
-| Budget | `wallets`, `income_categories`, `expense_categories` | read only (desktop-owned) |
-| Business | `shops` | create only — edits and deletes are desktop-only (F-3, 2026-11-16: a new shop walking in is the quick-capture case; the phone could add a job but had no shop to attach it to) |
-| Business | `jobs` | create only — payment fields are desktop-only |
-| Loans | `loans` | create only — repayments are desktop-only |
-| Habits | `habits` | read only |
+| Budget | `income_entries`, `expense_entries`, `transfers` | create, edit the entry/transfer fields, delete (protocol v2, Session 2); a split expense refuses a phone edit in plain words while it has `entry_splits` |
+| Budget | `wallets`, `income_categories`, `expense_categories` | create, rename (`name`), delete where the repository allows (protocol v2, Session 2) |
+| Business | `shops` | create, edit (`name`, `phone`, `address`, `notes`), delete (protocol v2, Session 2; F-3 opened creation on 2026-11-16) |
+| Business | `jobs` | create, edit and delete (protocol v2, Session 2); `paid_cents` has a monotonic aggregate guard and `status` is derived on apply |
+| Loans | `loans` | create, edit and delete (protocol v2, Session 2); `repaid_cents` has a monotonic aggregate guard |
+| Habits | `habits` | create, edit schedule/target fields, delete (protocol v2, Session 2) |
 | Habits | `habit_logs` | create/delete; update a measurable day's `done`/`skipped`/`amount` |
 | Shopping | `shopping_lists`, `shopping_items` | lists: create, rename, delete; items: create, delete, toggle `shopping_items.done` |
 | Vault | `vault_items` | read only (one-way desktop→mobile) |
@@ -139,7 +139,7 @@ phone's authority only:
 | Budget | `entry_rules`, `entry_splits` | read only (desktop-owned: a rule prefills the desktop's form, and a split is written whole with its entry) |
 | Budget | `category_targets` | read only (desktop-owned: the phone reads a plan and its progress, and editing a plan or moving money between plans is the desktop's) |
 | Health | `mood_logs` | create, edit the day's values, delete (a check-in is a row, and the phone is where a check-in happens) |
-| Health | `medications` | read only (desktop-owned: the medicine list is a definition this desktop keeps, like a habit or a standing bill) |
+| Health | `medications` | create, edit (`name`, `dose`, `times`, `start_date`, `end_date`, `notes`, `updated_at`), delete (protocol v2, Session 2) |
 | Health | `medication_doses` | create, and change `status`/`snoozed_to`/`snoozes` — answering a slot is the reminder action's job, and the reminder fires on the phone |
 | Health | `health_logs` | create, delete (a short note about the day's body); no phone update |
 
@@ -174,13 +174,37 @@ fields a phone editor emits, and no more:
   update editor, so they stay absent from the matrix and the phone only creates
   or deletes their rows.
 
+**Money and definitions (protocol v2, FixWave Session 2).** The money rows
+and definitions the phone edits are two-way. `income_entries`,
+`expense_entries` and `transfers` take the editable fields they carry
+(`amount_cents`, `category_uid`, `wallet_uid`, `entry_date`, `note`; the
+transfer's `fee_cents`, `fee_category_uid`, `from_wallet_uid`,
+`to_wallet_uid`, `transfer_date`), and delete. A phone edit of an expense that
+has `entry_splits` is refused in plain words by the budget repository, so the
+parts never disagree with the row; `entry_splits` itself stays desktop-owned.
+`shops`, `jobs` and `loans` are two-way with their editable fields.
+**Aggregate guard (mandatory):** `jobs.paid_cents` and `loans.repaid_cents`
+are money facts, not plain LWW fields. An apply never moves either counter
+backwards below the value this device holds (monotonic max), a higher value
+lands even when its stamp loses, and `jobs.status` is derived from the
+resulting paid total (`paid` when paid >= total, else `open`); an incoming
+status that disagrees is ignored. `wallets`, `income_categories`,
+`expense_categories`, `habits` and `medications` are two-way with the update
+field lists in §2.3; delete rules stay the repositories' (for example a
+wallet or category in use refuses). `schedules`, `schedule_drafts`,
+`entry_rules`, `entry_splits` and `category_targets` stay desktop-owned: no
+phone editor emits them. After a confirmed adoption upload the phone retires
+its outbox rows for the records that upload carried (§9.7), so pre-pairing
+ops never wedge the first ongoing sync.
+
 **The health module (schema v24).** Four tables, and the split follows where
 the action happens. `mood_logs` is two-way because a check-in is a one-tap row
 recorded on the phone; the matrix lets the phone correct that day's values
 (`mood`, `energy`, `sleep_hours`, `activities`, `show_in_journal`), because a
 check-in tapped at the wrong emoji must be fixable where it was tapped.
-`medications` is desktop-owned: it is a definition, and a half-typed medicine
-must never arrive from a phone. `medication_doses` is two-way with only its
+`medications` is two-way since protocol v2 (FixWave Session 2): the phone's
+Medicines card edits and deletes a medicine, and those changes sync.
+`medication_doses` is two-way with only its
 answer fields open, for the same reason a reminder's settle fields are: the
 reminder fires on the phone, so the answer is written there. `health_logs` is
 two-way, a short note about the day. **One-per-day and one-per-slot are the
@@ -242,6 +266,17 @@ The mobile field matrix is:
   (only the creator's own reminder)
 - `inbox_items`: `{status, converted_type}` — never `converted_id`
 - `habit_logs`: `{done, skipped, amount}`
+- `wallets`: `{name}`
+- `income_categories`: `{name}`
+- `expense_categories`: `{name}`
+- `income_entries`: `{amount_cents, category_uid, wallet_uid, entry_date, note}`
+- `expense_entries`: `{amount_cents, category_uid, wallet_uid, entry_date, note}` — refused in plain words by the budget repository while the row has `entry_splits`
+- `transfers`: `{amount_cents, from_wallet_uid, to_wallet_uid, fee_cents, fee_category_uid, transfer_date, note}`
+- `shops`: `{name, phone, address, notes}`
+- `jobs`: `{title, shop_uid, total_cents, paid_cents, job_date, warranty_days, status, note}` — `paid_cents` monotonic, `status` derived on apply
+- `loans`: `{counterparty, direction, amount_cents, repaid_cents, due_date, note}` — `repaid_cents` monotonic
+- `habits`: `{schedule_kind, schedule_days, weekly_target, target_amount}`
+- `medications`: `{name, dose, times, start_date, end_date, notes, updated_at}`
 - `mood_logs`: `{mood, energy, sleep_hours, activities, show_in_journal, updated_at}`
 - `medication_doses`: `{status, snoozed_to, snoozes, updated_at}`
 - `saved_filters`: `{name, updated_at}`
@@ -343,12 +378,15 @@ adding them later would change the wire format, not just the engine.
 
 #### §4.4 Aggregate-atomic tables
 
-`jobs` (with payment-derived counters), `loans` (repayments) and the Vault
-projection (§12.3) are versioned **as aggregates**: their stamp covers the whole
-group, an op carries the whole group, and no per-field merge happens inside
-them. F3 is the reason: `paid_cents` and an income entry are one business fact,
-and merging them independently can keep one counter while both entries survive,
-or lose one of two repayments.
+The Vault projection (§12.3) is versioned **as an aggregate**: its stamp covers
+the whole row, the ciphertext/salt/iv triple lands together, and no per-field
+merge happens inside it. `jobs` and `loans` are aggregates whose money
+counters are guarded rather than plain LWW fields (protocol v2, Session 2):
+`jobs.paid_cents` and `loans.repaid_cents` only move forwards (monotonic max,
+a higher fact survives even when its stamp loses), and `jobs.status` is derived
+from the resulting paid total on every apply. F3 is the reason: `paid_cents`
+and an income entry are one business fact, so no device may roll the counter
+backwards over a payment another device recorded.
 
 #### §4.5 Determinism is a requirement, not a nicety
 
@@ -871,6 +909,15 @@ device (a Trash restore records for any synced table) and the engine would
 only refuse it; the filter is the sender keeping the wire honest, not a
 second safety net.
 
+**First-pairing aftermath (protocol v2, Session 2).** Ops queued while the
+phone was alone must not wedge the first ongoing sync after adoption. Once
+the desktop confirms an adoption upload, the phone retires its outbox rows
+for the records that upload carried (matched by table and uid). The upload
+already wrote their current values on the desktop, so those pre-pairing ops
+would only re-deliver as no-ops or refusals; edits to records the desktop
+already held stay in the outbox and travel on the first session. The
+adoption re-delivery is therefore a no-op and the session applies cleanly.
+
 **The cursors are the only memory.** `cursor_in` moves inside each apply
 batch, `cursor_out` moves when the phone believes the sealed `applied`
 verdict — never when a batch was merely sent. An interrupted session
@@ -1187,16 +1234,21 @@ two-device pairing proof (Session 7).
 stage that may run end-to-end, and the first the harness judges with a real
 engine.
 
-#### §12.2 Stage 2 — Budget append-only + Business/Loans create-only
+#### §12.2 Stage 2 — Budget, Business and Loans (widened by protocol v2)
 
-`income_entries` and `expense_entries` append from the phone; `jobs` and `loans`
-are created there and then owned by the desktop. **F3 consequence, recorded not
-solved here:** job `paid_cents` and loan `repaid_cents` are derived counters that
-reconcile as **aggregates** — idempotent payment events on the aggregate, never
-independent-field LWW. Two devices that each record a repayment must end with
-*both* income entries *and* a counter that reflects both, which field-LWW cannot
-guarantee. Mobile never writes those counters, so Stage 2 cannot produce the
-failure; the rule is written down before Stage 2 can be widened.
+Originally `income_entries` and `expense_entries` appended from the phone and
+`jobs`/`loans` were created there and then owned by the desktop. **Protocol
+v2 (FixWave Session 2)** widens the stage: the phone is a standalone editor,
+so money rows and definitions are two-way with the §2.3 field matrix. **F3
+consequence, now enforced:** job `paid_cents` and loan `repaid_cents` are
+money facts, so the engine applies a monotonic guard — the counter never moves
+backwards below the value this device holds, a higher incoming paid/repaid
+total lands even when its Lamport stamp loses, and `jobs.status` is derived
+from the resulting paid total. Two concurrent payments therefore converge on
+the maximum counter with a consistent status and both income entries kept;
+neither device's counter is rolled back. A phone edit of an expense that has
+`entry_splits` is refused in plain words by the budget repository; the parts
+never disagree with the row.
 
 #### §12.3 Stage 3 — Vault one-way, generation-aware
 
@@ -1272,10 +1324,10 @@ phone would arm them too and both devices would fire.
 
 Confirmed as the design states it, with the mechanics spelled out:
 
-- **Which tables.** Notes, Tasks, Shopping — the mutable entities. Append-only
-  Budget and read-only Vault produce no losers in v1. Habit check-in toggles are
-  not archived (§9.5). Reminder definition edits are not archived either: the
-  loser is an overwritten definition, not content.
+- **Which tables.** Notes, Tasks, Shopping — the mutable entities. Other tables
+  (check-ins, money rows, reminders, Vault) produce no conflict copies. Habit
+  check-in toggles are not archived (§9.5). Reminder definition edits are not
+  archived either: the loser is an overwritten definition, not content.
 - **Where.** The device holding the losing value copies it into its **own**
   trash, in the same transaction as the winning apply. `trash_items` never
   syncs, so the other device never learns it existed.
@@ -1380,6 +1432,7 @@ protocol bug even when the tests happen to pass.
 |---|---|---|
 | 1 | 2026-11-08 | First version. Supersedes `ANDROID_DESIGN.md` §5's `updated_at` + watermark scheme (F1). Written in Phase C Session 1; awaiting approval. |
 | 2 | 2026-12-17 | Mobile Parity Fix Wave, Session 1: the phone is a standalone editor. The mobile update matrix opens the fields phone editors actually emit on `notes`, `tasks`, `shopping_lists`, `shopping_items`, `reminders`, `inbox_items` (archive/convert) and `habit_logs`; `converted_id` is local and never crosses the wire. §2.1/§2.3 updated. |
+| 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 2 (same unreleased v2 wave): money and definitions become two-way — `income_entries`, `expense_entries`, `transfers`, `shops`, `jobs`, `loans`, `wallets`, `income_categories`, `expense_categories`, `habits`, `medications`. Aggregate guard on `jobs.paid_cents`/`loans.repaid_cents` (monotonic max) and derived `jobs.status`; split expenses refuse phone edits in plain words; schedules/drafts/rules/splits/targets stay desktop-owned. After a confirmed adoption upload the phone retires outbox rows for the uploaded records. §2.1/§2.3/§4.4/§9.7/§12.2 updated. |
 
 #### §15.2 When to bump
 

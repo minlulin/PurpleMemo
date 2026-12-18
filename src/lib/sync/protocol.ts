@@ -48,25 +48,28 @@ export type SyncAuthority =
  * is the same shape, and its conversion stays the desktop's write. A saved
  * filter is a small named query either device may keep, rename or drop.
  *
- * F-3 (2026-11-16, owner's call): `shops` is create-only, not desktop-owned.
- * A new shop walking in is exactly the quick-capture case — the phone could
- * add a job but had no shop to attach it to, so the job could not be
- * recorded at all. Creation opens to the phone; edits and deletes stay on
- * the desktop, like jobs and loans. */
+ * Protocol v2, FixWave Session 2 (money and definitions): standalone phone
+ * editors now sync their money rows and definitions, so `income_entries`,
+ * `expense_entries`, `transfers`, `shops`, `jobs`, `loans`, `wallets`,
+ * `income_categories`, `expense_categories`, `habits` and `medications` are
+ * two-way. `jobs.paid_cents` and `loans.repaid_cents` keep an aggregate guard
+ * in the engine (monotonic max, status derived on apply). The definitions the
+ * phone has no editor for — `schedules`, `schedule_drafts`, `entry_rules`,
+ * `entry_splits` and `category_targets` — stay desktop-owned. */
 export const SYNC_TABLES = {
   collections: "two-way",
   notes: "two-way",
   tasks: "two-way",
   reminders: "two-way",
-  wallets: "desktop-owned",
-  income_categories: "desktop-owned",
-  expense_categories: "desktop-owned",
-  income_entries: "append-only",
-  expense_entries: "append-only",
-  shops: "create-only",
-  jobs: "create-only",
-  loans: "create-only",
-  habits: "desktop-owned",
+  wallets: "two-way",
+  income_categories: "two-way",
+  expense_categories: "two-way",
+  income_entries: "two-way",
+  expense_entries: "two-way",
+  shops: "two-way",
+  jobs: "two-way",
+  loans: "two-way",
+  habits: "two-way",
   habit_logs: "two-way",
   shopping_lists: "two-way",
   shopping_items: "two-way",
@@ -81,13 +84,13 @@ export const SYNC_TABLES = {
   // Schema v19 (D1): a saved search is a small named query the person keeps.
   // Both devices may create, rename and delete one.
   saved_filters: "two-way",
-  // Schema v20: a transfer is a money record like a ledger row, so the phone
-  // appends one and never edits or deletes it — the same authority the two
-  // ledger tables carry (§2.3, §12.2).
-  transfers: "append-only",
-  // Schema v21: a standing bill is a definition the desktop keeps, like a
-  // habit. Its drafts are what the person approves there, so the phone reads
-  // both and writes neither.
+  // Schema v20: a transfer is a money record like a ledger row. Protocol v2
+  // (FixWave Session 2) makes it two-way like the two ledger tables (§2.3,
+  // §12.2).
+  transfers: "two-way",
+  // Schema v21: a standing bill is a definition the phone has no editor for.
+  // Its drafts are what the person approves there, so the phone reads both
+  // and writes neither.
   schedules: "desktop-owned",
   schedule_drafts: "desktop-owned",
   // Schema v22: a rule is a suggestion the form uses, and a split is a part
@@ -102,12 +105,12 @@ export const SYNC_TABLES = {
   // FOR — one tap on the day it happened — so it is two-way, and a later edit
   // of that day's values is a plain update. A dose is the same shape (the
   // reminder acts on the phone), and its status fields are the only ones the
-  // phone may change. The medicine list itself is desktop-owned: a definition
-  // the desktop keeps, like a habit or a standing bill, so a half-typed
-  // medicine can never arrive from the phone. A health entry is the phone's
+  // phone may change. Protocol v2 (FixWave Session 2) makes the medicine list
+  // two-way too: the phone's Medicines card edits and deletes a medicine, and
+  // those edits now reach the paired desktop. A health entry is the phone's
   // record too — it is the day's own note about the body.
   mood_logs: "two-way",
-  medications: "desktop-owned",
+  medications: "two-way",
   medication_doses: "two-way",
   health_logs: "two-way",
 } as const satisfies Record<string, SyncAuthority>;
@@ -191,6 +194,31 @@ export interface WriteVerdict {
  * Tables absent from this map have no mobile update at all: the phone creates
  * and deletes them only (e.g. `collections`, `health_logs`), or appends rows
  * (`water_logs`).
+ *
+ * Protocol v2, FixWave Session 2: money and definitions. The new entries
+ * open exactly the fields the phone repositories emit for an update:
+ *
+ *  - `income_entries` / `expense_entries`: the entry editor saves
+ *    `amount_cents`, `category_uid`, `wallet_uid`, `entry_date` and `note`.
+ *    An expense that has `entry_splits` refuses a phone edit in the budget
+ *    repository, so a split never disagrees with its row; `entry_splits`
+ *    itself stays desktop-owned.
+ *  - `transfers`: the transfer's own editable fields (`amount_cents`,
+ *    `from_wallet_uid`, `to_wallet_uid`, `fee_cents`, `fee_category_uid`,
+ *    `transfer_date`, `note`); `created_at` stays closed.
+ *  - `shops`: `name`, `phone`, `address`, `notes` (the shop editor).
+ *  - `jobs`: `title`, `shop_uid`, `total_cents`, `paid_cents`, `job_date`,
+ *    `warranty_days`, `status`, `note`. `paid_cents` and `status` pass an
+ *    aggregate guard in the engine: the counter never moves backwards and the
+ *    status is derived from the resulting paid total.
+ *  - `loans`: `counterparty`, `direction`, `amount_cents`, `repaid_cents`,
+ *    `due_date`, `note`; `repaid_cents` carries the same monotonic guard.
+ *  - `wallets` / `income_categories` / `expense_categories`: `name` (the
+ *    rename control); the create carries the rest of the definition.
+ *  - `habits`: the schedule and target fields the habit editor writes
+ *    (`schedule_kind`, `schedule_days`, `weekly_target`, `target_amount`).
+ *  - `medications`: every field `updateMedication` writes (`name`, `dose`,
+ *    `times`, `start_date`, `end_date`, `notes`, `updated_at`).
  */
 const MOBILE_TOGGLE_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
   notes: ["title", "content", "pinned", "archived", "updated_at"],
@@ -199,6 +227,61 @@ const MOBILE_TOGGLE_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
   shopping_items: ["done"],
   reminders: ["fired", "remind_at", "title", "repeat"],
   inbox_items: ["status", "converted_type"],
+  wallets: ["name"],
+  income_categories: ["name"],
+  expense_categories: ["name"],
+  income_entries: [
+    "amount_cents",
+    "category_uid",
+    "wallet_uid",
+    "entry_date",
+    "note",
+  ],
+  expense_entries: [
+    "amount_cents",
+    "category_uid",
+    "wallet_uid",
+    "entry_date",
+    "note",
+  ],
+  transfers: [
+    "amount_cents",
+    "from_wallet_uid",
+    "to_wallet_uid",
+    "fee_cents",
+    "fee_category_uid",
+    "transfer_date",
+    "note",
+  ],
+  shops: ["name", "phone", "address", "notes"],
+  jobs: [
+    "title",
+    "shop_uid",
+    "total_cents",
+    "paid_cents",
+    "job_date",
+    "warranty_days",
+    "status",
+    "note",
+  ],
+  loans: [
+    "counterparty",
+    "direction",
+    "amount_cents",
+    "repaid_cents",
+    "due_date",
+    "note",
+  ],
+  habits: ["schedule_kind", "schedule_days", "weekly_target", "target_amount"],
+  medications: [
+    "name",
+    "dose",
+    "times",
+    "start_date",
+    "end_date",
+    "notes",
+    "updated_at",
+  ],
   habit_logs: ["done", "skipped", "amount"],
   // Schema v24: a check-in is the phone's own record, so the phone may correct
   // the day it recorded (the scale values, the tag list and the journal flag).
@@ -254,7 +337,7 @@ export function writeAllowed(
     };
   }
 
-  const authority = SYNC_TABLES[table];
+  const authority = SYNC_TABLES[table] as SyncAuthority;
   switch (authority) {
     case "two-way": {
       if (kind !== "update") {

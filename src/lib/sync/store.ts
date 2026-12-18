@@ -801,6 +801,35 @@ export async function pendingForPeer(
  * trusting a phone. The delivery rows for the rows this deletes go too — an ack
  * that outlives the operation it named is bookkeeping for a row nobody holds.
  */
+/**
+ * FixWave Session 2's first-pairing aftermath: once the adoption upload is
+ * confirmed, retire the phone's outbox rows for the records that upload
+ * carried. The upload already wrote their current values on the desktop, so
+ * re-delivering the pre-pairing operations is either a no-op or a refusal the
+ * old matrix would have wedged on; retiring them by `(table, uid)` keeps the
+ * rest of the outbox (edits to records the desktop already held) on its way.
+ */
+export function retireAdoptedOutboxStatements(
+  rows: readonly { table: string; uid: string }[],
+): BatchStatement[] {
+  if (rows.length === 0) return [];
+  const carried = JSON.stringify(rows.map((row) => [row.table, row.uid]));
+  return [
+    {
+      sql: `DELETE FROM sync_outbox
+            WHERE EXISTS (
+              SELECT 1 FROM json_each(?) AS carried
+              WHERE json_extract(carried.value, '$[0]') = sync_outbox.entity_table
+                AND json_extract(carried.value, '$[1]') = sync_outbox.entity_uid
+            )`,
+      params: [carried],
+    },
+    {
+      sql: "DELETE FROM sync_outbox_delivery WHERE outbox_id NOT IN (SELECT id FROM sync_outbox)",
+    },
+  ];
+}
+
 export function discardPendingForPeerStatements(
   deviceId: string,
 ): BatchStatement[] {

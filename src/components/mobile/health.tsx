@@ -5,7 +5,7 @@
 // model), which is exactly what a check-in and a dose are.
 
 import { useCallback, useEffect, useState } from "react";
-import { healthRepo, waterRepo } from "../../data/app.ts";
+import { healthRepo, mobilePairingRepo, waterRepo } from "../../data/app.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import {
   buildMoodHeatmap,
@@ -33,6 +33,22 @@ const MOBILE_HEATMAP_WEEKS = 6;
 export function HealthScreen() {
   const t = useT();
   const [today] = useState(() => todayLocal());
+  const [paired, setPaired] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    mobilePairingRepo
+      .peers()
+      .then((rows) => {
+        if (!cancelled) {
+          setPaired(rows.some((row) => row.revoked_at === null));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     const [logs, entries] = await Promise.all([
@@ -163,10 +179,12 @@ export function HealthScreen() {
         </div>
       ) : null}
 
-      <div className="mobile-section-head">
-        <p className="mobile-note">{t("mobile.health.medsSyncNote")}</p>
-        <HelpTip text={t("mobile.health.medsSyncHint")} />
-      </div>
+      {paired ? (
+        <div className="mobile-section-head">
+          <p className="mobile-note">{t("mobile.health.medsSyncNote")}</p>
+          <HelpTip text={t("mobile.health.medsSyncHint")} />
+        </div>
+      ) : null}
       <MedicinesCard date={today} compact onChanged={reload} />
 
       <div className="mobile-quick">

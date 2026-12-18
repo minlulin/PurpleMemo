@@ -1043,6 +1043,7 @@ function fakeUpload(config: {
     message?: string | null;
   }>;
   failBatch?: string;
+  retire?: boolean;
 }): { transport: UploadTransport; calls: string[] } {
   const calls: string[] = [];
   const verdicts = [...(config.verdicts ?? [])];
@@ -1075,6 +1076,13 @@ function fakeUpload(config: {
           message: verdict.message ?? null,
         };
       },
+      ...(config.retire
+        ? {
+            async retireAdopted(rows: readonly SyncedRow[]) {
+              calls.push(`retire:${rows.length}`);
+            },
+          }
+        : {}),
     },
   };
 }
@@ -1143,6 +1151,23 @@ test("a failed verdict and a missing verdict are both reported, never believed",
   );
   assert.equal(silentOutcome.uploaded, false);
   assert.equal(silentOutcome.refusal?.code, "upload-unconfirmed");
+});
+
+test("a confirmed upload retires the phone's ops for the records it carried", async () => {
+  const desktopRows = [snapshotRow(1)] as unknown as SyncedRow[];
+  const { transport, calls } = fakeUpload({
+    local: [localRow(1), localRow(2), localRow(3)],
+    verdicts: [{ state: "uploaded", inserted: 2, alreadyKnown: 0 }],
+    retire: true,
+  });
+  const outcome = await pushUpload(transport, PULL_INPUT, desktopRows, {
+    sleep: async () => undefined,
+  });
+  assert.equal(outcome.uploaded, true);
+  assert.ok(
+    calls.includes("retire:2"),
+    "only the uploaded records are retired, not the desktop's own row",
+  );
 });
 
 test("a refused batch stops the upload before the commit", async () => {

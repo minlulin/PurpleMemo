@@ -469,12 +469,24 @@ test("the phone cannot write what the allowlist does not grant it", () => {
     writeAllowed("expense_entries", "create", "mobile").allowed,
     true,
   );
+  // Protocol v2, FixWave Session 2: money and definitions are two-way.
   assert.equal(
     writeAllowed("expense_entries", "update", "mobile").allowed,
+    true,
+  );
+  assert.equal(
+    writeAllowed("expense_entries", "delete", "mobile").allowed,
+    true,
+  );
+  assert.equal(writeAllowed("jobs", "delete", "mobile").allowed, true);
+  assert.equal(writeAllowed("wallets", "create", "mobile").allowed, true);
+  // The definitions the phone has no editor for stay desktop-owned.
+  assert.equal(writeAllowed("schedules", "update", "mobile").allowed, false);
+  assert.equal(writeAllowed("entry_splits", "update", "mobile").allowed, false);
+  assert.equal(
+    writeAllowed("category_targets", "create", "mobile").allowed,
     false,
   );
-  assert.equal(writeAllowed("jobs", "delete", "mobile").allowed, false);
-  assert.equal(writeAllowed("wallets", "create", "mobile").allowed, false);
   assert.equal(writeAllowed("vault_items", "create", "mobile").allowed, false);
   assert.equal(writeAllowed("tasks", "toggle", "mobile").allowed, true);
   assert.equal(writeAllowed("wallets", "update", "desktop").allowed, true);
@@ -517,6 +529,70 @@ test("the phone cannot write what the allowlist does not grant it", () => {
     ["shopping_items", ["done"]],
     ["reminders", ["fired", "remind_at", "title", "repeat"]],
     ["habit_logs", ["done", "skipped", "amount"]],
+    ["wallets", ["name"]],
+    ["income_categories", ["name"]],
+    ["expense_categories", ["name"]],
+    [
+      "income_entries",
+      ["amount_cents", "category_uid", "wallet_uid", "entry_date", "note"],
+    ],
+    [
+      "expense_entries",
+      ["amount_cents", "category_uid", "wallet_uid", "entry_date", "note"],
+    ],
+    [
+      "transfers",
+      [
+        "amount_cents",
+        "from_wallet_uid",
+        "to_wallet_uid",
+        "fee_cents",
+        "fee_category_uid",
+        "transfer_date",
+        "note",
+      ],
+    ],
+    ["shops", ["name", "phone", "address", "notes"]],
+    [
+      "jobs",
+      [
+        "title",
+        "shop_uid",
+        "total_cents",
+        "paid_cents",
+        "job_date",
+        "warranty_days",
+        "status",
+        "note",
+      ],
+    ],
+    [
+      "loans",
+      [
+        "counterparty",
+        "direction",
+        "amount_cents",
+        "repaid_cents",
+        "due_date",
+        "note",
+      ],
+    ],
+    [
+      "habits",
+      ["schedule_kind", "schedule_days", "weekly_target", "target_amount"],
+    ],
+    [
+      "medications",
+      [
+        "name",
+        "dose",
+        "times",
+        "start_date",
+        "end_date",
+        "notes",
+        "updated_at",
+      ],
+    ],
   ] as const) {
     for (const field of fields) {
       assert.equal(
@@ -534,6 +610,18 @@ test("the phone cannot write what the allowlist does not grant it", () => {
   assert.equal(updateFieldsAllowed("notes", ["tags"], "mobile").allowed, false);
   assert.equal(
     updateFieldsAllowed("shopping_items", ["sort_order"], "mobile").allowed,
+    false,
+  );
+  assert.equal(
+    updateFieldsAllowed("jobs", ["created_at"], "mobile").allowed,
+    false,
+  );
+  assert.equal(
+    updateFieldsAllowed("wallets", ["kind"], "mobile").allowed,
+    false,
+  );
+  assert.equal(
+    updateFieldsAllowed("medications", ["created_at"], "mobile").allowed,
     false,
   );
 });

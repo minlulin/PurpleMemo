@@ -60,6 +60,7 @@ import {
   readPeers,
   readVaultMetadata,
   readVaultMetaWire,
+  retireAdoptedOutboxStatements,
   type SnapshotApplyMode,
   type SnapshotOp,
   type SnapshotStamp,
@@ -727,6 +728,11 @@ export interface UploadTransport {
   uploadStatus(input: SnapshotPullInput): Promise<UploadStatusResult>;
   /** This phone's synced rows, read after the snapshot applied (§9.1). */
   localRows(): Promise<SyncedRow[]>;
+  /**
+   * FixWave Session 2: after the desktop confirms the upload, drop this
+   * phone's queued outbox rows for the records the upload carried.
+   */
+  retireAdopted?(rows: readonly SyncedRow[]): Promise<void>;
 }
 
 /** A query surface narrowed to what a read needs — the data driver's. */
@@ -991,6 +997,15 @@ export async function pushUpload(
       return failed(splitRefusal(refusalDetailText(error)), offered);
     }
     if (status.state === "uploaded") {
+      // The upload carried the current value of every offered record. Retire
+      // their queued operations so the first ongoing sync after adoption does
+      // not replay pre-pairing ops the desktop already holds.
+      try {
+        await transport.retireAdopted?.(plan.upload);
+      } catch {
+        // The records are on the desktop; a failed cleanup only leaves ops
+        // that re-deliver harmlessly, so it never turns success into failure.
+      }
       return {
         uploaded: true,
         offered,
@@ -1072,6 +1087,9 @@ export function createMobilePairingRepo(driver: DataDriver & PairingDriver) {
           uploadStatus: (uploadInput) =>
             driver.pairingUploadStatus(uploadInput),
           localRows: () => readLocalRows(driver),
+          retireAdopted: async (rows) => {
+            await driver.batch(retireAdoptedOutboxStatements(rows));
+          },
         },
         input,
         desktopRows,

@@ -347,9 +347,9 @@ export const enMobile = {
   "mobile.health.deleteEntryWhat": "health entry",
   "mobile.health.deleteFailed": "Could not delete that entry. Try again.",
   "mobile.health.medsSyncNote":
-    "Medicine edits on this phone do not sync to a desktop.",
+    "Medicine changes sync with your paired desktop.",
   "mobile.health.medsSyncHint":
-    "Medicine changes made on this phone stay on this phone. If this phone pairs with a desktop later, the first pairing adds the phone's medicines to the desktop as new records. After that, medicine changes stay on this phone and do not reach the desktop.",
+    "Changes to medicines made on this phone reach your paired desktop, and changes made there arrive here. Before this phone is paired, its medicines upload to the desktop at first pairing.",
   "mobile.reminders.editTitle": "Edit reminder",
   "mobile.reminders.saveFailed": "Could not save the reminder.",
   "mobile.reminders.deleteFailed": "Could not delete the reminder.",
