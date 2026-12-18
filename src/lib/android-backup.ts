@@ -9,8 +9,8 @@
 //
 // These commands deliberately do NOT go through `src/data/driver.ts`: that file
 // is the pinned driver surface (`ipc.test.ts`), and `android-backup.test.ts`
-// pins this trio instead — the same split the reminder and biometric commands
-// use.
+// pins this command set instead — the same split the reminder and biometric
+// commands use.
 
 import { invoke } from "@tauri-apps/api/core";
 import { isAndroidPlatform } from "./android-reminders.ts";
@@ -55,6 +55,17 @@ function boundOutcome(value: string): MobileBackupOutcome {
 }
 
 /**
+ * Drop the cache file after a failed export (FixWave Session 4). `finish`
+ * deletes it in every outcome it reaches; if `begin`, a chunk or the finish
+ * call itself throws, nothing else would remove the plaintext archive from
+ * the app cache. Errors here are swallowed — the caller rethrows the original
+ * failure, which is the one the user needs to see.
+ */
+async function cancelExport(): Promise<void> {
+  await invoke("mobile_backup_export_cancel").catch(() => undefined);
+}
+
+/**
  * Save one archive on the phone. Non-Android callers get `unavailable` and no
  * invoke is made; the phone Settings screen is the only caller.
  */
@@ -64,24 +75,29 @@ export async function exportBackupOnPhone(file: {
   bytes: Uint8Array;
 }): Promise<MobileBackupOutcome> {
   if (!isAndroidPlatform()) return "unavailable";
-  await invoke("mobile_backup_export_begin", {
-    name: file.name,
-    mimeType: file.mimeType,
-  });
-  for (
-    let offset = 0;
-    offset < file.bytes.byteLength;
-    offset += BACKUP_EXPORT_CHUNK_BYTES
-  ) {
-    const chunk = file.bytes.subarray(
-      offset,
-      offset + BACKUP_EXPORT_CHUNK_BYTES,
-    );
-    await invoke("mobile_backup_export_chunk", { data: bytesToB64(chunk) });
+  try {
+    await invoke("mobile_backup_export_begin", {
+      name: file.name,
+      mimeType: file.mimeType,
+    });
+    for (
+      let offset = 0;
+      offset < file.bytes.byteLength;
+      offset += BACKUP_EXPORT_CHUNK_BYTES
+    ) {
+      const chunk = file.bytes.subarray(
+        offset,
+        offset + BACKUP_EXPORT_CHUNK_BYTES,
+      );
+      await invoke("mobile_backup_export_chunk", { data: bytesToB64(chunk) });
+    }
+    const outcome = await invoke<string>("mobile_backup_export_finish", {
+      name: file.name,
+      mimeType: file.mimeType,
+    });
+    return boundOutcome(outcome);
+  } catch (error) {
+    await cancelExport();
+    throw error;
   }
-  const outcome = await invoke<string>("mobile_backup_export_finish", {
-    name: file.name,
-    mimeType: file.mimeType,
-  });
-  return boundOutcome(outcome);
 }

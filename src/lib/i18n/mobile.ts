@@ -303,7 +303,12 @@ export const enMobile = {
   "mobile.settings.changePinFailed": "Could not change the PIN. Try again.",
   "mobile.settings.backupHint":
     "Export saves a backup file where you choose. Import replaces everything on this phone after you confirm.",
-  "mobile.settings.backupSaved": "Backup saved — {rows} rows, {photos} photos.",
+  "mobile.settings.backupSaved":
+    "Backup saved without a password — {rows} rows, {photos} photos.",
+  "mobile.settings.backupSavedEncrypted":
+    "Password-protected backup saved — {rows} rows, {photos} photos.",
+  "mobile.settings.backupImported":
+    "Imported {rows} rows and {photos} photos. A safety copy was kept. Reloading…",
   "mobile.settings.backupFailed": "Could not save the backup.",
   "mobile.settings.backupUnavailable":
     "Saving a backup works only on the phone.",

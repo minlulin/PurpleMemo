@@ -16,7 +16,10 @@ import {
   MAX_BACKUP_ARCHIVE_BYTES,
   MAX_ENCRYPTED_BACKUP_BYTES,
 } from "../../lib/backup.ts";
-import { isEncryptedBackup } from "../../lib/backupContainer.ts";
+import {
+  ENCRYPTED_BACKUP_EXTENSION,
+  isEncryptedBackup,
+} from "../../lib/backupContainer.ts";
 import {
   describeBackupAge,
   type LastBackupRecord,
@@ -38,6 +41,9 @@ export function MobileBackupCard() {
   >(undefined);
   const [exportBusy, setExportBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
+  const [passwordBackup, setPasswordBackup] = useState(false);
+  const [backupPassword, setBackupPassword] = useState("");
+  const [backupPasswordConfirm, setBackupPasswordConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [lockedFile, setLockedFile] = useState<Uint8Array | null>(null);
   const [importPassword, setImportPassword] = useState("");
@@ -78,13 +84,26 @@ export function MobileBackupCard() {
 
   const exportNow = async () => {
     if (busyRef.current) return;
+    setError(null);
+    // Same plain refusal words and order as the desktop Settings form.
+    if (passwordBackup && backupPassword !== backupPasswordConfirm) {
+      setError(t("settings.passwordMismatch"));
+      setBackupPassword("");
+      setBackupPasswordConfirm("");
+      return;
+    }
+    if (passwordBackup && backupPassword === "") {
+      setError(t("settings.passwordRequired"));
+      setBackupPasswordConfirm("");
+      return;
+    }
+    const password = passwordBackup ? backupPassword : undefined;
     busyRef.current = true;
     setExportBusy(true);
-    setError(null);
     try {
       let exported: Awaited<ReturnType<typeof backupRepo.exportBackup>>;
       try {
-        exported = await backupRepo.exportBackup();
+        exported = await backupRepo.exportBackup(password);
       } catch (e) {
         setError(errText(e));
         return;
@@ -92,8 +111,8 @@ export function MobileBackupCard() {
       let outcome: MobileBackupOutcome;
       try {
         outcome = await exportBackupOnPhone({
-          name: backupFileName(false, todayLocal()),
-          mimeType: backupMimeType(false),
+          name: backupFileName(exported.encrypted, todayLocal()),
+          mimeType: backupMimeType(exported.encrypted),
           bytes: exported.bytes,
         });
       } catch {
@@ -121,14 +140,22 @@ export function MobileBackupCard() {
       }
       setLastBackup(record);
       toast.success(
-        t("mobile.settings.backupSaved", {
-          rows: exported.summary.rowCount,
-          photos: exported.summary.photoCount,
-        }),
+        t(
+          exported.encrypted
+            ? "mobile.settings.backupSavedEncrypted"
+            : "mobile.settings.backupSaved",
+          {
+            rows: exported.summary.rowCount,
+            photos: exported.summary.photoCount,
+          },
+        ),
       );
     } finally {
       busyRef.current = false;
       setExportBusy(false);
+      // The password was for this one attempt only, whatever its outcome.
+      setBackupPassword("");
+      setBackupPasswordConfirm("");
     }
   };
 
@@ -192,16 +219,13 @@ export function MobileBackupCard() {
     try {
       // Before anything is deleted, copy what is about to be gone. A failure
       // here cancels the import and leaves the data untouched.
-      const safetyCopy = await backupRepo.saveSafetyCopy(
-        localISODateTime(new Date()),
-      );
+      await backupRepo.saveSafetyCopy(localISODateTime(new Date()));
       const result = await backupRepo.importBackup(pending.bytes);
       setPending(null);
       toast.success(
-        t("settings.imported", {
+        t("mobile.settings.backupImported", {
           rows: result.rows,
           photos: result.photos,
-          path: safetyCopy,
         }),
       );
       // The imported backup carries its own settings (theme, PIN, …), so the
@@ -252,6 +276,49 @@ export function MobileBackupCard() {
           <p className="mobile-error" role="alert">
             {error}
           </p>
+        ) : null}
+        <label className="check-label">
+          <input
+            type="checkbox"
+            checked={passwordBackup}
+            disabled={exportBusy || importBusy}
+            onChange={(event) => {
+              setPasswordBackup(event.currentTarget.checked);
+              setBackupPassword("");
+              setBackupPasswordConfirm("");
+            }}
+          />{" "}
+          {t("settings.protectBackup", { ext: ENCRYPTED_BACKUP_EXTENSION })}
+        </label>
+        {passwordBackup ? (
+          <>
+            <label className="mobile-field">
+              <span>{t("settings.backupPassword")}</span>
+              <input
+                className="input"
+                type="password"
+                autoComplete="new-password"
+                value={backupPassword}
+                disabled={exportBusy}
+                onChange={(event) =>
+                  setBackupPassword(event.currentTarget.value)
+                }
+              />
+            </label>
+            <label className="mobile-field">
+              <span>{t("settings.confirmBackupPassword")}</span>
+              <input
+                className="input"
+                type="password"
+                autoComplete="new-password"
+                value={backupPasswordConfirm}
+                disabled={exportBusy}
+                onChange={(event) =>
+                  setBackupPasswordConfirm(event.currentTarget.value)
+                }
+              />
+            </label>
+          </>
         ) : null}
         <div className="mobile-actions">
           <button

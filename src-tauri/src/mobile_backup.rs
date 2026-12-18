@@ -14,6 +14,8 @@
 //!   `BackupExportBridge.kt` to open the save screen, copy the cache file to
 //!   the chosen destination and report `saved`, `cancelled`, `failed` or
 //!   `unavailable`. The cache file is deleted in every outcome.
+//! * `mobile_backup_export_cancel` deletes the cache file after an earlier step
+//!   threw, so a failed export never leaves the plaintext archive in the cache.
 //!
 //! Off Android the three commands answer `unavailable`: the phone Settings
 //! screen is the only caller.
@@ -191,6 +193,26 @@ pub async fn mobile_backup_export_finish(
     }
 }
 
+/// Delete the in-flight cache file after a failed or abandoned export.
+/// Missing is success: the cleanup runs after `begin` or `chunk` threw, and the
+/// file may never have been created.
+#[tauri::command]
+pub fn mobile_backup_export_cancel() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let path = cache_path()?;
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!("could not remove the backup file: {error}")),
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(())
+    }
+}
+
 /// The JNI plumbing for the backup export bridge class.
 ///
 /// A local copy of [`crate::biometric::android`]'s call pattern (that module is
@@ -359,6 +381,11 @@ mod tests {
         for bad in ["Zg", "Zg=", "Z===", "Zm9v=", "Zg==Zg==", "Zm9!", "Zh=="] {
             assert!(base64_decode(bad).is_err(), "{bad} must be refused");
         }
+    }
+
+    #[test]
+    fn cancel_is_a_noop_off_android() {
+        assert!(mobile_backup_export_cancel().is_ok());
     }
 
     #[test]

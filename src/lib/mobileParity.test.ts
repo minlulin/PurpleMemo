@@ -6,12 +6,17 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { DataDriver } from "../data/driver.ts";
+import { backupFileName, backupMimeType } from "./android-backup.ts";
 import {
   MIN_PIN_LENGTH,
   pinChangeProblem,
   pinStateProblem,
 } from "./appLock.ts";
 import { createBackupRepo } from "./backup.ts";
+import {
+  isEncryptedBackup,
+  WrongBackupPasswordError,
+} from "./backupContainer.ts";
 import { createBudgetRepo } from "./budget.ts";
 import { createHabitsRepo } from "./habits.ts";
 import { isMessageKeyError } from "./i18n.ts";
@@ -385,6 +390,67 @@ test("a phone export imports on the desktop with every row intact", async () => 
   );
 });
 
+test("a phone password export round-trips as .pmbk and a wrong password changes nothing", async () => {
+  const phone = backupStore();
+  const phoneBudget = createBudgetRepo(phone.driver);
+  await phoneBudget.createWallet("Phone Secret", "cash", 42_000);
+  const exported = await createBackupRepo(phone.driver).exportBackup(
+    "phone backup pass",
+  );
+  assert.equal(exported.encrypted, true);
+  assert.equal(
+    isEncryptedBackup(exported.bytes),
+    true,
+    "the password export is a .pmbk container, not a plain zip",
+  );
+  assert.equal(
+    backupFileName(exported.encrypted, "2026-12-18"),
+    "purple-memo-backup-2026-12-18.pmbk",
+  );
+  assert.equal(
+    backupMimeType(exported.encrypted),
+    "application/vnd.purplememo.backup",
+  );
+
+  const target = backupStore();
+  const targetBudget = createBudgetRepo(target.driver);
+  await targetBudget.createWallet("Before import", "cash", 100);
+  const targetRepo = createBackupRepo(target.driver);
+  const before = (await targetBudget.listWallets()).map(
+    (wallet) => wallet.name,
+  );
+
+  await assert.rejects(
+    () => targetRepo.inspectBackup(exported.bytes, "wrong pass"),
+    (e: unknown) => e instanceof WrongBackupPasswordError,
+  );
+  assert.deepEqual(
+    (await targetBudget.listWallets()).map((wallet) => wallet.name),
+    before,
+    "a wrong password leaves the phone's data untouched",
+  );
+
+  const opened = await targetRepo.inspectBackup(
+    exported.bytes,
+    "phone backup pass",
+  );
+  await targetRepo.importBackup(opened.inner);
+  const wallets = await targetBudget.listWallets();
+  const cash = wallets.find((wallet) => wallet.name === "Phone Secret");
+  assert.ok(cash, "the exported wallet restored on the phone");
+  assert.equal(
+    (await targetBudget.listWalletBalances()).find(
+      (wallet) => wallet.id === cash.id,
+    )?.balanceCents,
+    42_000,
+  );
+  assert.equal(
+    wallets.some((wallet) => wallet.name === "Before import"),
+    false,
+    "the import replaced the phone's previous data",
+  );
+});
+
 test("a password-protected desktop backup opens on the phone; a wrong password changes nothing", async () => {
   const desktop = backupStore();
   await createBudgetRepo(desktop.driver).createWallet(
@@ -467,6 +533,30 @@ test("the phone's import confirm takes the safety copy before importBackup", () 
   assert.notEqual(safety, -1, "the confirm step must copy before replacing");
   assert.notEqual(importAt, -1, "the confirm step must import");
   assert.ok(safety < importAt, "the safety copy must run before importBackup");
+});
+
+test("the phone backup UI mirrors the password option and has no raw paths in toasts", () => {
+  const source = readFileSync(
+    new URL("../components/mobile/backup.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /settings\.protectBackup/);
+  assert.match(source, /settings\.backupPassword/);
+  assert.match(source, /settings\.confirmBackupPassword/);
+  assert.match(source, /settings\.passwordMismatch/);
+  assert.match(source, /settings\.passwordRequired/);
+  assert.match(source, /backupRepo\.exportBackup\(password\)/);
+  assert.match(source, /backupFileName\(exported\.encrypted/);
+  assert.match(source, /backupMimeType\(exported\.encrypted\)/);
+  assert.match(source, /mobile\.settings\.backupSavedEncrypted/);
+  assert.match(source, /setBackupPassword\(""\)/);
+  assert.match(source, /setBackupPasswordConfirm\(""\)/);
+  const start = source.indexOf("const confirmImport = async () => {");
+  assert.notEqual(start, -1);
+  const body = source.slice(start, source.indexOf("\n  };", start));
+  assert.match(body, /mobile\.settings\.backupImported/);
+  assert.doesNotMatch(body, /settings\.imported/);
+  assert.doesNotMatch(body, /path:/);
 });
 
 test("the phone Settings screen offers wallet, habit, language, PIN and backup controls", () => {

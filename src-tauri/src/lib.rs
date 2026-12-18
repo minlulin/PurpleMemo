@@ -247,6 +247,7 @@ pub fn run() {
             mobile_backup::mobile_backup_export_begin,
             mobile_backup::mobile_backup_export_chunk,
             mobile_backup::mobile_backup_export_finish,
+            mobile_backup::mobile_backup_export_cancel,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| report_run_failure(&e.to_string()));

@@ -43,9 +43,10 @@ function invokedCommands(): string[] {
   );
 }
 
-test("it invokes exactly the three mobile backup export commands", () => {
+test("it invokes exactly the four mobile backup export commands", () => {
   assert.deepEqual(invokedCommands().sort(), [
     "mobile_backup_export_begin",
+    "mobile_backup_export_cancel",
     "mobile_backup_export_chunk",
     "mobile_backup_export_finish",
   ]);
@@ -63,6 +64,7 @@ test("every invoked command is registered in lib.rs, and nothing else is", () =>
   assert.match(rustSrc, /pub fn mobile_backup_export_begin\(/);
   assert.match(rustSrc, /pub fn mobile_backup_export_chunk\(/);
   assert.match(rustSrc, /pub async fn mobile_backup_export_finish\(/);
+  assert.match(rustSrc, /pub fn mobile_backup_export_cancel\(/);
 });
 
 test("the JS arguments match the Rust parameter names", () => {
@@ -79,6 +81,22 @@ test("the JS arguments match the Rust parameter names", () => {
   );
   assert.match(moduleSrc, /name: file\.name,\s*mimeType: file\.mimeType,/);
   assert.match(moduleSrc, /\{\s*data: bytesToB64\(chunk\),?\s*\}/);
+});
+
+test("a failed export cancels and removes the cached archive", () => {
+  assert.match(
+    moduleSrc,
+    /async function cancelExport\(\): Promise<void> \{\s*await invoke\("mobile_backup_export_cancel"\)/,
+  );
+  assert.match(
+    moduleSrc,
+    /catch \(error\) \{\s*await cancelExport\(\);\s*throw error;\s*\}/,
+  );
+});
+
+test("the Kotlin bridge opens the chosen file in truncating mode", () => {
+  assert.match(kotlinSrc, /openOutputStream\(uri, "wt"\)/);
+  assert.doesNotMatch(kotlinSrc, /openOutputStream\(uri\)/);
 });
 
 test("the bridge class is named in Rust and kept in ProGuard by check-jni-keeps", () => {
@@ -117,7 +135,7 @@ test("file names and MIME types follow the desktop archive shapes", () => {
   assert.equal(BACKUP_EXPORT_CHUNK_BYTES % 3, 0);
 });
 
-test("the trio stays out of the driver's pinned command surface", () => {
+test("the mobile backup commands stay out of the driver's pinned command surface", () => {
   assert.doesNotMatch(
     driverSrc,
     /mobile_backup_export/,

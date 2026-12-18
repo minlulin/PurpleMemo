@@ -96,7 +96,9 @@ object BackupExportBridge {
     private fun copyToUri(activity: Activity, source: File, uri: Uri, waiter: Waiter) {
         Thread {
             try {
-                val output = activity.contentResolver.openOutputStream(uri)
+                // "wt" truncates an existing destination; plain "w" can leave
+                // the tail of a larger file after the new archive.
+                val output = activity.contentResolver.openOutputStream(uri, "wt")
                 if (output == null) {
                     waiter.settle("failed")
                     return@Thread

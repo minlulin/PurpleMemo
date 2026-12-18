@@ -299,7 +299,11 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.backupHint":
     "ထုတ်ယူခြင်းသည် သင်ရွေးသော နေရာတွင် အရန်သိမ်းဆည်းမှု ဖိုင်ကို သိမ်းသည်။ တင်သွင်းခြင်းသည် အတည်ပြုပြီးနောက် ဤဖုန်းရှိ အားလုံးကို အစားထိုးသည်။",
   "mobile.settings.backupSaved":
-    "အရန်သိမ်းဆည်းမှု သိမ်းပြီးပါပြီ — အတန်း {rows}၊ ဓာတ်ပုံ {photos}။",
+    "အရန်သိမ်းဆည်းမှုကို စကားဝှက်မပါဘဲ သိမ်းပြီးပါပြီ — အတန်း {rows}၊ ဓာတ်ပုံ {photos}။",
+  "mobile.settings.backupSavedEncrypted":
+    "စကားဝှက်ဖြင့် ကာကွယ်ထားသော အရန်သိမ်းဆည်းမှုကို သိမ်းပြီးပါပြီ — အတန်း {rows}၊ ဓာတ်ပုံ {photos}။",
+  "mobile.settings.backupImported":
+    "အတန်း {rows} ခုနှင့် ဓာတ်ပုံ {photos} ခုကို တင်သွင်းပြီးပါပြီ။ ဘေးအန္တရာယ်ကင်းရန် အရန်မိတ္တူတစ်ခု သိမ်းထားပါသည်။ ပြန်လည်ဖွင့်နေသည်…",
   "mobile.settings.backupFailed": "အရန်သိမ်းဆည်းမှုကို မသိမ်းနိုင်ပါ။",
   "mobile.settings.backupUnavailable": "အရန်သိမ်းဆည်းမှု သိမ်းခြင်းကို ဖုန်းတွင်သာ ပြုနိုင်သည်။",
   "mobile.settings.backupConfirmTitle": "ဤအရန်သိမ်းဆည်းမှုကို တင်သွင်းမည်လား?",
