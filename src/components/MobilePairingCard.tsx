@@ -786,6 +786,7 @@ export function MobilePairingCard() {
         ) : null}
         <ConfirmButton
           what={t("mobile.settings.forgetDesktopWhat")}
+          confirmLabel={t("mobile.settings.forgetDesktop")}
           className="btn btn-danger"
           disabled={forgettingDesktop}
           onConfirm={() => void forgetDesktop()}

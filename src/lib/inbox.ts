@@ -484,6 +484,29 @@ export function createInboxRepo(driver: DataDriver) {
       ]);
     },
 
+    /** Bring an archived capture back to open. */
+    async unarchive(id: number): Promise<void> {
+      const uid = await readRowUid(driver, "inbox_items", id);
+      await driver.batch([
+        ...outboxStatements(
+          uid
+            ? [
+                {
+                  table: "inbox_items",
+                  uid,
+                  kind: "update",
+                  fields: { status: "open" },
+                },
+              ]
+            : [],
+        ),
+        {
+          sql: "UPDATE inbox_items SET status = 'open' WHERE id = ? AND status = 'archived'",
+          params: [id],
+        },
+      ]);
+    },
+
     async deleteItem(id: number): Promise<void> {
       const uid = await readRowUid(driver, "inbox_items", id);
       await driver.batch([

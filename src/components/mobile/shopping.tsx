@@ -7,7 +7,15 @@ import type { ShoppingItemRow, ShoppingListRow } from "../../lib/types.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
+
+/** Last viewed list, kept across tab returns and into the compose form. */
+let lastShoppingListId: number | null = null;
 
 export function ShoppingScreen({
   onCompose,
@@ -19,8 +27,10 @@ export function ShoppingScreen({
 }) {
   const t = useT();
   const load = useCallback(() => shoppingRepo.listLists(), []);
-  const { data: lists, failed, reload } = useLoad(load);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const { data: lists, failed, loading, reload } = useLoad(load);
+  const [selectedId, setSelectedId] = useState<number | null>(
+    lastShoppingListId,
+  );
   const [newList, setNewList] = useState("");
   const [creating, setCreating] = useState(false);
   const [items, setItems] = useState<ShoppingItemRow[]>([]);
@@ -28,6 +38,7 @@ export function ShoppingScreen({
   const [renaming, setRenaming] = useState(false);
   const [renameText, setRenameText] = useState("");
   const [actionError, setActionError] = useState<MessageKey | null>(null);
+  const [itemsFailed, setItemsFailed] = useState(false);
 
   const all = lists ?? [];
   const selected = all.find((list) => list.id === selectedId) ?? all[0];
@@ -52,10 +63,13 @@ export function ShoppingScreen({
     shoppingRepo
       .listItems(selected.id)
       .then((rows) => {
-        if (!cancelled) setItems(rows);
+        if (!cancelled) {
+          setItems(rows);
+          setItemsFailed(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setItems([]);
+        if (!cancelled) setItemsFailed(true);
       });
     return () => {
       cancelled = true;
@@ -130,8 +144,11 @@ export function ShoppingScreen({
     try {
       const id = await shoppingRepo.createList(name);
       setNewList("");
+      lastShoppingListId = id;
       setSelectedId(id);
       reload();
+    } catch {
+      setActionError("mobile.shopping.renameFailed");
     } finally {
       setCreating(false);
     }
@@ -150,13 +167,15 @@ export function ShoppingScreen({
           {t("mobile.addItem")}
         </button>
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && lists === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
+      <LoadMessage failed={itemsFailed} onRetry={reload} />
       {actionError !== null ? (
         <p className="mobile-error" role="alert">
           {t(actionError)}
         </p>
       ) : null}
-      {all.length === 0 ? (
+      {lists !== null && all.length === 0 ? (
         <EmptyState>{t("mobile.shoppingNoLists")}</EmptyState>
       ) : (
         <div
@@ -175,14 +194,17 @@ export function ShoppingScreen({
                   ? "mobile-chip is-active"
                   : "mobile-chip"
               }
-              onClick={() => setSelectedId(list.id)}
+              onClick={() => {
+                lastShoppingListId = list.id;
+                setSelectedId(list.id);
+              }}
             >
               {list.name}
             </button>
           ))}
         </div>
       )}
-      {all.length > 0 && items.length === 0 ? (
+      {all.length > 0 && items.length === 0 && !itemsFailed ? (
         <EmptyState>{t("mobile.shoppingEmpty")}</EmptyState>
       ) : null}
       <ul className="mobile-list" aria-label={t("mobile.shoppingItemsAria")}>
@@ -308,9 +330,9 @@ export function ShoppingScreen({
 export function ShoppingItemCompose({ onDone }: { onDone: () => void }) {
   const t = useT();
   const load = useCallback(() => shoppingRepo.listLists(), []);
-  const { data: lists, failed } = useLoad(load);
+  const { data: lists, failed, loading, reload } = useLoad(load);
   const [text, setText] = useState("");
-  const [listId, setListId] = useState<number | null>(null);
+  const [listId, setListId] = useState<number | null>(lastShoppingListId);
   const [newListName, setNewListName] = useState("");
   const [busy, setBusy] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -360,13 +382,17 @@ export function ShoppingItemCompose({ onDone }: { onDone: () => void }) {
             onChange={(event) => setText(event.currentTarget.value)}
           />
         </label>
-        {all.length > 0 ? (
+        {lists === null ? null : all.length > 0 ? (
           <label className="mobile-field">
             <span>{t("mobile.shoppingListLabel")}</span>
             <select
               className="input"
               value={String(targetId ?? "")}
-              onChange={(event) => setListId(Number(event.currentTarget.value))}
+              onChange={(event) => {
+                const id = Number(event.currentTarget.value);
+                lastShoppingListId = id;
+                setListId(id);
+              }}
             >
               {all.map((list) => (
                 <option key={list.id} value={list.id}>
@@ -387,7 +413,9 @@ export function ShoppingItemCompose({ onDone }: { onDone: () => void }) {
             />
           </label>
         )}
-        <LoadMessage failed={failed || saveFailed} />
+        <LoadingMessage loading={loading && lists === null} />
+        <LoadMessage failed={failed} onRetry={reload} />
+        <SaveMessage failed={saveFailed} />
         <div className="mobile-actions">
           <button
             type="submit"

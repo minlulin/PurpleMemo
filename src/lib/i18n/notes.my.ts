@@ -9,7 +9,7 @@ export const myNotes: Record<keyof typeof enNotes, string> = {
   "notes.noCollection": "စုစည်းမှု မရှိ",
   "notes.markdown": "Markdown",
   "notes.contentPlaceholder": "Markdown ဖြင့် ရေးပါ…",
-  "notes.contentAria": "မှတ်စု အကြောင်းအရာ (Markdown)",
+  "notes.contentAria": "မှတ်စု အကြောင်းအရာ",
   "notes.resizeAria": "တည်းဖြတ်ကွက်နှင့် အစမ်းကြည့်ကွက်ကို အရွယ်ပြောင်းမည်",
   "notes.livePreview": "အချိန်နှင့်တပြေးညီ အစမ်းကြည့်",
   "notes.previewEmpty": "အစမ်းကြည့်ရလဒ်ကို ဤနေရာတွင် ပြပါမည်။",

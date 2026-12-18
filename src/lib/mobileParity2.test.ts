@@ -267,7 +267,7 @@ test("the phone Trash screen restores and permanently deletes through the repo",
   assert.match(trash, /trashRepo\.restore\(/);
   assert.match(trash, /trashRepo\.removePermanently\(/);
   assert.match(trash, /<ConfirmButton/);
-  assert.match(trash, /mobile\.trash\.cannotUndo/);
+  assert.match(trash, /mobile\.trash\.deviceOnly/);
   assert.match(trash, /mobile\.trash\.deviceOnly/);
 });
 

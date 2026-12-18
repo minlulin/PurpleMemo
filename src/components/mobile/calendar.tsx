@@ -88,7 +88,7 @@ export function CalendarScreen() {
         <p className="mobile-section-kicker">{t("calendar.title")}</p>
         <HelpTip text={t("calendar.hint")} />
       </div>
-      <LoadMessage failed={failed} />
+      <LoadMessage failed={failed} onRetry={() => void load(month)} />
 
       <div className="mobile-quick">
         <div className="month-nav">
@@ -279,7 +279,6 @@ export function CalendarScreen() {
       </div>
 
       <div className="mobile-quick">
-        <p className="mobile-section-kicker figure">{activeDate}</p>
         <p className="mobile-row-meta">{formatLongDate(locale, activeDate)}</p>
         {dayIsEmpty ? (
           <EmptyState>{t("calendar.dayEmpty")}</EmptyState>

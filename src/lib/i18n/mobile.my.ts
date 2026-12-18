@@ -24,7 +24,12 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.markNotBoughtOf": "{title} — မဝယ်ရသေးအဖြစ် ပြန်ထားရန်",
   "mobile.noteTitlePlaceholder": "ခေါင်းစဉ် (မဖြစ်မနေ မဟုတ်)",
   "mobile.noteSaved": "မှတ်စုများထဲသို့ သိမ်းပြီးပါပြီ။",
+  "mobile.notes.capNote":
+    "နောက်ဆုံး မှတ်စု ၁၀၀ ကို ပြထားသည်။ အဟောင်းများကို ရှာဖွေမှုဖြင့် တွေ့နိုင်သည်။",
+  "mobile.settings.backupPlainWarning":
+    "စကားဝှက် မပါလျှင် ဤအရန်သိမ်းဆည်းမှုဖိုင်ကို ရသူတိုင်း ဖတ်နိုင်သည်။",
   "mobile.loadFailed": "ဤစာမျက်နှာကို ဖွင့်၍မရပါ။ ထပ်ကြိုးစားပါ။",
+  "mobile.saveFailed": "မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.water.saveFailed": "ထို ဆက်တင်ကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.shoppingNoLists": "စာရင်း မရှိသေးပါ — အောက်တွင် တစ်ခု ဖန်တီးပြီး စတင်ပါ။",
   "mobile.shoppingEmpty": "ဤစာရင်းတွင် မည်သည့်အရာမှ မရှိသေးပါ။",

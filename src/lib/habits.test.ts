@@ -357,3 +357,20 @@ test("logAmount corrects an existing day's amount instead of adding a row", asyn
   assert.match(update.sql, /UPDATE habit_logs SET done = 1/);
   assert.deepEqual(update.params, [7, 9]);
 });
+
+test("updateHabit writes name, schedule and target in one update", async () => {
+  const driver = createMockDriver({ results: [[{ uid: "habit-uid" }]] });
+  const habits = createHabitsRepo(driver);
+  await habits.updateHabit(
+    1,
+    "Read",
+    { kind: "weekdays", days: [1, 3], timesPerWeek: 2 },
+    20,
+  );
+  const statements = at(driver.callsTo("batch"), 0, "batch")
+    .args[0] as BatchStatement[];
+  const update = at(statements, 0, "statements");
+  assert.match(update.sql, /UPDATE habits SET name = \?/);
+  assert.equal(update.params?.[0], "Read");
+  assert.equal(update.params?.at(-1), 1);
+});

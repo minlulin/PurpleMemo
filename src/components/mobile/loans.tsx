@@ -13,7 +13,12 @@ import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 
 /**
  * The Loans screen: lent and borrowed loans with counterparty, amount,
@@ -34,7 +39,7 @@ export function LoansScreen({
     () => loansRepo.listLoansWithState(todayLocal()),
     [],
   );
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const loans = data ?? [];
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -108,7 +113,8 @@ export function LoansScreen({
           {t("mobile.loan.new")}
         </button>
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {notice !== null ? (
         <p className="mobile-note" role="status">
           {notice}
@@ -427,7 +433,6 @@ export function LoanCompose({ onDone }: { onDone: () => void }) {
 
   return (
     <section className="mobile-page">
-      <p className="muted">{t("mobile.loan.noRepayment")}</p>
       <form
         className="mobile-form"
         onSubmit={(event) => {
@@ -496,7 +501,7 @@ export function LoanCompose({ onDone }: { onDone: () => void }) {
             onChange={(event) => setNote(event.currentTarget.value)}
           />
         </label>
-        <LoadMessage failed={saveFailed} />
+        <SaveMessage failed={saveFailed} />
         <div className="mobile-actions">
           <button
             type="submit"

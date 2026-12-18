@@ -15,6 +15,7 @@ import {
   syncAndroidReminders,
 } from "../../lib/android-reminders.ts";
 import { localISODateTime } from "../../lib/dates.ts";
+import { formatDateTime } from "../../lib/format.ts";
 import { medAlarmRows } from "../../lib/medReminder.ts";
 import {
   reminderDraftReady,
@@ -32,8 +33,8 @@ import { ConfirmButton } from "../ConfirmButton.tsx";
 import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
-import { useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import { useLocale, useT } from "../useTranslation.ts";
+import { LoadingMessage, LoadMessage, useLoad } from "./common.tsx";
 
 type ReminderRepeat = "none" | "daily" | "weekly" | "monthly";
 
@@ -67,8 +68,9 @@ const REPEAT_LABEL_KEYS: Record<
  */
 export function RemindersPanel() {
   const t = useT();
+  const locale = useLocale();
   const load = useCallback(() => tasksRepo.listReminders(false), []);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [title, setTitle] = useState("");
   const [remindAt, setRemindAt] = useState("");
   const [repeat, setRepeat] = useState<ReminderRepeat>("none");
@@ -221,7 +223,8 @@ export function RemindersPanel() {
         <p className="mobile-section-kicker">{t("mobile.reminders.heading")}</p>
         <HelpTip text={t("mobile.reminders.subtitle")} />
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {data !== null && data.length === 0 ? (
         <EmptyState>{t("mobile.reminders.empty")}</EmptyState>
       ) : null}
@@ -232,7 +235,8 @@ export function RemindersPanel() {
               <span className="mobile-row-text">
                 {reminder.title}
                 <span className="mobile-row-meta">
-                  {reminder.remind_at} · {t(REPEAT_LABEL_KEYS[reminder.repeat])}
+                  {formatDateTime(locale, reminder.remind_at)} ·{" "}
+                  {t(REPEAT_LABEL_KEYS[reminder.repeat])}
                 </span>
               </span>
             </span>

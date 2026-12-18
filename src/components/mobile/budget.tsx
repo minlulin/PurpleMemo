@@ -33,7 +33,12 @@ import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
 import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { BudgetManageDialog } from "./budgetManage.tsx";
-import { LoadMessage, useLoad } from "./common.tsx";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 
 /**
  * The Budget tab: actual in hand money, the month report, day browsing with
@@ -81,7 +86,7 @@ export function BudgetScreen({
       transfers,
     };
   }, []);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [entries, setEntries] = useState<WalletEntryRow[]>([]);
   const [manageOpen, setManageOpen] = useState(false);
@@ -172,7 +177,10 @@ export function BudgetScreen({
         );
       })
       .catch(() => {
-        if (!cancelled) setMonthDisplay(null);
+        if (!cancelled) {
+          setMonthDisplay(null);
+          setDayError(errText(new Error("month")));
+        }
       });
     return () => {
       cancelled = true;
@@ -191,8 +199,8 @@ export function BudgetScreen({
       .then((rows) => {
         if (!cancelled) setEntries(rows);
       })
-      .catch(() => {
-        if (!cancelled) setEntries([]);
+      .catch((error) => {
+        if (!cancelled) setDayError(errText(error));
       });
     return () => {
       cancelled = true;
@@ -263,7 +271,8 @@ export function BudgetScreen({
           {t("budget.view.manage")}
         </button>
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {data !== null ? (
         <div className="mobile-card">
           <span className="mobile-card-meta">{t("shell.walletCardTitle")}</span>
@@ -512,6 +521,11 @@ export function BudgetScreen({
             ))}
           </ul>
         </div>
+      ) : null}
+      {wallets.length > 0 ? (
+        <p className="mobile-section-kicker">
+          {t("mobile.budget.walletsAria")}
+        </p>
       ) : null}
       <ul className="mobile-list" aria-label={t("mobile.budget.walletsAria")}>
         {wallets.map((wallet) => {
@@ -846,6 +860,14 @@ function TransferSection({
     }
   };
 
+  if (wallets.length < 2) {
+    return (
+      <div className="mobile-quick">
+        <p className="mobile-section-kicker">{t("budget.transfersHeading")}</p>
+        <p className="muted">{t("mobile.budget.noWallets")}</p>
+      </div>
+    );
+  }
   return (
     <div className="mobile-quick">
       <p className="mobile-section-kicker">{t("budget.transfersHeading")}</p>
@@ -927,28 +949,30 @@ function TransferSection({
             onChange={(event) => setFee(event.currentTarget.value)}
           />
         </label>
-        <label className="mobile-field">
-          <span>{t("budget.transferFeeCategoryAria")}</span>
-          <select
-            className="input"
-            value={feeCategoryId === null ? "" : String(feeCategoryId)}
-            disabled={busy}
-            onChange={(event) =>
-              setFeeCategoryId(
-                event.currentTarget.value === ""
-                  ? null
-                  : Number(event.currentTarget.value),
-              )
-            }
-          >
-            <option value="">{t("budget.transferFeeCategory")}</option>
-            {expenseCategories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {fee.trim() !== "" && fee.trim() !== "0" ? (
+          <label className="mobile-field">
+            <span>{t("budget.transferFeeCategoryAria")}</span>
+            <select
+              className="input"
+              value={feeCategoryId === null ? "" : String(feeCategoryId)}
+              disabled={busy}
+              onChange={(event) =>
+                setFeeCategoryId(
+                  event.currentTarget.value === ""
+                    ? null
+                    : Number(event.currentTarget.value),
+                )
+              }
+            >
+              <option value="">{t("budget.transferFeeCategory")}</option>
+              {expenseCategories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className="mobile-field">
           <span>{t("budget.transferDateAria")}</span>
           <input
@@ -998,6 +1022,7 @@ function TransferSection({
                       amount: formatMMK(transfer.fee_cents, locale),
                     })}`
                   : ""}
+                {transfer.note.trim() !== "" ? ` — ${transfer.note}` : ""}
               </span>
             </li>
           ))}
@@ -1030,7 +1055,7 @@ export function EntryCompose({
     ]);
     return { wallets, incomeCategories, expenseCategories };
   }, []);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [manageOpen, setManageOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [walletId, setWalletId] = useState<number | null>(null);
@@ -1109,7 +1134,8 @@ export function EntryCompose({
         <p className="mobile-section-kicker">{t("nav.budget")}</p>
         <HelpTip text={t("mobile.budget.appendOnly")} />
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {data !== null && wallets.length === 0 ? (
         <>
           <EmptyState>{t("mobile.entry.noWalletGuide")}</EmptyState>
@@ -1225,7 +1251,7 @@ export function EntryCompose({
           />
           <QuickAddChips parts={quick.parts} onRemove={quick.dismiss} />
         </label>
-        <LoadMessage failed={saveFailed} />
+        <SaveMessage failed={saveFailed} />
         <div className="mobile-actions">
           <button
             type="submit"

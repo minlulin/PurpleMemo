@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   budgetRepo,
   habitsRepo,
+  inboxRepo,
   journalRepo,
   notesRepo,
   tasksRepo,
@@ -31,7 +32,12 @@ import { HealthCheckinCard } from "../HealthCheckinCard.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { WaterCard } from "../WaterCard.tsx";
-import { LoadMessage, useLoad } from "./common.tsx";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 import { HabitCheckinRow } from "./habits.tsx";
 import { MobileSearch } from "./search.tsx";
 
@@ -66,6 +72,7 @@ export function DashboardScreen({
       waterWeek,
       reminders,
       dayEntries,
+      inboxItems,
     ] = await Promise.all([
       budgetRepo.listWalletBalances(),
       tasksRepo.dueTasks(today),
@@ -78,6 +85,7 @@ export function DashboardScreen({
       waterRepo.dailyTotals(7, today),
       tasksRepo.dueReminders(localISODateTime(new Date())),
       budgetRepo.listDayEntries(today),
+      inboxRepo.listOpen(),
     ]);
     return {
       today,
@@ -86,6 +94,7 @@ export function DashboardScreen({
       notes,
       habits,
       reminders,
+      inboxWaiting: inboxItems.length,
       money: dayMoneyTotals(dayEntries),
       onThisDay: onThisDay(onDayJournal, onDayNotes, today),
       waterGoalMl: dailyGoalMl(waterSettings),
@@ -94,7 +103,7 @@ export function DashboardScreen({
       cupSizeMl: waterSettings.cupSizeMl,
     };
   }, []);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [writeFailed, setWriteFailed] = useState(false);
   const [text, setText] = useState("");
@@ -147,7 +156,7 @@ export function DashboardScreen({
       incomeCents: data?.money.incomeCents ?? 0,
       expenseCents: data?.money.expenseCents ?? 0,
       onThisDayCount: data?.onThisDay.length ?? 0,
-      inboxWaiting: 0,
+      inboxWaiting: data?.inboxWaiting ?? 0,
     },
     today,
   );
@@ -182,7 +191,7 @@ export function DashboardScreen({
         incomeCents: data.money.incomeCents,
         expenseCents: data.money.expenseCents,
         onThisDayCount: data.onThisDay.length,
-        inboxWaiting: 0,
+        inboxWaiting: data.inboxWaiting,
       },
       day,
     );
@@ -216,13 +225,16 @@ export function DashboardScreen({
       reload();
     } catch {
       setSaved(false);
+      setWriteFailed(true);
     }
   };
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.dashboard")}</p>
-      <LoadMessage failed={failed || writeFailed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
+      <SaveMessage failed={writeFailed} />
+      <MobileSearch onOpenResult={onOpenResult} />
 
       <div className="mobile-quick">
         <div className="mobile-section-head">
@@ -231,7 +243,6 @@ export function DashboardScreen({
             {waiting}
           </span>
           <HelpTip text={t("dashboard.nowHint")} />
-          <HelpTip text={t("widget.hint")} />
         </div>
         {plan.empty ? (
           <p className="muted">{t("dashboard.nowEmpty")}</p>
@@ -535,7 +546,6 @@ export function DashboardScreen({
           </p>
         ) : null}
       </div>
-      <MobileSearch onOpenResult={onOpenResult} />
     </section>
   );
 }

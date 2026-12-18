@@ -315,6 +315,42 @@ export function createHabitsRepo(driver: DataDriver) {
       return readRowId(driver, "habits", uid);
     },
 
+    /** Rename + reschedule + retarget a habit in one update op. */
+    async updateHabit(
+      id: number,
+      name: string,
+      schedule: HabitSchedule,
+      targetAmount: number,
+    ): Promise<void> {
+      const uid = await readRowUid(driver, "habits", id);
+      const columns = scheduleColumns(schedule);
+      await driver.batch([
+        {
+          sql: "UPDATE habits SET name = ?, schedule_kind = ?, schedule_days = ?, weekly_target = ?, target_amount = ? WHERE id = ?",
+          params: [
+            name,
+            columns.schedule_kind,
+            columns.schedule_days,
+            columns.weekly_target,
+            targetAmount,
+            id,
+          ],
+        },
+        ...outboxStatements(
+          uid
+            ? [
+                {
+                  table: "habits" as const,
+                  uid,
+                  kind: "update" as const,
+                  fields: { name, ...columns, target_amount: targetAmount },
+                },
+              ]
+            : [],
+        ),
+      ]);
+    },
+
     /** Replace a habit's schedule (schema v17); one update op, like a name. */
     async updateSchedule(id: number, schedule: HabitSchedule): Promise<void> {
       const uid = await readRowUid(driver, "habits", id);

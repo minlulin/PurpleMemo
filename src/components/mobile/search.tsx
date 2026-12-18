@@ -59,6 +59,8 @@ export function MobileSearch({
   const [includeInactive, setIncludeInactive] = useState(false);
   const [groups, setGroups] = useState<SearchGroup[]>([]);
   const [savedFilters, setSavedFilters] = useState<SavedFilter[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
 
   const reloadSavedFilters = useCallback(async () => {
     try {
@@ -76,8 +78,12 @@ export function MobileSearch({
     const input = term.trim();
     if (input === "") {
       setGroups([]);
+      setSearching(false);
+      setSearchFailed(false);
       return;
     }
+    setSearching(true);
+    setSearchFailed(false);
     let cancelled = false;
     const timer = setTimeout(() => {
       searchMobileWorkspace(input, {
@@ -87,10 +93,17 @@ export function MobileSearch({
         includeInactive,
       })
         .then((found) => {
-          if (!cancelled) setGroups(found);
+          if (!cancelled) {
+            setGroups(found);
+            setSearching(false);
+          }
         })
         .catch(() => {
-          if (!cancelled) setGroups([]);
+          if (!cancelled) {
+            setGroups([]);
+            setSearching(false);
+            setSearchFailed(true);
+          }
         });
     }, SEARCH_DEBOUNCE_MS);
     return () => {
@@ -202,15 +215,20 @@ export function MobileSearch({
         }}
       />
 
-      {term.trim() === "" ? null : results.length === 0 ? (
+      {term.trim() === "" ? null : searching ? (
+        <p className="muted" role="status">
+          {t("common.loading")}
+        </p>
+      ) : searchFailed ? (
+        <p className="mobile-error" role="alert">
+          {t("mobile.loadFailed")}
+        </p>
+      ) : results.length === 0 ? (
         <p className="muted">{t("mobile.searchNoResults")}</p>
       ) : (
         <ul className="mobile-list" aria-label={t("mobile.searchResultsAria")}>
           {results.map((result) => {
-            const meta = [
-              t(TYPE_LABELS[result.type]),
-              result.state ?? "",
-            ].filter(Boolean);
+            const meta = [t(TYPE_LABELS[result.type])];
             return (
               <li key={`${result.type}-${result.id ?? result.dateKey}`}>
                 <button

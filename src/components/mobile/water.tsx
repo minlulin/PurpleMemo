@@ -42,6 +42,7 @@ export function WaterSetupScreen() {
   const locale = useLocale();
   const [settings, setSettings] = useState<WaterSettings | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [saveFailed, setSaveFailed] = useState(false);
   const [saved, setSaved] = useState(false);
   const [weight, setWeight] = useState("");
@@ -53,6 +54,7 @@ export function WaterSetupScreen() {
   const [wakeError, setWakeError] = useState(false);
 
   useEffect(() => {
+    void reloadKey; // retry counter re-runs the load
     let cancelled = false;
     void (async () => {
       try {
@@ -72,7 +74,7 @@ export function WaterSetupScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const save = async (patch: Partial<WaterSettings>) => {
     setSaveFailed(false);
@@ -98,15 +100,20 @@ export function WaterSetupScreen() {
           text={`${t("settings.waterHint")}\n\n${t("settings.waterOverrideHint")}\n\n${t("settings.waterRemindersHint")}`}
         />
       </div>
-      <LoadMessage failed={loadFailed} />
+      <LoadMessage
+        failed={loadFailed}
+        onRetry={() => setReloadKey((k) => k + 1)}
+      />
 
       <div className="mobile-card">
         <p className="mobile-balance" role="status">
-          {goal === null
-            ? t("settings.waterGoalUnset")
-            : t("settings.waterGoalPreview", {
-                goal: formatNumber(locale, goal),
-              })}
+          {settings === null && !loadFailed
+            ? t("common.loading")
+            : goal === null
+              ? t("settings.waterGoalUnset")
+              : t("settings.waterGoalPreview", {
+                  goal: formatNumber(locale, goal),
+                })}
         </p>
       </div>
 

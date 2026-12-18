@@ -290,6 +290,11 @@ export function MobileBackupCard() {
           />{" "}
           {t("settings.protectBackup", { ext: ENCRYPTED_BACKUP_EXTENSION })}
         </label>
+        {!passwordBackup ? (
+          <p className="alert alert-warn" role="status">
+            {t("mobile.settings.backupPlainWarning")}
+          </p>
+        ) : null}
         {passwordBackup ? (
           <>
             <label className="mobile-field">

@@ -149,7 +149,7 @@ test("the phone screens call the shared repos and keep phone-local wording", () 
   assert.match(journal, /journalRepo\s*\.deleteEntry/);
   assert.match(journal, /datesInMonth/);
   assert.match(journal, /buildMonthGrid/);
-  assert.match(journal, /mobile\.journal\.localNote/);
+  assert.match(journal, /mobile\.journal\.localHint/);
 
   const inbox = read("../components/mobile/inbox.tsx");
   assert.match(inbox, /inboxRepo\s*\.convertExpense/);
@@ -176,7 +176,7 @@ test("the phone screens call the shared repos and keep phone-local wording", () 
   assert.match(memories, /memoriesRepo\s*\.deleteMemory/);
   assert.ok(!memories.includes("contactsRepo"));
   assert.ok(!/birthday/i.test(memories));
-  assert.match(memories, /mobile\.memories\.localNote/);
+  assert.match(memories, /mobile\.memories\.localHint/);
 });
 
 test("Windows-free source pins: More sheet lists the P4 modules and the Android branch mounts the capture dialog", () => {

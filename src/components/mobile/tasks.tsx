@@ -13,7 +13,12 @@ import { EmptyState } from "../EmptyState.tsx";
 import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
 import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 import { RemindersPanel } from "./reminders.tsx";
 
 type Repeat = TaskRow["repeat"];
@@ -38,7 +43,7 @@ export function TasksScreen({
   const t = useT();
   const locale = useLocale();
   const load = useCallback(() => tasksRepo.listTasks(true), []);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editing, setEditing] = useState<TaskRow | null>(null);
   const [actionError, setActionError] = useState<MessageKey | null>(null);
@@ -111,7 +116,8 @@ export function TasksScreen({
           {t("tasks.newTask")}
         </button>
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {actionError !== null ? (
         <p className="mobile-error" role="alert">
           {t(actionError)}
@@ -424,7 +430,7 @@ export function TaskCompose({ onDone }: { onDone: () => void }) {
             onChange={(event) => setDueDate(event.currentTarget.value)}
           />
         </label>
-        <LoadMessage failed={failed} />
+        <SaveMessage failed={failed} />
         <div className="mobile-actions">
           <button
             type="submit"

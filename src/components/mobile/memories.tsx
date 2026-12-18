@@ -4,7 +4,12 @@
 
 import { useCallback, useState } from "react";
 import { memoriesRepo } from "../../data/app.ts";
-import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
+import {
+  addDays,
+  shiftYearMonth,
+  todayLocal,
+  yearMonthOf,
+} from "../../lib/dates.ts";
 import { errText } from "../../lib/errors.ts";
 import { formatDate } from "../../lib/format.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
@@ -15,7 +20,7 @@ import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import { LoadingMessage, LoadMessage, useLoad } from "./common.tsx";
 
 type MemoryView = "upcoming" | "onthisday" | "month" | "all";
 
@@ -36,12 +41,13 @@ export function MemoriesScreen() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<MemoryRow | null>(null);
   const load = useCallback(async () => {
-    if (view === "upcoming") return memoriesRepo.upcoming(today, 14);
+    if (view === "upcoming")
+      return memoriesRepo.upcoming(addDays(today, -1), 15);
     if (view === "onthisday") return memoriesRepo.onThisDay(today);
     if (view === "month") return memoriesRepo.monthFeed(month);
     return memoriesRepo.listMemories();
   }, [view, month, today]);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const rows = data ?? [];
 
   const remove = async (id: number) => {
@@ -61,7 +67,6 @@ export function MemoriesScreen() {
         <p className="mobile-section-kicker">{t("nav.memories")}</p>
         <HelpTip text={t("mobile.memories.localHint")} />
       </div>
-      <p className="mobile-note">{t("mobile.memories.localNote")}</p>
       <div className="mobile-actions">
         <button
           type="button"
@@ -84,7 +89,8 @@ export function MemoriesScreen() {
           </button>
         ))}
       </section>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {error !== null ? (
         <p className="mobile-error" role="alert">
           {error}

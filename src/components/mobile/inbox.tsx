@@ -16,7 +16,7 @@ import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import { LoadingMessage, LoadMessage, useLoad } from "./common.tsx";
 
 const TARGET_LABELS: Record<InboxTarget, MessageKey> = {
   note: "inbox.target.note",
@@ -59,7 +59,7 @@ export function InboxScreen() {
     const live = await inboxRepo.liveTargets(converted);
     return { open, converted, archived, live, wallets, categories };
   }, [showEarlier]);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [expenseRow, setExpenseRow] = useState<InboxRow | null>(null);
@@ -175,7 +175,8 @@ export function InboxScreen() {
       <div className="mobile-section-head">
         <p className="mobile-section-kicker">{t("nav.inbox")}</p>
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {error !== null ? (
         <p className="mobile-error" role="alert">
           {error}
@@ -280,13 +281,31 @@ export function InboxScreen() {
                       date: formatDateTime(locale, row.created_at),
                     })}
                   </span>
-                  <ConfirmButton
-                    className="btn btn-ghost"
-                    what={t("mobile.inbox.deleteWhat")}
-                    onConfirm={() => remove(row)}
-                  >
-                    {t("common.delete")}
-                  </ConfirmButton>
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        setBusy(true);
+                        setError(null);
+                        void inboxRepo
+                          .unarchive(row.id)
+                          .then(reload)
+                          .catch((e) => setError(errText(e)))
+                          .finally(() => setBusy(false));
+                      }}
+                    >
+                      {t("notes.unarchive")}
+                    </button>
+                    <ConfirmButton
+                      className="btn btn-ghost"
+                      what={t("mobile.inbox.deleteWhat")}
+                      onConfirm={() => remove(row)}
+                    >
+                      {t("common.delete")}
+                    </ConfirmButton>
+                  </div>
                 </li>
               ))}
             </ul>

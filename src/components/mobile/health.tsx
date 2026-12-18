@@ -6,7 +6,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { healthRepo, mobilePairingRepo, waterRepo } from "../../data/app.ts";
-import { todayLocal } from "../../lib/dates.ts";
+import { addDays, todayLocal } from "../../lib/dates.ts";
+import { formatDate } from "../../lib/format.ts";
 import {
   buildMoodHeatmap,
   HEALTH_KINDS,
@@ -24,15 +25,22 @@ import { HealthCheckinCard } from "../HealthCheckinCard.tsx";
 import { HealthHeatmap } from "../HealthHeatmap.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { MedicinesCard } from "../MedicinesCard.tsx";
-import { useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import { useLocale, useT } from "../useTranslation.ts";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 
 /** Weeks on the phone: fewer squares fit, and a month reads at a glance. */
 const MOBILE_HEATMAP_WEEKS = 6;
 
 export function HealthScreen() {
   const t = useT();
+  const locale = useLocale();
   const [today] = useState(() => todayLocal());
+  const [date, setDate] = useState(today);
   const [paired, setPaired] = useState(false);
 
   useEffect(() => {
@@ -53,7 +61,7 @@ export function HealthScreen() {
   const load = useCallback(async () => {
     const [logs, entries] = await Promise.all([
       healthRepo.recentCheckins(MOBILE_HEATMAP_WEEKS * 7, today),
-      healthRepo.healthEntriesForDay(today),
+      healthRepo.healthEntriesForDay(date),
     ]);
     return {
       rows: buildMoodHeatmap(logs, MOBILE_HEATMAP_WEEKS, today),
@@ -61,8 +69,8 @@ export function HealthScreen() {
       trend: moodSleepTrend(logs, 4, today),
       entries,
     };
-  }, [today]);
-  const { data, failed, reload } = useLoad(load);
+  }, [today, date]);
+  const { data, failed, loading, reload } = useLoad(load);
 
   // The weight is asked once: the water goal's number is what a weight note
   // starts from, on the phone as on the desktop.
@@ -91,7 +99,7 @@ export function HealthScreen() {
     setWriteFailed(false);
     try {
       await healthRepo.addHealthEntry({
-        date: today,
+        date,
         kind,
         note,
         value: kind === "weight" ? Number(weight) : null,
@@ -137,15 +145,35 @@ export function HealthScreen() {
   return (
     <section className="mobile-page">
       <p className="mobile-section-kicker">{t("nav.health")}</p>
-      <LoadMessage failed={failed || writeFailed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
+      <SaveMessage failed={writeFailed} />
       {deleteFailed ? (
         <p className="mobile-error" role="alert">
           {t("mobile.health.deleteFailed")}
         </p>
       ) : null}
 
+      <div className="mobile-actions">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => setDate(addDays(date, -1))}
+        >
+          {t("month.previous")}
+        </button>
+        <span className="mobile-card-title">{formatDate(locale, date)}</span>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={date >= today}
+          onClick={() => setDate(addDays(date, 1))}
+        >
+          {t("month.next")}
+        </button>
+      </div>
       <div className="mobile-quick">
-        <HealthCheckinCard date={today} compact onChanged={reload} />
+        <HealthCheckinCard date={date} compact onChanged={reload} />
       </div>
 
       <div className="mobile-quick">
@@ -185,7 +213,7 @@ export function HealthScreen() {
           <HelpTip text={t("mobile.health.medsSyncHint")} />
         </div>
       ) : null}
-      <MedicinesCard date={today} compact onChanged={reload} />
+      <MedicinesCard date={date} compact onChanged={reload} />
 
       <div className="mobile-quick">
         <div className="mobile-section-head">
@@ -236,7 +264,10 @@ export function HealthScreen() {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy || (kind === "weight" && weight.trim() === "")}
+            disabled={
+              busy ||
+              (kind === "weight" ? weight.trim() === "" : note.trim() === "")
+            }
             onClick={() => void addEntry()}
           >
             {t("health.addEntry")}
@@ -253,9 +284,14 @@ export function HealthScreen() {
                 <span className="mobile-row-text">
                   {t(`health.kind.${entry.kind}` as MessageKey)}
                   <span className="mobile-row-meta">
-                    {entry.kind === "weight" && entry.value !== null
-                      ? `${entry.value} ${t("health.weightKg")}`
-                      : entry.note}
+                    {[
+                      entry.kind === "weight" && entry.value !== null
+                        ? `${entry.value} ${t("health.weightKg")}`
+                        : null,
+                      entry.note.trim() !== "" ? entry.note : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </span>
               </span>

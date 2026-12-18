@@ -25,7 +25,12 @@ import {
   WikiLinkNotice,
 } from "../WikiLink.tsx";
 import { WikiLinkProvider } from "../WikiLinkContext.tsx";
-import { LoadMessage, useLoad } from "./common.tsx";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 
 export function NotesScreen({
   onCompose,
@@ -36,8 +41,12 @@ export function NotesScreen({
 }) {
   const t = useT();
   const locale = useLocale();
-  const load = useCallback(() => notesRepo.listNotes({ limit: 100 }), []);
-  const { data, failed, reload } = useLoad(load);
+  const [showArchived, setShowArchived] = useState(false);
+  const load = useCallback(
+    () => notesRepo.listNotes({ limit: 100, includeArchived: showArchived }),
+    [showArchived],
+  );
+  const { data, failed, loading, reload } = useLoad(load);
 
   return (
     <section className="mobile-page">
@@ -47,7 +56,18 @@ export function NotesScreen({
           {t("notes.newNote")}
         </button>
       </div>
-      <LoadMessage failed={failed} />
+      <div className="mobile-actions">
+        <button
+          type="button"
+          className={showArchived ? "btn is-on" : "btn btn-ghost"}
+          aria-pressed={showArchived}
+          onClick={() => setShowArchived((value) => !value)}
+        >
+          {t("notes.archivedBadge")}
+        </button>
+      </div>
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {data !== null && data.length === 0 ? (
         <EmptyState>{t("notes.noNotes")}</EmptyState>
       ) : null}
@@ -61,11 +81,15 @@ export function NotesScreen({
             >
               <span className="mobile-card-title">
                 {note.title.trim() === "" ? t("notes.untitled") : note.title}
+                {note.pinned === 1 ? ` · ${t("notes.pinned")}` : ""}
+                {note.archived === 1 ? ` · ${t("notes.archivedBadge")}` : ""}
               </span>
               <span className="mobile-card-body">
                 {note.content.trim() === ""
                   ? t("notes.noExcerpt")
-                  : note.content}
+                  : note.content
+                      .replace(/[#>*`]/g, "")
+                      .replace(/\[\[|\]\]/g, "")}
               </span>
               <span className="mobile-card-meta">
                 {formatDateTime(locale, note.updated_at)}
@@ -74,6 +98,9 @@ export function NotesScreen({
           </li>
         ))}
       </ul>
+      {data !== null && data.length >= 100 ? (
+        <p className="muted">{t("mobile.notes.capNote")}</p>
+      ) : null}
       <button
         type="button"
         className="mobile-link-btn"
@@ -177,7 +204,7 @@ export function NoteCompose({ onDone }: { onDone: () => void }) {
             onChange={(event) => setContent(event.currentTarget.value)}
           />
         </label>
-        <LoadMessage failed={failed} />
+        <SaveMessage failed={failed} />
         <div className="mobile-actions">
           <button
             type="submit"
@@ -210,7 +237,7 @@ export function NoteReaderScreen({
   const t = useT();
   const locale = useLocale();
   const load = useCallback(() => notesRepo.getNote(noteId), [noteId]);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editContent, setEditContent] = useState("");
@@ -296,7 +323,8 @@ export function NoteReaderScreen({
 
   return (
     <section className="mobile-page">
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       <button
         type="button"
         className="mobile-link-btn"

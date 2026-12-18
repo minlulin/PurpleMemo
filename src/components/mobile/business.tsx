@@ -7,6 +7,7 @@ import { budgetRepo, businessRepo } from "../../data/app.ts";
 import type { ReceivableJob } from "../../lib/business.ts";
 import { todayLocal } from "../../lib/dates.ts";
 import { errText } from "../../lib/errors.ts";
+import { formatDate } from "../../lib/format.ts";
 import { jobFormReady, shopFormReady } from "../../lib/mobileCreate.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
 import type { ShopRow } from "../../lib/types.ts";
@@ -15,7 +16,12 @@ import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 
 /**
  * The Business screen: what customers still owe (open jobs with their
@@ -41,7 +47,7 @@ export function BusinessScreen({
     ]);
     return { jobs, total, shops, wallets };
   }, []);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [payFor, setPayFor] = useState<number | null>(null);
@@ -149,7 +155,8 @@ export function BusinessScreen({
           {t("mobile.shop.new")}
         </button>
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {notice !== null ? (
         <p className="mobile-note" role="status">
           {notice}
@@ -187,7 +194,7 @@ export function BusinessScreen({
                 ? t("mobile.job.noShop")
                 : (shopNames.get(job.shop_id) ?? t("mobile.job.deletedShop"))}
               {" · "}
-              {job.job_date}
+              {formatDate(locale, job.job_date)}
             </span>
             <span className="mobile-card-meta">
               {t("business.jobs.paidOf", {
@@ -233,6 +240,11 @@ export function BusinessScreen({
                     </option>
                   ))}
                 </select>
+                {wallets.length === 0 ? (
+                  <span className="mobile-card-meta">
+                    {t("mobile.budget.noWallets")}
+                  </span>
+                ) : null}
                 <span className="row-actions">
                   <button
                     type="button"
@@ -302,7 +314,9 @@ export function BusinessScreen({
             <span className="mobile-wallet-line">
               <span className="mobile-card-title">{shop.name}</span>
               {shop.phone !== "" ? (
-                <span className="mobile-card-meta">{shop.phone}</span>
+                <a className="mobile-card-meta" href={`tel:${shop.phone}`}>
+                  {shop.phone}
+                </a>
               ) : null}
             </span>
             {shop.address.trim() !== "" ? (
@@ -387,7 +401,11 @@ function JobEditDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const totalCents = parseMMK(total);
-  const ready = jobFormReady({ title, totalCents }) && jobDate !== "";
+  const ready =
+    jobFormReady({ title, totalCents }) &&
+    jobDate !== "" &&
+    (warrantyDays.trim() === "" ||
+      (Number.isInteger(Number(warrantyDays)) && Number(warrantyDays) > 0));
   const warranty = Number(warrantyDays);
 
   const save = async () => {
@@ -666,7 +684,7 @@ function ShopEditDialog({
 export function JobCompose({ onDone }: { onDone: () => void }) {
   const t = useT();
   const load = useCallback(() => businessRepo.listShops(), []);
-  const { data, failed } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [title, setTitle] = useState("");
   const [shopId, setShopId] = useState<number | null>(null);
   const [total, setTotal] = useState("");
@@ -701,8 +719,8 @@ export function JobCompose({ onDone }: { onDone: () => void }) {
 
   return (
     <section className="mobile-page">
-      <p className="muted">{t("mobile.job.noPayment")}</p>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       <form
         className="mobile-form"
         onSubmit={(event) => {
@@ -764,7 +782,7 @@ export function JobCompose({ onDone }: { onDone: () => void }) {
             onChange={(event) => setJobDate(event.currentTarget.value)}
           />
         </label>
-        <LoadMessage failed={saveFailed} />
+        <SaveMessage failed={saveFailed} />
         <div className="mobile-actions">
           <button
             type="submit"
@@ -839,7 +857,7 @@ export function ShopCompose({ onDone }: { onDone: () => void }) {
             onChange={(event) => setPhone(event.currentTarget.value)}
           />
         </label>
-        <LoadMessage failed={saveFailed} />
+        <SaveMessage failed={saveFailed} />
         <div className="mobile-actions">
           <button
             type="submit"

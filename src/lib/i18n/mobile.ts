@@ -22,7 +22,12 @@ export const enMobile = {
   "mobile.markNotBoughtOf": "Mark not bought: {title}",
   "mobile.noteTitlePlaceholder": "Title (optional)",
   "mobile.noteSaved": "Saved to Notes.",
+  "mobile.notes.capNote":
+    "Showing the newest 100 notes. Search finds older ones.",
+  "mobile.settings.backupPlainWarning":
+    "Without a password, anyone who gets this backup file can read it.",
   "mobile.loadFailed": "Could not load this screen. Try again.",
+  "mobile.saveFailed": "Could not save. Try again.",
   "mobile.water.saveFailed": "Could not save that setting. Try again.",
   "mobile.shoppingNoLists":
     "No lists yet — create one below to start your shopping list.",

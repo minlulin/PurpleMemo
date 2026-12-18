@@ -15,6 +15,7 @@ import { useT } from "../useTranslation.ts";
 export function useLoad<T>(loader: () => Promise<T>) {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((value) => value + 1), []);
   const load = useCallback(() => {
@@ -24,26 +25,65 @@ export function useLoad<T>(loader: () => Promise<T>) {
   useEffect(() => {
     let cancelled = false;
     setFailed(false);
+    setLoading(true);
     load()
       .then((value) => {
-        if (!cancelled) setData(value);
+        if (!cancelled) {
+          setData(value);
+          setLoading(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) {
+          setFailed(true);
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [load]);
-  return { data, failed, reload };
+  return { data, failed, loading, reload };
 }
 
-export function LoadMessage({ failed }: { failed: boolean }) {
+export function LoadingMessage({ loading }: { loading: boolean }) {
+  const t = useT();
+  if (!loading) return null;
+  return (
+    <p className="muted" role="status">
+      {t("common.loading")}
+    </p>
+  );
+}
+
+export function LoadMessage({
+  failed,
+  onRetry,
+}: {
+  failed: boolean;
+  onRetry?: () => void;
+}) {
+  const t = useT();
+  if (!failed) return null;
+  return (
+    <div className="mobile-error" role="alert">
+      <p>{t("mobile.loadFailed")}</p>
+      {onRetry !== undefined ? (
+        <button type="button" className="btn" onClick={onRetry}>
+          {t("common.tryAgain")}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** A write failed: say so plainly, near the action, not as a load failure. */
+export function SaveMessage({ failed }: { failed: boolean }) {
   const t = useT();
   if (!failed) return null;
   return (
     <p className="mobile-error" role="alert">
-      {t("mobile.loadFailed")}
+      {t("mobile.saveFailed")}
     </p>
   );
 }

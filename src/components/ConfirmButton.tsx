@@ -23,6 +23,8 @@ interface ConfirmButtonProps {
    * sitting under a list of tabs.
    */
   what: string;
+  /** Full armed-button label when the action is not a delete. */
+  confirmLabel?: string;
   /**
    * The destructive action. Awaited, so while it runs the button shows the
    * catalogue's busy label (`common.wait`) and refuses further clicks for as
@@ -96,7 +98,7 @@ export function ConfirmButton(p: ConfirmButtonProps) {
             }
           }}
         >
-          {t("common.deleteWhat", { what: p.what })}
+          {p.confirmLabel ?? t("common.deleteWhat", { what: p.what })}
         </button>
         <button
           type="button"

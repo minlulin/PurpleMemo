@@ -13,7 +13,7 @@ import type { WalletKind } from "../../lib/types.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { Dialog } from "../Dialog.tsx";
 import { useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import { LoadingMessage, LoadMessage, useLoad } from "./common.tsx";
 
 const WALLET_KINDS: WalletKind[] = ["cash", "mobile", "bank", "other"];
 
@@ -49,7 +49,7 @@ export function BudgetManageDialog({
     ]);
     return { wallets, expenseCategories, incomeCategories };
   }, []);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [editing, setEditing] = useState<EditTarget | null>(null);
@@ -227,7 +227,8 @@ export function BudgetManageDialog({
       <h2 className="editor-title" id="mobile-manage-title">
         {t("budget.manage.title")}
       </h2>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
       {error !== null ? (
         <p className="mobile-error" role="alert">
           {error}

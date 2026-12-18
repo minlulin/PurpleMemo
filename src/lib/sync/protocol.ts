@@ -244,7 +244,7 @@ export interface WriteVerdict {
  *  - `wallets` / `income_categories` / `expense_categories`: `name` (the
  *    rename control); the create carries the rest of the definition.
  *  - `habits`: the schedule and target fields the habit editor writes
- *    (`schedule_kind`, `schedule_days`, `weekly_target`, `target_amount`).
+ *    (`name`, `schedule_kind`, `schedule_days`, `weekly_target`, `target_amount`).
  *  - `medications`: every field `updateMedication` writes (`name`, `dose`,
  *    `times`, `start_date`, `end_date`, `notes`, `updated_at`).
  */
@@ -291,7 +291,13 @@ const MOBILE_TOGGLE_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
     "note",
   ],
   loans: ["counterparty", "direction", "amount_cents", "due_date", "note"],
-  habits: ["schedule_kind", "schedule_days", "weekly_target", "target_amount"],
+  habits: [
+    "name",
+    "schedule_kind",
+    "schedule_days",
+    "weekly_target",
+    "target_amount",
+  ],
   medications: [
     "name",
     "dose",

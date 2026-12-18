@@ -18,7 +18,7 @@ export const myJournal: Record<keyof typeof enJournal, string> = {
   "journal.reflection": "နေ့စဉ် ဆင်ခြင်မှတ်စု",
   "journal.history": "သမိုင်း",
   "journal.placeholder": "ယနေ့ မှတ်တမ်းကို markdown ဖြင့် ရေးပါ…",
-  "journal.contentAria": "ဂျာနယ် မှတ်တမ်း အကြောင်းအရာ (markdown)",
+  "journal.contentAria": "ဂျာနယ် မှတ်တမ်း အကြောင်းအရာ",
   "journal.preview": "တိုက်ရိုက် အစမ်းကြည့်ရှုမှု",
   "journal.previewEmpty": "တိုက်ရိုက် အစမ်းကြည့်ရှုမှုကို ဤနေရာတွင် ပြမည်။",
   "journal.recentEntries": "လတ်တလော မှတ်တမ်းများ",

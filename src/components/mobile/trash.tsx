@@ -18,7 +18,12 @@ import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 
 const TYPE_LABELS: Record<TrashListItem["entity_type"], MessageKey> = {
   note: "trash.type.note",
@@ -36,7 +41,7 @@ export function TrashScreen() {
   const toast = useToast();
   const [limit, setLimit] = useState(LIST_PAGE_SIZE);
   const load = useCallback(() => trashRepo.list(limit), [limit]);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
@@ -76,8 +81,9 @@ export function TrashScreen() {
         />
       </div>
       <p className="mobile-note">{t("mobile.trash.deviceOnly")}</p>
-      <p className="mobile-note">{t("mobile.trash.cannotUndo")}</p>
-      <LoadMessage failed={failed || error !== null} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
+      <SaveMessage failed={error !== null} />
       {data !== null && items.length === 0 ? (
         <EmptyState>{t("trash.empty")}</EmptyState>
       ) : null}

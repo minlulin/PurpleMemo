@@ -5,7 +5,12 @@
 import { useCallback, useRef, useState } from "react";
 import { habitsRepo } from "../../data/app.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
-import type { HabitDayLog, HabitScheduleKind } from "../../lib/habits.ts";
+import { formatDate } from "../../lib/format.ts";
+import {
+  type HabitDayLog,
+  type HabitScheduleKind,
+  parseSchedule,
+} from "../../lib/habits.ts";
 import { DAY_LABEL_KEYS, monthLabel } from "../../lib/journal.ts";
 import { phoneHabitState } from "../../lib/mobileDashboard.ts";
 import {
@@ -18,8 +23,13 @@ import { ConfirmButton } from "../ConfirmButton.tsx";
 import { Dialog } from "../Dialog.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
-import { useT } from "../useTranslation.ts";
-import { LoadMessage, useLoad } from "./common.tsx";
+import { useLocale, useT } from "../useTranslation.ts";
+import {
+  LoadingMessage,
+  LoadMessage,
+  SaveMessage,
+  useLoad,
+} from "./common.tsx";
 
 /** The progress row `habitProgressList` returns, as the row reads it. */
 export interface HabitProgressRow {
@@ -189,18 +199,29 @@ export function HabitCheckinRow({
  * before `habitsRepo.createHabit` writes the row.
  */
 function HabitCreateDialog({
+  habit = null,
   onClose,
   onCreated,
 }: {
+  habit?: HabitRow | null;
   onClose: () => void;
   onCreated: () => void;
 }) {
   const t = useT();
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<HabitScheduleKind>("daily");
-  const [days, setDays] = useState<ReadonlySet<number>>(() => new Set());
-  const [timesPerWeek, setTimesPerWeek] = useState("3");
-  const [target, setTarget] = useState("");
+  const initial = habit === null ? null : parseSchedule(habit);
+  const [name, setName] = useState(habit?.name ?? "");
+  const [kind, setKind] = useState<HabitScheduleKind>(initial?.kind ?? "daily");
+  const [days, setDays] = useState<ReadonlySet<number>>(
+    () => new Set(initial?.days ?? []),
+  );
+  const [timesPerWeek, setTimesPerWeek] = useState(
+    String(initial?.timesPerWeek ?? 3),
+  );
+  const [target, setTarget] = useState(
+    habit !== null && habit.target_amount > 0
+      ? String(habit.target_amount)
+      : "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -234,7 +255,16 @@ function HabitCreateDialog({
     setError(null);
     try {
       const { schedule, targetAmount } = habitDraftValues(draft);
-      await habitsRepo.createHabit(draft.name.trim(), schedule, targetAmount);
+      if (habit === null) {
+        await habitsRepo.createHabit(draft.name.trim(), schedule, targetAmount);
+      } else {
+        await habitsRepo.updateHabit(
+          habit.id,
+          draft.name.trim(),
+          schedule,
+          targetAmount,
+        );
+      }
       onCreated();
     } catch {
       setError(t("mobile.habits.saveFailed"));
@@ -251,7 +281,7 @@ function HabitCreateDialog({
       locked={saving}
     >
       <h2 className="editor-title" id="mobile-habit-create-title">
-        {t("habits.add")}
+        {habit === null ? t("habits.add") : t("common.edit")}
       </h2>
       <form
         className="mobile-form"
@@ -354,7 +384,11 @@ function HabitCreateDialog({
             className="btn btn-primary"
             disabled={saving || name.trim() === ""}
           >
-            {saving ? t("notes.saving") : t("habits.add")}
+            {saving
+              ? t("notes.saving")
+              : habit === null
+                ? t("habits.add")
+                : t("common.save")}
           </button>
         </div>
       </form>
@@ -364,12 +398,14 @@ function HabitCreateDialog({
 
 export function HabitsScreen() {
   const t = useT();
+  const locale = useLocale();
   const today = todayLocal();
   const load = useCallback(() => habitsRepo.habitProgressList(today), [today]);
-  const { data, failed, reload } = useLoad(load);
+  const { data, failed, loading, reload } = useLoad(load);
   const [writeFailed, setWriteFailed] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<HabitRow | null>(null);
   const [showMonth, setShowMonth] = useState(false);
   const [month, setMonth] = useState(() => yearMonthOf(today));
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -475,7 +511,9 @@ export function HabitsScreen() {
           </span>
         </div>
       ) : null}
-      <LoadMessage failed={failed || writeFailed} />
+      <LoadingMessage loading={loading && data === null} />
+      <LoadMessage failed={failed} onRetry={reload} />
+      <SaveMessage failed={writeFailed} />
       {deleteFailed ? (
         <p className="mobile-error" role="alert">
           {t("mobile.habits.deleteFailed")}
@@ -540,8 +578,14 @@ export function HabitsScreen() {
                                 : "habit-day-btn"
                           }
                           aria-pressed={d.done || d.skipped}
-                          aria-label={d.date}
-                          disabled={busyKey !== null}
+                          aria-label={formatDate(locale, d.date)}
+                          disabled={
+                            busyKey !== null ||
+                            (d.date === today &&
+                              !habitState.due &&
+                              !d.done &&
+                              !d.skipped)
+                          }
                           onClick={() => {
                             if (weekTarget > 0 && !d.done && !d.skipped) {
                               setWeekAmountFor({
@@ -684,6 +728,13 @@ export function HabitsScreen() {
                   </section>
                 ) : null}
                 <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setEditing(progress.habit)}
+                  >
+                    {t("common.edit")}
+                  </button>
                   <ConfirmButton
                     className="btn btn-ghost"
                     what={t("habits.deleteWhat", {
@@ -707,6 +758,16 @@ export function HabitsScreen() {
       >
         {t("common.tryAgain")}
       </button>
+      {editing !== null ? (
+        <HabitCreateDialog
+          habit={editing}
+          onClose={() => setEditing(null)}
+          onCreated={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
+      ) : null}
       {creating ? (
         <HabitCreateDialog
           onClose={() => setCreating(false)}

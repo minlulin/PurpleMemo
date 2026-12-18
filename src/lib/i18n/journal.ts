@@ -21,7 +21,7 @@ export const enJournal = {
   "journal.reflection": "Daily reflection",
   "journal.history": "History",
   "journal.placeholder": "Write today's entry in markdown…",
-  "journal.contentAria": "Journal entry content (markdown)",
+  "journal.contentAria": "Journal entry content",
   "journal.preview": "Live preview",
   "journal.previewEmpty": "Live preview appears here.",
   "journal.recentEntries": "Recent entries",

@@ -34,7 +34,6 @@ import {
 import { errText } from "../lib/errors.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import { SETTING_KEYS } from "../lib/settings.ts";
-import { IconLock } from "./icons.tsx";
 import { type Translate, useT } from "./useTranslation.ts";
 
 /**
@@ -159,9 +158,6 @@ export function SetupScreen({
             src="/brand/purple-memo-mark.png"
             alt=""
           />
-          <span className="badge badge-accent">
-            <IconLock className="icon" /> {t("lock.setup.badge")}
-          </span>
           <h2 className="editor-title">{t("lock.setup.title")}</h2>
           <p className="page-subtitle">{t("lock.setup.intro")}</p>
         </div>
@@ -612,9 +608,6 @@ export function LockScreen(p: LockScreenProps) {
               src="/brand/purple-memo-mark.png"
               alt=""
             />
-            <span className="badge badge-accent">
-              <IconLock className="icon" /> {t("lock.badge")}
-            </span>
             <h2 className="editor-title">{t("lock.title")}</h2>
             <p className="page-subtitle">{t("lock.intro")}</p>
           </div>

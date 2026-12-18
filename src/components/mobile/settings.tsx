@@ -661,28 +661,30 @@ export function SettingsScreen({
 
       <MobileBackupCard />
 
-      <p className="mobile-section-kicker">
-        {t("mobile.settings.diagnosticsHeading")}
-      </p>
-      {diagnosticsFailed ? (
-        <p className="mobile-error" role="alert">
-          {t("mobile.settings.diagnosticsFailed")}
-        </p>
-      ) : null}
-      <dl className="mobile-facts">
-        <dt>{t("mobile.settings.appVersion")}</dt>
-        <dd>{facts.appVersion ?? t("mobile.settings.unknown")}</dd>
-        <dt>{t("mobile.settings.schemaVersion")}</dt>
-        <dd>{facts.schemaVersion ?? t("mobile.settings.unknown")}</dd>
-        <dt>{t("mobile.settings.databaseSize")}</dt>
-        <dd>
-          {facts.databaseBytes === null
-            ? t("mobile.settings.unknown")
-            : formatBytes(facts.databaseBytes)}
-        </dd>
-        <dt>{t("mobile.settings.keystoreBacking")}</dt>
-        <dd>{facts.backing ?? t("mobile.settings.unknown")}</dd>
-      </dl>
+      <details>
+        <summary className="mobile-section-kicker">
+          {t("mobile.settings.diagnosticsHeading")}
+        </summary>
+        {diagnosticsFailed ? (
+          <p className="mobile-error" role="alert">
+            {t("mobile.settings.diagnosticsFailed")}
+          </p>
+        ) : null}
+        <dl className="mobile-facts">
+          <dt>{t("mobile.settings.appVersion")}</dt>
+          <dd>{facts.appVersion ?? t("mobile.settings.unknown")}</dd>
+          <dt>{t("mobile.settings.schemaVersion")}</dt>
+          <dd>{facts.schemaVersion ?? t("mobile.settings.unknown")}</dd>
+          <dt>{t("mobile.settings.databaseSize")}</dt>
+          <dd>
+            {facts.databaseBytes === null
+              ? t("mobile.settings.unknown")
+              : formatBytes(facts.databaseBytes)}
+          </dd>
+          <dt>{t("mobile.settings.keystoreBacking")}</dt>
+          <dd>{facts.backing ?? t("mobile.settings.unknown")}</dd>
+        </dl>
+      </details>
 
       {/* F-1's phone-side act. Two dialogs on purpose: this button only opens
           the disclosure (consequences + the app PIN when one is set), and the

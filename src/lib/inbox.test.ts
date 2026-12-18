@@ -1020,3 +1020,12 @@ test("the attach statements are the refs' own idempotent insert", () => {
   assert.deepEqual(statements[0]?.params, [3, 9]);
   assert.deepEqual(attachVoiceToNoteStatements([], 9), []);
 });
+
+test("an archived capture can be brought back to open", async () => {
+  const repo = createInboxRepo(sqliteDriver());
+  const id = await repo.create("later");
+  await repo.archive(id);
+  await repo.unarchive(id);
+  assert.equal((await repo.listOpen()).length, 1);
+  assert.equal((await repo.listByStatus("archived")).length, 0);
+});

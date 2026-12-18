@@ -33,6 +33,8 @@ import { EmptyState } from "./EmptyState.tsx";
 import {
   IconBudget,
   IconBusiness,
+  IconCalendar,
+  IconCheck,
   IconChevronLeft,
   IconClose,
   IconDashboard,
@@ -93,10 +95,11 @@ const SECTION_ICONS: Partial<Record<PageKey, typeof IconDashboard>> = {
   business: IconBusiness,
   loans: IconLoans,
   habits: IconHabits,
-  health: IconHabits,
+  health: IconCheck,
   journal: IconJournal,
   inbox: IconInbox,
   memories: IconMemories,
+  calendar: IconCalendar,
   vault: IconVault,
   trash: IconTrash,
   settings: IconSettings,
@@ -130,6 +133,7 @@ export function MobileShell({
   const t = useT();
   const [route, setRoute] = useState<MobileRoute>(MOBILE_LANDING);
   const [fabOpen, setFabOpen] = useState(false);
+  const fabOpenRef = useRef(false);
   const sheetCloseRef = useRef<HTMLButtonElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   // 0 = no navigation of the user's own, 1 = forward, -1 = back. The screen
@@ -149,6 +153,12 @@ export function MobileShell({
     }
     setRoute(routeFromHistoryState(history.state));
     const onPop = (event: PopStateEvent) => {
+      if (fabOpenRef.current) {
+        // Back closes the create menu first, without leaving the screen.
+        fabOpenRef.current = false;
+        setFabOpen(false);
+        return;
+      }
       setFabOpen(false);
       direction.current = -1;
       setRoute(routeFromHistoryState(event.state));
@@ -158,6 +168,7 @@ export function MobileShell({
   }, []);
 
   const go = useCallback((next: MobileRoute) => {
+    fabOpenRef.current = false;
     setFabOpen(false);
     direction.current = 1;
     history.pushState(historyStateFor(next), "");
@@ -394,6 +405,14 @@ export function MobileShell({
       ) : null}
 
       {fabOpen ? (
+        <button
+          type="button"
+          className="mobile-sheet-scrim"
+          aria-label={t("mobile.fab.close")}
+          onClick={() => history.back()}
+        />
+      ) : null}
+      {fabOpen ? (
         <div
           className="mobile-fab-list"
           role="menu"
@@ -418,7 +437,15 @@ export function MobileShell({
         className={fabOpen ? "mobile-fab is-open" : "mobile-fab"}
         aria-expanded={fabOpen}
         aria-label={fabOpen ? t("mobile.fab.close") : t("mobile.fab.open")}
-        onClick={() => setFabOpen((open) => !open)}
+        onClick={() => {
+          if (fabOpen) {
+            history.back();
+          } else {
+            fabOpenRef.current = true;
+            history.pushState(history.state, "");
+            setFabOpen(true);
+          }
+        }}
       >
         {fabOpen ? (
           <IconClose className="icon" />
@@ -545,9 +572,7 @@ function SectionBody({
   return (
     <section className="mobile-page">
       <p className="mobile-section-kicker">{label}</p>
-      <EmptyState>
-        {t("mobile.placeholder.empty", { section: label })}
-      </EmptyState>
+      <EmptyState>{label}</EmptyState>
     </section>
   );
 }
@@ -565,7 +590,6 @@ function ComposeBody({
   label: string;
   onDone: () => void;
 }) {
-  const t = useT();
   if (id === "note") return <NoteCompose onDone={onDone} />;
   if (id === "task") return <TaskCompose onDone={onDone} />;
   if (id === "shopping") return <ShoppingItemCompose onDone={onDone} />;
@@ -577,7 +601,7 @@ function ComposeBody({
   if (id === "loan") return <LoanCompose onDone={onDone} />;
   return (
     <section className="mobile-page">
-      <EmptyState>{t("mobile.compose.body", { what: label })}</EmptyState>
+      <EmptyState>{label}</EmptyState>
     </section>
   );
 }

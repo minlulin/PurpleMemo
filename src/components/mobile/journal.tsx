@@ -18,7 +18,7 @@ import { pickerPrompts, seedContent } from "../../lib/templates.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import { LoadMessage } from "./common.tsx";
+import { LoadingMessage, LoadMessage } from "./common.tsx";
 
 export function JournalScreen() {
   const t = useT();
@@ -34,6 +34,7 @@ export function JournalScreen() {
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingDate, setPendingDate] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const loadSeq = useRef(0);
   const savingRef = useRef(false);
   const today = todayLocal();
@@ -64,9 +65,14 @@ export function JournalScreen() {
   }, []);
 
   useEffect(() => {
+    void reloadKey; // retry counter re-runs the load
     const seq = ++loadSeq.current;
     setLoading(true);
     setFailed(false);
+    // Never show the previous day's text under the new date: a failed load
+    // would otherwise leave a live editor that overwrites unseen.
+    setContent("");
+    setSavedContent("");
     journalRepo
       .getEntry(activeDate)
       .then((entry) => {
@@ -83,7 +89,7 @@ export function JournalScreen() {
       .finally(() => {
         if (seq === loadSeq.current) setLoading(false);
       });
-  }, [activeDate]);
+  }, [activeDate, reloadKey]);
 
   const dirty = !loading && content !== savedContent;
   const prompts = useMemo(
@@ -156,7 +162,6 @@ export function JournalScreen() {
         <p className="mobile-section-kicker">{t("nav.journal")}</p>
         <HelpTip text={t("mobile.journal.localHint")} />
       </div>
-      <p className="mobile-note">{t("mobile.journal.localNote")}</p>
       <div className="mobile-actions">
         <button
           type="button"
@@ -168,7 +173,8 @@ export function JournalScreen() {
           {t("journal.today")}
         </button>
       </div>
-      <LoadMessage failed={failed} />
+      <LoadingMessage loading={loading} />
+      <LoadMessage failed={failed} onRetry={() => setReloadKey((k) => k + 1)} />
       <div className="mobile-quick">
         <div className="mobile-section-head">
           <p className="mobile-section-kicker">{t("journal.calendar")}</p>
@@ -216,7 +222,7 @@ export function JournalScreen() {
                     <td key={cell.date} className="day-td">
                       <button
                         type="button"
-                        aria-label={cell.date}
+                        aria-label={formatDate(locale, cell.date)}
                         aria-pressed={cell.date === activeDate}
                         className={[
                           "day-cell",
@@ -304,7 +310,7 @@ export function JournalScreen() {
                 key={prompt}
                 type="button"
                 className="btn btn-ghost"
-                disabled={loading || saving}
+                disabled={loading || saving || failed}
                 onClick={() =>
                   setContent((current) => seedContent(current, prompt))
                 }
@@ -318,7 +324,7 @@ export function JournalScreen() {
           className="input"
           rows={10}
           value={content}
-          disabled={loading || saving}
+          disabled={loading || saving || failed}
           placeholder={t("journal.placeholder")}
           aria-label={t("journal.contentAria")}
           onChange={(event) => setContent(event.currentTarget.value)}
@@ -332,7 +338,7 @@ export function JournalScreen() {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={loading || saving || !dirty}
+            disabled={loading || saving || failed || !dirty}
             onClick={() => void save()}
           >
             {saving ? t("journal.saving") : t("journal.save")}

@@ -7,7 +7,7 @@ export const enNotes = {
   "notes.noCollection": "No collection",
   "notes.markdown": "Markdown",
   "notes.contentPlaceholder": "Write markdown…",
-  "notes.contentAria": "Note content (markdown)",
+  "notes.contentAria": "Note content",
   "notes.resizeAria": "Resize editor and preview panes",
   "notes.livePreview": "Live preview",
   "notes.previewEmpty": "Live preview appears here.",
