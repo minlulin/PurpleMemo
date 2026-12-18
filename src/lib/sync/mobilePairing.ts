@@ -46,6 +46,7 @@ import {
   redeemCode,
 } from "./pairing.ts";
 import {
+  isDerivedField,
   isSyncTable,
   MAX_BATCH_OPS,
   SYNC_TABLES,
@@ -849,6 +850,7 @@ export async function readLocalRows(
             parentUid === undefined ? null : resolveUid(parent, parentUid);
           continue;
         }
+        if (isDerivedField(table, column)) continue;
         fields[column] = value;
       }
       const stamp = stampByUid.get(uid);

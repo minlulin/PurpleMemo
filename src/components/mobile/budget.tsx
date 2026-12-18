@@ -10,6 +10,7 @@ import {
   targetStatuses,
   type WalletEntryRow,
 } from "../../lib/budget.ts";
+import { onBudgetChanged } from "../../lib/budgetEvents.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
 import { errText } from "../../lib/errors.ts";
 import { formatDate } from "../../lib/format.ts";
@@ -198,11 +199,20 @@ export function BudgetScreen({
     };
   }, [selectedId, refreshVersion]);
 
-  const refreshAll = async () => {
+  const refreshAll = useCallback(async () => {
     setRefreshVersion((version) => version + 1);
     reload();
     await loadDay(selectedDate).catch(() => undefined);
-  };
+  }, [loadDay, reload, selectedDate]);
+
+  // Another surface can write money while this screen is mounted — for
+  // example, the Undo toast after adding an expense deletes it here after the
+  // compose screen closes. Repository writes announce themselves, so re-read
+  // the month, wallets and day when one lands.
+  useEffect(() => {
+    const stop = onBudgetChanged(() => void refreshAll());
+    return stop;
+  }, [refreshAll]);
 
   const removeEntry = async (entry: DayEntry) => {
     setDayError(null);
@@ -219,7 +229,6 @@ export function BudgetScreen({
       ) {
         setEditingEntry(null);
       }
-      await refreshAll();
     } catch (error) {
       setDayError(errText(error));
     }
@@ -469,7 +478,6 @@ export function BudgetScreen({
           expenseCategories={data.expenseCategories}
           transfers={data.transfers}
           walletNames={walletNames}
-          onChanged={() => void refreshAll()}
         />
       ) : null}
       {plans.length > 0 ? (
@@ -588,10 +596,7 @@ export function BudgetScreen({
         {t("common.tryAgain")}
       </button>
       {manageOpen ? (
-        <BudgetManageDialog
-          onClose={() => setManageOpen(false)}
-          onChanged={() => void refreshAll()}
-        />
+        <BudgetManageDialog onClose={() => setManageOpen(false)} />
       ) : null}
       {editingEntry !== null && data !== null ? (
         <EntryEditDialog
@@ -600,10 +605,7 @@ export function BudgetScreen({
           incomeCategories={data.incomeCategories}
           expenseCategories={data.expenseCategories}
           onClose={() => setEditingEntry(null)}
-          onSaved={() => {
-            setEditingEntry(null);
-            void refreshAll();
-          }}
+          onSaved={() => setEditingEntry(null)}
         />
       ) : null}
     </section>
@@ -782,13 +784,11 @@ function TransferSection({
   expenseCategories,
   transfers,
   walletNames,
-  onChanged,
 }: {
   wallets: WalletRow[];
   expenseCategories: ExpenseCategoryRow[];
   transfers: TransferRow[];
   walletNames: Map<number, string>;
-  onChanged: () => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -839,7 +839,6 @@ function TransferSection({
       setFee("");
       setFeeCategoryId(null);
       setNote("");
-      onChanged();
     } catch (e) {
       setError(errText(e));
     } finally {

@@ -38,7 +38,7 @@ export function BudgetManageDialog({
   onChanged,
 }: {
   onClose: () => void;
-  onChanged: () => void;
+  onChanged?: () => void;
 }) {
   const t = useT();
   const load = useCallback(async () => {
@@ -72,7 +72,7 @@ export function BudgetManageDialog({
       await work();
       done?.();
       reload();
-      onChanged();
+      onChanged?.();
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -162,7 +162,7 @@ export function BudgetManageDialog({
         setEditing(null);
       }
       reload();
-      onChanged();
+      onChanged?.();
     } catch (e) {
       setError(errText(e));
     } finally {

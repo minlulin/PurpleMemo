@@ -114,7 +114,9 @@ test("updateLoan: the amount may not drop below what is already repaid", async (
     note: "",
     created_at: "2026-10-01",
   };
-  const driver = createMockDriver({ results: [[row]] });
+  const driver = createMockDriver({
+    results: [[row], [{ repaid_cents: 60_000 }]],
+  });
   await assert.rejects(
     () => createLoansRepo(driver).updateLoan(5, { amountCents: 50_000 }),
     /already been repaid/,
@@ -148,7 +150,9 @@ test("updateLoan: raising the amount above what is repaid is fine", async () => 
     note: "",
     created_at: "2026-10-01",
   };
-  const driver = createMockDriver({ results: [[row]] });
+  const driver = createMockDriver({
+    results: [[row], [{ repaid_cents: 60_000 }]],
+  });
   await createLoansRepo(driver).updateLoan(5, { amountCents: 200_000 });
   const call = driver.callsTo("batch")[0];
   assert.ok(call);

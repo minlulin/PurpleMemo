@@ -164,6 +164,18 @@ export function shopReceivableRows(
   );
 }
 
+/** The derived paid total of a job, summed from its payment child rows. */
+async function jobPaidCents(
+  driver: DataDriver,
+  jobId: number,
+): Promise<number> {
+  const rows = await driver.query<{ paid_cents: number }>(
+    "SELECT COALESCE(SUM(amount_cents), 0) AS paid_cents FROM job_payments WHERE job_id = ?",
+    [jobId],
+  );
+  return rows[0]?.paid_cents ?? 0;
+}
+
 export function createBusinessRepo(driver: DataDriver) {
   /**
    * Serializes read-modify-write sequences per job/payable. Two rapid
@@ -323,10 +335,8 @@ export function createBusinessRepo(driver: DataDriver) {
         title: input.title,
         shop_uid: shopUid,
         total_cents: input.totalCents,
-        paid_cents: 0,
         job_date: input.jobDate,
         warranty_days: input.warrantyDays ?? null,
-        status: "open",
         note: input.note ?? "",
         created_at: created,
       };
@@ -419,19 +429,16 @@ export function createBusinessRepo(driver: DataDriver) {
           }
           const job = await this.getJob(id);
           if (!job) throw new RefusalError("refusal.itemGone");
-          if (fields.totalCents < job.paid_cents) {
+          const paid = await jobPaidCents(driver, id);
+          if (fields.totalCents < paid) {
             throw new RefusalError("refusal.totalBelowPaid", {
-              amount: formatMMK(job.paid_cents),
+              amount: formatMMK(paid),
             });
           }
-          const status = job.paid_cents >= fields.totalCents ? "paid" : "open";
           sets.push("total_cents = ?");
           params.push(fields.totalCents);
-          // Keep the stored status in step with the new total.
-          sets.push("status = ?");
-          params.push(status);
+          // The `trg_jobs_total_au` trigger recomputes paid_cents and status.
           changed.total_cents = fields.totalCents;
-          changed.status = status;
         }
         if (sets.length === 0) return;
         params.push(id);
@@ -475,9 +482,19 @@ export function createBusinessRepo(driver: DataDriver) {
       // silently while the INSERT still books a phantom income entry.
       return mutex.withLock(`job:${id}`, async () => {
         const uid = await readRowUid(driver, "jobs", id);
+        const payments = await driver.query<{ uid: string | null }>(
+          "SELECT uid FROM job_payments WHERE job_id = ?",
+          [id],
+        );
+        const paymentTombstones = payments
+          .filter((row): row is { uid: string } => typeof row.uid === "string")
+          .map((row) => ({ table: "job_payments" as const, uid: row.uid }));
         await driver.batch([
           ...deleteLinkedEntity("job", id),
-          ...deleteStatements(uid ? [{ table: "jobs", uid }] : []),
+          ...deleteStatements([
+            ...paymentTombstones,
+            ...(uid ? [{ table: "jobs" as const, uid }] : []),
+          ]),
         ]);
       });
     },
@@ -599,16 +616,16 @@ export function createBusinessRepo(driver: DataDriver) {
       return mutex.withLock(`job:${p.jobId}`, async () => {
         const job = await this.getJob(p.jobId);
         if (!job) throw new RefusalError("refusal.itemGone");
-        const { newPaidCents, appliedCents } = applyPayment(
+        const paid = await jobPaidCents(driver, p.jobId);
+        const { appliedCents } = applyPayment(
           job.total_cents,
-          job.paid_cents,
+          paid,
           p.amountCents,
         );
-        const fullyPaid = newPaidCents >= job.total_cents;
+        const fullyPaid = paid + appliedCents >= job.total_cents;
         // Nothing to apply (e.g. a duplicate submit for an already-paid
         // job): skip the write entirely — no 0-cent income entry.
         if (appliedCents === 0) return { fullyPaid, appliedCents: 0 };
-        const status = fullyPaid ? "paid" : "open";
         // Cash basis: the receipt is income now, in the wallet it
         // arrived in — whether or not the job is fully paid. The entry is a
         // synced row like any other, so it records its own create (§6.1).
@@ -625,22 +642,38 @@ export function createBusinessRepo(driver: DataDriver) {
         };
         const jobUid =
           typeof job.uid === "string" && job.uid.length > 0 ? job.uid : null;
+        const paymentUid = newUid();
+        const paymentCreatedAt = todayLocal();
+        const paymentFields = {
+          job_uid: jobUid,
+          amount_cents: appliedCents,
+          paid_date: p.date,
+          created_at: paymentCreatedAt,
+        };
         await driver.batch([
           {
-            sql: "UPDATE jobs SET paid_cents = ?, status = ? WHERE id = ?",
-            params: [newPaidCents, status, p.jobId],
+            sql: `INSERT INTO job_payments (uid, job_id, amount_cents, paid_date, created_at)
+                  VALUES (?, ?, ?, ?, ?)`,
+            params: [
+              paymentUid,
+              p.jobId,
+              appliedCents,
+              p.date,
+              paymentCreatedAt,
+            ],
           },
           ledgerInsertStatement("income", entry),
-          // §6.1: the payment is a job update of exactly the fields it wrote,
-          // and the income row is a create. One batch, both records.
+          // §6.1: the payment is its own append-only child row (its trigger
+          // derives the job's paid_cents/status), and the income row is a
+          // create. One batch, both records.
           ...outboxStatements([
             ...(jobUid
               ? [
                   {
-                    table: "jobs" as const,
-                    uid: jobUid,
-                    kind: "update" as const,
-                    fields: { paid_cents: newPaidCents, status },
+                    table: "job_payments" as const,
+                    uid: paymentUid,
+                    kind: "create" as const,
+                    fields: paymentFields,
                   },
                 ]
               : []),

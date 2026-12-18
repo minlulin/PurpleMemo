@@ -363,6 +363,31 @@ test("an entry write tells the sidebar the money changed", async () => {
   assert.equal(calls, 1);
 });
 
+test("category writes tell the screen to refresh too", async () => {
+  const { driver } = openSyncStore();
+  const budget = createBudgetRepo(driver);
+  let calls = 0;
+  const stop = onBudgetChanged(() => {
+    calls += 1;
+  });
+  try {
+    const incomeId = await budget.createIncomeCategory("Notify Income");
+    assert.equal(calls, 1);
+    await budget.renameIncomeCategory(incomeId, "Notify Income 2");
+    assert.equal(calls, 2);
+    await budget.deleteIncomeCategory(incomeId);
+    assert.equal(calls, 3);
+    const expenseId = await budget.createExpenseCategory("Notify Expense");
+    assert.equal(calls, 4);
+    await budget.renameExpenseCategory(expenseId, "Notify Expense 2");
+    assert.equal(calls, 5);
+    await budget.deleteExpenseCategory(expenseId);
+    assert.equal(calls, 6);
+  } finally {
+    stop();
+  }
+});
+
 test("a cleared entry date saves and refreshes against the same local day", async () => {
   const driver = createMockDriver({ results: [[], [], [{ id: 1 }]] });
   const budget = createBudgetRepo(driver);

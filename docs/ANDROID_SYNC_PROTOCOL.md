@@ -41,7 +41,7 @@ its effects are durable.
 | per-side "last successful sync" watermark | §6.4 per-peer cursors advanced in the same transaction as effects | — |
 | "same field → LWW, no prompt" | §4.2/§4.3: LWW only as the last component of a deterministic total order, never by wall clock | "no prompt" survives: the user is never asked to resolve a conflict |
 | losing version to trash before overwrite | §5.5/§13.2: a conflict loser copy is device-local, for Notes/Tasks/Shopping only, and `trash_items` never syncs | the user can recover a losing copy |
-| manual sync, QR + numeric pairing, same network, no relay, 30-table allowlist | — | unchanged (design decisions 1–4, 8) |
+| manual sync, QR + numeric pairing, same network, no relay, 32-table allowlist | — | unchanged (design decisions 1–4, 8) |
 
 #### §0.3 Out of scope for this session
 
@@ -95,10 +95,11 @@ wanted to change an op writes a new one.
 
 #### §1.4 Aggregate identity
 
-An aggregate is the unit some tables must move as one (§4.4): a job with its
-payment-derived counters, a loan with its repayments, the Vault projection with
-its password generation. Aggregates are named so a batch never splits one
-(§8.3).
+An aggregate is the unit some tables must move as one (§4.4): the Vault
+projection with its password generation. Jobs and loans no longer need
+aggregate-atomic counters: each payment/repayment is its own append-only child
+row, so concurrent additions both survive and the parent sum is derived from
+the child rows. Aggregates are named so a batch never splits one (§8.3).
 
 #### §1.5 What identity is not
 
@@ -107,12 +108,12 @@ Not a cursor, not an ordering key, not an auth token, not a merge weight
 
 ---
 
-## 2. Scope boundary: the 30-table allowlist
+## 2. Scope boundary: the 32-table allowlist
 
-#### §2.1 The 30 tables and their authority
+#### §2.1 The 32 tables and their authority
 
 Design decision 1 (narrow sync core), with per-operation authority from
-decisions 3, 4 and the interaction-model refinement. Thirty tables: the
+decisions 3, 4 and the interaction-model refinement. Thirty-two tables:
 original seventeen, schema v15's `water_logs`, schema v18's `inbox_items`,
 schema v19's `saved_filters`, schema v20's `transfers`, schema v21's
 `schedules`/`schedule_drafts`, schema v22's `entry_rules`/`entry_splits`,
@@ -126,8 +127,8 @@ phone's authority only:
 | Budget | `income_entries`, `expense_entries`, `transfers` | create, edit the entry/transfer fields, delete (protocol v2, Session 2); a split expense refuses a phone edit in plain words while it has `entry_splits` |
 | Budget | `wallets`, `income_categories`, `expense_categories` | create, rename (`name`), delete where the repository allows (protocol v2, Session 2) |
 | Business | `shops` | create, edit (`name`, `phone`, `address`, `notes`), delete (protocol v2, Session 2; F-3 opened creation on 2026-11-16) |
-| Business | `jobs` | create, edit and delete (protocol v2, Session 2); `paid_cents` has a monotonic aggregate guard and `status` is derived on apply |
-| Loans | `loans` | create, edit and delete (protocol v2, Session 2); `repaid_cents` has a monotonic aggregate guard |
+| Business | `jobs`, `job_payments` | `jobs`: create, edit (`title`, `shop_uid`, `total_cents`, `job_date`, `warranty_days`, `note`), delete; `job_payments`: create only (append-only; delete only as a cascaded child tombstone); `jobs.paid_cents` and `jobs.status` are derived from `job_payments` sums |
+| Loans | `loans`, `loan_repayments` | `loans`: create, edit (`counterparty`, `direction`, `amount_cents`, `due_date`, `note`), delete; `loan_repayments`: create only (append-only; delete only as a cascaded child tombstone); `loans.repaid_cents` is derived from `loan_repayments` sums |
 | Habits | `habits` | create, edit schedule/target fields, delete (protocol v2, Session 2) |
 | Habits | `habit_logs` | create/delete; update a measurable day's `done`/`skipped`/`amount` |
 | Shopping | `shopping_lists`, `shopping_items` | lists: create, rename, delete; items: create, delete, toggle `shopping_items.done` |
@@ -183,12 +184,14 @@ transfer's `fee_cents`, `fee_category_uid`, `from_wallet_uid`,
 has `entry_splits` is refused in plain words by the budget repository, so the
 parts never disagree with the row; `entry_splits` itself stays desktop-owned.
 `shops`, `jobs` and `loans` are two-way with their editable fields.
-**Aggregate guard (mandatory):** `jobs.paid_cents` and `loans.repaid_cents`
-are money facts, not plain LWW fields. An apply never moves either counter
-backwards below the value this device holds (monotonic max), a higher value
-lands even when its stamp loses, and `jobs.status` is derived from the
-resulting paid total (`paid` when paid >= total, else `open`); an incoming
-status that disagrees is ignored. `wallets`, `income_categories`,
+**Additive payments (mandatory):** `job_payments` and `loan_repayments` are
+append-only synced child rows. Every payment inserts one child row, so
+concurrent payments from both devices both survive and their amounts add up;
+there is no monotonic max guard. `jobs.paid_cents`, `jobs.status` and
+`loans.repaid_cents` are derived from the child sums by local triggers; a
+payload that carries derived fields has them ignored, and `jobs.status` is
+`paid` when the summed paid total >= total, else `open`. Schema v27 backfills
+existing paid/repaid totals as one child row per parent. `wallets`, `income_categories`,
 `expense_categories`, `habits` and `medications` are two-way with the update
 field lists in §2.3; delete rules stay the repositories' (for example a
 wallet or category in use refuses). `schedules`, `schedule_drafts`,
@@ -273,8 +276,10 @@ The mobile field matrix is:
 - `expense_entries`: `{amount_cents, category_uid, wallet_uid, entry_date, note}` — refused in plain words by the budget repository while the row has `entry_splits`
 - `transfers`: `{amount_cents, from_wallet_uid, to_wallet_uid, fee_cents, fee_category_uid, transfer_date, note}`
 - `shops`: `{name, phone, address, notes}`
-- `jobs`: `{title, shop_uid, total_cents, paid_cents, job_date, warranty_days, status, note}` — `paid_cents` monotonic, `status` derived on apply
-- `loans`: `{counterparty, direction, amount_cents, repaid_cents, due_date, note}` — `repaid_cents` monotonic
+- `jobs`: `{title, shop_uid, total_cents, job_date, warranty_days, note}` — `paid_cents` and `status` derived from `job_payments`
+- `job_payments`: append-only create `{job_uid, amount_cents, paid_date, created_at}`
+- `loans`: `{counterparty, direction, amount_cents, due_date, note}` — `repaid_cents` derived from `loan_repayments`
+- `loan_repayments`: append-only create `{loan_uid, amount_cents, repaid_date, created_at}`
 - `habits`: `{schedule_kind, schedule_days, weekly_target, target_amount}`
 - `medications`: `{name, dose, times, start_date, end_date, notes, updated_at}`
 - `mood_logs`: `{mood, energy, sleep_hours, activities, show_in_journal, updated_at}`
@@ -380,13 +385,12 @@ adding them later would change the wire format, not just the engine.
 
 The Vault projection (§12.3) is versioned **as an aggregate**: its stamp covers
 the whole row, the ciphertext/salt/iv triple lands together, and no per-field
-merge happens inside it. `jobs` and `loans` are aggregates whose money
-counters are guarded rather than plain LWW fields (protocol v2, Session 2):
-`jobs.paid_cents` and `loans.repaid_cents` only move forwards (monotonic max,
-a higher fact survives even when its stamp loses), and `jobs.status` is derived
-from the resulting paid total on every apply. F3 is the reason: `paid_cents`
-and an income entry are one business fact, so no device may roll the counter
-backwards over a payment another device recorded.
+merge happens inside it. Jobs and loans use additive payment child rows
+instead: `job_payments` and `loan_repayments` are append-only rows that merge
+one by one, so concurrent payments both survive and their amounts sum. The
+parent fields `jobs.paid_cents`, `jobs.status` and `loans.repaid_cents` are
+derived by local triggers from the child sums; a payload carrying them is
+ignored.
 
 #### §4.5 Determinism is a requirement, not a nicety
 
@@ -436,6 +440,7 @@ removed. The cascades the schema actually has (verified against
 misses):
 
 - `shopping_lists` → `shopping_items` (`ON DELETE CASCADE` in the schema);
+- `jobs` → `job_payments` and `loans` → `loan_repayments` (`ON DELETE CASCADE`); each child row gets its own tombstone;
 - `habits` → `habit_logs` (`ON DELETE CASCADE`) — desktop-side in practice, the
   phone never deletes a habit;
 - `collections` → `notes` is **not** a cascade: the schema declares
@@ -1197,7 +1202,7 @@ pairing id, whose payload is
 
 ```json
 {"kind":"paired","pairingId":"…","deviceId":"<desktop>","generation":1,
- "schemaVersion":8,"protocolVersion":1}
+ "schemaVersion":8,"protocolVersion":2}
 ```
 
 Those values are authoritative. Generation **Option A**, as decision D1 settles
@@ -1243,13 +1248,14 @@ Originally `income_entries` and `expense_entries` appended from the phone and
 `jobs`/`loans` were created there and then owned by the desktop. **Protocol
 v2 (FixWave Session 2)** widens the stage: the phone is a standalone editor,
 so money rows and definitions are two-way with the §2.3 field matrix. **F3
-consequence, now enforced:** job `paid_cents` and loan `repaid_cents` are
-money facts, so the engine applies a monotonic guard — the counter never moves
-backwards below the value this device holds, a higher incoming paid/repaid
-total lands even when its Lamport stamp loses, and `jobs.status` is derived
-from the resulting paid total. Two concurrent payments therefore converge on
-the maximum counter with a consistent status and both income entries kept;
-neither device's counter is rolled back. A phone edit of an expense that has
+consequence, now enforced:** payments and repayments are additive child rows.
+`job_payments` and `loan_repayments` are append-only from both devices; every
+payment/repayment inserts a child row, and `jobs.paid_cents`, `jobs.status`
+and `loans.repaid_cents` are derived from the child sums by triggers. Two
+concurrent payments therefore both survive and their amounts add (the sum is
+not a maximum), with both income entries kept; deleting a parent cascades its
+children and emits their tombstones. Schema v27 backfills existing paid/repaid
+totals as one child row per parent. A phone edit of an expense that has
 `entry_splits` is refused in plain words by the budget repository; the parts
 never disagree with the row.
 
@@ -1317,7 +1323,7 @@ phone would arm them too and both devices would fire.
 
 | Option | What it means | Cost |
 |---|---|---|
-| **A (recommended)** | Definitions are two-way. Both devices hold every reminder; a device arms and notifies **only** the reminders whose `created_by_device_id` is its own. | A `created_by_device_id` column on `reminders`; a delivery filter on both sides. Keeps decision 9 literally true and keeps `reminders` inside the 30-table core. |
+| **A (recommended)** | Definitions are two-way. Both devices hold every reminder; a device arms and notifies **only** the reminders whose `created_by_device_id` is its own. | A `created_by_device_id` column on `reminders`; a delivery filter on both sides. Keeps decision 9 literally true and keeps `reminders` inside the 32-table core. |
 | B | Definitions stay desktop-owned (desktop→phone read-only). A phone-created reminder never syncs; it lives and notifies on the phone only. | The phone shows desktop reminders but must not arm them — the same column or an equivalent marker is still needed. A reminder set on the phone is invisible on the desktop, which the user may not expect. |
 
 **Decided: A (2026-11-10, MinLulin's call — "2 way လုပ်လို့ရရင် လုပ်မယ်").** Definitions are two-way: both devices hold every reminder, and a device arms and notifies only the reminders whose `created_by_device_id` is its own.
@@ -1387,7 +1393,7 @@ For the two peers, after quiescence:
    including whose stamp won;
 3. the same tombstone set, minus tombstones every known peer has acknowledged
    and collected (§5.4);
-4. no record outside the 30-table allowlist anywhere (§2.2).
+4. no record outside the 32-table allowlist anywhere (§2.2).
 
 Local row ids, cursors, trash contents and wall-clock columns are **not**
 compared: they are device-local by design (§10.3), and comparing them would fail
@@ -1455,6 +1461,7 @@ protocol bug even when the tests happen to pass.
 | 1 | 2026-11-08 | First version. Supersedes `ANDROID_DESIGN.md` §5's `updated_at` + watermark scheme (F1). Written in Phase C Session 1; awaiting approval. |
 | 2 | 2026-12-17 | Mobile Parity Fix Wave, Session 1: the phone is a standalone editor. The mobile update matrix opens the fields phone editors actually emit on `notes`, `tasks`, `shopping_lists`, `shopping_items`, `reminders`, `inbox_items` (archive/convert) and `habit_logs`; `converted_id` is local and never crosses the wire. §2.1/§2.3 updated. |
 | 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 2 (same unreleased v2 wave): money and definitions become two-way — `income_entries`, `expense_entries`, `transfers`, `shops`, `jobs`, `loans`, `wallets`, `income_categories`, `expense_categories`, `habits`, `medications`. Aggregate guard on `jobs.paid_cents`/`loans.repaid_cents` (monotonic max) and derived `jobs.status`; split expenses refuse phone edits in plain words; schedules/drafts/rules/splits/targets stay desktop-owned. After a confirmed adoption upload the phone retires outbox rows for the uploaded records. §2.1/§2.3/§4.4/§9.7/§12.2 updated. |
+| 2 | 2026-12-18 | Additive payments (same unreleased v2 wave): add synced append-only `job_payments` and `loan_repayments` child rows; backfill existing `jobs.paid_cents` and `loans.repaid_cents` totals; derive parent totals and `jobs.status` from child sums with triggers; remove the monotonic aggregate guard. Allowlist grows to 32 tables; §1.4/§2.1/§2.3/§4.4/§5.2/§12.2 updated. |
 | 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 3 (same unreleased v2 wave): vault semantics. `vault_items` is excluded from the phone's adoption upload; a paired desktop's vault replaces the phone's vault wholesale on pairing and sync (generation or verifier mismatch wipes, same-vault phone-only rows are removed, no desktop vault leaves the phone vault alone); a paired phone refuses `changePassword` in plain words while a standalone phone keeps it; mobile vault warning copy EN+MY matches the behaviour. §2.1/§9.1/§12.3 updated. |
 
 #### §15.2 When to bump
@@ -1476,7 +1483,7 @@ same change.
 
 | Deliverable | Where |
 |---|---|
-| This specification, protocol v1 | `docs/ANDROID_SYNC_PROTOCOL.md` |
+| This specification, protocol v2 | `docs/ANDROID_SYNC_PROTOCOL.md` |
 | Pure protocol rules (allowlist, authority, ordering, handshake, GC, adoption) | `src/lib/sync/protocol.ts` |
 | Two-peer failure-injection harness and oracles | `src/lib/sync/harness.ts` |
 | Harness self-tests (green) and Stage 1 invariant tests (pending, with reasons) | `src/lib/sync/harness.test.ts` |

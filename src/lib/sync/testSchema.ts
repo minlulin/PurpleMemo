@@ -344,6 +344,23 @@ CREATE TABLE loans (
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+-- Schema v27: additive payment child rows; parent totals derive from sums.
+CREATE TABLE job_payments (
+  id INTEGER PRIMARY KEY,
+  uid TEXT,
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  paid_date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE loan_repayments (
+  id INTEGER PRIMARY KEY,
+  uid TEXT,
+  loan_id INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  repaid_date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 
 -- Budget's two desktop-only tables (§2.2): declared so the recording boundary
 -- test can write them and prove they record nothing.
@@ -424,6 +441,56 @@ CREATE UNIQUE INDEX idx_income_categories_uid ON income_categories(uid);
 CREATE UNIQUE INDEX idx_income_entries_uid ON income_entries(uid);
 CREATE UNIQUE INDEX idx_expense_categories_uid ON expense_categories(uid);
 CREATE UNIQUE INDEX idx_expense_entries_uid ON expense_entries(uid);
+CREATE UNIQUE INDEX idx_job_payments_uid ON job_payments(uid);
+CREATE UNIQUE INDEX idx_loan_repayments_uid ON loan_repayments(uid);
+CREATE INDEX idx_job_payments_job ON job_payments(job_id);
+CREATE INDEX idx_loan_repayments_loan ON loan_repayments(loan_id);
+CREATE TRIGGER trg_job_payments_ai AFTER INSERT ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0),
+         status = CASE WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0) >= total_cents THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.job_id;
+END;
+CREATE TRIGGER trg_job_payments_au AFTER UPDATE OF job_id, amount_cents ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0),
+         status = CASE WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0) >= total_cents THEN 'paid' ELSE 'open' END
+   WHERE id = OLD.job_id;
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0),
+         status = CASE WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0) >= total_cents THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.job_id;
+END;
+CREATE TRIGGER trg_job_payments_ad AFTER DELETE ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0),
+         status = CASE WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0) >= total_cents THEN 'paid' ELSE 'open' END
+   WHERE id = OLD.job_id;
+END;
+CREATE TRIGGER trg_jobs_total_au AFTER UPDATE OF total_cents ON jobs BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.id), 0),
+         status = CASE WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.id), 0) >= NEW.total_cents THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.id;
+END;
+CREATE TRIGGER trg_loan_repayments_ai AFTER INSERT ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = NEW.loan_id), 0)
+   WHERE id = NEW.loan_id;
+END;
+CREATE TRIGGER trg_loan_repayments_au AFTER UPDATE OF loan_id, amount_cents ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = OLD.loan_id), 0)
+   WHERE id = OLD.loan_id;
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = NEW.loan_id), 0)
+   WHERE id = NEW.loan_id;
+END;
+CREATE TRIGGER trg_loan_repayments_ad AFTER DELETE ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = OLD.loan_id), 0)
+   WHERE id = OLD.loan_id;
+END;
 `;
 
 /** The v8 sync-storage DDL, exactly as the migration carries it. */

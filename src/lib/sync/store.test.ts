@@ -1033,7 +1033,7 @@ test("the pull's order and budget are the Rust constants, not copies of them", (
     "SYNC_TABLES must keep docs/sync-tables.json's parents-first order",
   );
   const declared =
-    /pub const SYNCED_TABLES: \[&str; 30\] = \[([\s\S]*?)\];/.exec(
+    /pub const SYNCED_TABLES: \[&str; 32\] = \[([\s\S]*?)\];/.exec(
       SCHEMA_RS,
     )?.[1] ?? "";
   const rustTables = [...declared.matchAll(/"([a-z_]+)"/g)].map(

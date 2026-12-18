@@ -46,6 +46,7 @@ test("recordJobPayment: partial payment keeps the job open and records income (c
           status: "open",
         },
       ],
+      [{ paid_cents: 0 }],
       [{ id: 4, name: "Business" }],
     ],
   });
@@ -61,9 +62,11 @@ test("recordJobPayment: partial payment keeps the job open and records income (c
     sql: string;
     params: unknown[];
   }[];
-  const jobUpdate = at(batch, 0, "batch");
-  assert.match(jobUpdate.sql, /UPDATE jobs SET paid_cents = \?, status = \?/);
-  assert.deepEqual(jobUpdate.params, [40_000, "open", 1]);
+  const paymentInsert = at(batch, 0, "batch");
+  assert.match(paymentInsert.sql, /INSERT INTO job_payments/);
+  assert.equal(paymentInsert.params[1], 1);
+  assert.equal(paymentInsert.params[2], 40_000);
+  assert.equal(paymentInsert.params[3], "2026-10-10");
   const income = at(batch, 1, "batch");
   assert.match(income.sql, /INSERT INTO income_entries/);
   // Minted at creation, so the uid is checked by shape only.
@@ -80,12 +83,15 @@ test("recordJobPayment: partial payment keeps the job open and records income (c
   const ops = batch.filter((statement) =>
     /INSERT INTO sync_outbox/.test(statement.sql),
   );
-  assert.equal(ops.length, 2, "one job update op + one entry create op");
-  assert.deepEqual(
-    JSON.parse(String(ops[0]?.params[6])),
-    { paid_cents: 40_000, status: "open" },
-    "the op names exactly the fields the payment wrote",
-  );
+  assert.equal(ops.length, 2, "one payment create op + one entry create op");
+  const paymentPayload = JSON.parse(String(ops[0]?.params[6])) as Record<
+    string,
+    unknown
+  >;
+  assert.equal(paymentPayload.job_uid, JOB_UID);
+  assert.equal(paymentPayload.amount_cents, 40_000);
+  assert.equal(paymentPayload.paid_date, "2026-10-10");
+  assert.equal(typeof paymentPayload.created_at, "string");
 });
 
 test("recordJobPayment: paid in full -> status paid + Business income entry", async () => {
@@ -101,6 +107,7 @@ test("recordJobPayment: paid in full -> status paid + Business income entry", as
           status: "open",
         },
       ],
+      [{ paid_cents: 60_000 }],
       [{ id: 4, name: "Business" }],
     ],
   });
@@ -116,7 +123,8 @@ test("recordJobPayment: paid in full -> status paid + Business income entry", as
     sql: string;
     params: unknown[];
   }[];
-  assert.deepEqual(at(batch, 0, "batch").params, [100_000, "paid", 1]);
+  assert.match(at(batch, 0, "batch").sql, /INSERT INTO job_payments/);
+  assert.equal(at(batch, 0, "batch").params[2], 40_000);
   const incomeInsert = at(batch, 1, "batch");
   assert.match(incomeInsert.sql, /INSERT INTO income_entries/);
   assert.match(String(incomeInsert.params[0]), /^[0-9a-f-]{36}$/);
@@ -142,6 +150,7 @@ test("recordJobPayment: overpayment is clamped — outstanding never negative", 
           status: "open",
         },
       ],
+      [{ paid_cents: 8_000 }],
       [{ id: 4, name: "Business" }],
     ],
   });
@@ -157,7 +166,8 @@ test("recordJobPayment: overpayment is clamped — outstanding never negative", 
     sql: string;
     params: unknown[];
   }[];
-  assert.deepEqual(at(batch, 0, "batch").params, [10_000, "paid", 1]);
+  assert.match(at(batch, 0, "batch").sql, /INSERT INTO job_payments/);
+  assert.equal(at(batch, 0, "batch").params[2], 2_000);
   assert.equal(
     at(batch, 1, "batch").params[1],
     2_000,
@@ -319,7 +329,15 @@ test("recordJobPayment: concurrent double-submit creates only one income entry",
   const driver = createMockDriver({
     // call 1: getJob -> open; businessCategoryId; the two parent-uid reads;
     // call 2: getJob -> paid (so the second submit applies nothing)
-    results: [[openJob], [{ id: 9 }], [], [], [paidJob]],
+    results: [
+      [openJob],
+      [{ paid_cents: 0 }],
+      [{ id: 9 }],
+      [],
+      [],
+      [paidJob],
+      [{ paid_cents: 100_000 }],
+    ],
   });
   const business = createBusinessRepo(driver);
   const pay = {
@@ -340,7 +358,11 @@ test("recordJobPayment: concurrent double-submit creates only one income entry",
   const incomeInserts = statements.filter((s) =>
     /INSERT INTO income_entries/.test(s.sql),
   );
-  assert.equal(incomeInserts.length, 1, "UPDATE + exactly one income INSERT");
+  assert.equal(
+    incomeInserts.length,
+    1,
+    "one payment INSERT + one income INSERT",
+  );
 });
 
 test("shopReceivableRows joins totals onto shops; deleted shop's total survives under a label", () => {
@@ -519,7 +541,9 @@ test("updateJob: changing the total re-derives status from what is paid", async 
     note: "",
     created_at: "2026-10-01",
   };
-  const raises = createMockDriver({ results: [[open]] });
+  const raises = createMockDriver({
+    results: [[open], [{ paid_cents: 100_000 }]],
+  });
   await createBusinessRepo(raises).updateJob(4, { totalCents: 200_000 });
   const raiseUpdate = at(
     argsOf(raises, "batch")[0] as { sql: string; params: unknown[] }[],
@@ -527,21 +551,23 @@ test("updateJob: changing the total re-derives status from what is paid", async 
     "batch",
   );
   assert.match(raiseUpdate.sql, /total_cents = \?/);
-  assert.match(raiseUpdate.sql, /status = \?/);
-  assert.deepEqual(
-    raiseUpdate.params,
-    [200_000, "open", 4],
-    "raising the total reopens it",
+  assert.doesNotMatch(
+    raiseUpdate.sql,
+    /status = \?/,
+    "the trigger re-derives status from the child sum and new total",
   );
+  assert.deepEqual(raiseUpdate.params, [200_000, 4]);
 
-  const lowers = createMockDriver({ results: [[open]] });
+  const lowers = createMockDriver({
+    results: [[open], [{ paid_cents: 100_000 }]],
+  });
   await createBusinessRepo(lowers).updateJob(4, { totalCents: 100_000 });
   const lowerUpdate = at(
     argsOf(lowers, "batch")[0] as { sql: string; params: unknown[] }[],
     0,
     "batch",
   );
-  assert.deepEqual(lowerUpdate.params, [100_000, "paid", 4]);
+  assert.deepEqual(lowerUpdate.params, [100_000, 4]);
 });
 
 test("updateJob: the total may not drop below what is already paid", async () => {
@@ -561,7 +587,9 @@ test("updateJob: the total may not drop below what is already paid", async () =>
     note: "",
     created_at: "2026-10-01",
   };
-  const driver = createMockDriver({ results: [[paid]] });
+  const driver = createMockDriver({
+    results: [[paid], [{ paid_cents: 60_000 }]],
+  });
   await assert.rejects(
     () => createBusinessRepo(driver).updateJob(4, { totalCents: 50_000 }),
     /already been paid/,
@@ -700,7 +728,9 @@ test("deleteJob: queues behind an in-flight recordJobPayment on the job:<id> key
     paid_cents: 0,
     status: "open",
   };
-  const base = createMockDriver({ results: [[openJob], [{ id: 9 }]] });
+  const base = createMockDriver({
+    results: [[openJob], [{ paid_cents: 0 }], [{ id: 9 }]],
+  });
   const { driver, release } = gatedQueryDriver(base);
   const business = createBusinessRepo(driver);
   const payment = business.recordJobPayment({
@@ -725,7 +755,7 @@ test("deleteJob: queues behind an in-flight recordJobPayment on the job:<id> key
   assert.equal(batches.length, 2, "the payment commits first, then the delete");
   assert.match(
     at(batches, 0, "batch")[0]?.sql ?? "",
-    /UPDATE jobs SET paid_cents/,
+    /INSERT INTO job_payments/,
   );
   assert.match(
     at(batches, 1, "batch")[1]?.sql ?? "",

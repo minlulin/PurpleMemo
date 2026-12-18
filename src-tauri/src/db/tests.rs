@@ -784,7 +784,7 @@ fn baseline_schema_has_53_tables_and_the_declared_user_version() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 }
 
 /// The index the search reads: `unicode61` with the mark class included.
@@ -1559,7 +1559,7 @@ fn baseline_schema_seeds_wallets_and_categories() {
 fn init_schema_is_idempotent_and_fresh_only() {
     let (_dir, conn) = open_baseline("idempotent");
     init_schema(&conn).expect("second init is a no-op");
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 }
 
 // -- Sequential, forward-only migrations --------
@@ -1692,7 +1692,7 @@ fn a_v1_database_migrates_to_the_current_version_and_keeps_everything() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
     // Data, FTS content, settings and foreign-key rows all survived.
     assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 1);
     let collection: i64 = conn
@@ -2102,7 +2102,7 @@ fn migration_7_8_adds_sync_storage_and_keeps_every_row() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 
     // Exactly one state row, minted with the SAME uuid expression as every
     // synced row (one expression, two callers — as for v7).
@@ -2377,8 +2377,8 @@ fn migration_9_10_widens_the_trash_check_and_keeps_every_row() {
     }
     assert_eq!(
         table_count(&conn),
-        54,
-        "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs, v19's saved_filters, v20's transfers, v21's schedule pair, v22's rule and split tables, v23's target table, v24's four health tables and v26's note versions add fifteen"
+        56,
+        "v10 adds no table; v11's alias table, v12's GC log, v15's water_logs, v19's saved_filters, v20's transfers, v21's schedule pair, v22's rule and split tables, v23's target table, v24's four health tables, v26's note versions and v27's two payment child tables add seventeen"
     );
 }
 
@@ -2408,7 +2408,7 @@ fn migration_14_15_adds_water_logs_without_touching_anything_else() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
     assert_eq!(
         scalar_i64(
             &conn,
@@ -2479,7 +2479,7 @@ fn migration_15_16_adds_the_contact_fields_and_keeps_every_row() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54, "adding columns adds no table");
+    assert_eq!(table_count(&conn), 56, "adding columns adds no table");
     assert_eq!(
         scalar_i64(
             &conn,
@@ -2575,7 +2575,7 @@ fn migration_16_17_adds_habit_schedules_and_keeps_every_row() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54, "adding columns adds no table");
+    assert_eq!(table_count(&conn), 56, "adding columns adds no table");
     assert_eq!(
         scalar_i64(
             &conn,
@@ -3047,7 +3047,135 @@ fn migration_25_26_adds_note_versions_and_keeps_every_note() {
 }
 
 /// Undo v26: the note-version table and its index.
+fn strip_v27_tables(conn: &Connection) {
+    conn.execute_batch(
+        "DROP TRIGGER IF EXISTS trg_job_payments_ai;
+         DROP TRIGGER IF EXISTS trg_job_payments_au;
+         DROP TRIGGER IF EXISTS trg_job_payments_ad;
+         DROP TRIGGER IF EXISTS trg_jobs_total_au;
+         DROP TRIGGER IF EXISTS trg_loan_repayments_ai;
+         DROP TRIGGER IF EXISTS trg_loan_repayments_au;
+         DROP TRIGGER IF EXISTS trg_loan_repayments_ad;
+         DROP INDEX IF EXISTS idx_job_payments_job;
+         DROP INDEX IF EXISTS idx_loan_repayments_loan;
+         DROP INDEX IF EXISTS idx_job_payments_uid;
+         DROP INDEX IF EXISTS idx_loan_repayments_uid;
+         DROP TABLE IF EXISTS job_payments;
+         DROP TABLE IF EXISTS loan_repayments;",
+    )
+    .expect("strip the v27 payment child tables");
+}
+
+#[test]
+fn migration_26_27_adds_additive_payment_rows_backfills_totals_and_derives_parent_sums() {
+    let dir = TempDir::new("migrate-26-27");
+    let key = mint_key_hex().expect("mint key");
+    let conn = open_encrypted_db(&dir.db_path(), &key).expect("open encrypted db");
+    conn.execute_batch(schema::BASELINE_SQL)
+        .expect("apply baseline");
+    // Step back to v26: no child payment tables and no v27 triggers.
+    strip_v27_tables(&conn);
+    conn.pragma_update(None, "user_version", 26i64)
+        .expect("stamp v26");
+    assert_eq!(
+        scalar_i64(
+            &conn,
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='job_payments'"
+        ),
+        0,
+        "the fixture must start without v27"
+    );
+    conn.execute_batch(
+        "INSERT INTO jobs (id, uid, title, total_cents, paid_cents, job_date, status, created_at)
+         VALUES (1, 'job-paid', 'Fix roof', 100000, 40000, '2026-12-01', 'open', '2026-12-01'),
+                (2, 'job-open', 'Paint', 50000, 0, '2026-12-02', 'open', '2026-12-02');
+         INSERT INTO loans (id, uid, counterparty, direction, amount_cents, repaid_cents, created_at)
+         VALUES (1, 'loan-partial', 'U Kyaw', 'lent', 30000, 10000, '2026-12-03'),
+                (2, 'loan-open', 'Daw Mya', 'borrowed', 20000, 0, '2026-12-04');",
+    )
+    .expect("seed pre-v27 jobs and loans");
+
+    init_schema(&conn).expect("migrate 26 -> 27");
+
+    assert_eq!(
+        scalar_i64(&conn, "SELECT count(*) FROM job_payments"),
+        1,
+        "a paid job gets one backfilled payment row"
+    );
+    assert_eq!(
+        scalar_i64(&conn, "SELECT count(*) FROM loan_repayments"),
+        1,
+        "a repaid loan gets one backfilled repayment row"
+    );
+    assert_eq!(
+        scalar_i64(
+            &conn,
+            "SELECT amount_cents FROM job_payments WHERE job_id = 1"
+        ),
+        40_000
+    );
+    let paid_date: String = conn
+        .query_row(
+            "SELECT paid_date FROM job_payments WHERE job_id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .expect("backfilled paid_date");
+    assert_eq!(paid_date, "2026-12-01");
+    assert_eq!(
+        scalar_i64(&conn, "SELECT repaid_cents FROM loans WHERE id = 1"),
+        10_000,
+        "the parent cache still matches the backfilled sum"
+    );
+    let repaid_date: String = conn
+        .query_row(
+            "SELECT repaid_date FROM loan_repayments WHERE loan_id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .expect("backfilled repaid_date");
+    assert_eq!(repaid_date, "2026-12-03");
+    // Child inserts derive the parent sum and status; deletes derive them back.
+    conn.execute_batch(
+        "INSERT INTO job_payments (uid, job_id, amount_cents, paid_date, created_at)
+         VALUES ('job-payment-2', 1, 60000, '2026-12-05', '2026-12-05');
+         INSERT INTO loan_repayments (uid, loan_id, amount_cents, repaid_date, created_at)
+         VALUES ('loan-repayment-2', 1, 20000, '2026-12-05', '2026-12-05');",
+    )
+    .expect("insert child payments");
+    assert_eq!(
+        scalar_i64(&conn, "SELECT paid_cents FROM jobs WHERE id = 1"),
+        100_000
+    );
+    let status: String = conn
+        .query_row("SELECT status FROM jobs WHERE id = 1", [], |row| row.get(0))
+        .expect("derived status");
+    assert_eq!(status, "paid", "the sum marks the job fully paid");
+    assert_eq!(
+        scalar_i64(&conn, "SELECT repaid_cents FROM loans WHERE id = 1"),
+        30_000
+    );
+    conn.execute_batch(
+        "DELETE FROM job_payments WHERE uid = 'job-payment-2';
+         DELETE FROM loan_repayments WHERE uid = 'loan-repayment-2';",
+    )
+    .expect("delete child payments");
+    assert_eq!(
+        scalar_i64(&conn, "SELECT paid_cents FROM jobs WHERE id = 1"),
+        40_000
+    );
+    let status: String = conn
+        .query_row("SELECT status FROM jobs WHERE id = 1", [], |row| row.get(0))
+        .expect("derived status");
+    assert_eq!(status, "open");
+    assert_eq!(
+        scalar_i64(&conn, "SELECT repaid_cents FROM loans WHERE id = 1"),
+        10_000
+    );
+}
+
 fn strip_v26_tables(conn: &Connection) {
+    strip_v27_tables(conn);
     conn.execute_batch(
         "DROP INDEX IF EXISTS idx_note_versions_note;
          DROP TABLE IF EXISTS note_versions;",
@@ -3414,7 +3542,7 @@ fn migration_12_to_13_adds_the_wallet_indexes_and_touches_no_row() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54, "an index is not a table");
+    assert_eq!(table_count(&conn), 56, "an index is not a table");
     for name in ["idx_income_wallet_date", "idx_expense_wallet_date"] {
         assert_eq!(
             scalar_i64(
@@ -3464,7 +3592,7 @@ fn migration_13_to_14_adds_the_month_day_index_and_keeps_every_row() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54, "an index is not a table");
+    assert_eq!(table_count(&conn), 56, "an index is not a table");
     assert_eq!(
         scalar_i64(
             &conn,
@@ -3647,7 +3775,7 @@ fn migration_10_to_11_adds_the_uid_alias_table_and_keeps_the_sync_storage() {
     assert_eq!(version, schema::SCHEMA_VERSION);
     // The fixture is v10, so this walks the v11 and v12 steps as well —
     // everything the fixture held has to survive both.
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 
     // The new table starts empty — nothing before v11 ever folded — and is
     // usable, with the self-alias a CHECK refusal rather than a row.
@@ -3771,7 +3899,7 @@ fn migration_11_to_12_adds_the_gc_log_and_keeps_everything() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 
     // The new table starts empty — nothing before v12 ever pruned a
     // tombstone — and is usable, with one row per record.
@@ -3901,7 +4029,7 @@ fn a_failed_migration_can_be_retried_once_the_obstacle_is_gone() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 }
 
 #[test]
@@ -4213,7 +4341,7 @@ fn a_v3_database_migrates_to_the_current_version_and_matches_the_baseline() {
     let (_dir, migrated) = seeded_v3("trash-migration");
     let (_fresh_dir, fresh) = open_baseline("trash-baseline");
     init_schema(&migrated).expect("migrate 3 -> 4");
-    assert_eq!(table_count(&migrated), 54);
+    assert_eq!(table_count(&migrated), 56);
     for name in [
         "trash_items",
         "idx_trash_items_entity",
@@ -4389,7 +4517,7 @@ fn a_failed_trash_migration_rolls_back_and_can_be_retried() {
     conn.execute_batch("DROP TABLE trash_items")
         .expect("remove migration obstacle");
     init_schema(&conn).expect("retry succeeds");
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 }
 
 #[test]
@@ -4410,7 +4538,7 @@ fn a_v2_database_migrates_to_the_current_version_and_keeps_everything() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
     // Everything version 2 held is still there, including what the v2
     // migration added — a v2 database is one that already had the capture inbox.
     assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 2);
@@ -4435,7 +4563,7 @@ fn a_v1_database_walks_every_step_in_order() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("read user_version");
     assert_eq!(version, schema::SCHEMA_VERSION);
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
     assert_eq!(
         scalar_i64(
             &conn,
@@ -4459,7 +4587,7 @@ fn a_v1_database_walks_every_step_in_order() {
     );
     // A second run changes nothing.
     init_schema(&conn).expect("second run is a no-op");
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 }
 
 #[test]
@@ -4480,7 +4608,7 @@ fn a_failed_links_migration_rolls_back_and_retries() {
     );
     conn.execute_batch("DROP TABLE links").expect("clear it");
     init_schema(&conn).expect("the retry succeeds");
-    assert_eq!(table_count(&conn), 54);
+    assert_eq!(table_count(&conn), 56);
 }
 
 #[test]
@@ -5774,7 +5902,7 @@ fn assert_frozen_fixture_survives(conn: &Connection, file: &str, version: i64) {
         schema::SCHEMA_VERSION,
         "{file} did not reach the current schema version"
     );
-    assert_eq!(table_count(conn), 54);
+    assert_eq!(table_count(conn), 56);
 
     let note: (String, String, String, i64) = conn
         .query_row(

@@ -480,6 +480,28 @@ test("the phone cannot write what the allowlist does not grant it", () => {
   );
   assert.equal(writeAllowed("jobs", "delete", "mobile").allowed, true);
   assert.equal(writeAllowed("wallets", "create", "mobile").allowed, true);
+  // Schema v27: payments/repayments are append-only from either device; the
+  // derived parent counters are never mobile-updatable fields.
+  for (const table of ["job_payments", "loan_repayments"]) {
+    assert.equal(writeAllowed(table, "create", "mobile").allowed, true);
+    assert.equal(writeAllowed(table, "update", "mobile").allowed, false);
+    assert.equal(
+      writeAllowed(table, "delete", "mobile").allowed,
+      true,
+      "a cascaded child tombstone is allowed (§5.2)",
+    );
+  }
+  for (const [table, field] of [
+    ["jobs", "paid_cents"],
+    ["jobs", "status"],
+    ["loans", "repaid_cents"],
+  ] as const) {
+    assert.equal(
+      updateFieldsAllowed(table, [field], "mobile").allowed,
+      false,
+      `${table}.${field} is derived from child sums`,
+    );
+  }
   // The definitions the phone has no editor for stay desktop-owned.
   assert.equal(writeAllowed("schedules", "update", "mobile").allowed, false);
   assert.equal(writeAllowed("entry_splits", "update", "mobile").allowed, false);
@@ -555,27 +577,11 @@ test("the phone cannot write what the allowlist does not grant it", () => {
     ["shops", ["name", "phone", "address", "notes"]],
     [
       "jobs",
-      [
-        "title",
-        "shop_uid",
-        "total_cents",
-        "paid_cents",
-        "job_date",
-        "warranty_days",
-        "status",
-        "note",
-      ],
+      ["title", "shop_uid", "total_cents", "job_date", "warranty_days", "note"],
     ],
     [
       "loans",
-      [
-        "counterparty",
-        "direction",
-        "amount_cents",
-        "repaid_cents",
-        "due_date",
-        "note",
-      ],
+      ["counterparty", "direction", "amount_cents", "due_date", "note"],
     ],
     [
       "habits",

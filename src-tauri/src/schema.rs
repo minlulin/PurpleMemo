@@ -1,11 +1,11 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 54 tables at `PRAGMA user_version = 26`: 53 regular tables + the
+//! 56 tables at `PRAGMA user_version = 27`: 55 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
-//! shadow tables are FTS internals, not part of the 52).
+//! shadow tables are FTS internals, not part of the 55).
 //!
-//! Nine of the 52 are device-local sync storage (`sync_*`): the six from
+//! Nine of the 55 are device-local sync storage (`sync_*`): the six from
 //! [`MIGRATION_7_8`] that hold the durable outbox, tombstones, peer cursors and
 //! the device identity of docs/ANDROID_SYNC_PROTOCOL.md §1.2/§5/§6/§10;
 //! [`migration_8_9`]'s `sync_row_stamps` — the §4.2 stamp of the value each row
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 26;
+pub const SCHEMA_VERSION: i64 = 27;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -295,7 +295,7 @@ pub const UID_TABLES: [&str; 17] = [
 /// `MIGRATION_6_7`, which runs against a v6 database where `water_logs` does
 /// not exist yet. Reading a snapshot is a different question from adding a uid
 /// column, so the two answers are two lists.
-pub const SYNCED_TABLES: [&str; 30] = [
+pub const SYNCED_TABLES: [&str; 32] = [
     "collections",
     "notes",
     "tasks",
@@ -326,6 +326,8 @@ pub const SYNCED_TABLES: [&str; 30] = [
     "medications",
     "medication_doses",
     "health_logs",
+    "job_payments",
+    "loan_repayments",
 ];
 
 /// Sync storage (docs/ANDROID_SYNC_PROTOCOL.md §1.2 device identity, §4.2
@@ -1290,6 +1292,116 @@ CREATE TABLE note_versions (
 CREATE INDEX idx_note_versions_note ON note_versions(note_uid, saved_at DESC, id DESC);
 "#;
 
+/// Schema v26 -> v27: additive payments.
+///
+/// A job payment and a loan repayment become synced child rows rather than a
+/// counter rewritten on the parent. Concurrent payments therefore add up
+/// instead of competing for one LWW field, and the parent's `paid_cents` /
+/// `repaid_cents` (plus `jobs.status`) are derived from the child sums by
+/// triggers whenever a child row is inserted, updated or deleted. Existing
+/// paid and repaid totals are backfilled as one synthetic child row each so
+/// no upgrade loses money.
+///
+/// Additive: a pre-v27 backup imports with empty child tables, which is why
+/// `BACKUP_FORMAT_VERSION` stays 5.
+pub const MIGRATION_26_27: &str = r#"
+CREATE TABLE job_payments (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  job_id       INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  paid_date    TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+
+CREATE TABLE loan_repayments (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  loan_id      INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  repaid_date  TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+
+CREATE INDEX idx_job_payments_job ON job_payments(job_id);
+CREATE INDEX idx_loan_repayments_loan ON loan_repayments(loan_id);
+CREATE UNIQUE INDEX idx_job_payments_uid ON job_payments(uid);
+CREATE UNIQUE INDEX idx_loan_repayments_uid ON loan_repayments(uid);
+
+CREATE TRIGGER trg_job_payments_ai AFTER INSERT ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0) >= total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.job_id;
+END;
+
+CREATE TRIGGER trg_job_payments_au AFTER UPDATE OF job_id, amount_cents ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0) >= total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = OLD.job_id;
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0) >= total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.job_id;
+END;
+
+CREATE TRIGGER trg_job_payments_ad AFTER DELETE ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0) >= total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = OLD.job_id;
+END;
+
+CREATE TRIGGER trg_jobs_total_au AFTER UPDATE OF total_cents ON jobs BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.id), 0) >= NEW.total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER trg_loan_repayments_ai AFTER INSERT ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = NEW.loan_id), 0)
+   WHERE id = NEW.loan_id;
+END;
+
+CREATE TRIGGER trg_loan_repayments_au AFTER UPDATE OF loan_id, amount_cents ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = OLD.loan_id), 0)
+   WHERE id = OLD.loan_id;
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = NEW.loan_id), 0)
+   WHERE id = NEW.loan_id;
+END;
+
+CREATE TRIGGER trg_loan_repayments_ad AFTER DELETE ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = OLD.loan_id), 0)
+   WHERE id = OLD.loan_id;
+END;
+
+INSERT INTO job_payments (uid, job_id, amount_cents, paid_date, created_at)
+SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random() % 4)), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))),
+       id, paid_cents, job_date, created_at
+  FROM jobs WHERE paid_cents > 0;
+
+INSERT INTO loan_repayments (uid, loan_id, amount_cents, repaid_date, created_at)
+SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random() % 4)), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))),
+       id, repaid_cents, created_at, created_at
+  FROM loans WHERE repaid_cents > 0;
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -1616,6 +1728,93 @@ CREATE TABLE loans (
   note         TEXT NOT NULL DEFAULT '',
   created_at   TEXT NOT NULL
 );
+
+-- Schema v27: additive payments. Each payment/repayment is its own synced
+-- child row; the parent's paid/repaid counter (and a job's status) is derived
+-- from the child sums by triggers, so concurrent payments both survive.
+CREATE TABLE job_payments (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  job_id       INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  paid_date    TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+
+CREATE TABLE loan_repayments (
+  id           INTEGER PRIMARY KEY,
+  uid          TEXT,
+  loan_id      INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  repaid_date  TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+
+CREATE INDEX idx_job_payments_job ON job_payments(job_id);
+CREATE INDEX idx_loan_repayments_loan ON loan_repayments(loan_id);
+
+CREATE TRIGGER trg_job_payments_ai AFTER INSERT ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0) >= total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.job_id;
+END;
+
+CREATE TRIGGER trg_job_payments_au AFTER UPDATE OF job_id, amount_cents ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0) >= total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = OLD.job_id;
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.job_id), 0) >= total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.job_id;
+END;
+
+CREATE TRIGGER trg_job_payments_ad AFTER DELETE ON job_payments BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = OLD.job_id), 0) >= total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = OLD.job_id;
+END;
+
+CREATE TRIGGER trg_jobs_total_au AFTER UPDATE OF total_cents ON jobs BEGIN
+  UPDATE jobs
+     SET paid_cents = COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.id), 0),
+         status = CASE
+           WHEN COALESCE((SELECT SUM(amount_cents) FROM job_payments WHERE job_id = NEW.id), 0) >= NEW.total_cents
+           THEN 'paid' ELSE 'open' END
+   WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER trg_loan_repayments_ai AFTER INSERT ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = NEW.loan_id), 0)
+   WHERE id = NEW.loan_id;
+END;
+
+CREATE TRIGGER trg_loan_repayments_au AFTER UPDATE OF loan_id, amount_cents ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = OLD.loan_id), 0)
+   WHERE id = OLD.loan_id;
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = NEW.loan_id), 0)
+   WHERE id = NEW.loan_id;
+END;
+
+CREATE TRIGGER trg_loan_repayments_ad AFTER DELETE ON loan_repayments BEGIN
+  UPDATE loans
+     SET repaid_cents = COALESCE((SELECT SUM(amount_cents) FROM loan_repayments WHERE loan_id = OLD.loan_id), 0)
+   WHERE id = OLD.loan_id;
+END;
 
 -- ============================================================
 -- Shopping list
@@ -1999,6 +2198,8 @@ CREATE UNIQUE INDEX idx_expense_entries_uid ON expense_entries(uid);
 CREATE UNIQUE INDEX idx_shops_uid ON shops(uid);
 CREATE UNIQUE INDEX idx_jobs_uid ON jobs(uid);
 CREATE UNIQUE INDEX idx_loans_uid ON loans(uid);
+CREATE UNIQUE INDEX idx_job_payments_uid ON job_payments(uid);
+CREATE UNIQUE INDEX idx_loan_repayments_uid ON loan_repayments(uid);
 CREATE UNIQUE INDEX idx_habits_uid ON habits(uid);
 CREATE UNIQUE INDEX idx_habit_logs_uid ON habit_logs(uid);
 CREATE UNIQUE INDEX idx_shopping_lists_uid ON shopping_lists(uid);

@@ -28,5 +28,7 @@
   "mood_logs",
   "medications",
   "medication_doses",
-  "health_logs"
+  "health_logs",
+  "job_payments",
+  "loan_repayments"
 ]

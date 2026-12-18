@@ -38,23 +38,26 @@ export type SyncAuthority =
   | "desktop-owned"
   | "desktop-to-mobile";
 
-/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Thirty
+/** The narrow sync core (docs/ANDROID_DESIGN.md decision 1), §2.1. Thirty-two
  * tables: the original seventeen, `water_logs` (schema v15), `inbox_items`
  * (schema v18), `saved_filters` (schema v19) and `transfers` (schema v20),
  * plus schema v24's four health tables, schema v25's additions and the six
- * money tables (v20-v23) at the end.
+ * money tables (v20-v23), then schema v27's additive payment rows at the end.
  * A drink is a create/delete
  * row like a habit check-in, so it earns the same two-way authority; a capture
- * is the same shape, and its conversion stays the desktop's write. A saved
- * filter is a small named query either device may keep, rename or drop.
+ * is the same shape, and either device may archive or convert it (its local
+ * `converted_id` never crosses the wire). A saved filter is a small named
+ * query either device may keep, rename or drop.
  *
  * Protocol v2, FixWave Session 2 (money and definitions): standalone phone
  * editors now sync their money rows and definitions, so `income_entries`,
  * `expense_entries`, `transfers`, `shops`, `jobs`, `loans`, `wallets`,
  * `income_categories`, `expense_categories`, `habits` and `medications` are
- * two-way. `jobs.paid_cents` and `loans.repaid_cents` keep an aggregate guard
- * in the engine (monotonic max, status derived on apply). The definitions the
- * phone has no editor for — `schedules`, `schedule_drafts`, `entry_rules`,
+ * two-way. Payments and repayments are append-only child rows (`job_payments`,
+ * `loan_repayments`), so concurrent payments add up; the parent counters
+ * `jobs.paid_cents`, `jobs.status` and `loans.repaid_cents` are derived from
+ * the child sums and never trusted from the wire. The definitions the phone
+ * has no editor for — `schedules`, `schedule_drafts`, `entry_rules`,
  * `entry_splits` and `category_targets` — stay desktop-owned. */
 export const SYNC_TABLES = {
   collections: "two-way",
@@ -77,9 +80,9 @@ export const SYNC_TABLES = {
   // Schema v15. The order matches `schema::SYNCED_TABLES` (and, for the first
   // seventeen, `schema::UID_TABLES`); `store.test.ts` pins the two together.
   water_logs: "two-way",
-  // Schema v18: a capture is a record the phone both makes and deletes. Its
-  // conversion is the desktop's answer, so the phone takes `status` updates
-  // but never authors one.
+  // Schema v18 (protocol v2): a capture is a record either device creates,
+  // archives, converts and deletes. `status` and `converted_type` travel;
+  // `converted_id` is a local row id and never crosses the wire.
   inbox_items: "two-way",
   // Schema v19 (D1): a saved search is a small named query the person keeps.
   // Both devices may create, rename and delete one.
@@ -113,7 +116,28 @@ export const SYNC_TABLES = {
   medications: "two-way",
   medication_doses: "two-way",
   health_logs: "two-way",
+  // Schema v27 (protocol v2, additive payments): each payment/repayment is its
+  // own append-only child row from either device. The parent's total is the
+  // sum of its children, derived by triggers.
+  job_payments: "append-only",
+  loan_repayments: "append-only",
 } as const satisfies Record<string, SyncAuthority>;
+
+/**
+ * Parent columns derived from child sums (§2.3, §4.4, §12.2). A peer never
+ * writes these, and a snapshot or payload that carries them has them ignored:
+ * the local triggers recompute them from `job_payments` / `loan_repayments`.
+ */
+const DERIVED_PARENT_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
+  jobs: ["paid_cents", "status"],
+  loans: ["repaid_cents"],
+};
+
+/** True when `field` on `table` is derived from child sums, not stored input. */
+export function isDerivedField(table: string, field: string): boolean {
+  if (!isSyncTable(table)) return false;
+  return DERIVED_PARENT_FIELDS[table]?.includes(field) ?? false;
+}
 
 export type SyncTable = keyof typeof SYNC_TABLES;
 
@@ -207,12 +231,16 @@ export interface WriteVerdict {
  *    `from_wallet_uid`, `to_wallet_uid`, `fee_cents`, `fee_category_uid`,
  *    `transfer_date`, `note`); `created_at` stays closed.
  *  - `shops`: `name`, `phone`, `address`, `notes` (the shop editor).
- *  - `jobs`: `title`, `shop_uid`, `total_cents`, `paid_cents`, `job_date`,
- *    `warranty_days`, `status`, `note`. `paid_cents` and `status` pass an
- *    aggregate guard in the engine: the counter never moves backwards and the
- *    status is derived from the resulting paid total.
- *  - `loans`: `counterparty`, `direction`, `amount_cents`, `repaid_cents`,
- *    `due_date`, `note`; `repaid_cents` carries the same monotonic guard.
+ *  - `jobs`: `title`, `shop_uid`, `total_cents`, `job_date`, `warranty_days`,
+ *    `note`. `paid_cents` and `status` are derived from the `job_payments`
+ *    child rows, never written from the wire.
+ *  - `job_payments`: append-only create only (`job_uid`, `amount_cents`,
+ *    `paid_date`, `created_at`); a delete is allowed only as the cascaded
+ *    child tombstone of a parent delete (§5.2). Concurrent payments add up.
+ *  - `loans`: `counterparty`, `direction`, `amount_cents`, `due_date`, `note`;
+ *    `repaid_cents` is derived from the `loan_repayments` child rows.
+ *  - `loan_repayments`: append-only create only (`loan_uid`, `amount_cents`,
+ *    `repaid_date`, `created_at`); concurrent repayments add up.
  *  - `wallets` / `income_categories` / `expense_categories`: `name` (the
  *    rename control); the create carries the rest of the definition.
  *  - `habits`: the schedule and target fields the habit editor writes
@@ -258,20 +286,11 @@ const MOBILE_TOGGLE_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
     "title",
     "shop_uid",
     "total_cents",
-    "paid_cents",
     "job_date",
     "warranty_days",
-    "status",
     "note",
   ],
-  loans: [
-    "counterparty",
-    "direction",
-    "amount_cents",
-    "repaid_cents",
-    "due_date",
-    "note",
-  ],
+  loans: ["counterparty", "direction", "amount_cents", "due_date", "note"],
   habits: ["schedule_kind", "schedule_days", "weekly_target", "target_amount"],
   medications: [
     "name",
@@ -358,14 +377,17 @@ export function writeAllowed(
           };
     }
     case "append-only":
-      return kind === "create"
+      return kind === "create" || kind === "delete"
         ? {
             allowed: true,
-            reason: `${table} is append-only from the phone (§2.3, §12.2).`,
+            reason:
+              kind === "delete"
+                ? `${table} accepts a cascaded child tombstone from the phone (§2.3, §5.2, §12.2).`
+                : `${table} is append-only from the phone (§2.3, §12.2).`,
           }
         : {
             allowed: false,
-            reason: `the phone never edits or deletes ${table}; corrections happen on the desktop (§2.3, §12.2).`,
+            reason: `the phone never edits ${table}; corrections happen on the desktop (§2.3, §12.2).`,
           };
     case "create-only":
       return kind === "create"

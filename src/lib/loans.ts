@@ -35,6 +35,18 @@ export function deriveLoanState(
   return "open";
 }
 
+/** The derived repaid total of a loan, summed from its repayment child rows. */
+async function loanRepaidCents(
+  driver: DataDriver,
+  loanId: number,
+): Promise<number> {
+  const rows = await driver.query<{ repaid_cents: number }>(
+    "SELECT COALESCE(SUM(amount_cents), 0) AS repaid_cents FROM loan_repayments WHERE loan_id = ?",
+    [loanId],
+  );
+  return rows[0]?.repaid_cents ?? 0;
+}
+
 export function createLoansRepo(driver: DataDriver) {
   /**
    * Serializes repayments per loan — same read-modify-write race as
@@ -66,7 +78,6 @@ export function createLoansRepo(driver: DataDriver) {
         counterparty: input.counterparty,
         direction: input.direction,
         amount_cents: input.amountCents,
-        repaid_cents: 0,
         due_date: input.dueDate ?? null,
         note: input.note ?? "",
         created_at: created,
@@ -127,9 +138,10 @@ export function createLoansRepo(driver: DataDriver) {
           }
           const loan = await this.getLoan(id);
           if (!loan) throw new RefusalError("refusal.itemGone");
-          if (fields.amountCents < loan.repaid_cents) {
+          const repaid = await loanRepaidCents(driver, id);
+          if (fields.amountCents < repaid) {
             throw new RefusalError("refusal.totalBelowRepaid", {
-              amount: formatMMK(loan.repaid_cents),
+              amount: formatMMK(repaid),
             });
           }
           sets.push("amount_cents = ?");
@@ -175,27 +187,43 @@ export function createLoansRepo(driver: DataDriver) {
       return mutex.withLock(`loan:${id}`, async () => {
         const loan = await this.getLoan(id);
         if (!loan) throw new RefusalError("refusal.itemGone");
-        const { newPaidCents, appliedCents } = applyPayment(
+        const repaid = await loanRepaidCents(driver, id);
+        const { appliedCents } = applyPayment(
           loan.amount_cents,
-          loan.repaid_cents,
+          repaid,
           amountCents,
         );
         if (appliedCents === 0) return 0;
-        const uid = await readRowUid(driver, "loans", id);
+        const loanUid = await readRowUid(driver, "loans", id);
+        const repaymentUid = newUid();
+        const repaymentDate = todayLocal();
         await driver.batch([
           {
-            sql: "UPDATE loans SET repaid_cents = ? WHERE id = ?",
-            params: [newPaidCents, id],
+            sql: `INSERT INTO loan_repayments (uid, loan_id, amount_cents, repaid_date, created_at)
+                  VALUES (?, ?, ?, ?, ?)`,
+            params: [
+              repaymentUid,
+              id,
+              appliedCents,
+              repaymentDate,
+              repaymentDate,
+            ],
           },
-          // §6.1: a repayment is an update of exactly the counter it wrote.
+          // §6.1: a repayment is its own append-only child row (its trigger
+          // derives the loan's repaid_cents).
           ...outboxStatements(
-            uid
+            loanUid
               ? [
                   {
-                    table: "loans" as const,
-                    uid,
-                    kind: "update" as const,
-                    fields: { repaid_cents: newPaidCents },
+                    table: "loan_repayments" as const,
+                    uid: repaymentUid,
+                    kind: "create" as const,
+                    fields: {
+                      loan_uid: loanUid,
+                      amount_cents: appliedCents,
+                      repaid_date: repaymentDate,
+                      created_at: repaymentDate,
+                    },
                   },
                 ]
               : [],
@@ -207,9 +235,19 @@ export function createLoansRepo(driver: DataDriver) {
 
     async deleteLoan(id: number): Promise<void> {
       const uid = await readRowUid(driver, "loans", id);
+      const repayments = await driver.query<{ uid: string | null }>(
+        "SELECT uid FROM loan_repayments WHERE loan_id = ?",
+        [id],
+      );
+      const repaymentTombstones = repayments
+        .filter((row): row is { uid: string } => typeof row.uid === "string")
+        .map((row) => ({ table: "loan_repayments" as const, uid: row.uid }));
       await driver.batch([
         { sql: "DELETE FROM loans WHERE id = ?", params: [id] },
-        ...deleteStatements(uid ? [{ table: "loans", uid }] : []),
+        ...deleteStatements([
+          ...repaymentTombstones,
+          ...(uid ? [{ table: "loans" as const, uid }] : []),
+        ]),
       ]);
     },
 

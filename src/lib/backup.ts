@@ -41,6 +41,7 @@ import { SETTING_KEYS } from "./settings.ts";
 import { restoreStatements } from "./sync/store.ts";
 import { validateTrashPayload } from "./trash.ts";
 import type { LinkableEntityType } from "./types.ts";
+import { newUid } from "./uid.ts";
 import { MAX_DRINK_ML } from "./water.ts";
 
 export const BACKUP_APP = "purple-memo";
@@ -160,7 +161,7 @@ function mib(bytes: number): number {
 }
 
 /**
- * The 44 data tables (the 45th, notes_fts, is trigger-maintained).
+ * The 46 data tables (the 47th, notes_fts, is trigger-maintained).
  *
  * The nine device-local sync-storage tables (`sync_*`, schema v8-v12) are NOT here:
  * docs/ANDROID_SYNC_PROTOCOL.md §10.3 forbids the outbox, tombstones, peer
@@ -193,8 +194,12 @@ export const BACKUP_TABLES = [
   "recurring_payments",
   "shops",
   "jobs",
+  // Schema v27: additive payment rows. Carried beside their parents so a
+  // restore keeps the child sums that derive paid/repaid totals.
+  "job_payments",
   "payables",
   "loans",
+  "loan_repayments",
   "shopping_lists",
   "shopping_items",
   "habits",
@@ -598,6 +603,10 @@ function upgradeBackupData(payload: BackupPayload): BackupPayload {
           medications: payload.data.medications ?? [],
           medication_doses: payload.data.medication_doses ?? [],
           health_logs: payload.data.health_logs ?? [],
+          // Schema v27's additive payment tables: an older v5 archive imports
+          // with empty child lists rather than being refused.
+          job_payments: payload.data.job_payments ?? [],
+          loan_repayments: payload.data.loan_repayments ?? [],
         },
       };
     case 1:
@@ -911,7 +920,60 @@ const ADDITIVE_TABLES = new Set([
   // v26: a note's earlier versions. Additive, so a pre-v26 archive imports
   // with an empty list rather than being refused.
   "note_versions",
+  // v27: additive payment/repayment child rows.
+  "job_payments",
+  "loan_repayments",
 ]);
+
+/**
+ * Schema v27 backfill for old archives: their `jobs.paid_cents` /
+ * `loans.repaid_cents` totals predate child rows. Give each non-zero total one
+ * synthetic child row, so the restored parent triggers derive the same sum
+ * and a later payment never resets the history to zero.
+ */
+function withPaymentChildren(payload: BackupPayload): BackupPayload {
+  const existingJobs = payload.data.job_payments;
+  const existingLoans = payload.data.loan_repayments;
+  const needJobs = !Array.isArray(existingJobs) || existingJobs.length === 0;
+  const needLoans = !Array.isArray(existingLoans) || existingLoans.length === 0;
+  if (!needJobs && !needLoans) return payload;
+  const jobPayments = needJobs
+    ? (payload.data.jobs ?? [])
+        .filter(
+          (row) =>
+            typeof row.id === "number" && Number(row.paid_cents ?? 0) > 0,
+        )
+        .map((row) => ({
+          uid: newUid(),
+          job_id: row.id,
+          amount_cents: row.paid_cents,
+          paid_date: row.job_date ?? row.created_at ?? "",
+          created_at: row.created_at ?? row.job_date ?? "",
+        }))
+    : existingJobs;
+  const loanRepayments = needLoans
+    ? (payload.data.loans ?? [])
+        .filter(
+          (row) =>
+            typeof row.id === "number" && Number(row.repaid_cents ?? 0) > 0,
+        )
+        .map((row) => ({
+          uid: newUid(),
+          loan_id: row.id,
+          amount_cents: row.repaid_cents,
+          repaid_date: row.created_at ?? "",
+          created_at: row.created_at ?? "",
+        }))
+    : existingLoans;
+  return {
+    ...payload,
+    data: {
+      ...payload.data,
+      job_payments: jobPayments,
+      loan_repayments: loanRepayments,
+    },
+  };
+}
 
 function parseBackupJson(text: string): BackupPayload {
   let raw: unknown;
@@ -980,12 +1042,14 @@ function parseBackupJson(text: string): BackupPayload {
   if (missing.length > 0) {
     throw incompleteBackupError(missing);
   }
-  const upgraded = upgradeBackupData({
-    app: obj.app,
-    version: obj.version,
-    exportedAt: obj.exportedAt,
-    data: obj.data as Record<string, Row[]>,
-  });
+  const upgraded = withPaymentChildren(
+    upgradeBackupData({
+      app: obj.app,
+      version: obj.version,
+      exportedAt: obj.exportedAt,
+      data: obj.data as Record<string, Row[]>,
+    }),
+  );
   // After the upgrade, so a v2 payload's absent `links` key is not mistaken for
   // "no validation needed" — and still before a single byte is written.
   validateLinks(upgraded);

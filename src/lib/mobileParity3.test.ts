@@ -431,7 +431,11 @@ test("mobile money screens call the shared repo paths, never parallel ledger log
   );
   assert.ok(budget.includes("[displayMonth, refreshVersion]"));
   assert.ok(budget.includes("[selectedId, refreshVersion]"));
-  assert.match(budget, /onChanged=\{\(\) => void refreshAll\(\)\}/);
+  assert.match(budget, /onBudgetChanged\(\(\) => void refreshAll\(\)\)/);
+  assert.ok(
+    !budget.includes("onChanged={() => void refreshAll()}"),
+    "BudgetScreen relies on the budget event, so a write refreshes once",
+  );
 
   const loans = read("../components/mobile/loans.tsx");
   for (const call of [

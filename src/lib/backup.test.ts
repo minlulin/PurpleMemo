@@ -154,8 +154,8 @@ function expectBytes(value: unknown, expected: number[]): void {
   assert.deepEqual(Array.from(value), expected);
 }
 
-test("BACKUP_TABLES covers the 44 data tables and excludes the derived notes_fts index", () => {
-  assert.equal(BACKUP_TABLES.length, 44);
+test("BACKUP_TABLES covers the 46 data tables and excludes the derived notes_fts index", () => {
+  assert.equal(BACKUP_TABLES.length, 46);
   assert.ok(
     BACKUP_TABLES.includes("category_targets"),
     "a category's plan is user data",
@@ -218,7 +218,7 @@ test("readBackupData queries each table once, reads photo bytes, stamps the mani
   assert.equal(photos[0]?.path, "photos/2026/10/aaa.jpg");
   expectBytes(photos[0]?.bytes, [1, 2, 3]); // mock readPhoto bytes
   const queries = driver.callsTo("query").map((c) => c.args[0] as string);
-  assert.equal(queries.length, 45); // 44 tables + the photo-size lookup
+  assert.equal(queries.length, 47); // 46 tables + the photo-size lookup
   // The export cap needs each photo's stored size, so the lookup reads it in
   // the same pass as the path (no second query, no bytes).
   assert.ok(
@@ -539,6 +539,53 @@ test("a backup carrying a malformed vault verifier is refused (settings travels)
     ciphertext: "AAAAAAAAAAAAAAAAAAAAAA==", // 16 bytes: one GCM tag
   });
   assert.doesNotThrow(() => parseBackupZip(withVerifier(valid)));
+});
+
+test("an older backup synthesizes additive child rows from paid and repaid totals", async () => {
+  const data = emptyTables();
+  delete data.job_payments;
+  delete data.loan_repayments;
+  data.jobs = [
+    {
+      id: 1,
+      uid: "11111111-1111-4111-8111-111111111111",
+      title: "Fix roof",
+      total_cents: 100_000,
+      paid_cents: 40_000,
+      job_date: "2026-12-01",
+      status: "open",
+      created_at: "2026-12-01",
+    },
+  ];
+  data.loans = [
+    {
+      id: 1,
+      uid: "22222222-2222-4222-8222-222222222222",
+      counterparty: "U Kyaw",
+      direction: "lent",
+      amount_cents: 30_000,
+      repaid_cents: 10_000,
+      created_at: "2026-12-02",
+    },
+  ];
+  const parsed = parseBackupZip(
+    await buildBackupZip(
+      {
+        app: BACKUP_APP,
+        version: BACKUP_FORMAT_VERSION,
+        exportedAt: "2026-12-18T00:00:00.000Z",
+        data,
+      },
+      [],
+    ),
+  );
+  assert.equal(parsed.payload.data.job_payments?.length, 1);
+  assert.equal(parsed.payload.data.job_payments?.[0]?.job_id, 1);
+  assert.equal(parsed.payload.data.job_payments?.[0]?.amount_cents, 40_000);
+  assert.equal(parsed.payload.data.job_payments?.[0]?.paid_date, "2026-12-01");
+  assert.equal(parsed.payload.data.loan_repayments?.length, 1);
+  assert.equal(parsed.payload.data.loan_repayments?.[0]?.loan_id, 1);
+  assert.equal(parsed.payload.data.loan_repayments?.[0]?.amount_cents, 10_000);
 });
 
 test("parseBackupZip rejects bytes that are not a zip", () => {
@@ -1217,7 +1264,7 @@ test("applyBackup writes photo files first, then replaces all data in one batch"
   // D1-1 content-addressed like Rust) from the bytes — different from the
   // zip path — so the row is re-pointed at the real location instead of
   // trusting the zip path.
-  assert.deepEqual(result, { tables: 44, rows: 2, photos: 1 });
+  assert.deepEqual(result, { tables: 46, rows: 2, photos: 1 });
 
   // Photo files go through savePhoto BEFORE any DB write — a photo failure
   // must leave the current data untouched.
@@ -1584,7 +1631,7 @@ test("summarizeBackup counts rows and photos for the import summary", () => {
     payload: samplePayload(),
     photos: samplePhotos(),
   });
-  assert.equal(summary.tableCount, 44);
+  assert.equal(summary.tableCount, 46);
   assert.equal(summary.rowCount, 2);
   assert.equal(summary.photoCount, 1);
   assert.equal(summary.exportedAt, "2026-10-12T03:00:00.000Z");
@@ -2103,8 +2150,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    26,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts, v22 the entry rules and splits, v23 the category targets, v24 the four health tables, v25 the page text on notes and v26 a note's earlier versions",
+    27,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts, v22 the entry rules and splits, v23 the category targets, v24 the four health tables, v25 the page text on notes, v26 a note's earlier versions and v27 additive payment/repayment child rows",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 

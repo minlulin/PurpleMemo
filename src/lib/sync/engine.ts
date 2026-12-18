@@ -26,6 +26,7 @@ import { MAX_DRINK_ML } from "../water.ts";
 import { CONFLICT_COPY_LABEL } from "./bootstrap.ts";
 import {
   compareStamps,
+  isDerivedField,
   isSyncTable,
   type OpKind,
   type Origin,
@@ -104,6 +105,8 @@ export const UNLOCKED_TABLES = [
   "medications",
   "medication_doses",
   "health_logs",
+  "job_payments",
+  "loan_repayments",
 ] as const satisfies readonly SyncTable[];
 
 const OP_KINDS: readonly OpKind[] = ["create", "update", "toggle", "delete"];
@@ -280,6 +283,7 @@ function destinationOf(
   if (field === "uid" || field === "id") {
     refuse("which is identity, not a field — the uid is the record");
   }
+
   const parent = FOREIGN_KEYS[table]?.[field];
   if (parent !== undefined) {
     return { column: `${field.slice(0, -"_uid".length)}_id`, parent };
@@ -401,7 +405,17 @@ function validate(op: PeerOp, request: ApplyRequest): void {
     }
     return;
   }
-  const fields = Object.keys(rowFieldsOf(op));
+  const rawFields = rowFieldsOf(op);
+  const rawKeys = Object.keys(rawFields);
+  const fields = rawKeys.filter((field) => !isDerivedField(table, field));
+  // A payload naming only derived parent fields is ignored, not applied.
+  if (op.op === "update" && fields.length === 0 && rawKeys.length > 0) {
+    const onlyDerived = writeAllowed(table, "update", request.origin);
+    if (!onlyDerived.allowed) {
+      throw new Error(`${name} was refused: ${onlyDerived.reason}`);
+    }
+    return;
+  }
   const verdict =
     op.op === "update"
       ? updateFieldsAllowed(table, fields, request.origin)
@@ -414,7 +428,7 @@ function validate(op: PeerOp, request: ApplyRequest): void {
   // JSON was parsed — would bind as a SQLite REAL and silently corrupt every
   // SUM, comparison and export over that column, so it is refused here, before
   // a statement is built and before anything is written.
-  for (const [field, value] of Object.entries(rowFieldsOf(op))) {
+  for (const [field, value] of Object.entries(rawFields)) {
     if (!field.endsWith("_cents") || value === null || value === undefined) {
       continue;
     }
@@ -890,50 +904,11 @@ function mergeOp(
   const won: Record<string, unknown> = {};
   const moved: VersionStamp[] = [];
 
-  // FixWave Session 2's aggregate guard (protocol §4.4, §12.2): the money
-  // counters `jobs.paid_cents` and `loans.repaid_cents` are facts, not plain
-  // LWW fields. They can only move forwards: an update below this device's
-  // current value is ignored, and a higher value lands even when its stamp
-  // loses, so a concurrent payment on either device is never rolled back.
-  // `jobs.status` follows the resulting paid total and is derived here.
-  const aggregateField =
-    table === "jobs"
-      ? "paid_cents"
-      : table === "loans"
-        ? "repaid_cents"
-        : undefined;
-  const heldAggregate =
-    aggregateField === undefined
-      ? undefined
-      : Number(held.row[aggregateField] ?? 0);
-  // What the row will actually hold after this merge. A field that loses the
-  // stamp comparison keeps this device's value, so the status below must read
-  // these tracked winners, never the raw incoming payload.
-  let winningAggregate = heldAggregate ?? 0;
-  let winningTotal = table === "jobs" ? Number(held.row.total_cents ?? 0) : 0;
-  const touchesJobAggregate =
-    table === "jobs" &&
-    (fields.paid_cents !== undefined ||
-      fields.total_cents !== undefined ||
-      fields.status !== undefined);
-
   for (const [field, value] of Object.entries(fields)) {
     const destination = destinationOf(table, field, op);
     const incoming = fieldStamps[field] ?? stamp;
     const local = held.fieldStamps[field] ?? held.stamp;
-    if (aggregateField !== undefined && field === aggregateField) {
-      if (typeof value !== "number") continue;
-      const current = heldAggregate ?? 0;
-      // Never move a money counter backwards.
-      if (value < current) continue;
-      // A higher fact survives even when its stamp loses; an equal value is
-      // an ordinary LWW field.
-      if (value === current && !outranks(incoming, local)) continue;
-    } else if (table === "jobs" && field === "status") {
-      // `status` is derived after the fields above, never trusted from a
-      // payload that disagrees with the resulting paid total.
-      continue;
-    } else if (!outranks(incoming, local)) {
+    if (!outranks(incoming, local)) {
       // This device's value stands, and the peer's value is the loser — which
       // the PEER archives, on its own device (§13.2). Nothing to copy here.
       continue;
@@ -959,32 +934,6 @@ function mergeOp(
     mergedFields[field] = incoming;
     moved.push(incoming);
     won[destination.column] = value ?? null;
-    if (
-      aggregateField !== undefined &&
-      field === aggregateField &&
-      typeof value === "number"
-    ) {
-      winningAggregate = value;
-    } else if (
-      table === "jobs" &&
-      field === "total_cents" &&
-      typeof value === "number"
-    ) {
-      winningTotal = value;
-    }
-  }
-
-  if (touchesJobAggregate) {
-    const derived = winningAggregate >= winningTotal ? "paid" : "open";
-    if (derived !== held.row.status) {
-      const destination = destinationOf(table, "status", op);
-      const statusStamp = fieldStamps.status ?? stamp;
-      assignments.push(`"${destination.column}" = ?`);
-      params.push(derived);
-      mergedFields.status = statusStamp;
-      moved.push(statusStamp);
-      won.status = derived;
-    }
   }
 
   if (assignments.length === 0) {
@@ -1269,6 +1218,11 @@ async function composeOp(
   // A payload names its parents by uid, and a uid this batch has folded is a
   // loser: resolve it to the winner before anything is composed with it.
   let fields = await resolveParentUids(aliases, table, parsePayload(op));
+  // Parent sums/status are derived by triggers from child rows; ignore any
+  // derived field a peer payload carries instead of writing it.
+  fields = Object.fromEntries(
+    Object.entries(fields).filter(([field]) => !isDerivedField(table, field)),
+  );
   if (
     table === "inbox_items" &&
     op.op === "update" &&

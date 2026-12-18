@@ -37,6 +37,7 @@ import {
 } from "./bootstrap.ts";
 import {
   compareStamps,
+  isDerivedField,
   isSyncTable,
   type OpKind,
   SYNC_TABLES,
@@ -1150,6 +1151,8 @@ export const FOREIGN_KEYS: Partial<
     wallet_uid: "wallets",
   },
   jobs: { shop_uid: "shops" },
+  job_payments: { job_uid: "jobs" },
+  loan_repayments: { loan_uid: "loans" },
   shopping_items: { list_uid: "shopping_lists" },
   habit_logs: { habit_uid: "habits" },
   // Schema v20: a transfer names both of its wallets and, when it carries a
@@ -1195,6 +1198,8 @@ export const LOCAL_FOREIGN_KEYS: Partial<
     wallet_id: "wallets",
   },
   jobs: { shop_id: "shops" },
+  job_payments: { job_id: "jobs" },
+  loan_repayments: { loan_id: "loans" },
   shopping_items: { list_id: "shopping_lists" },
   habit_logs: { habit_id: "habits" },
   transfers: {
@@ -1454,6 +1459,9 @@ function snapshotColumns(op: SnapshotOp): {
   const params: unknown[] = [op.uid];
   for (const [key, value] of Object.entries(writableFields(op))) {
     if (key === "uid") continue;
+    // Derived parent totals/status are recomputed by local triggers from the
+    // child rows; an old peer that sends them does not overwrite the sum.
+    if (isDerivedField(op.table, key)) continue;
     if (key === "id") {
       throw new Error(
         `a snapshot must not carry ${op.table}'s local id; the uid is its identity (§8.4).`,
@@ -2039,6 +2047,7 @@ async function wireFieldsOfHeld(
   const fields: Record<string, unknown> = {};
   for (const field of Object.keys(writableFields(op))) {
     if (field === "id" || field === "uid") continue;
+    if (isDerivedField(table, field)) continue;
     const column = field.endsWith("_uid")
       ? `${field.slice(0, -"_uid".length)}_id`
       : field;

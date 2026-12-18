@@ -1,9 +1,9 @@
 # Purple Memo 0.9.0
 
 > These notes describe 0.9.0, the last change release before 1.0.0. It
-> contains fixes and small completions only. The database stays at schema v26 —
-> this release changes no schema, no sync protocol and no dependency, and it
-> migrates nothing.
+> contains fixes and small completions only. The database moves to schema v27 —
+> the migration adds additive job payment and loan repayment child rows and
+> backfills existing paid and repaid totals.
 
 ## New in 0.9.0
 
@@ -107,7 +107,7 @@ schedules — daily, chosen weekdays, a weekly target or a measurable amount —
 a search you can narrow with plain words and keep for later, text shared into
 the app from any other app, a Today list that opens the Dashboard with what the
 day asks, and a Calendar that gathers a month at a glance. Nothing you already
-have is rewritten: this build **moves to schema v26**, and the
+have is rewritten: this build **moves to schema v27**, and the
 migrations add the new water table, four contact fields, six habit columns, a
 synced identity for quick captures, a table for saved searches, a rebuilt
 notes index that keeps Burmese words whole, a wallet model — a kind and an
@@ -342,7 +342,7 @@ wrong download fails at install instead of replacing your records.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v26.** The migrations add the water ledger
+- **This release moves to schema v27.** The migrations add the water ledger
   (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
   filled by a vCard import), six habit columns (`schedule_kind`,
   `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and

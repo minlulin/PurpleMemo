@@ -454,8 +454,12 @@ test("a job create names its shop by uid, and a shop's delete unlinks its jobs",
     "the job names its shop by uid (§3.4), never a local row number",
   );
   assert.equal(job.op.payload.total_cents, 100_000);
-  assert.equal(job.op.payload.paid_cents, 0);
-  assert.equal(job.op.payload.status, "open");
+  assert.equal(
+    job.op.payload.paid_cents,
+    undefined,
+    "paid_cents is derived from child payments, not sent on the parent",
+  );
+  assert.equal(job.op.payload.status, undefined);
 
   await business.deleteShop(shopId);
   assert.equal(count(db, "SELECT count(*) AS n FROM shops"), 0);
@@ -526,13 +530,17 @@ test("a job payment records exactly the payment's fields, and books its income",
   });
   assert.deepEqual(result, { fullyPaid: false, appliedCents: 40_000 });
 
-  const payment = (await opsFor(driver, "jobs")).at(-1);
-  assert.equal(payment?.op, "update");
-  assert.deepEqual(
-    payment?.payload,
-    { paid_cents: 40_000, status: "open" },
-    "only the fields the payment wrote (§6.1)",
-  );
+  const jobOps = await opsFor(driver, "jobs");
+  const jobUid = jobOps.at(-1)?.entity_uid;
+  assert.ok(jobUid);
+  const payment = (await opsFor(driver, "job_payments")).at(-1);
+  assert.equal(payment?.op, "create");
+  assert.equal(payment?.payload.job_uid, jobUid);
+  assert.equal(payment?.payload.amount_cents, 40_000);
+  assert.equal(payment?.payload.paid_date, "2026-11-13");
+  assert.equal(typeof payment?.payload.created_at, "string");
+  assert.equal(jobOps.at(-1)?.op, "create", "no parent counter update op");
+  assert.equal(count(store.db, "SELECT paid_cents AS n FROM jobs"), 40_000);
 
   const entries = await opsFor(driver, "income_entries");
   assert.equal(entries.length, 1, "the receipt is a synced row, so it records");
@@ -562,7 +570,11 @@ test("a loan create, edit, repayment and delete each record one op", async () =>
   });
   const created = await assertRecorded(store, "loans", loanId, "create");
   assert.equal(created.op.payload.counterparty, "U Kyaw");
-  assert.equal(created.op.payload.repaid_cents, 0);
+  assert.equal(
+    created.op.payload.repaid_cents,
+    undefined,
+    "repaid_cents is derived from child repayments, not sent on the parent",
+  );
 
   await loans.updateLoan(loanId, { note: "called" });
   assert.deepEqual((await opsFor(driver, "loans")).at(-1)?.payload, {
@@ -570,12 +582,15 @@ test("a loan create, edit, repayment and delete each record one op", async () =>
   });
 
   assert.equal(await loans.recordRepayment(loanId, 25_000), 25_000);
-  const repaid = (await opsFor(driver, "loans")).at(-1);
-  assert.equal(repaid?.op, "update");
-  assert.deepEqual(
-    repaid?.payload,
-    { repaid_cents: 25_000 },
-    "a repayment is exactly the counter it wrote (§6.1)",
+  const repayment = (await opsFor(driver, "loan_repayments")).at(-1);
+  assert.equal(repayment?.op, "create");
+  assert.equal(repayment?.payload.loan_uid, created.uid);
+  assert.equal(repayment?.payload.amount_cents, 25_000);
+  assert.equal(typeof repayment?.payload.repaid_date, "string");
+  assert.equal(typeof repayment?.payload.created_at, "string");
+  assert.equal(
+    count(db, "SELECT repaid_cents AS n FROM loans WHERE id = ?", [loanId]),
+    25_000,
   );
 
   await loans.deleteLoan(loanId);
@@ -587,6 +602,13 @@ test("a loan create, edit, repayment and delete each record one op", async () =>
     (await readTombstones(driver)).filter((row) => row.entity_table === "loans")
       .length,
     1,
+  );
+  assert.equal(
+    (await readTombstones(driver)).filter(
+      (row) => row.entity_table === "loan_repayments",
+    ).length,
+    1,
+    "the cascaded repayment row travels as its own tombstone (§5.2)",
   );
 });
 

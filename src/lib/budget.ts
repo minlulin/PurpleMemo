@@ -1968,6 +1968,7 @@ export function createBudgetRepo(driver: DataDriver) {
           },
         ]),
       ]);
+      notifyBudgetChanged();
       return readRowId(driver, "income_categories", uid);
     },
 
@@ -1994,6 +1995,7 @@ export function createBudgetRepo(driver: DataDriver) {
           },
         ]),
       ]);
+      notifyBudgetChanged();
       return readRowId(driver, "expense_categories", uid);
     },
 
@@ -2018,6 +2020,7 @@ export function createBudgetRepo(driver: DataDriver) {
             : [],
         ),
       ]);
+      notifyBudgetChanged();
     },
 
     /** Rename an expense category — entries follow the id, not the name. */
@@ -2041,6 +2044,7 @@ export function createBudgetRepo(driver: DataDriver) {
             : [],
         ),
       ]);
+      notifyBudgetChanged();
     },
 
     /**
@@ -2076,6 +2080,7 @@ export function createBudgetRepo(driver: DataDriver) {
         { sql: "DELETE FROM expense_categories WHERE id = ?", params: [id] },
         ...deleteStatements(uid ? [{ table: "expense_categories", uid }] : []),
       ]);
+      notifyBudgetChanged();
     },
 
     /** Delete an income category, only while unused. */
@@ -2098,6 +2103,7 @@ export function createBudgetRepo(driver: DataDriver) {
         { sql: "DELETE FROM income_categories WHERE id = ?", params: [id] },
         ...deleteStatements(uid ? [{ table: "income_categories", uid }] : []),
       ]);
+      notifyBudgetChanged();
     },
 
     /**

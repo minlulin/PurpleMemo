@@ -1,5 +1,5 @@
 // Mobile Parity Fix Wave, Session 2 — money and definitions authorities,
-// aggregate guards, split-expense refusal and first-pairing aftermath, driven
+// additive payments, split-expense refusal and first-pairing aftermath, driven
 // through the REAL engine and repositories on real baseline stores.
 
 import assert from "node:assert/strict";
@@ -505,7 +505,7 @@ test("mobile definition edits and deletes land on the desktop", async () => {
   );
 });
 
-test("aggregate guard: concurrent job payments and loan repayments both survive and never roll back", async () => {
+test("additive payments: concurrent job payments and loan repayments both survive and add up", async () => {
   const { desktop, phone } = await openPair();
   const desktopBudget = createBudgetRepo(desktop.driver);
   const walletId = await desktopBudget.createWallet("P2 Cash");
@@ -586,18 +586,36 @@ test("aggregate guard: concurrent job payments and loan repayments both survive 
     );
     assert.equal(
       job?.paid_cents,
-      5_000,
-      `${name}: the higher concurrent payment survives, never rolled back to 3,000`,
+      8_000,
+      `${name}: concurrent job payments add up (5,000 + 3,000)`,
     );
-    assert.equal(job?.status, "open", `${name}: 5,000 of 10,000 is still open`);
+    assert.equal(job?.status, "open", `${name}: 8,000 of 10,000 is still open`);
+    const jobPaymentCount = await count(
+      store,
+      "SELECT count(*) AS n FROM job_payments",
+    );
+    assert.equal(
+      jobPaymentCount,
+      2,
+      `${name}: both job payments are kept as child rows`,
+    );
     const loan = await one<{ repaid_cents: number }>(
       store,
       "SELECT repaid_cents FROM loans",
     );
     assert.equal(
       loan?.repaid_cents,
-      10_000,
-      `${name}: the higher concurrent repayment survives`,
+      14_000,
+      `${name}: concurrent repayments add up (10,000 + 4,000)`,
+    );
+    const loanRepaymentCount = await count(
+      store,
+      "SELECT count(*) AS n FROM loan_repayments",
+    );
+    assert.equal(
+      loanRepaymentCount,
+      2,
+      `${name}: both loan repayments are kept as child rows`,
     );
     assert.equal(
       await count(store, "SELECT count(*) AS n FROM income_entries"),
@@ -606,16 +624,18 @@ test("aggregate guard: concurrent job payments and loan repayments both survive 
     );
   }
 
-  // A lower incoming counter never moves the aggregate backwards.
+  // Derived parent fields sent by a peer are ignored, never overwrite the sum.
   const phoneId = await deviceOf(phone);
+  const jobUid =
+    (await one<{ uid: string }>(desktop, "SELECT uid FROM jobs LIMIT 1"))
+      ?.uid ?? "";
   const backwards = syntheticOp(
     phoneId,
     950,
     "jobs",
-    (await one<{ uid: string }>(desktop, "SELECT uid FROM jobs LIMIT 1"))
-      ?.uid ?? "",
+    jobUid,
     "update",
-    { paid_cents: 1_000, status: "open" },
+    { paid_cents: 1_000, status: "paid" },
     950,
   );
   await desktop.driver.batch(
@@ -625,23 +645,21 @@ test("aggregate guard: concurrent job payments and loan repayments both survive 
       ops: [backwards],
     }),
   );
-  assert.equal(
-    (await one<{ paid_cents: number }>(desktop, "SELECT paid_cents FROM jobs"))
-      ?.paid_cents,
-    5_000,
-    "a lower mobile paid_cents never rolls the desktop counter back",
+  const held = await one<{ paid_cents: number; status: string }>(
+    desktop,
+    "SELECT paid_cents, status FROM jobs",
   );
+  assert.equal(held?.paid_cents, 8_000, "a parent counter update is ignored");
+  assert.equal(held?.status, "open", "a parent status update is ignored");
 
-  // An incoming status that disagrees with the resulting paid total is
-  // derived: paid reaches the total, so status becomes paid.
+  // A total edit is ordinary LWW; the trigger re-derives status from the sum.
   const settle = syntheticOp(
     phoneId,
     951,
     "jobs",
-    (await one<{ uid: string }>(desktop, "SELECT uid FROM jobs LIMIT 1"))
-      ?.uid ?? "",
+    jobUid,
     "update",
-    { paid_cents: 10_000, status: "open" },
+    { total_cents: 8_000 },
     951,
   );
   await desktop.driver.batch(
@@ -655,11 +673,11 @@ test("aggregate guard: concurrent job payments and loan repayments both survive 
     desktop,
     "SELECT paid_cents, status FROM jobs",
   );
-  assert.equal(settled?.paid_cents, 10_000);
+  assert.equal(settled?.paid_cents, 8_000);
   assert.equal(
     settled?.status,
     "paid",
-    "status is derived from the resulting paid total, not the payload",
+    "status is derived from the child sum against the new total",
   );
 
   // The phone's paid total can also grow above the desktop's without the

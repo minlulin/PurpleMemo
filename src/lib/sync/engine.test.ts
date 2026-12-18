@@ -1180,7 +1180,7 @@ test("a desktop job payment reaches the phone, paid amount and income included",
   assert.equal(entry.category_id, phoneCategory?.id);
 });
 
-test("a mobile-origin job edit lands and the aggregate guard keeps the status consistent", async () => {
+test("a mobile payment child row lands and derived parent fields are ignored", async () => {
   const pair = await openPair();
   const jobId = await createBusinessRepo(pair.a.driver).createJob({
     title: "Fix roof",
@@ -1194,30 +1194,56 @@ test("a mobile-origin job edit lands and the aggregate guard keeps the status co
   assert.ok(job?.uid);
 
   const phoneId = await deviceOf(pair.b);
-  const edit = syntheticOp(
+  const payment = syntheticOp(
     phoneId,
     3,
-    "jobs",
-    job.uid,
-    "update",
-    { paid_cents: 1_000, status: "paid" },
+    "job_payments",
+    "22222222-2222-4222-8222-222222222222",
+    "create",
+    {
+      job_uid: job.uid,
+      amount_cents: 1_000,
+      paid_date: "2026-11-13",
+      created_at: "2026-11-13",
+    },
     10,
   );
   await applyOps(pair.a.driver, {
     peerId: phoneId,
     origin: "mobile",
-    ops: [edit],
+    ops: [payment],
   }).then((statements) => pair.a.driver.batch(statements));
   const [held] = await pair.a.driver.query<{
     paid_cents: number;
     status: string;
   }>("SELECT paid_cents, status FROM jobs");
-  assert.equal(held?.paid_cents, 1_000, "the phone's payment lands");
   assert.equal(
-    held?.status,
-    "open",
-    "the status is derived from the paid total, not taken from the payload",
+    held?.paid_cents,
+    1_000,
+    "the payment child row summed into paid",
   );
+  assert.equal(held?.status, "open");
+
+  const fake = syntheticOp(
+    phoneId,
+    4,
+    "jobs",
+    job.uid,
+    "update",
+    { paid_cents: 9_999, status: "paid" },
+    11,
+  );
+  await applyOps(pair.a.driver, {
+    peerId: phoneId,
+    origin: "mobile",
+    ops: [fake],
+  }).then((statements) => pair.a.driver.batch(statements));
+  const [after] = await pair.a.driver.query<{
+    paid_cents: number;
+    status: string;
+  }>("SELECT paid_cents, status FROM jobs");
+  assert.equal(after?.paid_cents, 1_000, "derived parent fields are ignored");
+  assert.equal(after?.status, "open");
 });
 
 test("a phone's loan arrives on the desktop", async () => {
