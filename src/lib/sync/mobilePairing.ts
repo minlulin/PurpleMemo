@@ -58,7 +58,6 @@ import {
   type PeerRow,
   pendingForPeer,
   readPeers,
-  readVaultMetadata,
   readVaultMetaWire,
   retireAdoptedOutboxStatements,
   type SnapshotApplyMode,
@@ -66,9 +65,6 @@ import {
   type SnapshotStamp,
   type SnapshotTombstoneOp,
   snapshotApplyStatements,
-  VAULT_GENERATION_FIELD,
-  VAULT_VERIFIER_FIELD,
-  type VaultMetadata,
   type VaultMetaWire,
 } from "./store.ts";
 
@@ -509,6 +505,16 @@ export function readUploadOps(
     const read = readRow(entry, false);
     if (!read.ok) return { ok: false, reason: read.reason };
     if ("op" in read) {
+      // FixWave Session 3, §12.3: the phone's vault never uploads. Refuse the
+      // table at the desktop border too, so a vault row cannot contaminate the
+      // desktop's own vault even if an older phone sent one.
+      if (read.op.table === "vault_items") {
+        return {
+          ok: false,
+          reason:
+            "an adoption upload may not carry vault_items; vault sync is desktop-to-mobile only (§12.3).",
+        };
+      }
       // The statement builder refuses a local rowid too, but the upload's
       // validation is this function: the whole upload is judged here, before
       // anything is written, so the refusal names the op, not the batch.
@@ -748,12 +754,16 @@ type RawRow = Record<string, unknown>;
  * rows are read here, not served.
  *
  * The same rules as `pairing_snapshot.rs`, so both directions carry one
- * shape: all twenty-one tables in `SYNC_TABLES` order, only rows that hold a
- * uid, a
+ * shape: the synced tables in `SYNC_TABLES` order MINUS `vault_items`, only
+ * rows that hold a uid, a
  * foreign key travels as its parent's uid (never the local rowid), and a row
  * with no stamp row reads as pre-history — counter 0, this device's id, the
  * op id `unstamped` — exactly what the desktop's reader emits for its own
  * unstamped rows.
+ *
+ * `vault_items` is excluded on purpose (FixWave Session 3, §12.3): this read
+ * feeds the phone's adoption upload, and a phone vault sealed under its own
+ * password must never reach the desktop. Vault sync is desktop→phone only.
  */
 export async function readLocalRows(
   reader: LocalRowReader,
@@ -762,7 +772,9 @@ export async function readLocalRows(
     "SELECT device_id FROM sync_state WHERE id = 1",
   );
   const ownDeviceId = own[0]?.device_id ?? "";
-  const tables = Object.keys(SYNC_TABLES) as SyncTable[];
+  const tables = (Object.keys(SYNC_TABLES) as SyncTable[]).filter(
+    (table) => table !== "vault_items",
+  );
   const rawByTable = new Map<SyncTable, RawRow[]>();
   const uidById = new Map<SyncTable, Map<number, string>>();
   for (const table of tables) {
@@ -803,9 +815,6 @@ export async function readLocalRows(
     return current;
   };
   const out: SyncedRow[] = [];
-  // §12.3 (Stage 3 decision 2): read once, lazily — only a device that holds
-  // vault rows has anything to annotate with it.
-  let vault: VaultMetadata | null = null;
   for (const table of tables) {
     const stamps = await reader.query<{
       entity_uid: string;
@@ -841,15 +850,6 @@ export async function readLocalRows(
           continue;
         }
         fields[column] = value;
-      }
-      if (table === "vault_items") {
-        // The same two envelope keys the desktop's reader emits: the password
-        // generation the item was sealed under and the verifier that proves it.
-        // They ride beside the row, never as columns, and only a vault row
-        // carries them.
-        vault ??= await readVaultMetadata(reader);
-        fields[VAULT_GENERATION_FIELD] = vault.generation ?? 0;
-        fields[VAULT_VERIFIER_FIELD] = vault.verifier;
       }
       const stamp = stampByUid.get(uid);
       out.push({

@@ -14,9 +14,10 @@
  * side, so "the desktop's poison reached the phone" is a substring, and a row
  * that crossed cannot be mistaken for the receiving side's own plant.
  *
- * Every assertion here has a positive control — a row that must travel, or the
- * vault envelope that must be present — because a carrier that sent nothing at
- * all would otherwise pass a test about leaks perfectly.
+ * Every assertion here has a positive control — a row that must travel —
+ * because a carrier that sent nothing at all would otherwise pass a test
+ * about leaks perfectly. The phone's vault is checked in the negative: FixWave
+ * Session 3 keeps `vault_items` out of the adoption upload (§12.3).
  *
  * The served snapshot is read in Rust (`pairing_snapshot::read_snapshot`), so
  * its half of the sweep lives there: `no_desktop_only_row_reaches_a_batch`.
@@ -207,28 +208,27 @@ test("the sweep plants a row in every table §2.2 names", () => {
   );
 });
 
-test("this device's upload carries its 21 tables, the vault envelope, and no §2.2 row", async () => {
+test("this device's upload carries the 20 non-vault synced tables and no §2.2 row", async () => {
   const store = openBaselineStore();
   plantPoison(store, "phone");
 
   const rows = await readLocalRows(store.driver);
   const json = JSON.stringify(rows);
 
-  // Positive controls: the read is not silent, and the vault's own line is
-  // carried (§12.3) — the envelope keys are the sanctioned exception, and this
-  // is what keeps the sweep from flagging them.
+  // Positive control: the read is not silent.
   assert.ok(
     json.includes("TRAVELS-phone-notes"),
     "a synced note must be in the upload",
   );
+  // FixWave Session 3, §12.3: the phone's vault never enters the adoption
+  // upload, not as a row and not as its verifier.
   const vault = rows.find((row) => row.table === "vault_items");
-  assert.ok(vault, "the vault row travels");
-  assert.ok(
-    Object.hasOwn(vault.fields, "vault_generation") &&
-      Object.hasOwn(vault.fields, "vault_verifier"),
-    "a vault row carries its generation and verifier",
+  assert.equal(vault, undefined, "a vault row never travels in the upload");
+  assert.equal(
+    json.includes("TRAVELS-phone-vault"),
+    false,
+    "the vault verifier never travels in the upload",
   );
-  assert.ok(json.includes("TRAVELS-phone-vault"));
 
   assert.deepEqual(
     [...new Set(rows.map((row) => row.table))].filter(

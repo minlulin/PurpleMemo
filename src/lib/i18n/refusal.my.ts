@@ -148,6 +148,8 @@ export const myRefusal: Record<keyof typeof enRefusal, string> = {
   "refusal.vaultItemSalt": "ဤလျှို့ဝှက်သေတ္တာ အရာတွင် ကုဒ်ဝှက်မှု အချက်အလက် မပါသဖြင့် ဖွင့်၍ မရပါ။",
   "refusal.vaultAlreadySetUp": "လျှို့ဝှက်သေတ္တာ စကားဝှက်ကို သတ်မှတ်ပြီးဖြစ်သည်။",
   "refusal.vaultItemGone": "ထို လျှို့ဝှက်သေတ္တာ အရာ မရှိတော့ပါ။",
+  "refusal.vaultPairedChangePassword":
+    "လျှို့ဝှက်သေတ္တာ စကားဝှက်ကို ကွန်ပျူတာတွင် ပြောင်းပါ။ တွဲချိတ်ထားစဉ် ဤဖုန်းသည် ကွန်ပျူတာ၏ လျှို့ဝှက်သေတ္တာ စကားဝှက်ကို အသုံးပြုသည်။",
   "refusal.photoInTrash":
     "ဤဓာတ်ပုံကို အမှိုက်ပုံးထဲရှိ အရာ တစ်ခုက ကိုင်ထားသည်။ ထို အရာကို အရင် ပြန်ယူပါ သို့မဟုတ် အပြီးတိုင် ဖျက်ပါ။",
   "refusal.channelNotOwned":

@@ -571,6 +571,18 @@ export function createVaultRepo(
       oldPassword: string,
       newPassword: string,
     ): Promise<void> {
+      // FixWave Session 3, §12.3: while this phone is paired, the desktop owns
+      // the vault password. A local rotation would bump the phone's generation
+      // and silently block every later desktop vault update, so refuse in
+      // plain words. Standalone — no live peer — keeps working locally.
+      if (origin === "mobile") {
+        const [peers] = await driver.query<{ n: number }>(
+          "SELECT count(*) AS n FROM sync_peers WHERE revoked_at IS NULL",
+        );
+        if ((peers?.n ?? 0) > 0) {
+          throw new RefusalError("refusal.vaultPairedChangePassword");
+        }
+      }
       // The generation this device holds, read before anything else: the change
       // is what produces the next one, and every op it records names it.
       const before = await currentMetadata();

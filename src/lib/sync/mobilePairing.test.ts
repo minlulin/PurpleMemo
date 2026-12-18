@@ -1032,6 +1032,12 @@ test("the desktop's staged upload is validated before it is applied", () => {
   assert.equal(idInFields.ok, false);
   const badUid = readUploadOps([{ ...snapshotRow(1), uid: "NOT-A-UUID" }]);
   assert.equal(badUid.ok, false);
+  // FixWave Session 3, §12.3: a phone vault never uploads.
+  const vaultRow = readUploadOps([{ ...snapshotRow(1), table: "vault_items" }]);
+  assert.equal(vaultRow.ok, false);
+  if (!vaultRow.ok) {
+    assert.match(vaultRow.reason, /vault_items/);
+  }
 });
 
 function fakeUpload(config: {

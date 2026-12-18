@@ -369,13 +369,15 @@ export const enMobile = {
   "mobile.inbox.chooseCategory": "Choose a category",
   "mobile.inbox.chooseWallet": "Choose a wallet",
   "mobile.vault.setupWarning":
-    "If you pair this phone with a desktop that has a vault, the desktop's vault replaces this phone's vault when they sync.",
+    "If you pair this phone with a desktop that has a vault, the desktop's vault replaces this phone's vault in full. Secrets kept only on this phone are removed. While paired, change the vault password on the computer.",
   "mobile.vault.setupHint":
-    "Vault sync moves from the desktop to this phone only. A desktop with a vault replaces this phone's vault on first pairing and on every sync. A password change on this phone changes this phone only. Keep a backup of secrets you add here.",
+    "Vault sync moves from the desktop to this phone only. This phone's vault never goes to the desktop. A desktop with a vault replaces this phone's vault in full on pairing and on sync, so secrets kept only on this phone are removed. A desktop with no vault leaves this phone's vault alone. While paired, change the vault password on the computer; a password change on this phone works only while it is not paired. Save a backup of secrets you add here.",
   "mobile.vault.pairWarning":
-    "If this desktop has a vault, its vault replaces any vault on this phone when they sync.",
+    "If this desktop has a vault, its vault replaces this phone's vault in full when you pair and on sync. Secrets kept only on this phone are removed. While paired, change the vault password on the computer. If the desktop has no vault, this phone's vault stays.",
   "mobile.vault.pairHint":
-    "Vault sync is one way: desktop to phone. A desktop that has a vault replaces this phone's vault on first pairing and on sync, so secrets kept only on this phone can be lost. Save a backup first if you keep secrets here.",
+    "Vault sync moves from the desktop to this phone only; this phone's vault never uploads. A desktop with a vault replaces this phone's vault in full when you pair and on sync, so secrets kept only on this phone can be lost. A desktop with no vault leaves this phone's vault alone. To change the vault password while paired, use the computer. Save a backup first if you keep secrets here.",
+  "mobile.vault.changeOnDesktop":
+    "Change the vault password on the paired computer.",
   "mobile.vault.saved": "Saved.",
   "mobile.vault.deleteWhat": "secret — this cannot be undone",
   "mobile.memories.localNote":

@@ -166,6 +166,8 @@ export const enRefusal = {
     "This Vault item is missing its encryption data and cannot be opened.",
   "refusal.vaultAlreadySetUp": "The Vault password is already set up.",
   "refusal.vaultItemGone": "That Vault item no longer exists.",
+  "refusal.vaultPairedChangePassword":
+    "Change the Vault password on the computer. This phone uses the computer's Vault password while paired.",
   "refusal.photoInTrash":
     "This photo is held by an item in Trash. Restore or permanently delete that item first.",
   "refusal.channelNotOwned":

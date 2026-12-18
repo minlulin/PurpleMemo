@@ -3,7 +3,7 @@
 // live only in component state and are dropped on background or screen close.
 
 import { useCallback, useEffect, useState } from "react";
-import { vaultRepo } from "../../data/app.ts";
+import { mobilePairingRepo, vaultRepo } from "../../data/app.ts";
 import {
   copySensitive,
   isAndroidPlatform,
@@ -51,6 +51,7 @@ export function VaultScreen() {
     secret: string;
   } | null>(null);
   const [changeOpen, setChangeOpen] = useState(false);
+  const [paired, setPaired] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const clearSecretState = useCallback(() => {
@@ -64,6 +65,24 @@ export function VaultScreen() {
     setEditItem(null);
     setChangeOpen(false);
   }, []);
+
+  // While paired, the desktop owns the vault password: the screen says so
+  // instead of offering a form the repository will refuse.
+  useEffect(() => {
+    void reloadKey;
+    let cancelled = false;
+    mobilePairingRepo
+      .peers()
+      .then((rows) => {
+        if (!cancelled) {
+          setPaired(rows.some((peer) => peer.revoked_at === null));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
   // Metadata only: the list never carries a ciphertext, let alone a secret.
   useEffect(() => {
@@ -462,22 +481,27 @@ export function VaultScreen() {
             >
               {t("vault.addSecret")}
             </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={busy}
-              onClick={() => {
-                setError(null);
-                setSavedNotice(null);
-                setChangeOpen(true);
-              }}
-            >
-              {t("vault.changePassword")}
-            </button>
+            {!paired ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  setSavedNotice(null);
+                  setChangeOpen(true);
+                }}
+              >
+                {t("vault.changePassword")}
+              </button>
+            ) : null}
             <button type="button" className="btn btn-ghost" onClick={lockNow}>
               {t("vault.lock")}
             </button>
           </div>
+          {paired ? (
+            <p className="mobile-note">{t("mobile.vault.changeOnDesktop")}</p>
+          ) : null}
           {items.length === 0 ? (
             <EmptyState>{t("vault.empty")}</EmptyState>
           ) : null}
@@ -597,7 +621,7 @@ export function VaultScreen() {
           }}
         />
       ) : null}
-      {changeOpen ? (
+      {changeOpen && !paired ? (
         <VaultChangeDialog
           saving={busy}
           error={error}

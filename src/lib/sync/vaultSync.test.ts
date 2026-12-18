@@ -12,8 +12,11 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { RefusalError } from "../refusal.ts";
 import { createVaultRepo } from "../vault.ts";
+import { planBootstrap } from "./bootstrap.ts";
 import { applyOps, type PeerOp } from "./engine.ts";
+import { readLocalRows } from "./mobilePairing.ts";
 import {
   readOutbox,
   readVaultMetadata,
@@ -425,5 +428,142 @@ test("F-2: a desktop with no vault sends nothing — the phone's own vault is un
     (await after.getItem(first.id, "phone-pass"))?.plaintext,
     "phone secret",
     "§9.1: no carriage arrived, so nothing here was the desktop's to change",
+  );
+  // The desktop has no vault, and the phone's vault never uploads.
+  const desktopVault = createVaultRepo(desktop.driver);
+  assert.equal(await desktopVault.isSetUp(), false);
+  assert.equal(
+    (await readLocalRows(phone.driver)).some(
+      (row) => row.table === "vault_items",
+    ),
+    false,
+    "the phone's vault is not part of the adoption upload",
+  );
+  const plan = planBootstrap(
+    await readLocalRows(desktop.driver),
+    await readLocalRows(phone.driver),
+  );
+  assert.equal(
+    plan.upload.some((row) => row.table === "vault_items"),
+    false,
+    "the upload plan carries no vault row",
+  );
+});
+
+test("a same-generation desktop vault replaces the phone's own vault in full", async () => {
+  const { phone, desktop } = await pair();
+  // Both sides are generation 1: the phone's own vault was set up before
+  // pairing, and it is a different sealed password from the desktop's.
+  const phoneVault = createVaultRepo(phone.driver, "mobile");
+  await phoneVault.setupVault("phone-pass");
+  await phoneVault.addItem("local", "phone secret", "phone-pass");
+  const desktopVault = createVaultRepo(desktop.driver);
+  await desktopVault.setupVault("desk-pass");
+  await desktopVault.addItem("email", "s3cret", "desk-pass");
+  await desktopVault.addItem("bank", "0000", "desk-pass");
+
+  const wire = ferry(phone, desktop);
+  const outcome = await runSync(phone.driver, wire.phone, input, {
+    sleep: async () => undefined,
+  });
+  assert.equal(outcome.confirmed, true);
+
+  const adopted = createVaultRepo(phone.driver, "mobile");
+  const items = await adopted.listItems();
+  assert.deepEqual(
+    items.map((item) => item.title),
+    ["email", "bank"],
+    "the desktop's set replaced the phone's own items wholly",
+  );
+  const [email, bank] = items;
+  assert.ok(email && bank);
+  assert.equal(
+    (await adopted.getItem(email.id, "desk-pass"))?.plaintext,
+    "s3cret",
+  );
+  assert.equal(
+    (await adopted.getItem(bank.id, "desk-pass"))?.plaintext,
+    "0000",
+  );
+  await assert.rejects(() => adopted.getItem(email.id, "phone-pass"));
+  await assert.rejects(() => adopted.unlock("phone-pass"));
+  assert.equal(await generationOf(phone), JSON.stringify(1));
+
+  // A secret added on the paired phone is phone-only; the next sync with the
+  // desktop's vault removes it and keeps the desktop's rows.
+  await adopted.addItem("after", "local only", "desk-pass");
+  assert.equal((await adopted.listItems()).length, 3);
+  wire.newWindow();
+  const second = await runSync(phone.driver, wire.phone, input, {
+    sleep: async () => undefined,
+  });
+  assert.equal(second.confirmed, true);
+  const after = createVaultRepo(phone.driver, "mobile");
+  assert.deepEqual(
+    (await after.listItems()).map((item) => item.title),
+    ["email", "bank"],
+    "the desktop vault still replaces the phone's vault on sync",
+  );
+});
+
+test("a setup-only desktop vault replaces the phone's own vault on sync", async () => {
+  const { phone, desktop } = await pair();
+  const phoneVault = createVaultRepo(phone.driver, "mobile");
+  await phoneVault.setupVault("phone-pass");
+  await phoneVault.addItem("local", "phone secret", "phone-pass");
+  const desktopVault = createVaultRepo(desktop.driver);
+  await desktopVault.setupVault("desk-pass");
+
+  const wire = ferry(phone, desktop);
+  const outcome = await runSync(phone.driver, wire.phone, input, {
+    sleep: async () => undefined,
+  });
+  assert.equal(outcome.confirmed, true);
+  assert.equal(outcome.pulled, 0, "only the batch-level carriage crossed");
+
+  const adopted = createVaultRepo(phone.driver, "mobile");
+  assert.equal(await adopted.isSetUp(), true);
+  assert.deepEqual(await storedItems(phone), [], "the phone's item is gone");
+  await adopted.unlock("desk-pass");
+  await assert.rejects(() => adopted.unlock("phone-pass"));
+  assert.equal(await generationOf(phone), JSON.stringify(1));
+});
+
+test("a paired phone refuses a vault password change; standalone still changes", async () => {
+  const { phone, desktop } = await pair();
+  void desktop;
+  const vault = createVaultRepo(phone.driver, "mobile");
+  await vault.setupVault("phone-pass");
+  const id = await vault.addItem("email", "s3cret", "phone-pass");
+  const before = await storedItems(phone);
+
+  await assert.rejects(
+    () => vault.changePassword("phone-pass", "other-pass"),
+    (error: unknown) =>
+      error instanceof RefusalError &&
+      error.messageKey === "refusal.vaultPairedChangePassword",
+  );
+  assert.equal(await generationOf(phone), JSON.stringify(1));
+  assert.deepEqual(await storedItems(phone), before);
+  assert.equal(
+    (await vault.getItem(id, "phone-pass"))?.plaintext,
+    "s3cret",
+    "nothing changed, and the phone's password still opens it",
+  );
+
+  // A standalone phone (no live peer) keeps its local password change.
+  const solo = openSyncStore(PHONE);
+  const soloVault = createVaultRepo(solo.driver, "mobile");
+  await soloVault.setupVault("old-pass");
+  const soloId = await soloVault.addItem("bank", "0000", "old-pass");
+  await soloVault.changePassword("old-pass", "new-pass");
+  assert.equal(
+    (await soloVault.getItem(soloId, "new-pass"))?.plaintext,
+    "0000",
+  );
+  assert.equal(
+    await generationOf(solo),
+    JSON.stringify(2),
+    "standalone change-password moves the local generation",
   );
 });

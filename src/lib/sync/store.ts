@@ -958,19 +958,45 @@ export function readVaultMetaWire(
 }
 
 /**
- * What receiving a batch-level carriage does, under the same generation rule
- * the row path follows (decision 3): a different generation replaces — the
- * local items go in the same batch — and the pair itself lands through the
- * one writer both paths share. Same generation is a plain write, so a
- * repeated carriage is a no-op in effect.
+ * What receiving a batch-level carriage does (FixWave Session 3, §12.3).
+ *
+ * A desktop that has a Vault is authoritative for the phone's whole vault.
+ * Two cases replace the phone's set wholesale, in the same batch as the
+ * metadata write:
+ *
+ * - the generation changed, or the verifier is a different sealed password
+ *   (a phone that set up its own Vault at generation 1 beside a desktop at
+ *   generation 1) — every local item and stamp is wiped; mixing the two sets
+ *   would leave items sealed under a dead password;
+ * - the verifier and generation are the same (the phone already holds the
+ *   desktop's Vault) — rows with no sync stamp are phone-only additions and
+ *   are removed, so a phone-added secret does not survive the next sync. Rows
+ *   the desktop sent keep their stamps and stay.
+ *
+ * The pair itself lands through the one writer both paths share.
  */
 export function vaultMetaApplyStatements(
   meta: VaultMetaWire,
-  localGeneration: number | null,
+  local: VaultMetadata,
 ): BatchStatement[] {
   const statements: BatchStatement[] = [];
-  if (localGeneration !== null && localGeneration !== meta.generation) {
+  const hasLocalVault = local.generation !== null || local.verifier !== null;
+  const sameVault =
+    hasLocalVault &&
+    local.generation === meta.generation &&
+    local.verifier === meta.verifier;
+  if (hasLocalVault && !sameVault) {
     statements.push(...vaultWipeStatements());
+  } else {
+    statements.push({
+      sql: `DELETE FROM vault_items
+            WHERE uid IS NULL
+               OR NOT EXISTS (
+                 SELECT 1 FROM sync_row_stamps s
+                  WHERE s.entity_table = 'vault_items'
+                    AND s.entity_uid = vault_items.uid
+               )`,
+    });
   }
   statements.push(
     ...vaultMetadataStatements({
@@ -1854,7 +1880,7 @@ export function snapshotStatements(
   senderDeviceId?: string,
   vaultCarriage?: {
     meta: VaultMetaWire;
-    localGeneration: number | null;
+    local: VaultMetadata;
   } | null,
 ): BatchStatement[] {
   // `SYNC_TABLES` is declared in `UID_TABLES`'s order — parents before children
@@ -1906,10 +1932,7 @@ export function snapshotStatements(
     // With rows present the envelope above already carried the same pair, so
     // the carriage is spent either way and never applied twice.
     statements.push(
-      ...vaultMetaApplyStatements(
-        vaultCarriage.meta,
-        vaultCarriage.localGeneration,
-      ),
+      ...vaultMetaApplyStatements(vaultCarriage.meta, vaultCarriage.local),
     );
   }
   for (const tombstone of tombstones) {
@@ -2131,7 +2154,7 @@ export async function snapshotApplyStatements(
     vaultMeta && !hasVaultRows
       ? {
           meta: vaultMeta,
-          localGeneration: (await readVaultMetadata(reader)).generation,
+          local: await readVaultMetadata(reader),
         }
       : null;
   if (mode === "replace") {

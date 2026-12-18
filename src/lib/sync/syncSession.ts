@@ -445,9 +445,7 @@ export async function runSync(
   if (vaultMeta !== null) {
     try {
       const local = await readVaultMetadata(driver);
-      await transport.batch(
-        vaultMetaApplyStatements(vaultMeta, local.generation),
-      );
+      await transport.batch(vaultMetaApplyStatements(vaultMeta, local));
     } catch (error) {
       return {
         ...refuse("apply-refused", refusalDetailText(error), pushing.length),

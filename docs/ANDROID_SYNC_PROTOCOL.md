@@ -131,7 +131,7 @@ phone's authority only:
 | Habits | `habits` | create, edit schedule/target fields, delete (protocol v2, Session 2) |
 | Habits | `habit_logs` | create/delete; update a measurable day's `done`/`skipped`/`amount` |
 | Shopping | `shopping_lists`, `shopping_items` | lists: create, rename, delete; items: create, delete, toggle `shopping_items.done` |
-| Vault | `vault_items` | read only (one-way desktop→mobile) |
+| Vault | `vault_items` | read only (one-way desktop→mobile; never in the phone's adoption upload; a desktop vault replaces the phone's vault in full) |
 | Water | `water_logs` | create, delete (a drink is a row, like a habit check-in) |
 | Capture | `inbox_items` | create, delete, archive, and convert (`status`, `converted_type`); `converted_id` stays local and never crosses the wire |
 | Search | `saved_filters` | create, rename, delete (a saved search is a small named query either device may keep) |
@@ -779,7 +779,10 @@ the desktop does not hold, as new records under their existing UIDs. The
 desktop accepts each new UID idempotently; a repeated upload of the same UID is
 a no-op (§7.2). **No side is wiped.** `planAdoption` returns `deletions: []`
 and a test asserts it (the field exists precisely so a "bootstrap by wiping"
-implementation is visible).
+implementation is visible). `vault_items` is excluded from the upload read
+(`readLocalRows`, FixWave Session 3): a phone vault is never sent to the
+desktop, so it cannot carry items sealed under a password the desktop's
+verifier does not prove.
 
 #### §9.2 What happens to each side's records
 
@@ -1264,11 +1267,30 @@ above rides on vault rows, and a vault that holds no items has no rows — a
 password set up on the desktop and never used would otherwise never reach the
 phone, which would go on reporting that no vault exists. So every snapshot
 batch and every sync-pull reply carries a `vaultMeta` pair (generation,
-verifier) when the sender has a vault set up, and the receiver applies it
-under the same generation rule: a different generation replaces (local items
-go in the same batch), the same generation is a plain write. A sender with
-**no** vault sends no carriage at all — that absence is what keeps §9.1's
-promise that an empty snapshot leaves a receiver's own vault alone.
+verifier) when the sender has a vault set up. A sender with **no** vault sends
+no carriage at all — that absence is what keeps §9.1's promise that an empty
+snapshot leaves a receiver's own vault alone.
+
+**FixWave Session 3 — the desktop vault replaces the phone's in full.** A
+phone vault never uploads (`readLocalRows` excludes `vault_items`). When the
+desktop has a vault, its generation, verifier and items are authoritative for
+the phone, and the phone replaces its own vault wholesale:
+
+- A snapshot with vault rows wipes the phone's items and stamps and lands the
+desktop's set (decision 5).
+- A batch-level carriage, or the first vault op in a pull, replaces the phone's
+  whole vault when the generation differs **or the sealed verifier differs**.
+  Two generation-1 vaults with different passwords are two different sets;
+  upserting alongside would leave phone items sealed under a dead password.
+- When the verifier and generation already match (the phone holds the
+  desktop's vault), rows the desktop did not stamp — phone-only additions —
+  are removed in the carriage's own batch, and the desktop's stamped rows stay.
+  So a phone-added secret does not survive the next sync with a desktop vault.
+- A desktop with no vault sends no carriage; the phone's own vault is untouched.
+- While paired (a live, non-revoked `sync_peers` row), `changePassword` on the
+  phone is refused in plain words (`refusal.vaultPairedChangePassword`): a
+  local rotation would bump the phone's generation and block later desktop
+  updates. An unpaired phone keeps its standalone change-password.
 
 #### §12.4 Each stage earns its own tests
 
@@ -1433,6 +1455,7 @@ protocol bug even when the tests happen to pass.
 | 1 | 2026-11-08 | First version. Supersedes `ANDROID_DESIGN.md` §5's `updated_at` + watermark scheme (F1). Written in Phase C Session 1; awaiting approval. |
 | 2 | 2026-12-17 | Mobile Parity Fix Wave, Session 1: the phone is a standalone editor. The mobile update matrix opens the fields phone editors actually emit on `notes`, `tasks`, `shopping_lists`, `shopping_items`, `reminders`, `inbox_items` (archive/convert) and `habit_logs`; `converted_id` is local and never crosses the wire. §2.1/§2.3 updated. |
 | 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 2 (same unreleased v2 wave): money and definitions become two-way — `income_entries`, `expense_entries`, `transfers`, `shops`, `jobs`, `loans`, `wallets`, `income_categories`, `expense_categories`, `habits`, `medications`. Aggregate guard on `jobs.paid_cents`/`loans.repaid_cents` (monotonic max) and derived `jobs.status`; split expenses refuse phone edits in plain words; schedules/drafts/rules/splits/targets stay desktop-owned. After a confirmed adoption upload the phone retires outbox rows for the uploaded records. §2.1/§2.3/§4.4/§9.7/§12.2 updated. |
+| 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 3 (same unreleased v2 wave): vault semantics. `vault_items` is excluded from the phone's adoption upload; a paired desktop's vault replaces the phone's vault wholesale on pairing and sync (generation or verifier mismatch wipes, same-vault phone-only rows are removed, no desktop vault leaves the phone vault alone); a paired phone refuses `changePassword` in plain words while a standalone phone keeps it; mobile vault warning copy EN+MY matches the behaviour. §2.1/§9.1/§12.3 updated. |
 
 #### §15.2 When to bump
 

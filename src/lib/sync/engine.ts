@@ -50,6 +50,7 @@ import {
   readVaultMetadata,
   splitVaultMetadata,
   uidAliasStatements,
+  type VaultMetadata,
   vaultMetadataStatements,
   vaultWipeStatements,
 } from "./store.ts";
@@ -1497,10 +1498,18 @@ export async function applyOps(
   /** What this device holds and its tombstones, for every uid the batch names. */
   const reads: ApplyReads = await preloadReads(driver, ops);
   /**
-   * The password generation this device holds (§12.3 decision 1), read at most
-   * once per batch — only a batch carrying vault ops needs it.
+   * The vault metadata this device holds (§12.3), read at most once per batch
+   * — only a batch carrying vault ops needs it. The verifier matters as much
+   * as the generation (FixWave Session 3): a phone's own generation-1 vault
+   * and a desktop's generation-1 vault are two different sealed sets, and
+   * mixing them leaves the phone's old items under a dead password.
    */
+  let vaultLocal: VaultMetadata | null = null;
   let vaultGeneration: number | null = null;
+  let vaultVerifier: string | null = null;
+  /** Once the desktop's set has replaced the local one, every vault op in
+   * this batch is adopted whole — no stamp comparison against wiped rows. */
+  let vaultAdopted = false;
   /**
    * The newest generation whose §12.3 metadata this batch has written.
    *
@@ -1530,23 +1539,44 @@ export async function applyOps(
         // mixed with what it holds, and guessing is the F3 failure itself.
         throw new Error(`${name} carries no vault generation (§12.3).`);
       }
-      vaultGeneration ??= (await readVaultMetadata(driver)).generation ?? 0;
+      if (vaultLocal === null) {
+        vaultLocal = await readVaultMetadata(driver);
+        vaultGeneration = vaultLocal.generation ?? 0;
+        vaultVerifier = vaultLocal.verifier;
+      }
+      const currentGeneration = vaultGeneration ?? 0;
       // A generation this device has already left behind is a re-delivered op
       // from before a rotation: it writes nothing, and none of its metadata.
       // Applying it would put an item sealed under the old password back into
       // a vault whose verifier proves the new one (F3).
-      if (metadata.generation < vaultGeneration) continue;
-      if (metadata.generation > vaultGeneration) {
-        // Decision 3: a new generation REPLACES the local set. The wipe is a
-        // statement of this batch, so the incoming generation lands in the
-        // same transaction — never beside the outgoing one.
+      if (metadata.generation < currentGeneration) continue;
+      const localExists =
+        vaultLocal.generation !== null || vaultLocal.verifier !== null;
+      const generationChanged = metadata.generation > currentGeneration;
+      // Same generation, different sealed password: the phone's own vault and
+      // the desktop's are two sets. The desktop's replaces the phone's whole —
+      // an upsert-alongside would keep phone items sealed under a dead
+      // password (FixWave Session 3).
+      const verifierChanged =
+        localExists && metadata.verifier !== vaultVerifier;
+      if (generationChanged || verifierChanged) {
+        // Decision 3: a new generation (or a different desktop vault) REPLACES
+        // the local set. The wipe is a statement of this batch, so the
+        // incoming generation lands in the same transaction — never beside
+        // the outgoing one.
         effects.push(...vaultWipeStatements());
         for (const key of [...overlay.keys()]) {
           if (key.startsWith("vault_items\u0000")) overlay.delete(key);
         }
         vaultGeneration = metadata.generation;
-        adopt = true;
+        vaultVerifier = metadata.verifier;
+        vaultLocal = {
+          generation: metadata.generation,
+          verifier: metadata.verifier,
+        };
+        vaultAdopted = true;
       }
+      adopt = vaultAdopted;
       if (
         vaultMetadataGeneration === null ||
         metadata.generation > vaultMetadataGeneration
