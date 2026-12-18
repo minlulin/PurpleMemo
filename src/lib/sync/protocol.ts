@@ -1,7 +1,7 @@
 // Sync protocol v2 — docs/ANDROID_SYNC_PROTOCOL.md (Phase C Session 1;
 // v2 expands the mobile update matrix for the standalone phone editors).
 //
-// The protocol's *pure* rules: the 30-table allowlist and the write authority
+// The protocol's *pure* rules: the 32-table allowlist and the write authority
 // each table grants, the clock-free version order that decides conflicts, the
 // handshake, tombstone collection and the first-pair adoption plan.
 //

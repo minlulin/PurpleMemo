@@ -17,6 +17,7 @@ import type {
 import { createBudgetRepo } from "../budget.ts";
 import { createHabitsRepo } from "../habits.ts";
 import { createHealthRepo } from "../health.ts";
+import { createInboxRepo } from "../inbox.ts";
 import { planBootstrap } from "./bootstrap.ts";
 import { readLocalRows } from "./mobilePairing.ts";
 import { applyStagedUpload, type PairingTransport } from "./pairingPanel.ts";
@@ -162,5 +163,85 @@ test("phone-created wallet, category, habit and medicine upload at first pairing
     medications.some(
       (medication) => medication.name === "Phone Adoption Medicine",
     ),
+  );
+});
+
+test("a converted capture uploads with converted_id 0, never the phone's local row id", async () => {
+  const phone = openBaselineStore();
+  const desktop = openBaselineStore();
+
+  // A phone-only user captures and converts before ever pairing. The
+  // conversion target's row id exists only on the phone.
+  const inbox = createInboxRepo(phone.driver);
+  const captureId = await inbox.create("buy milk");
+  const conversion = await inbox.convert(captureId, "note");
+  assert.ok(conversion.id > 0, "the phone recorded its local target id");
+  const openId = await inbox.create("still open");
+
+  const phoneRows = await readLocalRows(phone.driver);
+  const uploaded = phoneRows.filter((row) => row.table === "inbox_items");
+  assert.equal(uploaded.length, 2);
+  const converted = uploaded.find((row) => row.fields.body === "buy milk");
+  const open = uploaded.find((row) => row.fields.body === "still open");
+  assert.ok(converted && open);
+  assert.equal(converted.fields.status, "converted");
+  assert.equal(
+    converted.fields.converted_id,
+    0,
+    "the snapshot carries the no-local-target marker, not a phone row id",
+  );
+  assert.equal(
+    open.fields.converted_id,
+    null,
+    "an unconverted capture keeps NULL, as its CHECK constraint demands",
+  );
+  void openId;
+
+  // And it lands that way on the desktop through the real adoption apply.
+  const plan = planBootstrap(await readLocalRows(desktop.driver), phoneRows);
+  const transport: PairingTransport = {
+    pairingLocal: async () => {
+      throw new Error("not used");
+    },
+    pairingOpen: async () => {
+      throw new Error("not used");
+    },
+    pairingClose: async () => {
+      throw new Error("not used");
+    },
+    pairingStatus: async () => {
+      throw new Error("not used");
+    },
+    batch: (statements) => desktop.driver.batch(statements),
+    peers: async () => [],
+    pendingFor: async () => 0,
+    discardPendingFor: async () => 0,
+    pairingUploadTake: async () => ({
+      pairingId: "pair-1",
+      ops: [...plan.upload],
+    }),
+    pairingUploadOutcome: async () => undefined,
+    existingUids: async (table: SyncTable, uids) => {
+      if (uids.length === 0) return [];
+      const marks = uids.map(() => "?").join(", ");
+      const rows = await desktop.driver.query<{ uid: string }>(
+        `SELECT uid FROM "${table}" WHERE uid IN (${marks})`,
+        [...uids],
+      );
+      return rows.map((row) => row.uid);
+    },
+  };
+  const applied = await applyStagedUpload(transport);
+  assert.equal(applied?.error, null, "the upload applies without refusal");
+
+  const landed = await desktop.driver.query<{
+    status: string;
+    converted_id: number | null;
+  }>("SELECT status, converted_id FROM inbox_items WHERE body = 'buy milk'");
+  assert.equal(landed[0]?.status, "converted");
+  assert.equal(
+    landed[0]?.converted_id,
+    0,
+    "no dangling phone row id is recorded on the desktop",
   );
 });

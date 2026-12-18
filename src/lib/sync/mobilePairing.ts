@@ -851,7 +851,16 @@ export async function readLocalRows(
           continue;
         }
         if (isDerivedField(table, column)) continue;
-        fields[column] = value;
+        // `inbox_items.converted_id` is a local row id and never crosses
+        // the wire (§12.2): a converted capture uploads with the
+        // no-local-target marker 0, exactly what the op path's receiver
+        // records. Sending the phone's row id would leave the desktop
+        // pointing at whatever row happens to hold that id there. An
+        // unconverted capture keeps NULL, as its CHECK constraint demands.
+        fields[column] =
+          table === "inbox_items" && column === "converted_id" && value !== null
+            ? 0
+            : value;
       }
       const stamp = stampByUid.get(uid);
       out.push({

@@ -535,7 +535,18 @@ fn read_table(conn: &Connection, table: &str, device_id: &str) -> Result<Vec<Sna
                 });
             }
             None => {
-                selects.push(format!("t.\"{column}\""));
+                // `inbox_items.converted_id` is a local row id and never
+                // crosses the wire (§12.2): a converted capture travels
+                // with the no-local-target marker 0, exactly what the op
+                // path's receiver records. An unconverted capture keeps
+                // NULL, as its CHECK constraint demands.
+                if table == "inbox_items" && column == "converted_id" {
+                    selects.push(
+                        "CASE WHEN t.\"converted_id\" IS NULL THEN NULL ELSE 0 END".to_string(),
+                    );
+                } else {
+                    selects.push(format!("t.\"{column}\""));
+                }
                 field_names.push(column.clone());
             }
         }

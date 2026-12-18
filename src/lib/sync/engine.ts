@@ -1502,20 +1502,49 @@ export async function applyOps(
         vaultVerifier = vaultLocal.verifier;
       }
       const currentGeneration = vaultGeneration ?? 0;
-      // A generation this device has already left behind is a re-delivered op
-      // from before a rotation: it writes nothing, and none of its metadata.
-      // Applying it would put an item sealed under the old password back into
-      // a vault whose verifier proves the new one (F3).
-      if (metadata.generation < currentGeneration) continue;
       const localExists =
         vaultLocal.generation !== null || vaultLocal.verifier !== null;
+      // Different sealed password: the phone's own vault and the desktop's
+      // are two sets, whatever the generation counters say. The desktop's
+      // replaces the phone's whole — an upsert-alongside would keep phone
+      // items sealed under a dead password (FixWave Session 3). This check
+      // must come BEFORE the stale-generation skip below: a phone that
+      // rotated its own vault to generation 2 beside a desktop still at
+      // generation 1 would otherwise skip every desktop item, advance the
+      // cursor past them, and then let the batch carriage wipe its vault
+      // to empty — the desktop set lost for good.
+      let verifierChanged = localExists && metadata.verifier !== vaultVerifier;
+      if (metadata.generation < currentGeneration) {
+        // A lower generation under a different verifier is one of two
+        // things, and the counters alone cannot tell them apart:
+        //
+        // - this device's OWN vault, rotated standalone past the desktop's
+        //   generation — the desktop's set must still replace it whole, or
+        //   every desktop item is skipped past the cursor and the batch
+        //   carriage then wipes this vault to empty;
+        // - a stale op re-delivered after this device adopted the desktop's
+        //   rotation — applying it would resurrect an item sealed under
+        //   the old password (F3).
+        //
+        // Provenance tells them apart: an adopted desktop set carries sync
+        // stamps (or tombstones) on its rows, a phone's own vault never
+        // does — the same signal the carriage uses for phone-only rows.
+        if (verifierChanged && !vaultAdopted) {
+          const provenance = await driver.query<{ n: number }>(
+            `SELECT
+               (SELECT count(*) FROM sync_row_stamps
+                 WHERE entity_table = 'vault_items')
+             + (SELECT count(*) FROM sync_tombstones
+                 WHERE entity_table = 'vault_items') AS n`,
+          );
+          if ((provenance[0]?.n ?? 0) > 0) verifierChanged = false;
+        }
+        // A generation this device has already left behind is a
+        // re-delivered op from before a rotation: it writes nothing, and
+        // none of its metadata.
+        if (!verifierChanged) continue;
+      }
       const generationChanged = metadata.generation > currentGeneration;
-      // Same generation, different sealed password: the phone's own vault and
-      // the desktop's are two sets. The desktop's replaces the phone's whole —
-      // an upsert-alongside would keep phone items sealed under a dead
-      // password (FixWave Session 3).
-      const verifierChanged =
-        localExists && metadata.verifier !== vaultVerifier;
       if (generationChanged || verifierChanged) {
         // Decision 3: a new generation (or a different desktop vault) REPLACES
         // the local set. The wipe is a statement of this batch, so the

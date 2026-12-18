@@ -567,3 +567,70 @@ test("a paired phone refuses a vault password change; standalone still changes",
     "standalone change-password moves the local generation",
   );
 });
+
+test("a lower-generation desktop vault still replaces a higher-generation phone vault", async () => {
+  const { phone, desktop } = await pair();
+  // The phone set up its own vault standalone and rotated it: generation 2,
+  // sealed under its own password. The desktop only ever set up generation
+  // 1, with items. The generation counter must not make the phone skip the
+  // desktop's items — the verifier proves these are two different sets, and
+  // the desktop's replaces the phone's whole (§12.3).
+  const phoneVault = createVaultRepo(phone.driver, "mobile");
+  await phoneVault.setupVault("phone-pass");
+  await phoneVault.addItem("local", "phone secret", "phone-pass");
+  await phone.driver.batch([
+    {
+      sql: "UPDATE settings SET value = ? WHERE key = 'vault_generation'",
+      params: [JSON.stringify(2)],
+    },
+  ]);
+  assert.equal(await generationOf(phone), JSON.stringify(2));
+
+  const desktopVault = createVaultRepo(desktop.driver);
+  await desktopVault.setupVault("desk-pass");
+  await desktopVault.addItem("email", "s3cret", "desk-pass");
+  await desktopVault.addItem("bank", "0000", "desk-pass");
+
+  const wire = ferry(phone, desktop);
+  const outcome = await runSync(phone.driver, wire.phone, input, {
+    sleep: async () => undefined,
+  });
+  assert.equal(outcome.confirmed, true);
+
+  const adopted = createVaultRepo(phone.driver, "mobile");
+  const items = await adopted.listItems();
+  assert.deepEqual(
+    items.map((item) => item.title),
+    ["email", "bank"],
+    "the desktop's items landed instead of being skipped past the cursor",
+  );
+  const [email, bank] = items;
+  assert.ok(email && bank);
+  assert.equal(
+    (await adopted.getItem(email.id, "desk-pass"))?.plaintext,
+    "s3cret",
+  );
+  assert.equal(
+    (await adopted.getItem(bank.id, "desk-pass"))?.plaintext,
+    "0000",
+  );
+  await assert.rejects(() => adopted.unlock("phone-pass"));
+  assert.equal(
+    await generationOf(phone),
+    JSON.stringify(1),
+    "the phone now holds the desktop's generation, not an empty vault",
+  );
+
+  // And it stays: a second sync re-delivers nothing and loses nothing.
+  wire.newWindow();
+  const second = await runSync(phone.driver, wire.phone, input, {
+    sleep: async () => undefined,
+  });
+  assert.equal(second.confirmed, true);
+  assert.deepEqual(
+    (await createVaultRepo(phone.driver, "mobile").listItems()).map(
+      (item) => item.title,
+    ),
+    ["email", "bank"],
+  );
+});
