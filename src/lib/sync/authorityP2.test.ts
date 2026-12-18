@@ -678,6 +678,63 @@ test("aggregate guard: concurrent job payments and loan repayments both survive 
   );
 });
 
+test("a losing total_cents op cannot mark an underpaid job paid", async () => {
+  const { desktop, phone } = await openPair();
+  const business = createBusinessRepo(desktop.driver);
+  const jobId = await business.createJob({
+    title: "Stale total job",
+    totalCents: 10_000,
+    jobDate: "2026-12-01",
+  });
+  const budget = createBudgetRepo(desktop.driver);
+  const walletId = await budget.createWallet("Stale Total Cash");
+  await business.recordJobPayment({
+    jobId,
+    amountCents: 6_000,
+    walletId,
+    date: "2026-12-02",
+  });
+  const job = await one<{ uid: string }>(
+    desktop,
+    "SELECT uid FROM jobs WHERE id = ?",
+    [jobId],
+  );
+  assert.ok(job?.uid);
+
+  const phoneId = await deviceOf(phone);
+  const stale = syntheticOp(
+    phoneId,
+    960,
+    "jobs",
+    job.uid,
+    "update",
+    { total_cents: 5_000 },
+    0,
+  );
+  await desktop.driver.batch(
+    await applyOps(desktop.driver, {
+      peerId: phoneId,
+      origin: "mobile",
+      ops: [stale],
+    }),
+  );
+
+  const after = await one<{
+    total_cents: number;
+    paid_cents: number;
+    status: string;
+  }>(desktop, "SELECT total_cents, paid_cents, status FROM jobs WHERE id = ?", [
+    jobId,
+  ]);
+  assert.equal(after?.total_cents, 10_000, "the stale total loses");
+  assert.equal(after?.paid_cents, 6_000);
+  assert.equal(
+    after?.status,
+    "open",
+    "6,000 of the held 10,000 is still open, not paid against the stale 5,000",
+  );
+});
+
 test("a phone edit of a split expense is refused in plain words and writes no op", async () => {
   const { desktop, phone } = await openPair();
   const desktopBudget = createBudgetRepo(desktop.driver);

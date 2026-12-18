@@ -906,16 +906,11 @@ function mergeOp(
     aggregateField === undefined
       ? undefined
       : Number(held.row[aggregateField] ?? 0);
-  const incomingAggregate =
-    aggregateField !== undefined && typeof fields[aggregateField] === "number"
-      ? (fields[aggregateField] as number)
-      : undefined;
-  const effectiveAggregate =
-    heldAggregate === undefined
-      ? undefined
-      : incomingAggregate !== undefined
-        ? Math.max(heldAggregate, incomingAggregate)
-        : heldAggregate;
+  // What the row will actually hold after this merge. A field that loses the
+  // stamp comparison keeps this device's value, so the status below must read
+  // these tracked winners, never the raw incoming payload.
+  let winningAggregate = heldAggregate ?? 0;
+  let winningTotal = table === "jobs" ? Number(held.row.total_cents ?? 0) : 0;
   const touchesJobAggregate =
     table === "jobs" &&
     (fields.paid_cents !== undefined ||
@@ -927,13 +922,13 @@ function mergeOp(
     const incoming = fieldStamps[field] ?? stamp;
     const local = held.fieldStamps[field] ?? held.stamp;
     if (aggregateField !== undefined && field === aggregateField) {
+      if (typeof value !== "number") continue;
       const current = heldAggregate ?? 0;
-      const next = typeof value === "number" ? value : current;
       // Never move a money counter backwards.
-      if (next < current) continue;
+      if (value < current) continue;
       // A higher fact survives even when its stamp loses; an equal value is
       // an ordinary LWW field.
-      if (next === current && !outranks(incoming, local)) continue;
+      if (value === current && !outranks(incoming, local)) continue;
     } else if (table === "jobs" && field === "status") {
       // `status` is derived after the fields above, never trusted from a
       // payload that disagrees with the resulting paid total.
@@ -964,15 +959,23 @@ function mergeOp(
     mergedFields[field] = incoming;
     moved.push(incoming);
     won[destination.column] = value ?? null;
+    if (
+      aggregateField !== undefined &&
+      field === aggregateField &&
+      typeof value === "number"
+    ) {
+      winningAggregate = value;
+    } else if (
+      table === "jobs" &&
+      field === "total_cents" &&
+      typeof value === "number"
+    ) {
+      winningTotal = value;
+    }
   }
 
   if (touchesJobAggregate) {
-    const effectiveTotal =
-      typeof fields.total_cents === "number"
-        ? fields.total_cents
-        : Number(held.row.total_cents ?? 0);
-    const derived =
-      (effectiveAggregate ?? 0) >= effectiveTotal ? "paid" : "open";
+    const derived = winningAggregate >= winningTotal ? "paid" : "open";
     if (derived !== held.row.status) {
       const destination = destinationOf(table, "status", op);
       const statusStamp = fieldStamps.status ?? stamp;
