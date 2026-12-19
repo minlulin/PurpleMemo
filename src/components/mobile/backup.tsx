@@ -256,7 +256,7 @@ export function MobileBackupCard() {
   return (
     <>
       <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("settings.backupTitle")}</p>
+        <h2 className="mobile-section-title">{t("settings.backupTitle")}</h2>
         <HelpTip text={t("mobile.settings.backupHint")} />
       </div>
       <div className="mobile-card">

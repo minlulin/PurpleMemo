@@ -19,6 +19,8 @@ import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
+
 type VaultPhase = "loading" | "error" | "unset" | "locked" | "open";
 
 /** Seconds the sensitive clipboard holds the value (the bridge reports it). */
@@ -355,7 +357,7 @@ export function VaultScreen() {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-help-row">
         <HelpTip
           text={t(
@@ -635,7 +637,7 @@ export function VaultScreen() {
           }}
         />
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }
 

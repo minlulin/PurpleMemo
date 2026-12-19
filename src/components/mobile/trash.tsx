@@ -25,6 +25,8 @@ import {
   useLoad,
 } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
+
 const TYPE_LABELS: Record<TrashListItem["entity_type"], MessageKey> = {
   note: "trash.type.note",
   task: "trash.type.task",
@@ -70,7 +72,7 @@ export function TrashScreen() {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-help-row">
         <HelpTip
           text={t("trash.subtitle", {
@@ -144,6 +146,6 @@ export function TrashScreen() {
           {t("common.showMore")}
         </button>
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }

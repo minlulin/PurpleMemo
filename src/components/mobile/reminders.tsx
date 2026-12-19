@@ -220,7 +220,9 @@ export function RemindersPanel() {
   return (
     <>
       <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("mobile.reminders.heading")}</p>
+        <h2 className="mobile-section-title">
+          {t("mobile.reminders.heading")}
+        </h2>
         <HelpTip text={t("mobile.reminders.subtitle")} />
       </div>
       <LoadingMessage loading={loading && data === null} />

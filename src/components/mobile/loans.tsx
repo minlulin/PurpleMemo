@@ -20,6 +20,7 @@ import {
   useLoad,
 } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
 /**
  * The Loans screen: lent and borrowed loans with counterparty, amount,
  * direction and note. Open loans can take a repayment through the shared
@@ -103,7 +104,7 @@ export function LoansScreen({
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-actions">
         <button type="button" className="btn btn-primary" onClick={onCompose}>
           {t("mobile.loan.new")}
@@ -246,7 +247,7 @@ export function LoansScreen({
           }}
         />
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }
 
@@ -430,7 +431,7 @@ export function LoanCompose({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <form
         className="mobile-form"
         onSubmit={(event) => {
@@ -510,6 +511,6 @@ export function LoanCompose({ onDone }: { onDone: () => void }) {
           </button>
         </div>
       </form>
-    </section>
+    </MobileScreen>
   );
 }

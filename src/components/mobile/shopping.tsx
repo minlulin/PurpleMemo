@@ -14,6 +14,8 @@ import {
   useLoad,
 } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
+
 /** Last viewed list, kept across tab returns and into the compose form. */
 let lastShoppingListId: number | null = null;
 
@@ -155,7 +157,7 @@ export function ShoppingScreen({
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-actions">
         <button
           type="button"
@@ -322,7 +324,7 @@ export function ShoppingScreen({
           {t("mobile.shoppingCreateList")}
         </button>
       </form>
-    </section>
+    </MobileScreen>
   );
 }
 
@@ -363,7 +365,7 @@ export function ShoppingItemCompose({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <form
         className="mobile-form"
         onSubmit={(event) => {
@@ -425,6 +427,6 @@ export function ShoppingItemCompose({ onDone }: { onDone: () => void }) {
           </button>
         </div>
       </form>
-    </section>
+    </MobileScreen>
   );
 }

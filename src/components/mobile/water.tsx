@@ -23,6 +23,8 @@ import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
+
 /**
  * A numeric input's text as a number within `max`, or null when it is empty,
  * nonsense, or above the ceiling the stored setting accepts.
@@ -93,7 +95,7 @@ export function WaterSetupScreen() {
   const goal = settings === null ? null : dailyGoalMl(settings);
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-help-row">
         <HelpTip
           text={`${t("settings.waterHint")}\n\n${t("settings.waterOverrideHint")}\n\n${t("settings.waterRemindersHint")}`}
@@ -307,6 +309,6 @@ export function WaterSetupScreen() {
           </p>
         ) : null}
       </div>
-    </section>
+    </MobileScreen>
   );
 }

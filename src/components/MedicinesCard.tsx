@@ -224,7 +224,7 @@ export function MedicinesCard({
   };
 
   const sectionClass = compact ? "mobile-quick" : "settings-section";
-  const headingClass = compact ? "mobile-section-kicker" : "settings-heading";
+  const headingClass = compact ? "mobile-section-title" : "settings-heading";
   const listClass = compact ? "mobile-list" : "budget-list";
   const rowClass = compact ? "mobile-row" : "budget-row";
 

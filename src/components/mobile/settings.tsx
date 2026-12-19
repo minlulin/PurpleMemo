@@ -60,6 +60,8 @@ import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { MobileBackupCard } from "./backup.tsx";
 
+import { MobileScreen } from "./ui.tsx";
+
 type ExactState = "exact" | "inexact" | "unknown";
 
 /**
@@ -442,10 +444,10 @@ export function SettingsScreen({
           : t("mobile.settings.pinUnreadable");
 
   return (
-    <section className="mobile-page">
-      <p className="mobile-section-kicker">
+    <MobileScreen>
+      <h2 className="mobile-section-title">
         {t("mobile.settings.appearanceHeading")}
-      </p>
+      </h2>
       <div className="mobile-card">
         <fieldset className="theme-segmented">
           <legend className="visually-hidden">
@@ -468,7 +470,7 @@ export function SettingsScreen({
         </fieldset>
       </div>
 
-      <p className="mobile-section-kicker">{t("settings.language")}</p>
+      <h2 className="mobile-section-title">{t("settings.language")}</h2>
       <div className="mobile-card">
         <select
           className="input"
@@ -490,7 +492,7 @@ export function SettingsScreen({
       </div>
 
       <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("settings.section.water")}</p>
+        <h2 className="mobile-section-title">{t("settings.section.water")}</h2>
         <HelpTip text={t("mobile.settings.waterBody")} />
       </div>
       <div className="mobile-card">
@@ -499,14 +501,14 @@ export function SettingsScreen({
         </button>
       </div>
 
-      <p className="mobile-section-kicker">
+      <h2 className="mobile-section-title">
         {t("mobile.settings.pairHeading")}
-      </p>
+      </h2>
       <MobilePairingCard />
 
-      <p className="mobile-section-kicker">
+      <h2 className="mobile-section-title">
         {t("mobile.settings.permissionsHeading")}
-      </p>
+      </h2>
       <div className="mobile-card">
         <p className="mobile-fact-term">{t("mobile.settings.notifications")}</p>
         <p className="mobile-row-text">
@@ -549,9 +551,9 @@ export function SettingsScreen({
       </div>
 
       <div className="mobile-section-head">
-        <p className="mobile-section-kicker">
+        <h2 className="mobile-section-title">
           {t("mobile.settings.securityHeading")}
-        </p>
+        </h2>
         <HelpTip
           text={`${t("mobile.settings.encryption")} ${t("mobile.settings.keyLoss")}`}
         />
@@ -665,7 +667,7 @@ export function SettingsScreen({
       <MobileBackupCard />
 
       <details>
-        <summary className="mobile-section-kicker">
+        <summary className="mobile-section-title">
           {t("mobile.settings.diagnosticsHeading")}
         </summary>
         {diagnosticsFailed ? (
@@ -693,7 +695,7 @@ export function SettingsScreen({
           the disclosure (consequences + the app PIN when one is set), and the
           engine stays unreachable until the SECOND dialog's own button — which
           `src/reset-gate.test.ts` pins from the source. */}
-      <p className="mobile-section-kicker">{t("mobile.reset.title")}</p>
+      <h2 className="mobile-section-title">{t("mobile.reset.title")}</h2>
       <div className="mobile-card">
         <p className="mobile-row-text">{t("mobile.reset.lead")}</p>
         {/* Disabled until the PIN question has actually been ANSWERED:
@@ -848,7 +850,7 @@ export function SettingsScreen({
           </div>
         </Dialog>
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }
 

@@ -40,6 +40,7 @@ import {
   useLoad,
 } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
 /**
  * The Budget tab: actual in hand money, the month report, day browsing with
  * entry edit/delete, transfers between wallets, and every wallet with its
@@ -243,7 +244,7 @@ export function BudgetScreen({
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-actions">
         <button
           type="button"
@@ -294,7 +295,7 @@ export function BudgetScreen({
       ) : null}
       {data !== null ? (
         <div className="mobile-quick">
-          <p className="mobile-section-kicker">{t("budget.month.title")}</p>
+          <h2 className="mobile-section-title">{t("budget.month.title")}</h2>
           <div className="mobile-actions mobile-nav-row">
             <button
               type="button"
@@ -374,7 +375,7 @@ export function BudgetScreen({
       ) : null}
       {data !== null ? (
         <div className="mobile-quick">
-          <p className="mobile-section-kicker">{t("budget.entries.title")}</p>
+          <h2 className="mobile-section-title">{t("budget.entries.title")}</h2>
           <div className="mobile-actions">
             <button
               type="button"
@@ -488,9 +489,9 @@ export function BudgetScreen({
       ) : null}
       {plans.length > 0 ? (
         <div className="mobile-quick">
-          <p className="mobile-section-kicker">
+          <h2 className="mobile-section-title">
             {t("mobile.budget.plansHeading")}
-          </p>
+          </h2>
           <ul
             className="mobile-list"
             aria-label={t("mobile.budget.plansHeading")}
@@ -520,9 +521,9 @@ export function BudgetScreen({
         </div>
       ) : null}
       {wallets.length > 0 ? (
-        <p className="mobile-section-kicker">
+        <h2 className="mobile-section-title">
           {t("mobile.budget.walletsAria")}
-        </p>
+        </h2>
       ) : null}
       <ul className="mobile-list" aria-label={t("mobile.budget.walletsAria")}>
         {wallets.map((wallet) => {
@@ -557,9 +558,9 @@ export function BudgetScreen({
       </ul>
       {selected !== null ? (
         <div className="mobile-quick">
-          <p className="mobile-section-kicker">
+          <h2 className="mobile-section-title">
             {t("mobile.budget.entriesHeading")}
-          </p>
+          </h2>
           {entries.length === 0 ? (
             <p className="muted">{t("mobile.budget.noEntries")}</p>
           ) : (
@@ -619,7 +620,7 @@ export function BudgetScreen({
           onSaved={() => setEditingEntry(null)}
         />
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }
 
@@ -861,14 +862,14 @@ function TransferSection({
   if (wallets.length < 2) {
     return (
       <div className="mobile-quick">
-        <p className="mobile-section-kicker">{t("budget.transfersHeading")}</p>
+        <h2 className="mobile-section-title">{t("budget.transfersHeading")}</h2>
         <p className="muted">{t("mobile.budget.noWallets")}</p>
       </div>
     );
   }
   return (
     <div className="mobile-quick">
-      <p className="mobile-section-kicker">{t("budget.transfersHeading")}</p>
+      <h2 className="mobile-section-title">{t("budget.transfersHeading")}</h2>
       {error !== null ? (
         <p className="mobile-error" role="alert">
           {error}
@@ -1127,7 +1128,7 @@ export function EntryCompose({
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       {data !== null && wallets.length === 0 ? (
@@ -1267,6 +1268,6 @@ export function EntryCompose({
           onChanged={reload}
         />
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }

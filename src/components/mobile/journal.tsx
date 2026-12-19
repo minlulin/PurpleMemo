@@ -20,6 +20,7 @@ import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadingMessage, LoadMessage } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
 export function JournalScreen() {
   const t = useT();
   const locale = useLocale();
@@ -157,7 +158,7 @@ export function JournalScreen() {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-actions">
         <button
           type="button"
@@ -174,7 +175,7 @@ export function JournalScreen() {
       <LoadMessage failed={failed} onRetry={() => setReloadKey((k) => k + 1)} />
       <div className="mobile-quick">
         <div className="mobile-section-head">
-          <p className="mobile-section-kicker">{t("journal.calendar")}</p>
+          <h2 className="mobile-section-title">{t("journal.calendar")}</h2>
         </div>
         <div className="mobile-actions mobile-nav-row">
           <button
@@ -352,6 +353,6 @@ export function JournalScreen() {
           ) : null}
         </div>
       </div>
-    </section>
+    </MobileScreen>
   );
 }

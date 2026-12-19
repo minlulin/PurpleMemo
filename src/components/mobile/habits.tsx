@@ -31,6 +31,7 @@ import {
   useLoad,
 } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
 /** The progress row `habitProgressList` returns, as the row reads it. */
 export interface HabitProgressRow {
   habit: HabitRow;
@@ -459,7 +460,7 @@ export function HabitsScreen() {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-actions">
         <button
           type="button"
@@ -480,7 +481,7 @@ export function HabitsScreen() {
       </div>
       {showMonth ? (
         <div className="mobile-quick">
-          <p className="mobile-section-kicker">{t("habits.monthHistory")}</p>
+          <h2 className="mobile-section-title">{t("habits.monthHistory")}</h2>
           <div className="mobile-actions mobile-nav-row">
             <button
               type="button"
@@ -775,6 +776,6 @@ export function HabitsScreen() {
           }}
         />
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }

@@ -30,6 +30,7 @@ import { IconCalendar, IconChevronLeft, IconChevronRight } from "../icons.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadMessage } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
 export function CalendarScreen() {
   const t = useT();
   const locale = useLocale();
@@ -83,7 +84,7 @@ export function CalendarScreen() {
     day.holidays.length === 0;
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-help-row">
         <HelpTip text={t("calendar.hint")} />
       </div>
@@ -285,9 +286,9 @@ export function CalendarScreen() {
           <>
             {day.holidays.length > 0 ? (
               <>
-                <p className="mobile-section-kicker">
+                <h2 className="mobile-section-title">
                   {t("calendar.holidaysHeading")}
-                </p>
+                </h2>
                 <ul className="mobile-list">
                   {day.holidays.map((entry) => (
                     <li
@@ -311,9 +312,9 @@ export function CalendarScreen() {
             ) : null}
             {dayTasks.length > 0 ? (
               <>
-                <p className="mobile-section-kicker">
+                <h2 className="mobile-section-title">
                   {t("calendar.dayTasks")}
-                </p>
+                </h2>
                 <ul className="mobile-list">
                   {dayTasks.map((task) => (
                     <li key={`task-${task.id}`} className="mobile-row">
@@ -337,9 +338,9 @@ export function CalendarScreen() {
             </p>
             {dayHabits.length > 0 ? (
               <>
-                <p className="mobile-section-kicker">
+                <h2 className="mobile-section-title">
                   {t("calendar.dayHabits")}
-                </p>
+                </h2>
                 <ul className="mobile-list">
                   {dayHabits.map((name) => (
                     <li key={name} className="mobile-row">
@@ -392,6 +393,6 @@ export function CalendarScreen() {
           </>
         )}
       </div>
-    </section>
+    </MobileScreen>
   );
 }

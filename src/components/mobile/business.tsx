@@ -23,6 +23,7 @@ import {
   useLoad,
 } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
 /**
  * The Business screen: what customers still owe (open jobs with their
  * remaining balance), record payment over the shared serialized write, edit
@@ -134,7 +135,7 @@ export function BusinessScreen({
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-actions">
         <button
           type="button"
@@ -303,7 +304,7 @@ export function BusinessScreen({
         ))}
       </ul>
       <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("business.shops.aria")}</p>
+        <h2 className="mobile-section-title">{t("business.shops.aria")}</h2>
       </div>
       <ul className="mobile-list" aria-label={t("business.shops.aria")}>
         {shops.map((shop) => (
@@ -370,7 +371,7 @@ export function BusinessScreen({
           }}
         />
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }
 
@@ -717,7 +718,7 @@ export function JobCompose({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       <form
@@ -792,7 +793,7 @@ export function JobCompose({ onDone }: { onDone: () => void }) {
           </button>
         </div>
       </form>
-    </section>
+    </MobileScreen>
   );
 }
 
@@ -828,7 +829,7 @@ export function ShopCompose({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <form
         className="mobile-form"
         onSubmit={(event) => {
@@ -867,6 +868,6 @@ export function ShopCompose({ onDone }: { onDone: () => void }) {
           </button>
         </div>
       </form>
-    </section>
+    </MobileScreen>
   );
 }

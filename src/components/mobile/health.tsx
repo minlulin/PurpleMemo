@@ -33,6 +33,8 @@ import {
   useLoad,
 } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
+
 /** Weeks on the phone: fewer squares fit, and a month reads at a glance. */
 const MOBILE_HEATMAP_WEEKS = 6;
 
@@ -143,7 +145,7 @@ export function HealthScreen() {
     ) / 10;
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       <SaveMessage failed={writeFailed} />
@@ -177,7 +179,7 @@ export function HealthScreen() {
 
       <div className="mobile-quick">
         <div className="mobile-section-head">
-          <p className="mobile-section-kicker">{t("health.heatmapHeading")}</p>
+          <h2 className="mobile-section-title">{t("health.heatmapHeading")}</h2>
           <HelpTip text={t("health.heatmapHint")} />
         </div>
         <HealthHeatmap rows={rows} weeks={MOBILE_HEATMAP_WEEKS} />
@@ -186,7 +188,9 @@ export function HealthScreen() {
       {trendMoods.length > 0 || trendSleeps.length > 0 ? (
         <div className="mobile-quick">
           <div className="mobile-section-head">
-            <p className="mobile-section-kicker">{t("health.trendsHeading")}</p>
+            <h2 className="mobile-section-title">
+              {t("health.trendsHeading")}
+            </h2>
             <HelpTip text={t("health.trendsHint")} />
           </div>
           {trendMoods.length > 0 ? (
@@ -216,7 +220,7 @@ export function HealthScreen() {
 
       <div className="mobile-quick">
         <div className="mobile-section-head">
-          <p className="mobile-section-kicker">{t("health.logHeading")}</p>
+          <h2 className="mobile-section-title">{t("health.logHeading")}</h2>
         </div>
 
         <label className="mobile-quick-label" htmlFor="mobile-health-kind">
@@ -308,6 +312,6 @@ export function HealthScreen() {
           ))}
         </ul>
       </div>
-    </section>
+    </MobileScreen>
   );
 }

@@ -22,6 +22,8 @@ import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadingMessage, LoadMessage, useLoad } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
+
 type MemoryView = "upcoming" | "onthisday" | "month" | "all";
 
 const VIEWS: { key: MemoryView; labelKey: MessageKey }[] = [
@@ -62,7 +64,7 @@ export function MemoriesScreen() {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <div className="mobile-actions">
         <button
           type="button"
@@ -176,7 +178,7 @@ export function MemoriesScreen() {
           }}
         />
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }
 

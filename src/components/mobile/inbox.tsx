@@ -18,6 +18,8 @@ import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { LoadingMessage, LoadMessage, useLoad } from "./common.tsx";
 
+import { MobileScreen } from "./ui.tsx";
+
 const TARGET_LABELS: Record<InboxTarget, MessageKey> = {
   note: "inbox.target.note",
   task: "inbox.target.task",
@@ -171,7 +173,7 @@ export function InboxScreen() {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       {error !== null ? (
@@ -228,7 +230,7 @@ export function InboxScreen() {
       </ul>
       <div className="mobile-quick">
         <div className="mobile-section-head">
-          <p className="mobile-section-kicker">{t("inbox.earlier")}</p>
+          <h2 className="mobile-section-title">{t("inbox.earlier")}</h2>
         </div>
         <button
           type="button"
@@ -435,6 +437,6 @@ export function InboxScreen() {
           </form>
         </Dialog>
       ) : null}
-    </section>
+    </MobileScreen>
   );
 }

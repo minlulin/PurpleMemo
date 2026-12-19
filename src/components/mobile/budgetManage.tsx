@@ -235,7 +235,7 @@ export function BudgetManageDialog({
         </p>
       ) : null}
 
-      <p className="mobile-section-kicker">{t("budget.walletsHeading")}</p>
+      <h2 className="mobile-section-title">{t("budget.walletsHeading")}</h2>
       {data !== null && wallets.length === 0 ? (
         <p className="muted">{t("budget.noWallets")}</p>
       ) : null}
@@ -318,7 +318,7 @@ export function BudgetManageDialog({
         </div>
       </form>
 
-      <p className="mobile-section-kicker">{t("budget.expenseCategories")}</p>
+      <h2 className="mobile-section-title">{t("budget.expenseCategories")}</h2>
       {data !== null && expenseCategories.length === 0 ? (
         <p className="muted">{t("budget.noExpenseCategories")}</p>
       ) : null}
@@ -365,7 +365,7 @@ export function BudgetManageDialog({
         </div>
       </form>
 
-      <p className="mobile-section-kicker">{t("budget.incomeCategories")}</p>
+      <h2 className="mobile-section-title">{t("budget.incomeCategories")}</h2>
       {data !== null && incomeCategories.length === 0 ? (
         <p className="muted">{t("budget.noIncomeCategories")}</p>
       ) : null}
