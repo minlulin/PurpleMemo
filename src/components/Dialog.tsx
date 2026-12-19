@@ -24,6 +24,12 @@ interface DialogProps {
    * that close means "finished", not "abandoned".
    */
   locked?: boolean;
+  /**
+   * Phone shape (Phase 2): the card rises from the bottom edge as a sheet
+   * instead of sitting centered. Phone callers pass it; desktop dialogs keep
+   * the centered card.
+   */
+  sheet?: boolean;
 }
 
 const FOCUSABLE =
@@ -44,6 +50,7 @@ export function Dialog({
   children,
   className,
   locked = false,
+  sheet = false,
 }: DialogProps) {
   const t = useT();
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -146,7 +153,7 @@ export function Dialog({
   // sits UNDER the sidebar (z-index 10) no matter its own z-index, so at
   // small window sizes the dialog slid behind the rail and was cut off.
   return createPortal(
-    <div className="modal-backdrop">
+    <div className={sheet ? "modal-backdrop modal-sheet" : "modal-backdrop"}>
       {/* A real button, so "click outside to close" is keyboard reachable. */}
       <button
         type="button"

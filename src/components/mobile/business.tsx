@@ -433,6 +433,7 @@ function JobEditDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-job-edit-title"
       onClose={onClose}
       locked={saving}
@@ -591,6 +592,7 @@ function ShopEditDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-shop-edit-title"
       onClose={onClose}
       locked={saving}

@@ -293,6 +293,7 @@ function LoanEditDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-loan-edit-title"
       onClose={onClose}
       locked={saving}

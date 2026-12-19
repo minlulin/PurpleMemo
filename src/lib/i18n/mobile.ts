@@ -45,6 +45,9 @@ export const enMobile = {
     "The phone searches notes, tasks, jobs, loans and shopping items. To narrow it, add tag:home, before:2026-12-31, after:tomorrow, has:photo, is:overdue, or type:task.",
   "mobile.searchNoResults": "Nothing found.",
   "mobile.searchResultsAria": "Search results",
+  "mobile.search.filters": "Filters",
+  "mobile.search.filtersOn": "Filters ({count})",
+  "mobile.notes.all": "All",
 
   "mobile.dashboard.recordedBalance": "Recorded balance",
   "mobile.dashboard.walletsAria": "Wallet balances",

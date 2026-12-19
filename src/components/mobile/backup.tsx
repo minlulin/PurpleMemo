@@ -358,6 +358,7 @@ export function MobileBackupCard() {
 
       {lockedFile !== null ? (
         <Dialog
+          sheet
           labelledBy="mobile-backup-password-title"
           onClose={closePasswordDialog}
           locked={importBusy}
@@ -404,6 +405,7 @@ export function MobileBackupCard() {
 
       {pending !== null ? (
         <Dialog
+          sheet
           labelledBy="mobile-backup-confirm-title"
           onClose={closeConfirmDialog}
           locked={importBusy}

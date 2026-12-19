@@ -226,7 +226,12 @@ function MemoryDialog({
   };
 
   return (
-    <Dialog labelledBy="mobile-memory-title" onClose={onClose} locked={saving}>
+    <Dialog
+      sheet
+      labelledBy="mobile-memory-title"
+      onClose={onClose}
+      locked={saving}
+    >
       <h2 className="editor-title" id="mobile-memory-title">
         {memory === null ? t("memories.newTitle") : t("memories.editTitle")}
       </h2>

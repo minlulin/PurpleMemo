@@ -276,6 +276,7 @@ function HabitCreateDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-habit-create-title"
       onClose={onClose}
       locked={saving}

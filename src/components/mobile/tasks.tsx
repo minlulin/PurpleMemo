@@ -13,13 +13,9 @@ import { EmptyState } from "../EmptyState.tsx";
 import { QuickAddChips, useQuickAdd } from "../QuickAddChips.tsx";
 import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import {
-  LoadingMessage,
-  LoadMessage,
-  SaveMessage,
-  useLoad,
-} from "./common.tsx";
+import { LoadMessage, SaveMessage, useLoad } from "./common.tsx";
 import { RemindersPanel } from "./reminders.tsx";
+import { MobileScreen, MobileSection, MobileSkeletonList } from "./ui.tsx";
 
 type Repeat = TaskRow["repeat"];
 
@@ -33,10 +29,8 @@ const REPEAT_LABEL_KEYS: Record<Repeat, MessageKey> = {
 const REPEATS: readonly Repeat[] = ["none", "daily", "weekly", "monthly"];
 
 export function TasksScreen({
-  onCompose,
   focusId = null,
 }: {
-  onCompose: () => void;
   /** A task opened from search: open its edit surface once it has loaded. */
   focusId?: number | null;
 }) {
@@ -80,15 +74,17 @@ export function TasksScreen({
     }
   };
 
-  const remove = async (id: number) => {
-    if (busyId !== null) return;
+  const remove = async (id: number): Promise<boolean> => {
+    if (busyId !== null) return false;
     setBusyId(id);
     setActionError(null);
     try {
       await tasksRepo.deleteTask(id);
       reload();
+      return true;
     } catch {
       setActionError("mobile.tasks.deleteFailed");
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -109,13 +105,8 @@ export function TasksScreen({
   }, [focusId, data]);
 
   return (
-    <section className="mobile-page">
-      <div className="mobile-actions">
-        <button type="button" className="btn btn-primary" onClick={onCompose}>
-          {t("tasks.newTask")}
-        </button>
-      </div>
-      <LoadingMessage loading={loading && data === null} />
+    <MobileScreen>
+      {loading && data === null ? <MobileSkeletonList rows={5} /> : null}
       <LoadMessage failed={failed} onRetry={reload} />
       {actionError !== null ? (
         <p className="mobile-error" role="alert">
@@ -128,7 +119,7 @@ export function TasksScreen({
       <ul className="mobile-list" aria-label={t("tasks.openAria")}>
         {open.map((task) => (
           <li key={task.id}>
-            <label className="mobile-row">
+            <div className="mobile-row">
               <input
                 type="checkbox"
                 checked={false}
@@ -136,55 +127,42 @@ export function TasksScreen({
                 aria-label={t("mobile.markDoneOf", { title: task.title })}
                 onChange={() => void complete(task)}
               />
-              <span className="mobile-row-text">
-                {task.title}
-                {task.due_date !== null ? (
-                  <span className="mobile-row-meta">
-                    {task.due_date < todayLocal()
-                      ? t("tasks.overdue")
-                      : t("tasks.due", {
-                          date: formatDate(locale, task.due_date),
-                        })}
-                  </span>
-                ) : null}
-                {task.repeat !== "none" ? (
-                  <span className="mobile-row-meta">
-                    {t(REPEAT_LABEL_KEYS[task.repeat])}
-                  </span>
-                ) : null}
-                {task.note !== "" ? (
-                  <span className="mobile-row-meta">{task.note}</span>
-                ) : null}
-              </span>
-            </label>
-            <div className="row-actions">
               <button
                 type="button"
-                className="btn btn-ghost"
-                disabled={busyId !== null}
+                className="mobile-row-main"
                 onClick={() => setEditing(task)}
               >
-                {t("common.edit")}
+                <span className="mobile-row-text">
+                  {task.title}
+                  {task.due_date !== null ? (
+                    <span className="mobile-row-meta">
+                      {task.due_date < todayLocal()
+                        ? t("tasks.overdue")
+                        : t("tasks.due", {
+                            date: formatDate(locale, task.due_date),
+                          })}
+                    </span>
+                  ) : null}
+                  {task.repeat !== "none" ? (
+                    <span className="mobile-row-meta">
+                      {t(REPEAT_LABEL_KEYS[task.repeat])}
+                    </span>
+                  ) : null}
+                  {task.note !== "" ? (
+                    <span className="mobile-row-meta">{task.note}</span>
+                  ) : null}
+                </span>
               </button>
-              <ConfirmButton
-                className="btn btn-ghost"
-                what={t("tasks.deleteWhat")}
-                disabled={busyId !== null}
-                onConfirm={() => remove(task.id)}
-              >
-                {t("common.moveToTrash")}
-              </ConfirmButton>
             </div>
           </li>
         ))}
       </ul>
       {done.length > 0 ? (
-        <>
-          <p className="mobile-section-kicker">{t("tasks.completed")}</p>
+        <MobileSection title={t("tasks.completed")}>
           <ul className="mobile-list" aria-label={t("tasks.completed")}>
             {done.map((task) => (
               <li key={task.id}>
-                <label className="mobile-row is-done">
+                <div className="mobile-row is-done">
                   <input
                     type="checkbox"
                     checked
@@ -194,22 +172,18 @@ export function TasksScreen({
                     })}
                     onChange={() => void reopen(task)}
                   />
-                  <span className="mobile-row-text">{task.title}</span>
-                </label>
-                <div className="row-actions">
-                  <ConfirmButton
-                    className="btn btn-ghost"
-                    what={t("tasks.deleteWhat")}
-                    disabled={busyId !== null}
-                    onConfirm={() => remove(task.id)}
+                  <button
+                    type="button"
+                    className="mobile-row-main"
+                    onClick={() => setEditing(task)}
                   >
-                    {t("common.moveToTrash")}
-                  </ConfirmButton>
+                    <span className="mobile-row-text">{task.title}</span>
+                  </button>
                 </div>
               </li>
             ))}
           </ul>
-        </>
+        </MobileSection>
       ) : null}
       {editing !== null ? (
         <TaskEditDialog
@@ -219,10 +193,13 @@ export function TasksScreen({
             setEditing(null);
             reload();
           }}
+          onDelete={async () => {
+            if (await remove(editing.id)) setEditing(null);
+          }}
         />
       ) : null}
       <RemindersPanel />
-    </section>
+    </MobileScreen>
   );
 }
 
@@ -231,10 +208,12 @@ function TaskEditDialog({
   task,
   onClose,
   onSaved,
+  onDelete,
 }: {
   task: TaskRow;
   onClose: () => void;
   onSaved: () => void;
+  onDelete: () => Promise<void>;
 }) {
   const t = useT();
   const [title, setTitle] = useState(task.title);
@@ -265,7 +244,12 @@ function TaskEditDialog({
   };
 
   return (
-    <Dialog labelledBy="mobile-task-edit-title" onClose={onClose} locked={busy}>
+    <Dialog
+      sheet
+      labelledBy="mobile-task-edit-title"
+      onClose={onClose}
+      locked={busy}
+    >
       <h2 className="editor-title" id="mobile-task-edit-title">
         {t("mobile.tasks.editTitle")}
       </h2>
@@ -327,6 +311,14 @@ function TaskEditDialog({
           </p>
         ) : null}
         <div className="mobile-actions">
+          <ConfirmButton
+            className="btn btn-ghost"
+            what={t("tasks.deleteWhat")}
+            disabled={busy}
+            onConfirm={onDelete}
+          >
+            {t("common.moveToTrash")}
+          </ConfirmButton>
           <button
             type="button"
             className="btn btn-ghost"
@@ -400,7 +392,7 @@ export function TaskCompose({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <form
         className="mobile-form"
         onSubmit={(event) => {
@@ -440,6 +432,6 @@ export function TaskCompose({ onDone }: { onDone: () => void }) {
           </button>
         </div>
       </form>
-    </section>
+    </MobileScreen>
   );
 }

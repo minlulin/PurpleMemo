@@ -684,6 +684,7 @@ function EntryEditDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-entry-edit-title"
       onClose={onClose}
       locked={saving}

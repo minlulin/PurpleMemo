@@ -223,7 +223,7 @@ export function BudgetManageDialog({
     editing !== null && editing.table === table && editing.id === id;
 
   return (
-    <Dialog labelledBy="mobile-manage-title" onClose={onClose}>
+    <Dialog sheet labelledBy="mobile-manage-title" onClose={onClose}>
       <h2 className="editor-title" id="mobile-manage-title">
         {t("budget.manage.title")}
       </h2>

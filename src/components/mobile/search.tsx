@@ -11,8 +11,10 @@ import {
 import { parseSearchInput } from "../../lib/searchOperators.ts";
 import { HelpTip } from "../HelpTip.tsx";
 import { HighlightedText } from "../HighlightedText.tsx";
+import { IconFilter, IconSearch } from "../icons.tsx";
 import { SavedFiltersBar } from "../SavedFiltersBar.tsx";
 import { useT } from "../useTranslation.ts";
+import { MobileSheet } from "./ui.tsx";
 
 /** The type control the phone may use: its allowlist, or every type it sees. */
 type MobileType =
@@ -61,6 +63,7 @@ export function MobileSearch({
   const [savedFilters, setSavedFilters] = useState<SavedFilter[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const reloadSavedFilters = useCallback(async () => {
     try {
@@ -118,102 +121,131 @@ export function MobileSearch({
   );
   const results = groups.flatMap((group) => group.results);
   const mobileFilters = savedFilters.filter(isMobileFilter);
+  const activeFilters =
+    (type !== "all" ? 1 : 0) +
+    (since !== "" ? 1 : 0) +
+    (until !== "" ? 1 : 0) +
+    (includeInactive ? 1 : 0);
+  const filterLabel =
+    activeFilters > 0
+      ? t("mobile.search.filtersOn", { count: activeFilters })
+      : t("mobile.search.filters");
 
   return (
-    <div className="mobile-quick">
-      <div className="mobile-section-head">
-        <label className="mobile-quick-label" htmlFor="mobile-search">
-          {t("mobile.searchLabel")}
-        </label>
+    <div className="mobile-search">
+      <div className="mobile-search-bar">
+        <IconSearch className="icon" />
+        <input
+          id="mobile-search"
+          className="mobile-search-input"
+          type="search"
+          value={term}
+          aria-label={t("mobile.searchLabel")}
+          placeholder={t("mobile.searchPlaceholder")}
+          onChange={(event) => setTerm(event.currentTarget.value)}
+        />
         <HelpTip text={t("mobile.searchHint")} />
-      </div>
-      <input
-        id="mobile-search"
-        className="input"
-        type="search"
-        value={term}
-        placeholder={t("mobile.searchPlaceholder")}
-        onChange={(event) => setTerm(event.currentTarget.value)}
-      />
-
-      <div className="mobile-form">
-        <label className="mobile-field">
-          <span>{t("search.type")}</span>
-          <select
-            className="input"
-            value={type}
-            onChange={(event) =>
-              setType(event.currentTarget.value as MobileType)
-            }
-          >
-            <option value="all">{t("search.allTypes")}</option>
-            {MOBILE_SEARCH_TYPES.map((value) => (
-              <option key={value} value={value}>
-                {t(TYPE_LABELS[value])}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="mobile-field">
-          <span>{t("search.from")}</span>
-          <input
-            className="input"
-            type="date"
-            value={since}
-            onChange={(event) => setSince(event.currentTarget.value)}
-          />
-        </label>
-        <label className="mobile-field">
-          <span>{t("search.through")}</span>
-          <input
-            className="input"
-            type="date"
-            value={until}
-            onChange={(event) => setUntil(event.currentTarget.value)}
-          />
-        </label>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={includeInactive}
-            onChange={(event) =>
-              setIncludeInactive(event.currentTarget.checked)
-            }
-          />
-          <span>{t("search.includeInactive")}</span>
-        </label>
+        <button
+          type="button"
+          className={
+            activeFilters > 0 ? "mobile-icon-btn is-on" : "mobile-icon-btn"
+          }
+          aria-label={filterLabel}
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen(true)}
+        >
+          <IconFilter className="icon" />
+        </button>
       </div>
 
-      <SavedFiltersBar
-        filters={mobileFilters}
-        canSave={term.trim() !== ""}
-        onApply={(filter) => {
-          setTerm(filter.query);
-          setType(isMobileType(filter.entityType) ? filter.entityType : "all");
-          setSince(filter.since);
-          setUntil(filter.until);
-          setIncludeInactive(filter.includeInactive);
-        }}
-        onSave={async (name) => {
-          await savedFiltersRepo.create({
-            name,
-            query: term,
-            entityType: type,
-            since,
-            until,
-            includeInactive,
-          });
-          await reloadSavedFilters();
-        }}
-        onRename={async (uid, name) => {
-          await savedFiltersRepo.rename(uid, name);
-          await reloadSavedFilters();
-        }}
-        onDelete={async (uid) => {
-          await savedFiltersRepo.remove(uid);
-          await reloadSavedFilters();
-        }}
-      />
+      {filtersOpen ? (
+        <MobileSheet
+          title={t("search.filters")}
+          onClose={() => setFiltersOpen(false)}
+        >
+          <div className="mobile-form">
+            <label className="mobile-field">
+              <span>{t("search.type")}</span>
+              <select
+                className="input"
+                value={type}
+                onChange={(event) =>
+                  setType(event.currentTarget.value as MobileType)
+                }
+              >
+                <option value="all">{t("search.allTypes")}</option>
+                {MOBILE_SEARCH_TYPES.map((value) => (
+                  <option key={value} value={value}>
+                    {t(TYPE_LABELS[value])}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="mobile-field">
+              <span>{t("search.from")}</span>
+              <input
+                className="input"
+                type="date"
+                value={since}
+                onChange={(event) => setSince(event.currentTarget.value)}
+              />
+            </label>
+            <label className="mobile-field">
+              <span>{t("search.through")}</span>
+              <input
+                className="input"
+                type="date"
+                value={until}
+                onChange={(event) => setUntil(event.currentTarget.value)}
+              />
+            </label>
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={includeInactive}
+                onChange={(event) =>
+                  setIncludeInactive(event.currentTarget.checked)
+                }
+              />
+              <span>{t("search.includeInactive")}</span>
+            </label>
+          </div>
+
+          <SavedFiltersBar
+            filters={mobileFilters}
+            canSave={term.trim() !== ""}
+            onApply={(filter) => {
+              setTerm(filter.query);
+              setType(
+                isMobileType(filter.entityType) ? filter.entityType : "all",
+              );
+              setSince(filter.since);
+              setUntil(filter.until);
+              setIncludeInactive(filter.includeInactive);
+              setFiltersOpen(false);
+            }}
+            onSave={async (name) => {
+              await savedFiltersRepo.create({
+                name,
+                query: term,
+                entityType: type,
+                since,
+                until,
+                includeInactive,
+              });
+              await reloadSavedFilters();
+            }}
+            onRename={async (uid, name) => {
+              await savedFiltersRepo.rename(uid, name);
+              await reloadSavedFilters();
+            }}
+            onDelete={async (uid) => {
+              await savedFiltersRepo.remove(uid);
+              await reloadSavedFilters();
+            }}
+          />
+        </MobileSheet>
+      ) : null}
 
       {term.trim() === "" ? null : searching ? (
         <p className="muted" role="status">

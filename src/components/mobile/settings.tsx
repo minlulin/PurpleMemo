@@ -722,6 +722,7 @@ export function SettingsScreen({
 
       {resetStage === "confirm" ? (
         <Dialog
+          sheet
           labelledBy="mobile-reset-title"
           onClose={closeResetDialog}
           locked={checkingPin || resetting}
@@ -803,6 +804,7 @@ export function SettingsScreen({
 
       {resetStage === "erase" ? (
         <Dialog
+          sheet
           labelledBy="mobile-reset-erase-title"
           onClose={closeResetDialog}
           locked={resetting}
@@ -947,6 +949,7 @@ function ChangePinDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-pin-change-title"
       onClose={onClose}
       locked={busy}

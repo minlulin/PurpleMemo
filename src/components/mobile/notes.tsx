@@ -31,12 +31,11 @@ import {
   SaveMessage,
   useLoad,
 } from "./common.tsx";
+import { MobileScreen, MobileSegmented, MobileSkeletonList } from "./ui.tsx";
 
 export function NotesScreen({
-  onCompose,
   onOpenNote,
 }: {
-  onCompose: () => void;
   onOpenNote: (id: number) => void;
 }) {
   const t = useT();
@@ -49,23 +48,17 @@ export function NotesScreen({
   const { data, failed, loading, reload } = useLoad(load);
 
   return (
-    <section className="mobile-page">
-      <div className="mobile-actions">
-        <button type="button" className="btn btn-primary" onClick={onCompose}>
-          {t("notes.newNote")}
-        </button>
-      </div>
-      <div className="mobile-actions">
-        <button
-          type="button"
-          className={showArchived ? "btn is-on" : "btn btn-ghost"}
-          aria-pressed={showArchived}
-          onClick={() => setShowArchived((value) => !value)}
-        >
-          {t("notes.archivedBadge")}
-        </button>
-      </div>
-      <LoadingMessage loading={loading && data === null} />
+    <MobileScreen>
+      <MobileSegmented
+        label={t("notes.notesAria")}
+        value={showArchived ? "archived" : "all"}
+        options={[
+          { value: "all", label: t("mobile.notes.all") },
+          { value: "archived", label: t("notes.archivedBadge") },
+        ]}
+        onChange={(value) => setShowArchived(value === "archived")}
+      />
+      {loading && data === null ? <MobileSkeletonList rows={5} /> : null}
       <LoadMessage failed={failed} onRetry={reload} />
       {data !== null && data.length === 0 ? (
         <EmptyState>{t("notes.noNotes")}</EmptyState>
@@ -108,7 +101,7 @@ export function NotesScreen({
       >
         {t("common.tryAgain")}
       </button>
-    </section>
+    </MobileScreen>
   );
 }
 
@@ -155,7 +148,7 @@ export function NoteCompose({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <form
         className="mobile-form"
         onSubmit={(event) => {
@@ -214,7 +207,7 @@ export function NoteCompose({ onDone }: { onDone: () => void }) {
           </button>
         </div>
       </form>
-    </section>
+    </MobileScreen>
   );
 }
 
@@ -321,7 +314,7 @@ export function NoteReaderScreen({
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       <button
@@ -486,6 +479,6 @@ export function NoteReaderScreen({
           <VoiceNoteCard noteId={noteId} />
         </>
       )}
-    </section>
+    </MobileScreen>
   );
 }

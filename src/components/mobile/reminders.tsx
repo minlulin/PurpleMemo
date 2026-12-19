@@ -355,6 +355,7 @@ function ReminderEditDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-reminder-edit-title"
       onClose={onClose}
       locked={busy}

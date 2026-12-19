@@ -792,6 +792,8 @@
 .mobile-shell .mobile-link-btn:focus-visible,
 .mobile-shell .mobile-chip:focus-visible,
 .mobile-shell .mobile-row:focus-visible,
+.mobile-shell .mobile-row-main:focus-visible,
+.mobile-shell .mobile-segment:focus-visible,
 .mobile-shell .mobile-sheet-item:focus-visible,
 .mobile-shell .mobile-icon-btn:focus-visible {
   outline: var(--focus-outline-width) solid var(--color-accent-ring);
@@ -880,4 +882,172 @@
   font-weight: var(--weight-semibold);
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+/* Segmented control (Phase 2): few choices in one pill, the active one filled. */
+.mobile-segmented {
+  display: flex;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-1);
+  background: var(--color-surface-subtle);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+}
+
+.mobile-segment {
+  flex: 1;
+  min-height: 2.5rem;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.mobile-segment.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+}
+
+/* A flat row whose text opens the item's editor: the checkbox stays its own
+ * target, and the rest of the row is one big button (Phase 3). */
+.mobile-row-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Search bar (Phase 2): one rounded field with the filters behind a button. */
+.mobile-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mobile-search-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  background: var(--color-surface-input);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+}
+
+.mobile-search-bar:focus-within {
+  border-color: var(--color-accent);
+}
+
+.mobile-search-bar > .icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-left: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.mobile-search-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.mobile-search-input:focus-visible {
+  outline: none;
+}
+
+.mobile-search-input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.mobile-search-bar .mobile-icon-btn {
+  flex: none;
+  border-radius: var(--radius-full);
+}
+
+.mobile-search-bar .mobile-icon-btn.is-on {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* Loading skeleton (Phase 2): the list's own shape in neutral bars. */
+.mobile-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mobile-skeleton-row {
+  display: block;
+  height: 3.5rem;
+  border-radius: var(--radius-mobile);
+  background: var(--color-surface-raised);
+  animation: mobile-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mobile-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Bottom-sheet dialogs (Phase 2): phone Dialogs rise from the bottom edge. */
+.modal-backdrop.modal-sheet {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.modal-sheet .modal-content {
+  inline-size: 100%;
+  max-block-size: 88vh;
+  padding: var(--space-5) var(--space-4)
+    calc(var(--space-5) + env(safe-area-inset-bottom));
+  border-bottom: 0;
+  border-radius: var(--radius-mobile-large) var(--radius-mobile-large) 0 0;
+  animation: mobile-sheet-up var(--dur-mobile) var(--ease-emphasized);
+}
+
+@keyframes mobile-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-skeleton-row,
+  .modal-sheet .modal-content {
+    animation: none;
+  }
 }

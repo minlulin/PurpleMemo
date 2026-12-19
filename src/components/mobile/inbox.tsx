@@ -311,6 +311,7 @@ export function InboxScreen() {
       </div>
       {expenseRow !== null ? (
         <Dialog
+          sheet
           labelledBy="mobile-inbox-expense-title"
           onClose={() => setExpenseRow(null)}
           locked={expenseSaving}

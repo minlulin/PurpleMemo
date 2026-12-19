@@ -526,17 +526,8 @@ function SectionBody({
 }) {
   const t = useT();
   const label = t(sectionLabel(page));
-  if (page === "notes")
-    return (
-      <NotesScreen
-        onCompose={() => onCompose("note")}
-        onOpenNote={onOpenNote}
-      />
-    );
-  if (page === "tasks")
-    return (
-      <TasksScreen onCompose={() => onCompose("task")} focusId={focusId} />
-    );
+  if (page === "notes") return <NotesScreen onOpenNote={onOpenNote} />;
+  if (page === "tasks") return <TasksScreen focusId={focusId} />;
   if (page === "shopping") {
     return (
       <ShoppingScreen

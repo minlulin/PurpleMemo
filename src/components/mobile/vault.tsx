@@ -663,6 +663,7 @@ function VaultItemDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-vault-item-title"
       onClose={onClose}
       locked={saving}
@@ -748,6 +749,7 @@ function VaultChangeDialog({
 
   return (
     <Dialog
+      sheet
       labelledBy="mobile-vault-change-title"
       onClose={onClose}
       locked={saving}

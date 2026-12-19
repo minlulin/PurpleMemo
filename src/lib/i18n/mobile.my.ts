@@ -47,6 +47,9 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "ဖုန်းတွင် မှတ်စုများ၊ လုပ်ငန်းများ၊ အလုပ်များ၊ ချေးငွေများနှင့် ဈေးဝယ်ပစ္စည်းများကို ရှာသည်။ ပိုကျဉ်းစေရန် tag:home၊ before:2026-12-31၊ after:မနက်ဖြန်၊ has:photo၊ is:overdue သို့မဟုတ် type:task ကို ထည့်ပါ။",
   "mobile.searchNoResults": "မတွေ့ပါ။",
   "mobile.searchResultsAria": "ရှာဖွေမှု ရလဒ်များ",
+  "mobile.search.filters": "စစ်ထုတ်ချက်များ",
+  "mobile.search.filtersOn": "စစ်ထုတ်ချက်များ ({count})",
+  "mobile.notes.all": "အားလုံး",
 
   "mobile.dashboard.recordedBalance": "မှတ်တမ်းရှိ လက်ကျန်ငွေ",
   "mobile.dashboard.walletsAria": "ပိုက်ဆံအိတ် လက်ကျန်များ",
