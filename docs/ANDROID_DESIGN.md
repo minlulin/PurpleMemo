@@ -1,6 +1,8 @@
 # Purple Memo — Android App Design
 
 Owner decisions recorded 2026-11-01. Discussion-first: no build order yet.
+Built state is recorded in `docs/ANDROID_BUILD_TODO.md`; the 2026-12-19 native
+UI pass (phases 1–5) is in §6.1.
 
 ## 1. What it is
 
@@ -61,13 +63,18 @@ button aesthetic) — one brand, no relearning. **Mobile-native layout:**
 
 - **Bottom tab bar (5):** Dashboard | Tasks | Budget | Shopping | More
 - **More sheet:** Notes, Business, Loans, Habits, Vault, Settings
-- **Bottom sheets** instead of centered dialogs (built 2026-12-19: every
-  phone `Dialog` passes `sheet` and opens from the bottom edge; the More sheet
-  and the search filter sheet share that shape). Settings edits save on tap —
-  no Settings edit sits behind a Save/Cancel sheet; the PIN change is an
-  inline card whose Change PIN button writes at once.
-- **Cards** instead of dense desktop tables
-- **Long-press** instead of hover actions; touch targets ≥ 44pt
+- **Large left-aligned app bar:** the screen title sits at the leading edge in
+  the title size, like a Material 3 large top app bar; a subpage puts a back
+  control before it. Page bodies do not repeat the screen name — each section
+  carries its own heading.
+- **Bottom sheets** for phone dialogs (built 2026-12-19: every phone `Dialog`
+  passes `sheet` and opens from the bottom edge; the More sheet and the search
+  filter sheet share that shape). Settings edits save on tap — no Settings edit
+  sits behind a Save/Cancel sheet; the PIN change is an inline card whose
+  Change PIN button writes at once.
+- **Cards** instead of dense desktop tables; lists use flat rows with dividers.
+- **Tap targets ≥ 48dp** (3rem) with pressed states and visible buttons instead
+  of hover-only actions; no action needs a long-press.
 
 ### FAB speed-dial (the mobile signature)
 
@@ -116,7 +123,8 @@ vertical-slice prototype, no mock key path in any personal-data build.
 Mobile shell + a small set of real flows (Notes, Tasks, Shopping — not ten
 mocked sections). Real Keystore protection from the first personal record,
 lock/background behavior (1-min grace, FLAG_SECURE), Android back, bottom
-sheets, safe areas, migrations, repository-level tests.
+sheets, safe areas, migrations, repository-level tests. *(Built; §6.1 records
+the 2026-12-19 UI pass that made every phone dialog a bottom sheet.)*
 **Exit gate:** offline create/toggle works; process death and background lock
 pass; key loss fails closed; reset removes all owned state; desktop tests
 green; no excluded-module data in search/dashboard.
@@ -143,6 +151,70 @@ broad two-way financial/Vault editing just because the narrow subset works.
 interrupted apply/reset/restore cannot lose acknowledged writes; tombstones
 propagate; counters reconcile; Vault never mixes generations; revoked peers
 rejected; desktop-only rows never leave desktop.
+
+### 6.1 UI phases 1–5 — native look and shared phone layout (built 2026-12-19)
+
+A follow-up pass made the phone presentation read as a native Android app in
+the same WebView, with no Kotlin rewrite. Each phase is a commit on `dev` and
+kept `npm run verify` green; what the code does now:
+
+1. **Native shell.** `index.html` sets `viewport-fit=cover`, so
+   `env(safe-area-inset-*)` works in the edge-to-edge WebView. Android
+   resources: `res/values/colors.xml` adds `window_background` (`#FF110D1B`,
+   the dark base); `values/themes.xml` sets `android:windowBackground`; new
+   `values-v31/themes.xml` draws the splash with the launcher icon on that
+   background. `values-night/themes.xml` and `res/layout/activity_main.xml`
+   (template leftovers) are deleted, so the splash is the same in night mode
+   and no template layout is inflated. New Kotlin `SystemBars.kt` (attached in
+   `MainActivity` `onCreate` and `onResume`) sets light/dark status and
+   navigation bar icons from the in-app theme through the new
+   `system_bars_set_dark` command (`src-tauri/src/reminders.rs`, ProGuard keep
+   rule). `src/lib/themeChrome.ts` (`applyThemeChrome`) points the
+   `theme-color` metas at `--color-surface` and calls the command on Android;
+   it runs wherever a theme is applied (`App.tsx`,
+   `components/mobile/settings.tsx`, `pages/SettingsPage.tsx`).
+   `docs/ANDROID_IPC_SURFACE.md` lists the new command.
+2. **Shared phone layout template.** New `src/components/mobile/ui.tsx`:
+   `MobileScreen`, `MobileSection` (heading, optional hint through `HelpTip`,
+   optional badge), `MobileStatGrid` and `MobileStat`, `MobileSegmented`,
+   `MobileSheet` and `MobileSkeletonList`. `MobileShell` shows a large
+   left-aligned title; the FAB renders on list screens only (not on a compose
+   form, note reader, Settings, water setup or under an open sheet). `Dialog`
+   has a `sheet` option, and every phone dialog passes it, so phone dialogs
+   open as bottom sheets (`modal-sheet` styles: scrim, slide-up, safe-area
+   padding). Dashboard has a hero card (date, recorded balance, wallets), Today
+   figures as stat tiles, then task, pinned, On This Day, habit and
+   quick-capture sections. Search is one bar; type, dates, include-inactive
+   and saved searches open in a bottom sheet behind a filter button.
+3. **Every screen uses the template.** All phone screens render `MobileScreen`;
+   the faint `mobile-section-kicker` labels became real
+   `h2.mobile-section-title` headings (also on the compact `MedicinesCard`).
+   Notes has a segmented All / Archived control, no top “New note” button (the
+   FAB creates notes) and skeleton rows while loading. Tasks has no top “New
+   task” button; tapping a row opens its editor sheet, Delete moved inside the
+   editor, completed tasks sit under a titled section, and loading shows
+   skeleton rows.
+4. **Feedback and motion.** Buttons, cards, link buttons, segments, the FAB,
+   row main buttons and sheet items dip to 0.98 on press, and cards and rows
+   change shade. The More sheet and dialog sheets slide up; the FAB icon turns
+   90° when the menu opens; skeleton rows pulse. Reduced motion turns all of
+   it off.
+5. **Phone CSS cleanup.** `mobile.css` keeps token and `rem` values only.
+   Stacked override rules were merged into one rule each
+   (`.mobile-icon-btn`, `.mobile-link-btn`, `.mobile-row`, `.mobile-card`,
+   `.mobile-quick`, `.mobile-chip`, `.mobile-sheet-item`,
+   `.mobile-shell .btn`/`.input`); the unused `.mobile-section-kicker` style is
+   removed. New i18n keys are in both catalogues: `mobile.search.filters`,
+   `mobile.search.filtersOn`, `mobile.notes.all`.
+6. **Settings follows the tap-to-save rule** (same day). The PIN change is an
+   inline card with one “Change PIN” button — no bottom sheet, no Cancel. The
+   theme, language, notification, biometric and water controls already save on
+   tap.
+
+**Not yet verified:** the phases passed `npm run verify` (lint, token-lint,
+dead-code, typecheck, Node and Rust tests, clippy, fmt and build). The UI has
+not been viewed on a phone or in a browser, and the new Kotlin/XML is not
+compiled until the next APK build.
 
 ## 7. Non-goals
 

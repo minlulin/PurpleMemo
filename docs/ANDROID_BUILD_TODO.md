@@ -25,6 +25,11 @@ statement today. These have been answered since:
   `src/lib/sync/harness.test.ts`; none is skipped.
 - **The signed arm64 APK exists** — built and checked on 2026-11-15 and
   2026-11-18; only the owner's Redmi install/upgrade checklist is open.
+- **Phone UI phases 1–5 are built (2026-12-19)** — native shell, shared layout
+  template, bottom-sheet dialogs on every phone dialog, press motion and CSS
+  cleanup. See “UI phases 1–5” at the end of this file; the UI is not yet
+  viewed on a device, and the new Kotlin/XML compiles only in the next APK
+  build.
 
 Where a later session corrected a paragraph, the superseded text is marked
 inline.
@@ -280,7 +285,7 @@ weaker hardware.
   | Tasks | “Nothing due — enjoy it.”, then the REMINDERS disclosure (“Scheduled with this phone's own alarm clock … it does not receive the desktop's.”) and “No reminders yet.” above the add-reminder form |
   | Budget | “Entries are append-only on the phone: you can add a record here, but never edit or delete one.”; every seeded wallet reads `0.00` / “Tap for entries” |
   | Shopping | “No lists yet — create one below to start your shopping list.” beside `Create list` |
-  | Notes | “No notes yet — create your first note.” beside `New note` |
+  | Notes | “No notes yet — create your first note.” beside `New note` *(button removed 2026-12-19; the FAB creates notes)* |
   | Business | “No jobs yet. Add one here, or record it on the desktop — nothing is invented here.” |
   | Loans | “No loans yet. Add one here, or record it on the desktop — nothing is invented here.” |
   | Habits | “No habits yet. Habits are created on the desktop.” |
@@ -292,7 +297,8 @@ weaker hardware.
   caveats, recorded rather than smoothed over: the three Dashboard section
   placeholders (“Nothing due today.”, “No pinned notes yet.”) and “No reminders
   yet.” are terse — labelled rather than guided — and each sits beside a working
-  create control (Quick capture, `New task`, the reminder form), so the copy was
+  create control (Quick capture, `New task` *(removed 2026-12-19; the FAB
+  creates tasks)*, the reminder form), so the copy was
   left as written rather than reworded in a verification session; and the
   “no wallet at all” branch cannot be reached on a fresh install because the
   schema seeds five wallets, whose zero balances are real rows, not invention.
@@ -1126,3 +1132,49 @@ closed — the signed release APK was built and checked (2026-11-15,
 `SETTLED_DECISIONS`. What remains is the upload's own WAVE 3 wording and the
 two-device run of the fold — this gate proves the engine's determinism in
 tests, not on hardware.
+
+---
+
+## UI phases 1–5 — native look (built 2026-12-19)
+
+Follow-up to Phase C: the phone UI now reads as a native Android app inside
+the same WebView, with no Kotlin rewrite. Commits `5b53f90`, `fcf1dc4`,
+`b11639f`, `e974269`; each phase kept `npm run verify` green.
+
+- [x] **Phase 1 — native shell.** `viewport-fit=cover` in `index.html`;
+  `window_background` `#FF110D1B` in `values/colors.xml`, window background in
+  `values/themes.xml`, splash theme in new `values-v31/themes.xml`;
+  `values-night/themes.xml` and `layout/activity_main.xml` deleted.
+  `SystemBars.kt` + `MainActivity` attach + `system_bars_set_dark` command +
+  ProGuard keep rule drive status/navigation bar icon contrast from the
+  in-app theme; `src/lib/themeChrome.ts` syncs the `theme-color` metas and
+  calls the command. `docs/ANDROID_IPC_SURFACE.md` updated.
+- [x] **Phase 2 — shared phone layout template.**
+  `src/components/mobile/ui.tsx` (`MobileScreen`, `MobileSection`,
+  `MobileStatGrid`, `MobileStat`, `MobileSegmented`, `MobileSheet`,
+  `MobileSkeletonList`); large left-aligned app bar; FAB on list screens only;
+  Dashboard rebuilt with a hero, stat tiles and titled sections. `Dialog` has a
+  `sheet` prop and `modal-sheet` styles, so every phone dialog is a bottom
+  sheet (the More sheet and the search filter sheet share the shape). Search
+  is one bar with filters and saved searches in a sheet; Notes has a segmented
+  All / Archived control and skeleton loading.
+- [x] **Phase 3 — every screen on the template.** All phone screens render
+  `MobileScreen`; faint `mobile-section-kicker` labels became real
+  `h2.mobile-section-title` headings; Notes and Tasks lost their duplicate top
+  create buttons (the FAB creates); tapping a task row opens its editor sheet
+  with Delete inside it.
+- [x] **Phase 4 — feedback and motion.** Press states (0.98 dip, shade change)
+  on buttons, cards, rows, chips, segments, the FAB and sheet items; More sheet
+  and dialog sheets slide up; the FAB icon turns when open; skeleton pulse; all
+  off under `prefers-reduced-motion: reduce`.
+- [x] **Phase 5 — CSS cleanup.** Stacked overrides in `mobile.css` merged into
+  one rule each; `.mobile-section-kicker` removed; token/`rem` values only;
+  new keys in both catalogues (`mobile.search.filters`,
+  `mobile.search.filtersOn`, `mobile.notes.all`).
+- [x] **Settings saves on tap** (2026-12-19 follow-up). The PIN change is an
+  inline card with one button — no bottom sheet, no Cancel — matching the
+  theme, language, notification, biometric and water controls.
+- [ ] **Device check.** The UI was not viewed on a phone or in a browser, and
+  the new Kotlin/XML compiles only in the next APK build. Check on the Redmi:
+  splash, status/navigation bar icons on every theme, bottom-sheet dialogs,
+  press states, skeletons and the inline PIN change.
