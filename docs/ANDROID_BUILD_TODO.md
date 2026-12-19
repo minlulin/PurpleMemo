@@ -1168,6 +1168,12 @@ same WebView, with no Kotlin rewrite. Commits `5b53f90`, `fcf1dc4`, `b11639f`,
   with a scrim, and the scrim closes the dialog; switching Settings →
   Appearance between Dark and Light changes the bar icons (light in Dark, dark
   in Light) with no crash, and Dark is restored. The installed APK has
-  `window_background` `#FF110D1B` and the v31 splash theme. **Not viewed:**
-  splash pixels, press-state shrink/shade, sheet slide-up and skeleton pulse
-  (masked by `FLAG_SECURE`), and the inline PIN change card.
+  `window_background` `#FF110D1B` and the v31 splash theme. **Checked in the
+  WebView debug build on the x86_64 emulator at 412×915 CSS px** (DevTools
+  protocol): the FAB, the Change PIN button and a More sheet item dip to
+  `scale(0.98)` on press and the tab icon darkens; both sheet types run
+  `mobile-sheet-up` 0.2 s from `translateY(24px)`/opacity 0; Notes loading rows
+  run `mobile-skeleton-pulse` 1.4 s infinite; reduced motion removes all of
+  these; the inline Change PIN card has five fields, one button, no Cancel and
+  no sheet, shows “Current PIN is wrong.” on a bad current PIN, and clears the
+  error on typing. **Not viewed:** splash pixels (masked by `FLAG_SECURE`).
