@@ -33,7 +33,12 @@ import {
   BIOMETRIC_TOGGLE_REASON,
   biometricToggleBlock,
 } from "../../lib/biometricUnlock.ts";
-import { hashAnswer, hashPin, verifyPin } from "../../lib/crypto.ts";
+import {
+  hashAnswer,
+  hashPin,
+  type PinHash,
+  verifyPin,
+} from "../../lib/crypto.ts";
 import { errText } from "../../lib/errors.ts";
 import {
   isLocale,
@@ -563,7 +568,18 @@ export function SettingsScreen({
       </ul>
       <div className="mobile-card">
         {facts.pin?.kind === "stored" ? (
-          <ChangePinForm onSecurityChanged={onSecurityChanged} />
+          <ChangePinForm
+            onSecurityChanged={onSecurityChanged}
+            onPinHashChanged={(hash) =>
+              // Refresh this screen's copy at once: the biometric-enable and
+              // factory-reset gates verify against `facts.pin`, and a stale
+              // hash kept accepting the OLD PIN until Settings was left.
+              setFacts((current) => ({
+                ...current,
+                pin: { kind: "stored", hash },
+              }))
+            }
+          />
         ) : (
           <button type="button" className="btn" disabled>
             {t("settings.changePin")}
@@ -866,8 +882,11 @@ const EMPTY_PIN_DRAFT: PinChangeDraft = {
  */
 function ChangePinForm({
   onSecurityChanged,
+  onPinHashChanged,
 }: {
   onSecurityChanged: () => void;
+  /** Hands the new stored hash back so the screen's gates verify against it. */
+  onPinHashChanged: (hash: PinHash) => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -924,6 +943,7 @@ function ChangePinForm({
         );
       }
       await settingsRepo.setManyJSON(changes);
+      onPinHashChanged(changes[0]?.value as PinHash);
       setDraft(EMPTY_PIN_DRAFT);
       // Re-read the security state: the shell's `boot.pin` is what the lock
       // screen verifies against, so without this the next lock rejects the PIN

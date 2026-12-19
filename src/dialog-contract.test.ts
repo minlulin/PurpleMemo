@@ -59,6 +59,39 @@ test("the dialog shell keeps the modal contract", () => {
   assert.match(source, /triggerRef\.current\?\.focus\(\)/);
 });
 
+test("phone dialogs trap Android back, locked ones re-trap it", () => {
+  const source = read("components/Dialog.tsx");
+  // Only the phone shell's history carries the marker; desktop pushes none.
+  assert.match(source, /purpleMemoMobile !== true/);
+  // Each dialog pushes a tagged duplicate entry and answers popstate.
+  assert.match(source, /purpleMemoDialog: id/);
+  assert.match(source, /addEventListener\("popstate", onPop\)/);
+  // A locked dialog re-pushes its entry instead of closing on back.
+  assert.match(source, /if \(lockedRef\.current\) \{/);
+  // Only the topmost dialog answers, as with Escape.
+  assert.match(
+    source,
+    /dialogStack\[dialogStack\.length - 1\] !== stackTokenRef\.current/,
+  );
+});
+
+test("the FAB menu stacks above its scrim", () => {
+  const css = read("styles/mobile.css");
+  const zOf = (selector: string): number => {
+    const block = css.match(
+      new RegExp(`\\${selector} \\{[^}]*z-index: (\\d+)`),
+    );
+    assert.ok(block, `${selector} has no z-index`);
+    return Number(block[1]);
+  };
+  const scrim = zOf(".mobile-sheet-scrim");
+  assert.ok(zOf(".mobile-fab") > scrim, "FAB must sit above the scrim");
+  assert.ok(
+    zOf(".mobile-fab-list") > scrim,
+    "FAB actions must sit above the scrim",
+  );
+});
+
 test("every literal dialog label names an element in the same file", () => {
   const problems = tsxFiles(SRC).flatMap((file) => {
     const source = readFileSync(file, "utf8");

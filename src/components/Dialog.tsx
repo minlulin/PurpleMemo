@@ -44,6 +44,9 @@ const FOCUSABLE =
  */
 const dialogStack: object[] = [];
 
+/** Sequence for the history entries phone dialogs push (see below). */
+let dialogHistorySeq = 0;
+
 export function Dialog({
   labelledBy,
   onClose,
@@ -59,6 +62,12 @@ export function Dialog({
   if (stackTokenRef.current === null) stackTokenRef.current = {};
   // Whatever had focus when the dialog opened gets it back on close.
   const triggerRef = useRef<HTMLElement | null>(null);
+
+  // Latest props for the popstate listener, which is registered once.
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const close = useCallback(() => {
     // A locked dialog ignores its own close controls (G3): Escape and the
@@ -89,6 +98,63 @@ export function Dialog({
       const at = dialogStack.indexOf(token);
       if (at >= 0) dialogStack.splice(at, 1);
       triggerRef.current?.focus();
+    };
+  }, []);
+
+  // Android back closes the top dialog first. The phone shell's history is
+  // the back stack (MobileShell), and a dialog that pushes no entry is
+  // invisible to it: back popped the screen under the sheet, losing edits,
+  // and a locked dialog's lock could be walked around. So on the phone
+  // (the shell's `purpleMemoMobile` marker is in history.state) each dialog
+  // pushes a duplicate entry tagged with its own id — the FAB menu's shape.
+  // Back pops that entry: an unlocked top dialog closes, a locked one
+  // re-pushes its entry and stays. Closing by button consumes the entry in
+  // the cleanup, but only while it is still on top: if a navigation already
+  // pushed above it, the entry is left as a harmless duplicate of its route.
+  // Desktop history carries no marker, so desktop dialogs push nothing.
+  useEffect(() => {
+    const state = history.state as Record<string, unknown> | null;
+    if (state?.purpleMemoMobile !== true) return;
+    const id = ++dialogHistorySeq;
+    history.pushState({ ...state, purpleMemoDialog: id }, "");
+    let consumed = false;
+    const onPop = (event: PopStateEvent) => {
+      if (dialogStack[dialogStack.length - 1] !== stackTokenRef.current) {
+        return;
+      }
+      const landed = (event.state as Record<string, unknown> | null)
+        ?.purpleMemoDialog;
+      // Landed back on this dialog's own entry (an inner dialog consumed
+      // its entry), or our entry is still on top (a stray pop): not a back
+      // press aimed at this dialog.
+      if (landed === id) return;
+      if (
+        (history.state as Record<string, unknown> | null)?.purpleMemoDialog ===
+        id
+      ) {
+        return;
+      }
+      consumed = true;
+      if (lockedRef.current) {
+        // Locked: re-trap the back press. The dialog stays until its own
+        // success path closes it.
+        const current = history.state as Record<string, unknown> | null;
+        history.pushState({ ...current, purpleMemoDialog: id }, "");
+        consumed = false;
+        return;
+      }
+      onCloseRef.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      if (
+        !consumed &&
+        (history.state as Record<string, unknown> | null)?.purpleMemoDialog ===
+          id
+      ) {
+        history.back();
+      }
     };
   }, []);
 
