@@ -61,7 +61,11 @@ button aesthetic) — one brand, no relearning. **Mobile-native layout:**
 
 - **Bottom tab bar (5):** Dashboard | Tasks | Budget | Shopping | More
 - **More sheet:** Notes, Business, Loans, Habits, Vault, Settings
-- **Bottom sheets** instead of centered dialogs
+- **Bottom sheets** instead of centered dialogs (built 2026-12-19: every
+  phone `Dialog` passes `sheet` and opens from the bottom edge; the More sheet
+  and the search filter sheet share that shape). Settings edits save on tap —
+  no Settings edit sits behind a Save/Cancel sheet; the PIN change is an
+  inline card whose Change PIN button writes at once.
 - **Cards** instead of dense desktop tables
 - **Long-press** instead of hover actions; touch targets ≥ 44pt
 

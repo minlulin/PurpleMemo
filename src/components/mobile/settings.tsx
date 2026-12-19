@@ -141,7 +141,6 @@ export function SettingsScreen({
   const [asking, setAsking] = useState(false);
   const [opening, setOpening] = useState(false);
   const [languageFailed, setLanguageFailed] = useState(false);
-  const [pinDialogOpen, setPinDialogOpen] = useState(false);
 
   // The reset act's two-step state machine: `confirm` is the consequence
   // disclosure (plus the PIN gate), `erase` is the second, explicit
@@ -563,14 +562,10 @@ export function SettingsScreen({
         <li className="mobile-row-text">{t("mobile.settings.screenshots")}</li>
       </ul>
       <div className="mobile-card">
-        <button
-          type="button"
-          className="btn"
+        <ChangePinForm
           disabled={facts.pin === null || facts.pin.kind !== "stored"}
-          onClick={() => setPinDialogOpen(true)}
-        >
-          {t("settings.changePin")}
-        </button>
+          onSecurityChanged={onSecurityChanged}
+        />
       </div>
       {/* The phone's Settings is the Android shell (App.tsx picks MobileShell
           on the same platform signal), so desktop never renders this block. */}
@@ -715,13 +710,6 @@ export function SettingsScreen({
         </button>
       </div>
 
-      {pinDialogOpen ? (
-        <ChangePinDialog
-          onClose={() => setPinDialogOpen(false)}
-          onSecurityChanged={onSecurityChanged}
-        />
-      ) : null}
-
       {resetStage === "confirm" ? (
         <Dialog
           sheet
@@ -865,17 +853,20 @@ const EMPTY_PIN_DRAFT: PinChangeDraft = {
 /**
  * Change the app PIN and (optionally) the security question/answer pair.
  *
- * Same rules as the desktop form: the stored PIN is classified, the current
- * PIN is verified against it, `pinChangeProblem` validates the new PIN and
- * pair, and one `setManyJSON` writes the hash rows together. The shell's
- * security state is reloaded through `onSecurityChanged` so the next lock
- * verifies against the new hash.
+ * An inline card, not a bottom sheet: the phone's Settings edits save on tap,
+ * so the form has one button that writes at once and no Cancel step. Same
+ * rules as the desktop form: the stored PIN is classified, the current PIN is
+ * verified against it, `pinChangeProblem` validates the new PIN and pair, and
+ * one `setManyJSON` writes the hash rows together. The shell's security state
+ * is reloaded through `onSecurityChanged` so the next lock verifies against
+ * the new hash.
  */
-function ChangePinDialog({
-  onClose,
+function ChangePinForm({
+  disabled,
   onSecurityChanged,
 }: {
-  onClose: () => void;
+  /** True while no stored PIN can be changed (not read yet, absent, corrupt). */
+  disabled: boolean;
   onSecurityChanged: () => void;
 }) {
   const t = useT();
@@ -940,7 +931,6 @@ function ChangePinDialog({
         onSecurityChanged();
       }
       toast.success(t("settings.pinUpdated"));
-      onClose();
     } catch {
       setError(t("mobile.settings.changePinFailed"));
     } finally {
@@ -950,97 +940,81 @@ function ChangePinDialog({
   };
 
   return (
-    <Dialog
-      sheet
-      labelledBy="mobile-pin-change-title"
-      onClose={onClose}
-      locked={busy}
+    <form
+      className="mobile-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
     >
-      <h2 className="editor-title" id="mobile-pin-change-title">
-        {t("settings.changePin")}
-      </h2>
-      <form
-        className="mobile-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <label className="mobile-field">
-          <span>{t("settings.currentPin")}</span>
-          <input
-            className="input"
-            type="password"
-            autoComplete="current-password"
-            value={draft.current}
-            disabled={busy}
-            onChange={(event) => setField("current", event.currentTarget.value)}
-          />
-        </label>
-        <label className="mobile-field">
-          <span>{t("settings.newPin", { count: MIN_PIN_LENGTH })}</span>
-          <input
-            className="input"
-            type="password"
-            autoComplete="new-password"
-            value={draft.next}
-            disabled={busy}
-            onChange={(event) => setField("next", event.currentTarget.value)}
-          />
-        </label>
-        <label className="mobile-field">
-          <span>{t("settings.confirmNewPin")}</span>
-          <input
-            className="input"
-            type="password"
-            autoComplete="new-password"
-            value={draft.confirm}
-            disabled={busy}
-            onChange={(event) => setField("confirm", event.currentTarget.value)}
-          />
-        </label>
-        <label className="mobile-field">
-          <span>{t("settings.newQuestion")}</span>
-          <input
-            className="input"
-            type="text"
-            value={draft.question}
-            disabled={busy}
-            onChange={(event) =>
-              setField("question", event.currentTarget.value)
-            }
-          />
-        </label>
-        <label className="mobile-field">
-          <span>{t("settings.newAnswer")}</span>
-          <input
-            className="input"
-            type="password"
-            autoComplete="off"
-            value={draft.answer}
-            disabled={busy}
-            onChange={(event) => setField("answer", event.currentTarget.value)}
-          />
-        </label>
-        {error !== null ? (
-          <p className="mobile-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div className="row-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={busy}
-            onClick={onClose}
-          >
-            {t("common.cancel")}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? t("settings.changingPin") : t("settings.changePin")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+      <label className="mobile-field">
+        <span>{t("settings.currentPin")}</span>
+        <input
+          className="input"
+          type="password"
+          autoComplete="current-password"
+          value={draft.current}
+          disabled={busy || disabled}
+          onChange={(event) => setField("current", event.currentTarget.value)}
+        />
+      </label>
+      <label className="mobile-field">
+        <span>{t("settings.newPin", { count: MIN_PIN_LENGTH })}</span>
+        <input
+          className="input"
+          type="password"
+          autoComplete="new-password"
+          value={draft.next}
+          disabled={busy || disabled}
+          onChange={(event) => setField("next", event.currentTarget.value)}
+        />
+      </label>
+      <label className="mobile-field">
+        <span>{t("settings.confirmNewPin")}</span>
+        <input
+          className="input"
+          type="password"
+          autoComplete="new-password"
+          value={draft.confirm}
+          disabled={busy || disabled}
+          onChange={(event) => setField("confirm", event.currentTarget.value)}
+        />
+      </label>
+      <label className="mobile-field">
+        <span>{t("settings.newQuestion")}</span>
+        <input
+          className="input"
+          type="text"
+          value={draft.question}
+          disabled={busy || disabled}
+          onChange={(event) => setField("question", event.currentTarget.value)}
+        />
+      </label>
+      <label className="mobile-field">
+        <span>{t("settings.newAnswer")}</span>
+        <input
+          className="input"
+          type="password"
+          autoComplete="off"
+          value={draft.answer}
+          disabled={busy || disabled}
+          onChange={(event) => setField("answer", event.currentTarget.value)}
+        />
+      </label>
+      {error !== null ? (
+        <p className="mobile-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="mobile-actions">
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={busy || disabled}
+        >
+          {busy ? t("settings.changingPin") : t("settings.changePin")}
+        </button>
+      </div>
+    </form>
   );
 }

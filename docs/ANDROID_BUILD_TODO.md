@@ -96,7 +96,12 @@ any personal-data build.
   More sheet, Android back stack
 - [x] FAB speed-dial for creation only (Add Note, Add Task, Add Income,
   Add Expense, Add Shopping Item — habit check-ins live on Dashboard/Habits)
-- [x] Bottom sheets, safe-area insets, keyboard-aware layouts
+- [x] Bottom sheets, safe-area insets, keyboard-aware layouts — the phone's
+  dialogs open as bottom sheets (`Dialog` `sheet` prop, `modal-sheet` styles),
+  as do the More sheet and the search filters; safe areas use
+  `env(safe-area-inset-*)`, and the shell follows the keyboard inset. Since
+  2026-12-19 Settings edits save on tap (the PIN change is an inline card, not
+  a Save/Cancel sheet).
 - [x] Real Keystore protection from the first personal record (never mocked)
 - [x] Lock/background: 1-min grace, FLAG_SECURE, cache eviction on pause
 - [x] Stable cross-device UIDs generated on record creation from day one (emulator proof: note/task/shopping rows and seeded wallets all carry UUID-v4 UIDs; duplicate UID rejected by UNIQUE index)
