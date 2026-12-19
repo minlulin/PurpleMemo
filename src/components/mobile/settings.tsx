@@ -562,10 +562,13 @@ export function SettingsScreen({
         <li className="mobile-row-text">{t("mobile.settings.screenshots")}</li>
       </ul>
       <div className="mobile-card">
-        <ChangePinForm
-          disabled={facts.pin === null || facts.pin.kind !== "stored"}
-          onSecurityChanged={onSecurityChanged}
-        />
+        {facts.pin?.kind === "stored" ? (
+          <ChangePinForm onSecurityChanged={onSecurityChanged} />
+        ) : (
+          <button type="button" className="btn" disabled>
+            {t("settings.changePin")}
+          </button>
+        )}
       </div>
       {/* The phone's Settings is the Android shell (App.tsx picks MobileShell
           on the same platform signal), so desktop never renders this block. */}
@@ -862,11 +865,8 @@ const EMPTY_PIN_DRAFT: PinChangeDraft = {
  * the new hash.
  */
 function ChangePinForm({
-  disabled,
   onSecurityChanged,
 }: {
-  /** True while no stored PIN can be changed (not read yet, absent, corrupt). */
-  disabled: boolean;
   onSecurityChanged: () => void;
 }) {
   const t = useT();
@@ -878,6 +878,7 @@ function ChangePinForm({
 
   const setField = (field: keyof PinChangeDraft, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
+    setError(null);
   };
 
   const submit = async () => {
@@ -954,7 +955,7 @@ function ChangePinForm({
           type="password"
           autoComplete="current-password"
           value={draft.current}
-          disabled={busy || disabled}
+          disabled={busy}
           onChange={(event) => setField("current", event.currentTarget.value)}
         />
       </label>
@@ -965,7 +966,7 @@ function ChangePinForm({
           type="password"
           autoComplete="new-password"
           value={draft.next}
-          disabled={busy || disabled}
+          disabled={busy}
           onChange={(event) => setField("next", event.currentTarget.value)}
         />
       </label>
@@ -976,7 +977,7 @@ function ChangePinForm({
           type="password"
           autoComplete="new-password"
           value={draft.confirm}
-          disabled={busy || disabled}
+          disabled={busy}
           onChange={(event) => setField("confirm", event.currentTarget.value)}
         />
       </label>
@@ -986,7 +987,7 @@ function ChangePinForm({
           className="input"
           type="text"
           value={draft.question}
-          disabled={busy || disabled}
+          disabled={busy}
           onChange={(event) => setField("question", event.currentTarget.value)}
         />
       </label>
@@ -997,7 +998,7 @@ function ChangePinForm({
           type="password"
           autoComplete="off"
           value={draft.answer}
-          disabled={busy || disabled}
+          disabled={busy}
           onChange={(event) => setField("answer", event.currentTarget.value)}
         />
       </label>
@@ -1007,11 +1008,7 @@ function ChangePinForm({
         </p>
       ) : null}
       <div className="mobile-actions">
-        <button
-          type="submit"
-          className="btn btn-primary"
-          disabled={busy || disabled}
-        >
+        <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? t("settings.changingPin") : t("settings.changePin")}
         </button>
       </div>

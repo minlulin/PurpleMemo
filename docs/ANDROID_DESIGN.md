@@ -164,8 +164,9 @@ kept `npm run verify` green; what the code does now:
    the dark base); `values/themes.xml` sets `android:windowBackground`; new
    `values-v31/themes.xml` draws the splash with the launcher icon on that
    background. `values-night/themes.xml` and `res/layout/activity_main.xml`
-   (template leftovers) are deleted, so the splash is the same in night mode
-   and no template layout is inflated. New Kotlin `SystemBars.kt` (attached in
+   (the night variant and the unreferenced “Hello World!” template layout) are
+   deleted, so the splash is the same in night mode and no template layout is
+   inflated. New Kotlin `SystemBars.kt` (attached in
    `MainActivity` `onCreate` and `onResume`) sets light/dark status and
    navigation bar icons from the in-app theme through the new
    `system_bars_set_dark` command (`src-tauri/src/reminders.rs`, ProGuard keep
@@ -211,8 +212,7 @@ kept `npm run verify` green; what the code does now:
    theme, language, notification, biometric and water controls already save on
    tap.
 
-**Not yet verified:** the phases passed `npm run verify` (lint, token-lint,
-dead-code, typecheck, Node and Rust tests, clippy, fmt and build). The UI has
+**Not yet verified:** every phase ended with `npm run verify` green. The UI has
 not been viewed on a phone or in a browser, and the new Kotlin/XML is not
 compiled until the next APK build.
 

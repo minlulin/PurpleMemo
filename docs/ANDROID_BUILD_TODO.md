@@ -297,9 +297,9 @@ weaker hardware.
   caveats, recorded rather than smoothed over: the three Dashboard section
   placeholders (“Nothing due today.”, “No pinned notes yet.”) and “No reminders
   yet.” are terse — labelled rather than guided — and each sits beside a working
-  create control (Quick capture, `New task` *(removed 2026-12-19; the FAB
-  creates tasks)*, the reminder form), so the copy was
-  left as written rather than reworded in a verification session; and the
+  create control (Quick capture and the reminder form; the old `New task`
+  button was removed on 2026-12-19 and the FAB creates tasks now), so the copy
+  was left as written rather than reworded in a verification session; and the
   “no wallet at all” branch cannot be reached on a fresh install because the
   schema seeds five wallets, whose zero balances are real rows, not invention.
 
@@ -1137,44 +1137,27 @@ tests, not on hardware.
 
 ## UI phases 1–5 — native look (built 2026-12-19)
 
-Follow-up to Phase C: the phone UI now reads as a native Android app inside
-the same WebView, with no Kotlin rewrite. Commits `5b53f90`, `fcf1dc4`,
-`b11639f`, `e974269`; each phase kept `npm run verify` green.
+Follow-up to Phase C: the phone UI now reads as a native Android app in the
+same WebView, with no Kotlin rewrite. Commits `5b53f90`, `fcf1dc4`, `b11639f`,
+`e974269`; each phase kept `npm run verify` green. Full detail is in
+`docs/ANDROID_DESIGN.md` §6.1.
 
-- [x] **Phase 1 — native shell.** `viewport-fit=cover` in `index.html`;
-  `window_background` `#FF110D1B` in `values/colors.xml`, window background in
-  `values/themes.xml`, splash theme in new `values-v31/themes.xml`;
-  `values-night/themes.xml` and `layout/activity_main.xml` deleted.
-  `SystemBars.kt` + `MainActivity` attach + `system_bars_set_dark` command +
-  ProGuard keep rule drive status/navigation bar icon contrast from the
-  in-app theme; `src/lib/themeChrome.ts` syncs the `theme-color` metas and
-  calls the command. `docs/ANDROID_IPC_SURFACE.md` updated.
-- [x] **Phase 2 — shared phone layout template.**
-  `src/components/mobile/ui.tsx` (`MobileScreen`, `MobileSection`,
-  `MobileStatGrid`, `MobileStat`, `MobileSegmented`, `MobileSheet`,
-  `MobileSkeletonList`); large left-aligned app bar; FAB on list screens only;
-  Dashboard rebuilt with a hero, stat tiles and titled sections. `Dialog` has a
-  `sheet` prop and `modal-sheet` styles, so every phone dialog is a bottom
-  sheet (the More sheet and the search filter sheet share the shape). Search
-  is one bar with filters and saved searches in a sheet; Notes has a segmented
-  All / Archived control and skeleton loading.
-- [x] **Phase 3 — every screen on the template.** All phone screens render
-  `MobileScreen`; faint `mobile-section-kicker` labels became real
-  `h2.mobile-section-title` headings; Notes and Tasks lost their duplicate top
-  create buttons (the FAB creates); tapping a task row opens its editor sheet
-  with Delete inside it.
-- [x] **Phase 4 — feedback and motion.** Press states (0.98 dip, shade change)
-  on buttons, cards, rows, chips, segments, the FAB and sheet items; More sheet
-  and dialog sheets slide up; the FAB icon turns when open; skeleton pulse; all
-  off under `prefers-reduced-motion: reduce`.
-- [x] **Phase 5 — CSS cleanup.** Stacked overrides in `mobile.css` merged into
-  one rule each; `.mobile-section-kicker` removed; token/`rem` values only;
-  new keys in both catalogues (`mobile.search.filters`,
-  `mobile.search.filtersOn`, `mobile.notes.all`).
-- [x] **Settings saves on tap** (2026-12-19 follow-up). The PIN change is an
-  inline card with one button — no bottom sheet, no Cancel — matching the
-  theme, language, notification, biometric and water controls.
-- [ ] **Device check.** The UI was not viewed on a phone or in a browser, and
-  the new Kotlin/XML compiles only in the next APK build. Check on the Redmi:
-  splash, status/navigation bar icons on every theme, bottom-sheet dialogs,
-  press states, skeletons and the inline PIN change.
+- [x] **Phase 1 — native shell.** Splash and window theme on the dark base,
+  `viewport-fit=cover`, and `SystemBars.kt` + `system_bars_set_dark` +
+  `themeChrome.ts` for bar icon contrast and `theme-color`.
+- [x] **Phase 2 — shared phone layout template.** `mobile/ui.tsx` pieces, large
+  left app bar, FAB on list screens only, Dashboard rework, phone `Dialog`
+  bottom sheets (`sheet` prop), search bar with filter sheet, Notes segmented
+  control and skeletons.
+- [x] **Phase 3 — every screen on the template.** `MobileScreen` everywhere,
+  real section headings, Notes/Tasks duplicate create buttons removed (the FAB
+  creates), task row tap opens the editor sheet with Delete inside.
+- [x] **Phase 4 — feedback and motion.** Press states, sheet slide-up, FAB icon
+  turn, skeleton pulse; all off under reduced motion.
+- [x] **Phase 5 — CSS cleanup.** Merged overrides in `mobile.css`, kicker style
+  removed, token/`rem` values only, new keys in both catalogues.
+- [x] **Settings saves on tap.** PIN change is an inline card with one button
+  (no sheet, no Cancel).
+- [ ] **Device check.** UI not yet viewed on a phone or browser; new Kotlin/XML
+  compiles only in the next APK build. Check on the Redmi: splash, bar icons on
+  every theme, bottom-sheet dialogs, press states, skeletons, inline PIN change.
