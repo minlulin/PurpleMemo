@@ -1158,16 +1158,16 @@ same WebView, with no Kotlin rewrite. Commits `5b53f90`, `fcf1dc4`, `b11639f`,
   removed, token/`rem` values only, new keys in both catalogues.
 - [x] **Settings saves on tap.** PIN change is an inline card with one button
   (no sheet, no Cancel).
-- [ ] **Device check.** Release APK built (commit `29956ad` reworded `--` in
-  `colors.xml`/`themes.xml` comments, which blocked Android resource packaging)
-  and installed on the Redmi `4c61bf7a` on 2026-12-19. Seen on the device via
-  UI hierarchy dumps, logcat and screenshots (the status/nav bars show;
-  `FLAG_SECURE` blacks out the app area): cold start reaches `MainActivity` and
+- [ ] **Device check.** Release APK built and installed on the Redmi `4c61bf7a`
+  on 2026-12-19; commit `29956ad` reworded the `--` in the resource comments
+  that stopped the build at resource packaging. Seen on the device via UI
+  hierarchy dumps, logcat and screenshots (the status and navigation bars show;
+  `FLAG_SECURE` makes the app area black): cold start reaches `MainActivity` and
   the WebView; `More tools`, `Search filters` and the Budget `Manage wallets
   and categories` `Dialog` open as bottom sheets near the bottom of the screen
-  with a scrim, and the scrim closes the dialog; bar icons are light in Dark
-  and dark in Light when Settings switches the theme (no crash), then Dark was
-  restored. The installed APK has `window_background #FF110D1B`, the v31 splash
-  theme and `SystemBars` in the R8 output. **Not viewed:** splash pixels,
-  press-state shrink/shade, sheet slide-up and skeleton pulse (masked by
-  `FLAG_SECURE`), and the inline PIN change card.
+  with a scrim, and the scrim closes the dialog; switching Settings →
+  Appearance between Dark and Light changes the bar icons (light in Dark, dark
+  in Light) with no crash, and Dark is restored. The installed APK has
+  `window_background` `#FF110D1B` and the v31 splash theme. **Not viewed:**
+  splash pixels, press-state shrink/shade, sheet slide-up and skeleton pulse
+  (masked by `FLAG_SECURE`), and the inline PIN change card.
