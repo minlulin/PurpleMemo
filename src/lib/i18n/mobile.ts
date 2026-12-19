@@ -198,6 +198,8 @@ export const enMobile = {
   "mobile.settings.pairHeading": "Pairing",
   "mobile.settings.pairBody":
     "Scan the desktop's QR to pair. The six-digit code is the fallback.",
+  "mobile.settings.pairVpnWarning":
+    "Turn VPN off on both devices while pairing — with VPN on, they may not find each other.",
   "mobile.settings.pairScan": "Scan the desktop's QR",
   "mobile.settings.pairScanning": "Scanning…",
   "mobile.settings.pairCameraOff":

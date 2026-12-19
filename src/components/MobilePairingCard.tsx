@@ -570,6 +570,11 @@ export function MobilePairingCard() {
   const pairSection = (
     <>
       <p className="mobile-note">{t("mobile.settings.pairBody")}</p>
+      {/* Same line as the desktop panel: a VPN tunnel hides the other
+          device on the local network, so pairing fails silently. */}
+      <p className="alert alert-warn" role="status">
+        {t("mobile.settings.pairVpnWarning")}
+      </p>
       <video
         ref={videoRef}
         className="mobile-pair-preview"

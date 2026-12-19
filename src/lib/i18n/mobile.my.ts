@@ -198,6 +198,8 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.pairHeading": "တွဲချိတ်ခြင်း",
   "mobile.settings.pairBody":
     "တွဲချိတ်ရန် ကွန်ပျူတာ၏ QR ကို စကင်ဖတ်ပါ။ ဂဏန်းခြောက်လုံးကုဒ်က အရန်နည်းလမ်း ဖြစ်သည်။",
+  "mobile.settings.pairVpnWarning":
+    "တွဲချိတ်နေစဉ် စက်နှစ်ခုလုံးတွင် VPN ပိတ်ထားပါ — VPN ဖွင့်ထားပါက အချင်းချင်း ရှာမတွေ့နိုင်ပါ။",
   "mobile.settings.pairScan": "ကွန်ပျူတာ၏ QR ကို စကင်ဖတ်ရန်",
   "mobile.settings.pairScanning": "စကင်ဖတ်နေသည်…",
   "mobile.settings.pairCameraOff":

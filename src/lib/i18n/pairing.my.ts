@@ -16,6 +16,8 @@ export const myPairing: Record<keyof typeof enPairing, string> = {
   "pairing.replaceWhat": "ဤစက်၏ တွဲချိတ်သော့",
   "pairing.replace": "ဤစက်၏ တွဲချိတ်သော့ကို အစားထိုးမည်",
   "pairing.rePairRequired": "ယခင်က တွဲချိတ်ထားသော ဖုန်းသည် ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်ရမည်။",
+  "pairing.vpnWarning":
+    "တွဲချိတ်နေစဉ် စက်နှစ်ခုလုံးတွင် VPN ပိတ်ထားပါ — VPN ဖွင့်ထားပါက အချင်းချင်း ရှာမတွေ့နိုင်ပါ။",
   "pairing.open": "တွဲချိတ်ကုဒ် ပြမည်",
   "pairing.opening": "ဖွင့်နေသည်…",
   "pairing.noCamera": "ကင်မရာ မရှိပါက ဤစာသားကို ဖုန်းတွင် ကူးထည့်ပါ။",

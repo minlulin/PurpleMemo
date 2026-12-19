@@ -432,6 +432,15 @@ export function PairingPanel() {
         </p>
       ) : null}
 
+      {/* LAN pairing cannot find the other device through a VPN tunnel
+          (the advertised address becomes the tunnel's), so say it before
+          the code is shown and while it is live — one short line. */}
+      {screen === "idle" || screen === "session" ? (
+        <p className="alert alert-warn" role="status">
+          {t("pairing.vpnWarning")}
+        </p>
+      ) : null}
+
       {screen === "idle" ? (
         <button
           type="button"

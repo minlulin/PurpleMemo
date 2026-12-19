@@ -16,6 +16,8 @@ export const enPairing = {
   "pairing.replace": "Replace this device's pairing key",
   "pairing.rePairRequired":
     "A phone that paired before must pair again with a fresh code.",
+  "pairing.vpnWarning":
+    "Turn VPN off on both devices while pairing — with VPN on, they may not find each other.",
   "pairing.open": "Show a pairing code",
   "pairing.opening": "Opening…",
   "pairing.noCamera": "No camera? Paste this string on the phone instead.",
