@@ -244,10 +244,6 @@ export function BudgetScreen({
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.budget")}</p>
-        <HelpTip text={t("mobile.budget.appendOnly")} />
-      </div>
       <div className="mobile-actions">
         <button
           type="button"
@@ -270,6 +266,7 @@ export function BudgetScreen({
         >
           {t("budget.view.manage")}
         </button>
+        <HelpTip text={t("mobile.budget.appendOnly")} />
       </div>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
@@ -1130,10 +1127,6 @@ export function EntryCompose({
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.budget")}</p>
-        <HelpTip text={t("mobile.budget.appendOnly")} />
-      </div>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       {data !== null && wallets.length === 0 ? (
@@ -1264,6 +1257,7 @@ export function EntryCompose({
                 ? t("mobile.entry.saveIncome")
                 : t("mobile.entry.saveExpense")}
           </button>
+          <HelpTip text={t("mobile.budget.appendOnly")} />
         </div>
       </form>
       {manageOpen ? (

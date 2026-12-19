@@ -46,6 +46,11 @@ class MainActivity : TauriActivity() {
     // a configuration change hands it the current Activity without keeping a
     // finished one alive.
     BiometricBridge.attach(this)
+    // The system bar icon contrast follows the in-app theme, not the phone's
+    // system light/dark setting; the webview tells it which on every theme
+    // change, and re-attaching here re-applies the last answer after a
+    // configuration change.
+    SystemBars.attach(this)
     // The backup export picker is the same shape: it needs the live Activity
     // to launch the system save screen.
     BackupExportBridge.attach(this)
@@ -107,6 +112,7 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     BiometricBridge.attach(this)
+    SystemBars.attach(this)
     BackupExportBridge.attach(this)
   }
 }

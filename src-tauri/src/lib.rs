@@ -239,6 +239,7 @@ pub fn run() {
             reminders::clipboard_copy_sensitive,
             reminders::clipboard_probe_read,
             reminders::keystore_backing,
+            reminders::system_bars_set_dark,
             share_intake::take_shared_text,
             widgets::widget_publish,
             widgets::take_widget_action,

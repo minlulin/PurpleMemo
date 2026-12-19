@@ -356,8 +356,7 @@ export function VaultScreen() {
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.vault")}</p>
+      <div className="mobile-help-row">
         <HelpTip
           text={t(
             phase === "unset"

@@ -34,6 +34,10 @@ const ALLOWLIST = new Map<string, string>([
     "pages/ContactsPage.tsx",
     "passes contacts.importHint to ImportDialog as `fileHint`; ImportDialog renders it through HelpTip",
   ],
+  [
+    "components/mobile/dashboard.tsx",
+    "passes dashboard.nowHint, mobile.dashboard.onThisDayHint and mobile.quickCaptureHint to MobileSection as `hint`; MobileSection renders it through HelpTip",
+  ],
 ]);
 
 function tsxFiles(dir: string): string[] {

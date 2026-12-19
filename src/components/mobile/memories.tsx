@@ -63,10 +63,6 @@ export function MemoriesScreen() {
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.memories")}</p>
-        <HelpTip text={t("mobile.memories.localHint")} />
-      </div>
       <div className="mobile-actions">
         <button
           type="button"
@@ -75,6 +71,7 @@ export function MemoriesScreen() {
         >
           {t("memories.newTitle")}
         </button>
+        <HelpTip text={t("mobile.memories.localHint")} />
       </div>
       <section className="mobile-actions" aria-label={t("memories.viewsAria")}>
         {VIEWS.map((item) => (

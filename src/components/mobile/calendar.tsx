@@ -84,8 +84,7 @@ export function CalendarScreen() {
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("calendar.title")}</p>
+      <div className="mobile-help-row">
         <HelpTip text={t("calendar.hint")} />
       </div>
       <LoadMessage failed={failed} onRetry={() => void load(month)} />

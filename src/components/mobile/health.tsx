@@ -144,7 +144,6 @@ export function HealthScreen() {
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.health")}</p>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       <SaveMessage failed={writeFailed} />

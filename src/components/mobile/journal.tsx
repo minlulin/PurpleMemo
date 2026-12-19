@@ -158,10 +158,6 @@ export function JournalScreen() {
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.journal")}</p>
-        <HelpTip text={t("mobile.journal.localHint")} />
-      </div>
       <div className="mobile-actions">
         <button
           type="button"
@@ -172,6 +168,7 @@ export function JournalScreen() {
         >
           {t("journal.today")}
         </button>
+        <HelpTip text={t("mobile.journal.localHint")} />
       </div>
       <LoadingMessage loading={loading} />
       <LoadMessage failed={failed} onRetry={() => setReloadKey((k) => k + 1)} />

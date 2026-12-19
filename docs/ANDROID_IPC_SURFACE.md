@@ -76,3 +76,8 @@ Unknown commands behave as expected: `this_command_does_not_exist` →
 * `clipboard_copy_sensitive(text)` copies through the native bridge so the
   clip can be marked sensitive and cleared on a timer; `clipboard_probe_read()`
   exists only in debug builds.
+* `system_bars_set_dark(dark)` tells `SystemBars` (Kotlin) whether the in-app
+  theme is dark, so the status and navigation bar icons keep their contrast
+  when the app theme differs from the phone's system theme. The renderer calls
+  it from `src/lib/themeChrome.ts` after every theme change; the desktop build
+  refuses it with the usual Android-only message.

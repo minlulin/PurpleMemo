@@ -283,6 +283,14 @@ export function MobileShell({
         : route.page !== null
           ? t(sectionLabel(route.page))
           : t(tabLabel);
+  // The create FAB belongs to list screens only: never over a compose form, a
+  // note reader, Settings, the water setup page or under the More sheet.
+  const showFab =
+    route.compose === null &&
+    route.noteId === null &&
+    route.page !== "settings" &&
+    route.page !== "water" &&
+    !sheetOpen;
 
   return (
     <div className="mobile-shell">
@@ -296,9 +304,7 @@ export function MobileShell({
           >
             <IconChevronLeft className="icon" />
           </button>
-        ) : (
-          <span className="mobile-header-spacer" aria-hidden="true" />
-        )}
+        ) : null}
         <h1 className="mobile-title">{heading}</h1>
         <button
           type="button"
@@ -404,7 +410,7 @@ export function MobileShell({
         </>
       ) : null}
 
-      {fabOpen ? (
+      {showFab && fabOpen ? (
         <button
           type="button"
           className="mobile-sheet-scrim"
@@ -412,7 +418,7 @@ export function MobileShell({
           onClick={() => history.back()}
         />
       ) : null}
-      {fabOpen ? (
+      {showFab && fabOpen ? (
         <div
           className="mobile-fab-list"
           role="menu"
@@ -432,27 +438,29 @@ export function MobileShell({
         </div>
       ) : null}
 
-      <button
-        type="button"
-        className={fabOpen ? "mobile-fab is-open" : "mobile-fab"}
-        aria-expanded={fabOpen}
-        aria-label={fabOpen ? t("mobile.fab.close") : t("mobile.fab.open")}
-        onClick={() => {
-          if (fabOpen) {
-            history.back();
-          } else {
-            fabOpenRef.current = true;
-            history.pushState(history.state, "");
-            setFabOpen(true);
-          }
-        }}
-      >
-        {fabOpen ? (
-          <IconClose className="icon" />
-        ) : (
-          <IconPlus className="icon" />
-        )}
-      </button>
+      {showFab ? (
+        <button
+          type="button"
+          className={fabOpen ? "mobile-fab is-open" : "mobile-fab"}
+          aria-expanded={fabOpen}
+          aria-label={fabOpen ? t("mobile.fab.close") : t("mobile.fab.open")}
+          onClick={() => {
+            if (fabOpen) {
+              history.back();
+            } else {
+              fabOpenRef.current = true;
+              history.pushState(history.state, "");
+              setFabOpen(true);
+            }
+          }}
+        >
+          {fabOpen ? (
+            <IconClose className="icon" />
+          ) : (
+            <IconPlus className="icon" />
+          )}
+        </button>
+      ) : null}
 
       <nav className="mobile-tabs" aria-label={t("shell.sections")}>
         {MOBILE_TABS.map((tab) => {
@@ -571,7 +579,6 @@ function SectionBody({
   if (page === "trash") return <TrashScreen />;
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{label}</p>
       <EmptyState>{label}</EmptyState>
     </section>
   );

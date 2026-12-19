@@ -50,7 +50,6 @@ export function NotesScreen({
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.notes")}</p>
       <div className="mobile-actions">
         <button type="button" className="btn btn-primary" onClick={onCompose}>
           {t("notes.newNote")}

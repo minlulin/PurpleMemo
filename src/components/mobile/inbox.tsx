@@ -172,9 +172,6 @@ export function InboxScreen() {
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.inbox")}</p>
-      </div>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       {error !== null ? (

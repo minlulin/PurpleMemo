@@ -156,7 +156,6 @@ export function ShoppingScreen({
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("nav.shopping")}</p>
       <div className="mobile-actions">
         <button
           type="button"

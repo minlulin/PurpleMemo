@@ -31,6 +31,9 @@
 -keep class com.minlulin.purplememo.ReminderBridge { public static *; }
 -keep class com.minlulin.purplememo.SensitiveClipboard { public static *; }
 -keep class com.minlulin.purplememo.BiometricBridge { public static *; }
+# src-tauri/src/reminders.rs: SystemBars.setDarkTheme, pulled over JNI by
+# `system_bars_set_dark` so the system bar icons follow the in-app theme.
+-keep class com.minlulin.purplememo.SystemBars { public static *; }
 # src-tauri/src/mobile_backup.rs: BackupExportBridge.cacheDir and
 # BackupExportBridge.save, pulled over JNI by the mobile backup export commands.
 -keep class com.minlulin.purplememo.BackupExportBridge { public static *; }

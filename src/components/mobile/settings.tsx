@@ -52,6 +52,7 @@ import {
   resetPinAccepted,
 } from "../../lib/reset.ts";
 import { SETTING_KEYS, THEMES, type Theme } from "../../lib/settings.ts";
+import { applyThemeChrome } from "../../lib/themeChrome.ts";
 import { Dialog } from "../Dialog.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { MobilePairingCard } from "../MobilePairingCard.tsx";
@@ -251,11 +252,13 @@ export function SettingsScreen({
     const previous = theme;
     setThemeState(next);
     document.documentElement.dataset.theme = next;
+    applyThemeChrome(next);
     try {
       await settingsRepo.setTheme(next);
     } catch {
       setThemeState(previous);
       document.documentElement.dataset.theme = previous;
+      applyThemeChrome(previous);
     }
   };
 

@@ -149,6 +149,28 @@ pub fn keystore_backing() -> Result<String, String> {
     }
 }
 
+/// Tell the Android window whether the in-app theme is dark, so the status and
+/// navigation bar icons stay readable against the app surface instead of
+/// following the phone's own light/dark mode. Best-effort from the renderer's
+/// point of view: a failure leaves the platform's default contrast in place.
+#[tauri::command]
+pub fn system_bars_set_dark(dark: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        android::call_string(
+            android::SYSTEM_BARS,
+            "setDarkTheme",
+            if dark { "true" } else { "false" },
+        )?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = dark;
+        Err(DESKTOP_REFUSAL.to_string())
+    }
+}
+
 /// Debug-only probe: read the current clipboard so a device test can prove the
 /// value is gone after the timer. Release builds refuse.
 #[tauri::command]
@@ -173,6 +195,7 @@ pub(crate) mod android {
     /// app classes.
     pub const BRIDGE: &str = "com.minlulin.purplememo.ReminderBridge";
     pub const CLIPBOARD: &str = "com.minlulin.purplememo.SensitiveClipboard";
+    pub const SYSTEM_BARS: &str = "com.minlulin.purplememo.SystemBars";
 
     /// Run `f` on a thread attached to the app's JVM.
     fn with_env<T>(f: impl FnOnce(&mut JNIEnv) -> Result<T, String>) -> Result<T, String> {

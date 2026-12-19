@@ -71,8 +71,7 @@ export function TrashScreen() {
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("trash.title")}</p>
+      <div className="mobile-help-row">
         <HelpTip
           text={t("trash.subtitle", {
             days: TRASH_RETENTION_DAYS,

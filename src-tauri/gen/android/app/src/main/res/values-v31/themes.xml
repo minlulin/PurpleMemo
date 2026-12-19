@@ -1,0 +1,12 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 12+ splash screen: the app icon on the same base colour as the
+         window background, so launch does not flash white before the webview
+         paints. There is no values-night variant on purpose: the webview's own
+         theme is stored inside the encrypted database, so the platform cannot
+         know it before the app paints; the dark base is the app's default. -->
+    <style name="Theme.purple_memo" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

@@ -110,7 +110,6 @@ export function TasksScreen({
 
   return (
     <section className="mobile-page">
-      <p className="mobile-section-kicker">{t("tasks.title")}</p>
       <div className="mobile-actions">
         <button type="button" className="btn btn-primary" onClick={onCompose}>
           {t("tasks.newTask")}

@@ -82,6 +82,7 @@ import {
 import { SETTING_KEYS, THEMES, type Theme } from "../lib/settings.ts";
 import { durablePin } from "../lib/sync/durablePairing.ts";
 import type { PeerRow } from "../lib/sync/store.ts";
+import { applyThemeChrome } from "../lib/themeChrome.ts";
 import {
   checkForUpdate,
   installUpdate,
@@ -332,6 +333,7 @@ export default function SettingsPage(p: SettingsPageProps) {
     try {
       await settingsRepo.setTheme(theme);
       document.documentElement.dataset.theme = theme;
+      applyThemeChrome(theme);
       p.onChanged();
     } catch (e) {
       setError(errText(e));

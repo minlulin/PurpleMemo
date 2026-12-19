@@ -117,6 +117,7 @@ import {
 } from "./lib/session.ts";
 import { SETTING_KEYS, type Theme } from "./lib/settings.ts";
 import { remindableHere } from "./lib/sync/reminderDelivery.ts";
+import { applyThemeChrome } from "./lib/themeChrome.ts";
 import type { LinkableEntity } from "./lib/types.ts";
 import { onWaterChanged } from "./lib/waterEvents.ts";
 import {
@@ -1199,6 +1200,7 @@ function AppShell() {
       publishUiLocale(activeLocale);
       const nextTheme = theme ?? "dark";
       document.documentElement.dataset.theme = nextTheme;
+      applyThemeChrome(nextTheme);
       // `error: null` here is the ONLY place that error is cleared, so a
       // failed reload can never be forgotten by a later unrelated state
       // update (review P2-2).

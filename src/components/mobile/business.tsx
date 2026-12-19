@@ -135,10 +135,6 @@ export function BusinessScreen({
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.business")}</p>
-        <HelpTip text={t("mobile.job.noPayment")} />
-      </div>
       <div className="mobile-actions">
         <button
           type="button"
@@ -154,6 +150,7 @@ export function BusinessScreen({
         >
           {t("mobile.shop.new")}
         </button>
+        <HelpTip text={t("mobile.job.noPayment")} />
       </div>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />

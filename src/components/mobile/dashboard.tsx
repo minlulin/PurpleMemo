@@ -29,7 +29,6 @@ import { dailyGoalMl } from "../../lib/water.ts";
 import { onWidgetRefreshNeeded } from "../../lib/widgetEvents.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { HealthCheckinCard } from "../HealthCheckinCard.tsx";
-import { HelpTip } from "../HelpTip.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { WaterCard } from "../WaterCard.tsx";
 import {
@@ -40,6 +39,12 @@ import {
 } from "./common.tsx";
 import { HabitCheckinRow } from "./habits.tsx";
 import { MobileSearch } from "./search.tsx";
+import {
+  MobileScreen,
+  MobileSection,
+  MobileStat,
+  MobileStatGrid,
+} from "./ui.tsx";
 
 export function DashboardScreen({
   onOpenNote,
@@ -230,102 +235,21 @@ export function DashboardScreen({
   };
 
   return (
-    <section className="mobile-page">
+    <MobileScreen>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       <SaveMessage failed={writeFailed} />
       <MobileSearch onOpenResult={onOpenResult} />
 
-      <div className="mobile-quick">
-        <div className="mobile-section-head">
-          <p className="mobile-section-kicker">{t("dashboard.nowHeading")}</p>
-          <span className={waiting > 0 ? "badge badge-warn" : "badge"}>
-            {waiting}
-          </span>
-          <HelpTip text={t("dashboard.nowHint")} />
-        </div>
-        {plan.empty ? (
-          <p className="muted">{t("dashboard.nowEmpty")}</p>
-        ) : (
-          <ul className="today-chips">
-            <li className="today-chip">
-              <span className="today-chip-label">
-                {t("dashboard.nowTaskChip")}
-              </span>
-              <span className="figure">{plan.tasks.length}</span>
-            </li>
-            <li className="today-chip">
-              <span className="today-chip-label">
-                {t("dashboard.nowHabitChip")}
-              </span>
-              <span className="figure">{plan.habits.length}</span>
-            </li>
-            <li className="today-chip">
-              <span className="today-chip-label">
-                {t("dashboard.nowReminderChip")}
-              </span>
-              <span className="figure">{plan.reminders.length}</span>
-            </li>
-            <li className="today-chip">
-              <span className="today-chip-label">
-                {t("dashboard.nowWaterChip")}
-              </span>
-              <span className="figure">
-                {(data?.waterGoalMl ?? null) !== null
-                  ? t("dashboard.nowWaterValue", {
-                      total: data?.waterTotalMl ?? 0,
-                      goal: data?.waterGoalMl ?? 0,
-                    })
-                  : t("dashboard.nowWaterNoGoal", {
-                      total: data?.waterTotalMl ?? 0,
-                    })}
-              </span>
-            </li>
-            <li className="today-chip">
-              <span className="today-chip-label">
-                {t("dashboard.nowMoneyChip")}
-              </span>
-              <span className="figure">
-                {t("dashboard.nowMoneyValue", {
-                  income: formatMMK(data?.money.incomeCents ?? 0),
-                  expense: formatMMK(data?.money.expenseCents ?? 0),
-                })}
-              </span>
-            </li>
-            <li className="today-chip">
-              <span className="today-chip-label">
-                {t("dashboard.nowOnThisDayChip")}
-              </span>
-              <span className="figure">{data?.onThisDay.length ?? 0}</span>
-            </li>
-          </ul>
-        )}
-      </div>
-
-      <div className="mobile-quick">
-        <HealthCheckinCard date={today} compact onChanged={reload} />
-      </div>
-
-      <div className="mobile-quick">
-        <WaterCard
-          compact
-          totalMl={data?.waterTotalMl ?? 0}
-          goalMl={data?.waterGoalMl ?? null}
-          days={data?.waterDays ?? []}
-          cupSizeMl={data?.cupSizeMl ?? 250}
-          onLog={logWater}
-          onSetup={onOpenWater}
-        />
-      </div>
-
-      <div className="mobile-quick">
-        <p className="mobile-section-kicker">
-          {t("mobile.dashboard.recordedBalance")}
-        </p>
+      <div className="mobile-hero">
+        <p className="mobile-hero-date">{formatLongDate(locale, today)}</p>
         {data !== null && balances.length === 0 ? (
           <EmptyState>{t("mobile.dashboard.noWallets")}</EmptyState>
         ) : (
           <>
+            <span className="mobile-hero-label">
+              {t("mobile.dashboard.recordedBalance")}
+            </span>
             <p className="mobile-balance">
               {formatMMK(recordedBalanceCents(balances), locale)}
             </p>
@@ -346,10 +270,77 @@ export function DashboardScreen({
         )}
       </div>
 
+      <MobileSection
+        title={t("dashboard.nowHeading")}
+        hint={t("dashboard.nowHint")}
+        badge={
+          <span className={waiting > 0 ? "badge badge-warn" : "badge"}>
+            {waiting}
+          </span>
+        }
+      >
+        {plan.empty ? (
+          <p className="muted">{t("dashboard.nowEmpty")}</p>
+        ) : (
+          <MobileStatGrid>
+            <MobileStat
+              label={t("dashboard.nowTaskChip")}
+              value={String(plan.tasks.length)}
+            />
+            <MobileStat
+              label={t("dashboard.nowHabitChip")}
+              value={String(plan.habits.length)}
+            />
+            <MobileStat
+              label={t("dashboard.nowReminderChip")}
+              value={String(plan.reminders.length)}
+            />
+            <MobileStat
+              label={t("dashboard.nowWaterChip")}
+              value={
+                (data?.waterGoalMl ?? null) !== null
+                  ? t("dashboard.nowWaterValue", {
+                      total: data?.waterTotalMl ?? 0,
+                      goal: data?.waterGoalMl ?? 0,
+                    })
+                  : t("dashboard.nowWaterNoGoal", {
+                      total: data?.waterTotalMl ?? 0,
+                    })
+              }
+            />
+            <MobileStat
+              label={t("dashboard.nowOnThisDayChip")}
+              value={String(data?.onThisDay.length ?? 0)}
+            />
+            <MobileStat
+              wide
+              label={t("dashboard.nowMoneyChip")}
+              value={t("dashboard.nowMoneyValue", {
+                income: formatMMK(data?.money.incomeCents ?? 0),
+                expense: formatMMK(data?.money.expenseCents ?? 0),
+              })}
+            />
+          </MobileStatGrid>
+        )}
+      </MobileSection>
+
       <div className="mobile-quick">
-        <p className="mobile-section-kicker">
-          {t("mobile.dashboard.tasksHeading")}
-        </p>
+        <HealthCheckinCard date={today} compact onChanged={reload} />
+      </div>
+
+      <div className="mobile-quick">
+        <WaterCard
+          compact
+          totalMl={data?.waterTotalMl ?? 0}
+          goalMl={data?.waterGoalMl ?? null}
+          days={data?.waterDays ?? []}
+          cupSizeMl={data?.cupSizeMl ?? 250}
+          onLog={logWater}
+          onSetup={onOpenWater}
+        />
+      </div>
+
+      <MobileSection title={t("mobile.dashboard.tasksHeading")}>
         {data !== null && tasks.length === 0 ? (
           <EmptyState>{t("mobile.dashboard.noTasks")}</EmptyState>
         ) : null}
@@ -383,12 +374,9 @@ export function DashboardScreen({
             </li>
           ))}
         </ul>
-      </div>
+      </MobileSection>
 
-      <div className="mobile-quick">
-        <p className="mobile-section-kicker">
-          {t("mobile.dashboard.pinnedHeading")}
-        </p>
+      <MobileSection title={t("mobile.dashboard.pinnedHeading")}>
         {data !== null && pinned.length === 0 ? (
           <EmptyState>{t("mobile.dashboard.noPinned")}</EmptyState>
         ) : null}
@@ -416,20 +404,17 @@ export function DashboardScreen({
             </li>
           ))}
         </ul>
-      </div>
+      </MobileSection>
 
       {/* On This Day: nothing written on this day before means no card at
           all. A journal entry has no per-entry reader route on the phone, so
           it reads as plain text while a note opens in the reader, exactly as
           the pinned cards do. */}
       {data !== null && data.onThisDay.length > 0 ? (
-        <div className="mobile-quick">
-          <div className="mobile-section-head">
-            <p className="mobile-section-kicker">
-              {t("mobile.dashboard.onThisDayHeading")}
-            </p>
-            <HelpTip text={t("mobile.dashboard.onThisDayHint")} />
-          </div>
+        <MobileSection
+          title={t("mobile.dashboard.onThisDayHeading")}
+          hint={t("mobile.dashboard.onThisDayHint")}
+        >
           <ul
             className="mobile-list"
             aria-label={t("mobile.dashboard.onThisDayHeading")}
@@ -473,13 +458,10 @@ export function DashboardScreen({
               ),
             )}
           </ul>
-        </div>
+        </MobileSection>
       ) : null}
 
-      <div className="mobile-quick">
-        <p className="mobile-section-kicker">
-          {t("mobile.dashboard.habitsHeading")}
-        </p>
+      <MobileSection title={t("mobile.dashboard.habitsHeading")}>
         {data !== null && habits.length === 0 ? (
           <EmptyState>{t("mobile.dashboard.noHabits")}</EmptyState>
         ) : null}
@@ -498,19 +480,17 @@ export function DashboardScreen({
             </li>
           ))}
         </ul>
-      </div>
+      </MobileSection>
 
-      <div className="mobile-quick">
-        <div className="mobile-section-head">
-          <label className="mobile-quick-label" htmlFor="mobile-quick-capture">
-            {t("mobile.quickCapture")}
-          </label>
-          <HelpTip text={t("mobile.quickCaptureHint")} />
-        </div>
+      <MobileSection
+        title={t("mobile.quickCapture")}
+        hint={t("mobile.quickCaptureHint")}
+      >
         <input
           id="mobile-quick-capture"
           className="input"
           type="text"
+          aria-label={t("mobile.quickCapture")}
           value={text}
           placeholder={t("mobile.quickCapturePlaceholder")}
           onChange={(event) => {
@@ -545,7 +525,7 @@ export function DashboardScreen({
             {t("mobile.noteSaved")}
           </p>
         ) : null}
-      </div>
-    </section>
+      </MobileSection>
+    </MobileScreen>
   );
 }

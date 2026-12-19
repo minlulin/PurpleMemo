@@ -94,8 +94,7 @@ export function WaterSetupScreen() {
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("settings.section.water")}</p>
+      <div className="mobile-help-row">
         <HelpTip
           text={`${t("settings.waterHint")}\n\n${t("settings.waterOverrideHint")}\n\n${t("settings.waterRemindersHint")}`}
         />

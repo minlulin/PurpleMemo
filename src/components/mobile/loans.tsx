@@ -104,14 +104,11 @@ export function LoansScreen({
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.loans")}</p>
-        <HelpTip text={t("mobile.loan.noRepayment")} />
-      </div>
       <div className="mobile-actions">
         <button type="button" className="btn btn-primary" onClick={onCompose}>
           {t("mobile.loan.new")}
         </button>
+        <HelpTip text={t("mobile.loan.noRepayment")} />
       </div>
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />

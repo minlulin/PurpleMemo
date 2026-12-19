@@ -459,10 +459,6 @@ export function HabitsScreen() {
 
   return (
     <section className="mobile-page">
-      <div className="mobile-section-head">
-        <p className="mobile-section-kicker">{t("nav.habits")}</p>
-        <HelpTip text={t("mobile.habits.noCreate")} />
-      </div>
       <div className="mobile-actions">
         <button
           type="button"
@@ -479,6 +475,7 @@ export function HabitsScreen() {
         >
           {showMonth ? t("habits.hideMonth") : t("habits.showMonth")}
         </button>
+        <HelpTip text={t("mobile.habits.noCreate")} />
       </div>
       {showMonth ? (
         <div className="mobile-quick">
