@@ -336,8 +336,8 @@ async function readMedAlarmInput(now: string) {
   return { medications, doses, enabled: stored !== false };
 }
 
-async function readMedAlarmRows(now: string) {
-  return medAlarmRows({ ...(await readMedAlarmInput(now)), now });
+async function readMedAlarmRows(now: string, preview: boolean) {
+  return medAlarmRows({ ...(await readMedAlarmInput(now)), now, preview });
 }
 
 /**
@@ -403,13 +403,17 @@ async function lastNotifiedMedSlot(): Promise<string | null> {
 
 function useReminderPoll(
   setNotifyNote: (note: string | null) => void,
+  /** Desktop task poll: only while the workspace is open. */
   enabled: boolean,
+  /** Android reconcile: water/medicine need the database, not the lock. */
+  androidEnabled: boolean,
+  locked: boolean,
   onFired: () => void,
   messages: ReminderMessages,
   permissionDeniedNote: string,
 ): void {
   useEffect(() => {
-    if (!enabled) return;
+    if (isAndroidPlatform() ? !androidEnabled : !enabled) return;
     let cancelled = false;
     // Android delivers reminders through the OS alarm clock, not this poll: the
     // process gets Dozed or killed, so a webview timer cannot fire. The bridge
@@ -418,16 +422,24 @@ function useReminderPoll(
     // notification. Desktop keeps the poll below unchanged.
     if (isAndroidPlatform()) {
       let denialReported = false;
+      let syncInFlight = false;
       const sync = async () => {
+        // Mount, visibility, the interval and a water change can all ask at
+        // once; one reconcile at a time keeps the armed set from racing.
+        if (syncInFlight) return;
+        syncInFlight = true;
         try {
-          const granted = await ensureNotifyPermission();
+          // Never ask for permission over the lock screen. The reconcile still
+          // runs while locked (the database is readable) and arms water and
+          // medicine alarms, so a permission granted later in system Settings
+          // already has alarms waiting, without an unlock.
+          const granted = locked
+            ? await notifyPermissionGranted()
+            : await ensureNotifyPermission();
           if (cancelled) return;
-          if (!granted) {
-            if (!denialReported) {
-              denialReported = true;
-              setNotifyNote(permissionDeniedNote);
-            }
-            return;
+          if (!granted && !locked && !denialReported) {
+            denialReported = true;
+            setNotifyNote(permissionDeniedNote);
           }
           // §13.1: only the reminders this device created are armed, notified
           // and settled here; a peer's reminder converges from its creator.
@@ -436,9 +448,12 @@ function useReminderPoll(
             await localDeviceId(),
           );
           if (cancelled) return;
-          const preview = await settingsRepo
+          const previewStored = await settingsRepo
             .getNotificationPreview()
             .catch(() => false);
+          // Task titles follow the lock and preview rules even when this pass
+          // runs for water/medicine behind the lock.
+          const preview = locked ? false : previewStored;
           const now = localISODateTime(new Date());
           // No catch here: sending a sync without these rows would make the
           // bridge cancel the day's armed alarms, so a failed read aborts
@@ -457,7 +472,7 @@ function useReminderPoll(
             now,
           });
           const waterRows = waterAlarmRows({ ...waterInput, now });
-          const medRows = medAlarmRows({ ...medInput, now });
+          const medRows = medAlarmRows({ ...medInput, now, preview });
           const { report, outcomes } = await syncAndroidReminders(
             rows,
             preview,
@@ -497,7 +512,7 @@ function useReminderPoll(
             if (!handled.has(medPlan.slot)) {
               await sendNotification({
                 title: medPlan.title,
-                body: medPlan.body,
+                body: medNotificationBody(medPlan, locked || !previewStored),
               });
               await rememberMedNotifiedSlots([medPlan.slot], now);
             }
@@ -535,7 +550,10 @@ function useReminderPoll(
             if (!cancelled) {
               const rearmedNow = localISODateTime(new Date());
               const rearmedWater = await readWaterAlarmRows(rearmedNow);
-              const rearmedMed = await readMedAlarmRows(rearmedNow);
+              const rearmedMed = await readMedAlarmRows(
+                rearmedNow,
+                locked ? false : previewStored,
+              );
               if (!cancelled) {
                 await syncAndroidReminders(fresh, preview, rearmedNow, [
                   ...rearmedWater,
@@ -546,6 +564,8 @@ function useReminderPoll(
           }
         } catch {
           // Best-effort, like the desktop poll: the rows stay listed.
+        } finally {
+          syncInFlight = false;
         }
       };
       void sync();
@@ -591,7 +611,15 @@ function useReminderPoll(
       cancelled = true;
       clearInterval(timer);
     };
-  }, [setNotifyNote, enabled, onFired, messages, permissionDeniedNote]);
+  }, [
+    setNotifyNote,
+    enabled,
+    androidEnabled,
+    locked,
+    onFired,
+    messages,
+    permissionDeniedNote,
+  ]);
 }
 
 /**
@@ -659,11 +687,14 @@ function useWaterMedPoll(enabled: boolean, locked: boolean): void {
         const plan = await readMedPlan(now, lastSlot);
         if (cancelled || plan === null) return;
         if (!shouldNotifyMed(plan, lastSlot, now)) return;
+        const preview = await settingsRepo
+          .getNotificationPreview()
+          .catch(() => false);
         if (!(await permission())) return;
         if (cancelled) return;
         await sendNotification({
           title: plan.title,
-          body: medNotificationBody(plan, locked),
+          body: medNotificationBody(plan, locked || !preview),
         });
         // Shown, so the slot is spent. A failed write is swallowed: repeating
         // the notification would be the worse failure.
@@ -1580,6 +1611,8 @@ function AppShell() {
   useReminderPoll(
     setNotifyNote,
     reminderPolls.task,
+    reminderPolls.waterMed,
+    !unlocked,
     onReminderFired,
     reminderMessages,
     notificationsBlocked,

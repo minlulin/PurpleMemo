@@ -5,6 +5,7 @@
 // tested, and shared. This module adds the two things a delivery path needs
 // around it: the goal from the stored settings, and the localized copy.
 
+import { addDays } from "./dates.ts";
 import { getLocale, translate } from "./i18n.ts";
 import type { WaterLogRow } from "./types.ts";
 import {
@@ -33,6 +34,9 @@ export const WATER_REMINDER_ID = 2_000_000_001;
 const WATER_ALARMS_PER_DAY = 64;
 const WATER_ALARM_DAY_SPAN = 366;
 export const WATER_ALARM_ID_COUNT = WATER_ALARMS_PER_DAY * WATER_ALARM_DAY_SPAN;
+
+/** Days ahead the phone arms water reminders, so no unlock is needed tomorrow. */
+export const WATER_ALARM_DAYS = 7;
 
 function dayIndex(date: string): number {
   const [year, month, day] = date.slice(0, 10).split("-").map(Number);
@@ -119,15 +123,16 @@ export interface WaterAlarmRow {
 }
 
 /**
- * The phone's alarm rows for the rest of today — every remaining pace slot,
+ * The phone's alarm rows for the next seven days — every remaining pace slot,
  * not just the next one.
  *
  * Arming only the next slot was the one-alert-then-silence bug: the receiver
  * posts the notification and cannot re-arm (the settings are in the encrypted
  * database), so the chain only continued when the app was opened again. With
- * the whole day armed, each slot fires on its own; a drink, a met goal or a
+ * seven days armed, each slot fires on its own; a drink, a met goal or a
  * settings change re-syncs and the bridge cancels whatever is no longer in
- * the set. The words are the same generic pair every slot carries.
+ * the set. Today uses the real logs and total, so a met goal silences today;
+ * future days start fresh, so tomorrow still reminds without an unlock.
  */
 export function waterAlarmRows(input: {
   logsToday: readonly string[];
@@ -135,23 +140,29 @@ export function waterAlarmRows(input: {
   settings: WaterSettings;
   now: string;
 }): WaterAlarmRow[] {
-  const slots = waterReminderSlots({
-    logsToday: input.logsToday,
-    totalMl: input.totalMl,
-    goalMl: dailyGoalMl(input.settings),
-    settings: input.settings,
-    now: input.now,
-  }).slice(0, WATER_ALARMS_PER_DAY);
-  if (slots.length === 0) return [];
+  if (input.settings.remindersEnabled === false) return [];
   const locale = getLocale();
   const title = translate(locale, "water.reminderTitle");
   const body = translate(locale, "water.reminderBody");
-  return slots.map((due) => ({
-    id: waterAlarmId(due),
-    title,
-    body,
-    due,
-  }));
+  const today = input.now.slice(0, 10);
+  const rows: WaterAlarmRow[] = [];
+  for (let offset = 0; offset < WATER_ALARM_DAYS; offset += 1) {
+    const date = addDays(today, offset);
+    const slots = waterReminderSlots({
+      logsToday: offset === 0 ? input.logsToday : [],
+      totalMl: offset === 0 ? input.totalMl : 0,
+      goalMl: dailyGoalMl(input.settings),
+      settings: input.settings,
+      // A future day is asked from its own start before the wake window; the
+      // schedule then returns that whole day's slots.
+      now: offset === 0 ? input.now : `${date}T00:00`,
+    }).slice(0, WATER_ALARMS_PER_DAY);
+    for (const due of slots) {
+      rows.push({ id: waterAlarmId(due), title, body, due });
+    }
+  }
+  rows.sort((a, b) => (a.due === b.due ? a.id - b.id : a.due < b.due ? -1 : 1));
+  return rows;
 }
 
 /**

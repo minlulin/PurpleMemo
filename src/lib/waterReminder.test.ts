@@ -150,7 +150,9 @@ test("the phone arms every remaining slot today, not just the next one", () => {
   };
   const rows = waterAlarmRows({ ...input, now: "2026-11-29T10:30" });
   assert.deepEqual(
-    rows.map((row) => row.due),
+    rows
+      .filter((row) => row.due.startsWith("2026-11-29"))
+      .map((row) => row.due),
     [
       "2026-11-29T11:00",
       "2026-11-29T12:00",
@@ -170,6 +172,12 @@ test("the phone arms every remaining slot today, not just the next one", () => {
   assert.equal(new Set(rows.map((row) => row.id)).size, rows.length);
   assert.ok(rows.every((row) => isWaterAlarmId(row.id)));
   assert.ok(rows.every((row) => row.title === rows[0]?.title));
+  // Seven days are armed, so tomorrow needs no unlock to remind.
+  assert.equal(
+    new Set(rows.map((row) => row.due.slice(0, 10))).size,
+    7,
+    "today plus the next six days are in the set",
+  );
   // The slot's id stays put as the clock moves and earlier slots drop out.
   const later = waterAlarmRows({ ...input, now: "2026-11-29T12:30" });
   const noon = later.find((row) => row.due === "2026-11-29T13:00");
@@ -194,13 +202,32 @@ test("the phone arms every remaining slot today, not just the next one", () => {
       .map((row) => row.due),
     ["2026-11-29T11:45", "2026-11-29T12:45"],
   );
-  // A met goal arms nothing — the next sync cancels the rest of the day.
+  // A met goal silences today, but tomorrow is still armed for the unlock-free
+  // morning.
+  const met = waterAlarmRows({
+    ...input,
+    totalMl: 2000,
+    now: "2026-11-29T10:30",
+  });
   assert.deepEqual(
-    waterAlarmRows({ ...input, totalMl: 2000, now: "2026-11-29T10:30" }),
+    met.filter((row) => row.due.startsWith("2026-11-29")),
     [],
   );
-  // After the window, nothing.
-  assert.deepEqual(waterAlarmRows({ ...input, now: "2026-11-29T22:30" }), []);
+  assert.ok(
+    met.some((row) => row.due.startsWith("2026-11-30")),
+    "tomorrow is still armed after today's goal is met",
+  );
+  // After today's window, today is silent but the next days remain armed.
+  const afterWindow = waterAlarmRows({ ...input, now: "2026-11-29T22:30" });
+  assert.deepEqual(
+    afterWindow.filter((row) => row.due.startsWith("2026-11-29")),
+    [],
+  );
+  assert.equal(
+    new Set(afterWindow.map((row) => row.due.slice(0, 10))).size,
+    6,
+    "the next six days are still armed",
+  );
 });
 
 test("the row helpers read the ledger as the schedule does", () => {

@@ -279,6 +279,8 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.notificationsOff":
     "ခွင့်မပြုထားပါ။ သတိပေးချက် သိမ်းသော်လည်း အချိန်ရောက်လျှင် ဘာမှ မပေါ်ပါ။",
   "mobile.settings.notificationsUnknown": "ဤဗားရှင်းက အသိပေးချက် ခွင့်ပြုချက်ကို မဖတ်နိုင်ပါ။",
+  "mobile.settings.notificationsNote":
+    "ရေနှင့် ဆေးသတိပေးချက်များကို နောက်ခုနစ်ရက်အထိ ကြိုတင်စီစဉ်ထားပါသည်။ စနစ်ဆက်တင်တွင် အသိပေးချက်ကို နောက်မှ ခွင့်ပြုလျှင် ထိုနှိုးဆော်ချက်များကို Purple Memo ကို ထပ်မဖွင့်ဘဲ ပြနိုင်ပါသည်။ အချိန်ရောက်ပြီးသား သတိပေးချက်ကို အက်ပ်ကို နောက်တစ်ကြိမ် ဖွင့်သောအခါ ပြပါမည်။",
   "mobile.settings.enableNotifications": "အသိပေးချက်ကို ခွင့်ပြုရန်",
   "mobile.settings.exactAlarms": "တိကျသော နှိုးဆော်ချက်များ",
   "mobile.settings.exactOn": "ခွင့်ပြုထားသည်။ သတိပေးချက်များ သတ်မှတ်ချိန်တွင် အလုပ်လုပ်ပါသည်။",

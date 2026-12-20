@@ -190,12 +190,34 @@ test("every remaining dose arms the phone's alarm, a due one is shown by the app
     now: "2026-12-06T07:00",
   });
   assert.deepEqual(
-    armed.map((row) => row.due),
+    armed
+      .filter((row) => row.due.startsWith("2026-12-06"))
+      .map((row) => row.due),
     ["2026-12-06T08:00", "2026-12-06T20:00"],
   );
   assert.ok(isMedAlarmId(armed[0]?.id ?? 0));
   assert.equal(new Set(armed.map((row) => row.id)).size, armed.length);
   assert.ok(armed.every((row) => isMedAlarmId(row.id)));
+  assert.equal(
+    new Set(armed.map((row) => row.due.slice(0, 10))).size,
+    7,
+    "today plus the next six days are armed",
+  );
+  // Generic words by default; the medicine name and dose need previews on.
+  assert.ok(
+    armed.every((row) => !row.body.includes("Aspirin")),
+    "the alarm must not name the medicine without previews",
+  );
+  assert.ok(
+    medAlarmRows({
+      medications: [medication()],
+      doses: [],
+      enabled: true,
+      now: "2026-12-06T07:00",
+      preview: true,
+    }).every((row) => row.body.includes("Aspirin")),
+    "previews on names the medicine",
+  );
 
   // An answered dose leaves the set; a past-due one is not armed (the bridge
   // arms only future rows, and the app shows that one itself).
@@ -205,7 +227,9 @@ test("every remaining dose arms the phone's alarm, a due one is shown by the app
       doses: [dose()],
       enabled: true,
       now: "2026-12-06T07:00",
-    }).map((row) => row.due),
+    })
+      .filter((row) => row.due.startsWith("2026-12-06"))
+      .map((row) => row.due),
     ["2026-12-06T20:00"],
   );
   const morningPassed = medAlarmRows({
@@ -215,7 +239,9 @@ test("every remaining dose arms the phone's alarm, a due one is shown by the app
     now: "2026-12-06T09:00",
   });
   assert.deepEqual(
-    morningPassed.map((row) => row.due),
+    morningPassed
+      .filter((row) => row.due.startsWith("2026-12-06"))
+      .map((row) => row.due),
     ["2026-12-06T20:00"],
   );
   // The evening dose keeps the same id after the morning slot passes.

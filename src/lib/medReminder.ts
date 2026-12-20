@@ -19,6 +19,7 @@
 // locked the body goes generic (`medNotificationBody`), so the medicine's
 // name and dose never sit on the lock screen.
 
+import { addDays } from "./dates.ts";
 import { dayDoseSlots, isClockTime } from "./health.ts";
 import { getLocale, translate } from "./i18n.ts";
 import type { MedicationDoseRow, MedicationRow } from "./types.ts";
@@ -39,6 +40,9 @@ export const MED_REMINDER_ID = 2_000_024_000;
 const MED_ALARMS_PER_DAY = 64;
 const MED_ALARM_DAY_SPAN = 366;
 export const MED_ALARM_ID_COUNT = MED_ALARMS_PER_DAY * MED_ALARM_DAY_SPAN;
+
+/** Days ahead the phone arms medicine reminders, so no unlock is needed. */
+export const MED_ALARM_DAYS = 7;
 
 function dayIndex(date: string): number {
   const [year, month, day] = date.slice(0, 10).split("-").map(Number);
@@ -248,47 +252,66 @@ function medDayAlarms(input: {
 }
 
 /**
- * The phone's alarm rows for the rest of today — every remaining unanswered
+ * The phone's alarm rows for the next seven days — every remaining unanswered
  * dose, not just the next one.
  *
  * Arming only the next dose was the one-alert-then-silence bug: the receiver
  * posts the notification and cannot re-arm (the medicine list is in the
  * encrypted database), so later doses only arrived if the app was opened
- * again. It also cancelled itself: the plan skips the slot already recorded,
- * so the sync after arming sent no medicine row and the bridge dropped the
- * alarm it had just been handed. These rows therefore ignore the recorded
- * slot entirely — arming is idempotent, and a dose answered, snoozed or
- * removed simply leaves the set on the next sync, which cancels it.
+ * again. Seven days are armed for the same reason: tomorrow's doses must not
+ * wait for an unlock. Today uses the real answers, so a taken dose is not
+ * armed; future days start unanswered. These rows ignore the recorded last
+ * slot — arming is idempotent, and a dose answered, snoozed or removed simply
+ * leaves the set on the next sync, which cancels it.
  *
  * The bridge arms only future rows, so a dose the clock has already reached
  * is not armed here: the caller notifies that one itself, once per slot.
- * The words name the medicine, exactly as the plan's do.
+ * The body is generic unless notification previews are on — the same private
+ * default as every other reminder — so a locked screen never shows a name or
+ * dose by accident.
  */
 export function medAlarmRows(input: {
   medications: readonly MedicationRow[];
   doses: readonly MedicationDoseRow[];
   enabled: boolean;
   now: string;
+  /** The notification-preview setting; off (generic words) by default. */
+  preview?: boolean;
 }): MedAlarmRow[] {
   if (!input.enabled) return [];
   const locale = getLocale();
-  return medDayAlarms(input)
-    .filter((slot) => !slot.answered && slot.due > input.now)
-    .map((slot) => ({
-      id: slot.id,
-      title: translate(locale, "health.reminderTitle"),
-      body:
-        slot.dose === ""
-          ? translate(locale, "health.reminderBody", {
-              name: slot.medicationName,
-            })
-          : translate(locale, "health.reminderBodyDose", {
-              name: slot.medicationName,
-              dose: slot.dose,
-            }),
-      due: slot.due,
-    }))
-    .sort((a, b) => (a.due === b.due ? a.id - b.id : a.due < b.due ? -1 : 1));
+  const preview = input.preview === true;
+  const today = input.now.slice(0, 10);
+  const rows: MedAlarmRow[] = [];
+  for (let offset = 0; offset < MED_ALARM_DAYS; offset += 1) {
+    const date = addDays(today, offset);
+    const alarms = medDayAlarms({
+      medications: input.medications,
+      doses: offset === 0 ? input.doses : [],
+      now: offset === 0 ? input.now : `${date}T00:00`,
+    })
+      .filter((slot) => !slot.answered && slot.due > input.now)
+      .slice(0, MED_ALARMS_PER_DAY);
+    for (const slot of alarms) {
+      rows.push({
+        id: slot.id,
+        title: translate(locale, "health.reminderTitle"),
+        body: preview
+          ? slot.dose === ""
+            ? translate(locale, "health.reminderBody", {
+                name: slot.medicationName,
+              })
+            : translate(locale, "health.reminderBodyDose", {
+                name: slot.medicationName,
+                dose: slot.dose,
+              })
+          : translate(locale, "health.reminderBodyGeneric"),
+        due: slot.due,
+      });
+    }
+  }
+  rows.sort((a, b) => (a.due === b.due ? a.id - b.id : a.due < b.due ? -1 : 1));
+  return rows;
 }
 
 /**

@@ -62,6 +62,9 @@ object ReminderBridge {
     @Volatile
     private var appContext: Context? = null
 
+    /** One lock serializes every shared-preference read/write in this bridge. */
+    private val prefsLock = Any()
+
     /** Called once from `MainActivity.onCreate`, before any command can arrive. */
     @JvmStatic
     fun install(context: Context) {
@@ -155,7 +158,11 @@ object ReminderBridge {
      * really holds.
      */
     @JvmStatic
-    fun sync(rowsJson: String): String {
+    fun sync(rowsJson: String): String = synchronized(prefsLock) {
+        syncLocked(rowsJson)
+    }
+
+    private fun syncLocked(rowsJson: String): String {
         val context = context()
             ?: return JSONObject()
                 .put("exact", false)
@@ -293,7 +300,15 @@ object ReminderBridge {
      *
      * Returns whether the notification reached the user.
      */
-    fun deliver(context: Context, id: Long, title: String, body: String): Boolean {
+    fun deliver(context: Context, id: Long, title: String, body: String): Boolean =
+        synchronized(prefsLock) { deliverLocked(context, id, title, body) }
+
+    private fun deliverLocked(
+        context: Context,
+        id: Long,
+        title: String,
+        body: String,
+    ): Boolean {
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java)
         var refusal: String? = null
@@ -416,6 +431,10 @@ object ReminderBridge {
      * row stays pending in the database for the app's in-app poll to settle.
      */
     fun rearm(context: Context, reason: String) {
+        synchronized(prefsLock) { rearmLocked(context, reason) }
+    }
+
+    private fun rearmLocked(context: Context, reason: String) {
         val pending = readObject(prefs(context), KEY_PENDING)
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val exact = exactAllowed(context)
@@ -447,7 +466,11 @@ object ReminderBridge {
      * could settle a new reminder that never fired.
      */
     @JvmStatic
-    fun clearAll(context: Context): String {
+    fun clearAll(context: Context): String = synchronized(prefsLock) {
+        clearAllLocked(context)
+    }
+
+    private fun clearAllLocked(context: Context): String {
         return try {
             val manager = context.getSystemService(AlarmManager::class.java)
             val store = prefs(context)

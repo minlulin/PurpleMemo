@@ -120,6 +120,7 @@ export function RemindersPanel() {
             doses,
             enabled: medSwitch !== false,
             now,
+            preview,
           }),
         ]);
         if (outcomes.length > 0) await tasksRepo.settleReminders(outcomes);

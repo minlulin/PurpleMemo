@@ -282,6 +282,8 @@ export const enMobile = {
     "Not allowed. Reminders are saved, but nothing appears when they are due.",
   "mobile.settings.notificationsUnknown":
     "This build could not read the notification permission.",
+  "mobile.settings.notificationsNote":
+    "Water and medicine reminders are scheduled for the next seven days. If you allow notifications later in system Settings, those alarms can appear without opening Purple Memo again. A reminder that is already due is shown the next time the app opens.",
   "mobile.settings.enableNotifications": "Allow notifications",
   "mobile.settings.exactAlarms": "Exact alarms",
   "mobile.settings.exactOn":

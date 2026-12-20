@@ -514,7 +514,12 @@ export function SettingsScreen({
         {t("mobile.settings.permissionsHeading")}
       </h2>
       <div className="mobile-card">
-        <p className="mobile-fact-term">{t("mobile.settings.notifications")}</p>
+        <div className="mobile-section-head">
+          <p className="mobile-fact-term">
+            {t("mobile.settings.notifications")}
+          </p>
+          <HelpTip text={t("mobile.settings.notificationsNote")} />
+        </div>
         <p className="mobile-row-text">
           {facts.notifications === null
             ? t("mobile.settings.notificationsUnknown")

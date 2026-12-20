@@ -3,6 +3,7 @@
 // that already fired must settle its row exactly like the desktop ticker would.
 
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   deliveredOutcomes,
@@ -108,4 +109,39 @@ test("delivered, future and already-settled rows are never missed", () => {
 
 test("the platform check is false outside the Android webview", () => {
   assert.equal(isAndroidPlatform(), false);
+});
+
+test("the Android reconcile is under water/medicine enablement and single-flight", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    app.includes("androidEnabled") && app.includes("reminderPolls.waterMed"),
+    "the reconcile runs while the database is readable, not only unlocked",
+  );
+  assert.match(app, /let syncInFlight = false/);
+  assert.ok(
+    app.includes("if (syncInFlight) return;"),
+    "overlapping sync triggers must not run at once",
+  );
+  assert.ok(
+    app.includes("preview = locked ? false : previewStored"),
+    "task titles stay generic while locked",
+  );
+});
+
+test("the reminder bridge serializes its shared-preference writes", () => {
+  const source = readFileSync(
+    new URL(
+      "../../src-tauri/gen/android/app/src/main/java/com/minlulin/purplememo/Reminders.kt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(source, /private val prefsLock = Any\(\)/);
+  for (const name of ["sync", "deliver", "rearm", "clearAll"]) {
+    assert.match(
+      source,
+      new RegExp(`fun ${name}\\([\\s\\S]{0,300}?synchronized\\(prefsLock\\)`),
+      `${name} must hold the prefs lock`,
+    );
+  }
 });
