@@ -320,6 +320,63 @@ test("habitProgressList: a limit caps the habit list, never the dates", async ()
 
 // -- A measurable check-in (the phone's amount field) ------------------------
 
+test("markDoneByUid inserts a check-in by habit UID and never toggles", async () => {
+  const driver = createMockDriver({
+    results: [[{ id: 5, uid: "habit-uid-5" }], [], [{ uid: "habit-uid-5" }]],
+  });
+  await createHabitsRepo(driver).markDoneByUid("habit-uid-5", "2026-12-03");
+  const statements = at(driver.callsTo("batch"), 0, "batch")
+    .args[0] as BatchStatement[];
+  assert.match(String(statements[0]?.sql), /INSERT INTO habit_logs/);
+  assert.match(String(statements[0]?.sql), /VALUES \(\?, \?, 1, 0, 0, \?\)/);
+  assert.deepEqual(statements[0]?.params?.slice(0, 2), [5, "2026-12-03"]);
+  const op = statements.find((s) =>
+    /INSERT INTO sync_outbox/.test(String(s.sql)),
+  );
+  assert.ok(op, "the check-in carries its sync op in the same batch");
+  assert.ok(String(op.params).includes("habit-uid-5"));
+});
+
+test("markDoneByUid: an existing check-in or skip is a no-op, replay never deletes", async () => {
+  for (const existing of [
+    {
+      id: 9,
+      habit_id: 5,
+      log_date: "2026-12-03",
+      done: 1,
+      skipped: 0,
+      amount: 0,
+      uid: "log-uid-9",
+    },
+    {
+      id: 9,
+      habit_id: 5,
+      log_date: "2026-12-03",
+      done: 0,
+      skipped: 1,
+      amount: 0,
+      uid: "log-uid-9",
+    },
+  ]) {
+    const driver = createMockDriver({
+      results: [[{ id: 5, uid: "habit-uid-5" }], [existing]],
+    });
+    await createHabitsRepo(driver).markDoneByUid("habit-uid-5", "2026-12-03");
+    assert.deepEqual(
+      driver.callsTo("batch"),
+      [],
+      "one row per day, never deleted",
+    );
+  }
+});
+
+test("markDoneByUid: a deleted habit is a harmless no-op", async () => {
+  const driver = createMockDriver({ results: [[]] });
+  await createHabitsRepo(driver).markDoneByUid("habit-uid-gone", "2026-12-03");
+  assert.deepEqual(driver.callsTo("batch"), []);
+  assert.equal(driver.callsTo("query").length, 1);
+});
+
 test("logAmount inserts the amount instead of a zero check-in", async () => {
   // getLog finds no row, then readRowUid resolves the habit's uid.
   const driver = createMockDriver({ results: [[], [{ uid: "habit-uid" }]] });

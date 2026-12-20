@@ -265,6 +265,57 @@ test("completeTask on a row that vanished writes nothing", async () => {
   assert.deepEqual(driver.callsTo("batch"), []);
 });
 
+test("completeTaskByUid rolls a repeating task once and replay is a no-op", async () => {
+  const driver = sqliteDriver();
+  const repo = createTasksRepo(driver);
+  const id = await repo.createTask({
+    title: "Take medicine",
+    dueDate: "2026-10-11",
+    repeat: "daily",
+  });
+  const uid = (await repo.getTask(id))?.uid as string;
+  await repo.completeTaskByUid(uid, "2026-10-11");
+  let task = await repo.getTask(id);
+  assert.equal(task?.due_date, "2026-10-12", "repeating advances one period");
+  assert.equal(task?.done, 0, "repeating stays open");
+  await repo.completeTaskByUid(uid, "2026-10-11");
+  task = await repo.getTask(id);
+  assert.equal(task?.due_date, "2026-10-12", "replay must not roll twice");
+  assert.equal(task?.done, 0);
+});
+
+test("completeTaskByUid marks a one-off done, and replay keeps it done", async () => {
+  const driver = sqliteDriver();
+  const repo = createTasksRepo(driver);
+  const id = await repo.createTask({
+    title: "Pay rent",
+    dueDate: "2026-10-11",
+  });
+  const uid = (await repo.getTask(id))?.uid as string;
+  await repo.completeTaskByUid(uid, "2026-10-11");
+  assert.equal((await repo.getTask(id))?.done, 1);
+  await repo.completeTaskByUid(uid, "2026-10-11");
+  assert.equal((await repo.getTask(id))?.done, 1);
+});
+
+test("completeTaskByUid is a no-op for a deleted or changed task", async () => {
+  const driver = sqliteDriver();
+  const repo = createTasksRepo(driver);
+  const id = await repo.createTask({ title: "Call", dueDate: "2026-10-11" });
+  const uid = (await repo.getTask(id))?.uid as string;
+  await repo.updateTask(id, { dueDate: "2026-10-20" });
+  await repo.completeTaskByUid(uid, "2026-10-11");
+  let task = await repo.getTask(id);
+  assert.equal(task?.done, 0, "a task moved off today is not completed");
+  assert.equal(task?.due_date, "2026-10-20");
+  await driver.execute("DELETE FROM tasks WHERE id = ?", [id]);
+  await repo.completeTaskByUid(uid, "2026-10-11");
+  assert.equal(await repo.getTask(id), undefined);
+  await repo.completeTaskByUid("task-uid-gone", "2026-10-11");
+  task = await repo.getTask(id);
+  assert.equal(task, undefined);
+});
+
 test("firedReminders reads the fired one-shots, ordered by time", async () => {
   const driver = createMockDriver();
   await createTasksRepo(driver).firedReminders();

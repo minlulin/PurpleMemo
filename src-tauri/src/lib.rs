@@ -246,6 +246,7 @@ pub fn run() {
             reminders::system_bars_set_dark,
             share_intake::take_shared_text,
             widgets::widget_publish,
+            widgets::widget_epoch,
             widgets::take_widget_action,
             biometric::biometric_status,
             biometric::biometric_authenticate,

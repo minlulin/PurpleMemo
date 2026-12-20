@@ -68,7 +68,11 @@ import {
   syncAndroidReminders,
 } from "./lib/android-reminders.ts";
 import { takeSharedText } from "./lib/android-share.ts";
-import { applyWidgetAction, takeWidgetAction } from "./lib/android-widgets.ts";
+import {
+  applyWidgetAction,
+  getWidgetEpoch,
+  takeWidgetAction,
+} from "./lib/android-widgets.ts";
 import {
   classifyPin,
   DEFAULT_AUTO_LOCK_MINUTES,
@@ -965,6 +969,8 @@ function AppShell() {
   const [captureText, setCaptureText] = useState("");
   const [captureError, setCaptureError] = useState<string | null>(null);
   const capturingRef = useRef(false);
+  /** One in-flight widget claim at a time across poll triggers. */
+  const widgetPollBusyRef = useRef(false);
   const [capturing, setCapturing] = useState(false);
   const [capturesMade, setCapturesMade] = useState(0);
   /** What the line reads as, shown as removable chips under the memo. */
@@ -1134,29 +1140,57 @@ function AppShell() {
     if (!isAndroidPlatform() || !unlocked) return;
     let cancelled = false;
     const pull = () => {
-      void takeWidgetAction().then(async (action) => {
-        if (action === null || cancelled) return;
-        const outcome = await applyWidgetAction(action, {
-          unlocked,
-          today: todayLocal(),
-          done: (id) => tasksRepo.toggleTask(id, true),
-          log: async (id, day) => {
-            await habitsRepo.toggleLog(id, day);
-          },
-        });
-        if (cancelled) return;
-        if (outcome === "capture") {
-          openCapture();
-          return;
+      if (cancelled || widgetPollBusyRef.current) return;
+      widgetPollBusyRef.current = true;
+      void (async () => {
+        try {
+          // Claim first (native take is one atomic read-and-remove), then
+          // check the lock and workspace epoch again before any dispatch. A
+          // write already committed before a lock/reset is an accepted
+          // pre-lock write; a discarded action gets no notice at all.
+          const action = await takeWidgetAction();
+          if (action === null || cancelled || !unlockedRef.current) return;
+          const currentEpoch = await getWidgetEpoch();
+          if (
+            cancelled ||
+            !unlockedRef.current ||
+            currentEpoch !== action.epoch
+          ) {
+            return;
+          }
+          const outcome = await applyWidgetAction(action, {
+            unlocked: unlockedRef.current,
+            currentEpoch,
+            today: todayLocal(),
+            done: (uid, day) => tasksRepo.completeTaskByUid(uid, day),
+            markHabitDone: async (uid, day) => {
+              await habitsRepo.markDoneByUid(uid, day);
+            },
+          });
+          if (cancelled || !unlockedRef.current) return;
+          if (outcome === "capture" || outcome === "done") {
+            // Never open a box or show a success notice after the epoch moved.
+            if ((await getWidgetEpoch()) !== action.epoch) return;
+            if (cancelled || !unlockedRef.current) return;
+            if (outcome === "capture") {
+              openCapture();
+              return;
+            }
+            toast.success(
+              t(
+                action.kind === "task" ? "widget.taskDone" : "widget.habitDone",
+              ),
+            );
+            return;
+          }
+          if (outcome === "failed") {
+            if ((await getWidgetEpoch()) !== action.epoch) return;
+            toast.error(t("widget.tapFailed"));
+          }
+        } finally {
+          widgetPollBusyRef.current = false;
         }
-        if (outcome === "done" && action.kind !== "capture") {
-          toast.success(
-            t(action.kind === "task" ? "widget.taskDone" : "widget.habitDone"),
-          );
-          return;
-        }
-        if (outcome === "failed") toast.error(t("widget.tapFailed"));
-      });
+      })();
     };
     pull();
     const check = () => {

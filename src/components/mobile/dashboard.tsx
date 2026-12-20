@@ -187,6 +187,7 @@ export function DashboardScreen({
         reminders: data.reminders,
         habits: progress.map((row) => ({
           id: row.habit.id,
+          uid: row.habit.uid ?? null,
           name: row.habit.name,
           targetAmount: row.habit.target_amount ?? 0,
           due: row.due,

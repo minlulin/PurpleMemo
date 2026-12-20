@@ -486,6 +486,75 @@ export function createHabitsRepo(driver: DataDriver) {
     },
 
     /**
+     * Mark a habit's day done by its stable UID, for a widget tap.
+     *
+     * This is a dedicated mark-done operation, never a toggle: a repeated
+     * delivery cannot delete an existing check-in, and an existing row (done
+     * or skipped) is a no-op. A deleted or missing habit is also a no-op. The
+     * working check-in creates the same kind of `habit_logs` row and sync op
+     * as {@link toggleLog}'s check-in branch.
+     */
+    async markDoneByUid(
+      uid: string,
+      logDate: string = todayLocal(),
+    ): Promise<void> {
+      const habits = await driver.query<HabitRow>(
+        "SELECT * FROM habits WHERE uid = ?",
+        [uid],
+      );
+      const habit = habits[0];
+      if (habit === undefined) return;
+      const existing = await this.getLog(habit.id, logDate);
+      if (existing) {
+        // A check-in or skip already answers this day; never touch it. An
+        // existing row that is neither (unreadable legacy state) is marked done
+        // below under the same id, never deleted and recreated.
+        if ((existing.done ?? 1) === 1 || (existing.skipped ?? 0) === 1) return;
+        await driver.batch([
+          {
+            sql: "UPDATE habit_logs SET done = 1, skipped = 0 WHERE id = ?",
+            params: [existing.id],
+          },
+          ...outboxStatements(
+            existing.uid
+              ? [
+                  {
+                    table: "habit_logs" as const,
+                    uid: existing.uid,
+                    kind: "update" as const,
+                    fields: { done: 1, skipped: 0 },
+                  },
+                ]
+              : [],
+          ),
+        ]);
+        return;
+      }
+      const logUid = newUid();
+      const habitUid = await readRowUid(driver, "habits", habit.id);
+      await driver.batch([
+        {
+          sql: "INSERT INTO habit_logs (habit_id, log_date, done, skipped, amount, uid) VALUES (?, ?, 1, 0, 0, ?)",
+          params: [habit.id, logDate, logUid],
+        },
+        ...outboxStatements([
+          {
+            table: "habit_logs",
+            uid: logUid,
+            kind: "create",
+            fields: {
+              habit_uid: habitUid ?? null,
+              log_date: logDate,
+              done: 1,
+              skipped: 0,
+              amount: 0,
+            },
+          },
+        ]),
+      ]);
+    },
+
+    /**
      * A measurable check-in: the day's amount, which scores partial credit
      * against the habit's target. Upserts the day's row, so logging twice
      * corrects the amount instead of creating a second row.

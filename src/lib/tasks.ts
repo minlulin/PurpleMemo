@@ -313,6 +313,29 @@ export function createTasksRepo(
       else await this.toggleTask(id, true);
     },
 
+    /**
+     * Complete a task named by its stable UID, for a widget tap.
+     *
+     * The row is resolved at execution time. A missing row (deleted), an
+     * already-done task, or a row that changed so it is no longer due today is
+     * a harmless no-op; a repeated delivery of an already-rolled repeating task
+     * is also a no-op because its due date is now in the future. This is the
+     * repeat-aware path shared with the phone Tasks screen, never a blind
+     * `toggleTask(id, true)`.
+     */
+    async completeTaskByUid(uid: string, today = todayLocal()): Promise<void> {
+      const rows = await driver.query<TaskRow>(
+        "SELECT * FROM tasks WHERE uid = ?",
+        [uid],
+      );
+      const task = rows[0];
+      if (task === undefined) return;
+      if (task.done === 1) return;
+      if (task.due_date === null || task.due_date === "") return;
+      if (task.due_date > today) return;
+      await this.completeTask(task.id, today);
+    },
+
     /** Move the task and its relationships into Trash. */
     async deleteTask(id: number): Promise<void> {
       const uid = await readRowUid(driver, "tasks", id);

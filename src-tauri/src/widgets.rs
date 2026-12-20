@@ -73,10 +73,27 @@ pub fn widget_publish(mirror: String) -> Result<(), String> {
     }
 }
 
+/// The current workspace widget epoch, so the webview can refuse an action
+/// whose epoch moved before dispatch. Empty off Android or when unavailable.
+#[tauri::command]
+pub fn widget_epoch() -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let epoch = crate::reminders::android::call_no_arg_string(WIDGET_BRIDGE, "epoch")?;
+        Ok(epoch.trim().to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(String::new())
+    }
+}
+
 /// Take the pending widget action, or `None` when there is none.
 ///
-/// Taking clears the slot, so a webview reload cannot repeat a tap — the same
-/// once-only rule as the shared text.
+/// Taking clears the slot atomically in `WidgetBridge` under its lock, so a
+/// webview reload cannot repeat a tap and a concurrent accept cannot be lost.
+/// The returned string keeps its epoch prefix; the webview verifies it again
+/// before dispatch.
 #[tauri::command]
 pub fn take_widget_action() -> Result<Option<String>, String> {
     #[cfg(target_os = "android")]

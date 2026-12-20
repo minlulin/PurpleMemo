@@ -20,7 +20,8 @@ import java.util.UUID
  *   that are not already on the home screen's own card.
  * * **The pending action.** A tap cannot write either: the app may be locked, and
  *   every write in this app happens behind the PIN. So a tap stores one action
- *   string (`task:12`, `habit:4`, `capture`) and opens the app; the unlocked
+ *   string (`<epoch>:task:<uid>`, `<epoch>:habit:<uid>`, `<epoch>:capture`) and
+ *   opens the app; the unlocked
  *   webview takes it once (Rust: `take_widget_action`). Same shape, and the same
  *   rule, as `ShareIntake`.
  *
@@ -47,20 +48,23 @@ object WidgetBridge {
    */
   const val MAX_MIRROR_CHARS = 8 * 1024
 
-  /** An action string is a kind and an id; 64 characters is already generous. */
-  const val MAX_ACTION_CHARS = 64
+  /** An action carries the epoch and a row UID; 256 characters is generous. */
+  const val MAX_ACTION_CHARS = 256
 
   /** The intent extra `MainActivity` reads a widget tap out of. */
   const val EXTRA_WIDGET_ACTION = "purple_memo_widget_action"
 
   private var appContext: Context? = null
 
+  /** One lock serializes accept, take and reset-clear (and epoch reads). */
+  private val lock = Any()
+
   /** Hand over a context that outlives any single activity. */
   fun install(context: Context) {
     appContext = context.applicationContext
     // A fresh workspace always starts with an epoch, so a legacy action
     // without one is refused from the first launch on.
-    ensureEpoch(appContext!!)
+    synchronized(lock) { ensureEpoch(appContext!!) }
   }
 
   private fun ensureEpoch(context: Context): String {
@@ -76,12 +80,13 @@ object WidgetBridge {
   @JvmStatic
   fun epoch(): String {
     val context = appContext ?: return ""
-    return ensureEpoch(context)
+    return synchronized(lock) { ensureEpoch(context) }
   }
 
   /** Stamp a widget action with the current workspace epoch. */
   fun stampAction(context: Context, action: String): String =
-    "${ensureEpoch(context)}:$action"
+    if (action.isEmpty()) ""
+    else synchronized(lock) { "${ensureEpoch(context)}:$action" }
 
   /**
    * Clear the widget mirror and pending action, rotate the workspace epoch so
@@ -92,22 +97,28 @@ object WidgetBridge {
    */
   @JvmStatic
   fun clearAll(context: Context): String {
-    return try {
-      val store = prefs(context)
-      val hadState = store.contains(KEY_MIRROR) || store.contains(KEY_ACTION)
-      val fresh = UUID.randomUUID().toString()
-      val ok = store.edit()
-        .remove(KEY_MIRROR)
-        .remove(KEY_ACTION)
-        .putString(KEY_EPOCH, fresh)
-        .commit()
-      if (!ok) return "failed: widget preferences could not be written"
-      refresh(context)
-      if (hadState) "removed" else "absent"
-    } catch (e: Exception) {
-      Log.w(TAG, "the widget state could not be cleared", e)
-      "failed: widget state could not be cleared"
+    val (answer, redraw) = synchronized(lock) {
+      try {
+        val store = prefs(context)
+        val hadState = store.contains(KEY_MIRROR) || store.contains(KEY_ACTION)
+        val fresh = UUID.randomUUID().toString()
+        val ok = store.edit()
+          .remove(KEY_MIRROR)
+          .remove(KEY_ACTION)
+          .putString(KEY_EPOCH, fresh)
+          .commit()
+        if (!ok) {
+          Pair("failed: widget preferences could not be written", false)
+        } else {
+          Pair(if (hadState) "removed" else "absent", true)
+        }
+      } catch (e: Exception) {
+        Log.w(TAG, "the widget state could not be cleared", e)
+        Pair("failed: widget state could not be cleared", false)
+      }
     }
+    if (redraw) refresh(context)
+    return answer
   }
 
   /**
@@ -142,12 +153,14 @@ object WidgetBridge {
     val context = appContext ?: return
     val text = action?.trim().orEmpty()
     if (text.isEmpty() || text.length > MAX_ACTION_CHARS) return
-    val epoch = ensureEpoch(context)
-    // A tap minted before a reset carries the old epoch (or no epoch at all
-    // for a legacy action) and must never reach the new workspace, whose
-    // integer row ids may reuse the ones the old action names.
-    if (!text.startsWith("$epoch:")) return
-    prefs(context).edit().putString(KEY_ACTION, text).apply()
+    synchronized(lock) {
+      val epoch = ensureEpoch(context)
+      // A tap minted before a reset carries the old epoch (or no epoch at all
+      // for a legacy action) and must never reach the new workspace, whose
+      // row numbers may reuse the ones the old action names.
+      if (!text.startsWith("$epoch:")) return
+      prefs(context).edit().putString(KEY_ACTION, text).commit()
+    }
   }
 
   /**
@@ -159,13 +172,18 @@ object WidgetBridge {
   @JvmStatic
   fun take(): String {
     val context = appContext ?: return ""
-    val store = prefs(context)
-    val action = store.getString(KEY_ACTION, "").orEmpty()
-    if (action.isEmpty()) return ""
-    store.edit().remove(KEY_ACTION).apply()
-    val prefix = "${ensureEpoch(context)}:"
-    if (!action.startsWith(prefix)) return ""
-    return action.substring(prefix.length)
+    synchronized(lock) {
+      val store = prefs(context)
+      val action = store.getString(KEY_ACTION, "").orEmpty()
+      if (action.isEmpty()) return ""
+      // Atomic read-and-remove against accept and clearAll under `lock`.
+      store.edit().remove(KEY_ACTION).commit()
+      val prefix = "${ensureEpoch(context)}:"
+      if (!action.startsWith(prefix)) return ""
+      // Return the whole stamped string: the webview checks its epoch again
+      // before dispatch, so a reset between take and write discards it.
+      return action
+    }
   }
 
   /**

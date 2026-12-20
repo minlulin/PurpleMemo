@@ -104,18 +104,18 @@ class TodayWidgetProvider : AppWidgetProvider() {
         val tasks = json.optJSONArray("tasks") ?: JSONArray()
         for (index in 0 until tasks.length()) {
           val item = tasks.optJSONObject(index) ?: continue
-          val id = item.optInt("id", -1)
+          val uid = item.optString("uid", "")
           val text = item.optString("title", "")
-          if (id <= 0 || text.isEmpty()) continue
-          rows.add(Row(text, "task:$id", 1000 + id))
+          if (uid.isEmpty() || text.isEmpty()) continue
+          rows.add(Row(text, "task:$uid", 1000 + index))
         }
         val habits = json.optJSONArray("habits") ?: JSONArray()
         for (index in 0 until habits.length()) {
           val item = habits.optJSONObject(index) ?: continue
-          val id = item.optInt("id", -1)
+          val uid = item.optString("uid", "")
           val text = item.optString("name", "")
-          if (id <= 0 || text.isEmpty()) continue
-          rows.add(Row(text, "habit:$id", 2000 + id))
+          if (uid.isEmpty() || text.isEmpty()) continue
+          rows.add(Row(text, "habit:$uid", 2000 + index))
         }
         Mirror(
           json.optString("title", title),

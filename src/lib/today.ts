@@ -17,6 +17,8 @@
 /** One task that asks for today: due today, or already late. */
 export interface TodayTask {
   id: number;
+  /** Stable cross-device identity, carried to the widget for later taps. */
+  uid?: string;
   title: string;
   /** Its due date, `yyyy-mm-dd`; never empty on an included row. */
   dueDate: string;
@@ -35,6 +37,8 @@ export interface TodayReminder {
 /** One habit still owed a check-in today (Batch 1's due rule, not a new one). */
 export interface TodayHabit {
   id: number;
+  /** Stable cross-device identity, carried to the widget for later taps. */
+  uid?: string;
   name: string;
   /** Its measurable target when it has one; 0 for a plain check-in. */
   targetAmount: number;
@@ -44,6 +48,7 @@ export interface TodayPlanInput {
   /** Open tasks (`tasksRepo.openTasks()`). */
   tasks: readonly {
     id: number;
+    uid?: string | null;
     title: string;
     due_date: string | null;
   }[];
@@ -57,6 +62,7 @@ export interface TodayPlanInput {
   /** Every habit with its progress (`habitProgressList`), `due` included. */
   habits: readonly {
     id: number;
+    uid?: string | null;
     name: string;
     targetAmount: number;
     due: boolean;
@@ -97,6 +103,9 @@ export function buildTodayPlan(
       const dueDate = String(task.due_date);
       return {
         id: task.id,
+        ...(typeof task.uid === "string" && task.uid.length > 0
+          ? { uid: task.uid }
+          : {}),
         title: task.title,
         dueDate,
         overdue: dueDate < today,
@@ -127,6 +136,9 @@ export function buildTodayPlan(
     .filter((habit) => habit.due)
     .map((habit) => ({
       id: habit.id,
+      ...(typeof habit.uid === "string" && habit.uid.length > 0
+        ? { uid: habit.uid }
+        : {}),
       name: habit.name,
       targetAmount: habit.targetAmount,
     }));
