@@ -37,6 +37,9 @@ object ShareIntake {
 
   private var appContext: Context? = null
 
+  /** One lock serializes accept, take and reset-clear. */
+  private val lock = Any()
+
   /** Hand over a context that outlives any single activity. */
   fun install(context: Context) {
     appContext = context.applicationContext
@@ -49,13 +52,20 @@ object ShareIntake {
    * `absent` or `failed: ...`.
    */
   @JvmStatic
-  fun clearAll(context: Context): String {
-    return try {
+  fun clearAll(context: Context): String = synchronized(lock) {
+    try {
       val store = prefs(context)
-      val hadState = store.contains(KEY) || store.contains(KEY_TRUNCATED)
-      val ok = store.edit().remove(KEY).remove(KEY_TRUNCATED).commit()
-      if (!ok) return "failed: share preferences could not be written"
-      if (hadState) "removed" else "absent"
+      // The whole file is share state; clear it all so no unknown or
+      // legacy key survives into the next workspace.
+      val hadState = store.all.isNotEmpty()
+      val ok = store.edit().clear().commit()
+      if (!ok) {
+        "failed: share preferences could not be written"
+      } else if (hadState) {
+        "removed"
+      } else {
+        "absent"
+      }
     } catch (e: Exception) {
       "failed: share state could not be cleared"
     }
@@ -74,11 +84,16 @@ object ShareIntake {
     if (trimmed.isEmpty()) return
     val truncated = trimmed.length > MAX_TEXT_CHARS
     val bounded = if (truncated) trimmed.substring(0, MAX_TEXT_CHARS) else trimmed
-    prefs(context)
-      .edit()
-      .putString(KEY, bounded)
-      .putString(KEY_TRUNCATED, if (truncated) "1" else "0")
-      .apply()
+    // Under the clear lock, committed: an accept racing a reset-clear
+    // either lands before it (and is erased) or is a genuinely new share
+    // after it — its write can never slip in behind the clear.
+    synchronized(lock) {
+      prefs(context)
+        .edit()
+        .putString(KEY, bounded)
+        .putString(KEY_TRUNCATED, if (truncated) "1" else "0")
+        .commit()
+    }
   }
 
   /**
@@ -88,13 +103,13 @@ object ShareIntake {
    * the webview can invoke a command, so the context is present.
    */
   @JvmStatic
-  fun take(): String {
-    val context = appContext ?: return ""
+  fun take(): String = synchronized(lock) {
+    val context = appContext ?: return@synchronized ""
     val store = prefs(context)
     val text = store.getString(KEY, "").orEmpty()
-    if (text.isEmpty()) return ""
-    store.edit().remove(KEY).apply()
-    return text
+    if (text.isEmpty()) return@synchronized ""
+    store.edit().remove(KEY).commit()
+    text
   }
 
   /**
@@ -105,12 +120,12 @@ object ShareIntake {
    * share, so a slot left in place by an empty `take` is overwritten.
    */
   @JvmStatic
-  fun takeTruncated(): String {
-    val context = appContext ?: return "0"
+  fun takeTruncated(): String = synchronized(lock) {
+    val context = appContext ?: return@synchronized "0"
     val store = prefs(context)
     val flag = store.getString(KEY_TRUNCATED, "0").orEmpty()
-    if (flag.isNotEmpty()) store.edit().remove(KEY_TRUNCATED).apply()
-    return if (flag == "1") "1" else "0"
+    if (flag.isNotEmpty()) store.edit().remove(KEY_TRUNCATED).commit()
+    if (flag == "1") "1" else "0"
   }
 
   private fun prefs(context: Context): SharedPreferences =

@@ -1228,6 +1228,163 @@ mod tests {
         );
     }
 
+    // -- Key-loss wipe failure injection -----------------------------------
+    //
+    // The key-loss entry point had no failure tests of its own: every path
+    // below injects a failure (the `fail` seam, or a real seam error) and
+    // pins that `complete` is never claimed, the durable marker survives
+    // for the retry, and the key is never deleted ahead of the database.
+
+    #[test]
+    fn key_loss_wipe_records_the_marker_and_completes() {
+        let dir = TempDir::new("keyloss-happy");
+        seed(&dir.0);
+        let outcome = run_key_loss_reset(|_| false, &dir.0, || Ok(true), || Ok(true))
+            .expect("marker records, wipe runs");
+        assert!(outcome.complete, "{outcome:?}");
+        assert_listed_state_is_gone(&dir.0);
+        assert!(!reset_in_progress(&dir.0), "marker cleared on complete");
+    }
+
+    #[test]
+    fn key_loss_wipe_with_an_unrecordable_marker_deletes_nothing() {
+        // Marker write failure (missing data dir): the wipe must refuse
+        // before ANY component runs — an unrecordable wipe cannot be
+        // recovered, so it must not start.
+        let dir = TempDir::new("keyloss-marker-fail");
+        seed(&dir.0);
+        let missing = dir.0.join("does-not-exist");
+        let key_called = Cell::new(false);
+        let android_called = Cell::new(false);
+        let error = run_key_loss_reset(
+            |_| false,
+            &missing,
+            || {
+                key_called.set(true);
+                Ok(true)
+            },
+            || {
+                android_called.set(true);
+                Ok(true)
+            },
+        )
+        .expect_err("an unrecordable wipe refuses");
+        assert!(error.contains("nothing was deleted"), "{error}");
+        assert!(!key_called.get(), "the key seam never runs");
+        assert!(!android_called.get(), "the Android seam never runs");
+        assert!(
+            dir.0.join("photos/2026/10/abc.jpg").exists(),
+            "the seeded state is untouched"
+        );
+    }
+
+    #[test]
+    fn key_loss_wipe_database_failure_keeps_the_key_and_the_marker() {
+        let dir = TempDir::new("keyloss-db-fail");
+        seed(&dir.0);
+        let key_called = Cell::new(false);
+        let android_called = Cell::new(false);
+        let outcome = run_key_loss_reset(
+            |c| c == ResetComponent::Database,
+            &dir.0,
+            || {
+                key_called.set(true);
+                Ok(true)
+            },
+            || {
+                android_called.set(true);
+                Ok(true)
+            },
+        )
+        .expect("the wipe runs and reports");
+        assert!(!outcome.complete);
+        assert_eq!(
+            status_of(&outcome, ResetComponent::Database),
+            ResetStatus::Failed
+        );
+        for later in [
+            ResetComponent::Photos,
+            ResetComponent::Backups,
+            ResetComponent::Logs,
+            ResetComponent::KeyringKey,
+            ResetComponent::AndroidState,
+        ] {
+            assert_eq!(
+                status_of(&outcome, later),
+                ResetStatus::NotAttempted,
+                "{later} must not run after a database failure"
+            );
+        }
+        assert!(!key_called.get(), "the key survives a surviving database");
+        assert!(!android_called.get());
+        assert!(reset_in_progress(&dir.0), "the marker stays for the retry");
+        assert!(db_file_paths(&dir.0)[0].exists(), "database untouched");
+    }
+
+    #[test]
+    fn key_loss_wipe_any_later_component_failure_blocks_complete_and_keeps_the_marker() {
+        for target in [
+            ResetComponent::Photos,
+            ResetComponent::Backups,
+            ResetComponent::Logs,
+            ResetComponent::KeyringKey,
+            ResetComponent::AndroidState,
+        ] {
+            let dir = TempDir::new(&format!("keyloss-injected-{target}"));
+            seed(&dir.0);
+            let outcome = run_key_loss_reset(|c| c == target, &dir.0, || Ok(true), || Ok(true))
+                .expect("the wipe runs and reports");
+            assert!(!outcome.complete, "{target} failed: {outcome:?}");
+            assert_eq!(status_of(&outcome, target), ResetStatus::Failed);
+            assert!(
+                reset_in_progress(&dir.0),
+                "{target}: the marker stays so the next boot retries"
+            );
+            // The retry, with the failure gone, finishes and clears it.
+            let retry = run_key_loss_reset(|_| false, &dir.0, || Ok(false), || Ok(false))
+                .expect("retry runs");
+            assert!(retry.complete, "{target}: retry completes: {retry:?}");
+            assert!(!reset_in_progress(&dir.0), "{target}: marker cleared");
+        }
+    }
+
+    #[test]
+    fn key_loss_wipe_real_seam_errors_block_complete() {
+        // Not injection: the key delete and the Android clear themselves
+        // erroring (Keystore refusal, a bridge answering `failed: ...`).
+        for (tag, key_fails) in [("key-err", true), ("android-err", false)] {
+            let dir = TempDir::new(&format!("keyloss-{tag}"));
+            seed(&dir.0);
+            let outcome = run_key_loss_reset(
+                |_| false,
+                &dir.0,
+                || {
+                    if key_fails {
+                        Err("keystore refused".to_string())
+                    } else {
+                        Ok(true)
+                    }
+                },
+                || {
+                    if key_fails {
+                        Ok(true)
+                    } else {
+                        Err("could not clear Android-owned state (ShareIntake: failed)".to_string())
+                    }
+                },
+            )
+            .expect("the wipe runs and reports");
+            assert!(!outcome.complete, "{tag}: {outcome:?}");
+            let failed = if key_fails {
+                ResetComponent::KeyringKey
+            } else {
+                ResetComponent::AndroidState
+            };
+            assert_eq!(status_of(&outcome, failed), ResetStatus::Failed);
+            assert!(reset_in_progress(&dir.0), "{tag}: marker stays");
+        }
+    }
+
     #[cfg(debug_assertions)]
     #[test]
     fn the_debug_fault_injection_spec_names_components() {

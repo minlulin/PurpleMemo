@@ -100,11 +100,13 @@ object WidgetBridge {
     val (answer, redraw) = synchronized(lock) {
       try {
         val store = prefs(context)
-        val hadState = store.contains(KEY_MIRROR) || store.contains(KEY_ACTION)
+        // Every key in this file is widget state; clearing the whole file
+        // (then re-seeding only the rotated epoch) leaves no unknown or
+        // legacy key behind for the next workspace.
+        val hadState = store.all.keys.any { it != KEY_EPOCH }
         val fresh = UUID.randomUUID().toString()
         val ok = store.edit()
-          .remove(KEY_MIRROR)
-          .remove(KEY_ACTION)
+          .clear()
           .putString(KEY_EPOCH, fresh)
           .commit()
         if (!ok) {
@@ -134,7 +136,12 @@ object WidgetBridge {
     val text = json?.trim().orEmpty()
     if (text.isEmpty()) return "empty"
     if (text.length > MAX_MIRROR_CHARS) return "oversized"
-    prefs(context).edit().putString(KEY_MIRROR, text).apply()
+    // Under the same lock as clearAll: a publish racing a reset-clear must
+    // land entirely before it (and be erased) or after it as the new
+    // workspace's own mirror — never slip its write in behind the clear.
+    synchronized(lock) {
+      prefs(context).edit().putString(KEY_MIRROR, text).commit()
+    }
     refresh(context)
     return "ok"
   }

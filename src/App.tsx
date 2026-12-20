@@ -779,7 +779,9 @@ function AppShell() {
   /** Android key loss: fail-closed screen until the user taps wipe. */
   const [bootKeyLost, setBootKeyLost] = useState(false);
   const [keyLossBusy, setKeyLossBusy] = useState(false);
-  const [keyLossError, setKeyLossError] = useState<string | null>(null);
+  const [keyLossError, setKeyLossError] = useState(false);
+  /** First tap arms the wipe; only the second tap erases. */
+  const [keyLossArmed, setKeyLossArmed] = useState(false);
   const [page, setPage] = useState<PageKey>("dashboard");
   /**
    * Where a relationship click goes: a page AND the exact row to select.
@@ -1795,12 +1797,11 @@ function AppShell() {
             <h1 className="editor-title">{t("reset.keyLossTitle")}</h1>
             <p className="page-subtitle">{t("reset.keyLossBody")}</p>
           </div>
-          <p className="alert alert-error" role="alert">
-            {bootFailure}
-          </p>
-          {keyLossError !== null && (
+          {/* No raw Rust diagnostic here: the body above already says, in
+              the chosen language, what happened and what the wipe does. */}
+          {keyLossError && (
             <p className="alert alert-error" role="alert">
-              {keyLossError}
+              {t("reset.keyLossFailed")}
             </p>
           )}
           <div className="editor-actions">
@@ -1810,8 +1811,12 @@ function AppShell() {
               disabled={keyLossBusy}
               onClick={() => {
                 if (keyLossBusy) return;
+                if (!keyLossArmed) {
+                  setKeyLossArmed(true);
+                  return;
+                }
                 setKeyLossBusy(true);
-                setKeyLossError(null);
+                setKeyLossError(false);
                 void keyLossWipe()
                   .then((outcome) => {
                     // Keep bootKeyLost true so a retry from an incomplete
@@ -1819,13 +1824,18 @@ function AppShell() {
                     // workspace whose database never opened.
                     setResetAttempt(resetAttemptFromOutcome(outcome));
                   })
-                  .catch((e) => {
-                    setKeyLossError(errText(e));
+                  .catch(() => {
+                    setKeyLossArmed(false);
+                    setKeyLossError(true);
                   })
                   .finally(() => setKeyLossBusy(false));
               }}
             >
-              {keyLossBusy ? t("reset.keyLossWiping") : t("reset.keyLossWipe")}
+              {keyLossBusy
+                ? t("reset.keyLossWiping")
+                : keyLossArmed
+                  ? t("reset.keyLossConfirm")
+                  : t("reset.keyLossWipe")}
             </button>
           </div>
         </div>

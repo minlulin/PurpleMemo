@@ -20,7 +20,10 @@ export const enReset = {
   "reset.keyLossBody":
     "The key that protects this phone's copy is gone, so Purple Memo cannot open it and will not create a new key over it. Nothing has been erased yet. If you choose to wipe and start over, everything on this phone is erased and you will pair with the desktop again.",
   "reset.keyLossWipe": "Wipe and start over",
+  "reset.keyLossConfirm": "Tap again to erase everything on this phone",
   "reset.keyLossWiping": "Wiping…",
+  "reset.keyLossFailed":
+    "The wipe could not start, so nothing was erased. Try again.",
   "reset.retry": "Retry reset",
   "reset.errorTitle": "The factory reset could not run",
   "reset.errorBody":

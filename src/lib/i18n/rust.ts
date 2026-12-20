@@ -64,6 +64,10 @@ export const enRust = {
     "This part of Purple Memo is not ready yet — restart the app.",
   "rust.error.resetInProgress":
     "A factory reset owns this app's data now — restart Purple Memo before writing again.",
+  "rust.error.keyLossNotDetected":
+    "This copy's key has not been lost, so the key-loss wipe cannot run.",
+  "rust.error.keyLossWipeRunning":
+    "The wipe is already running — wait for it to finish.",
   "rust.error.importInProgress":
     "An import is replacing this app's data — this change was refused; try again when it finishes.",
   "rust.error.emptyArchive": "The file is empty, so nothing was written.",

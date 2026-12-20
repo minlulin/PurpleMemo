@@ -798,3 +798,48 @@ test("a pre-pairing edit naming a folded seed resolves to the winner and sync co
     0,
   );
 });
+
+test("a Forget landing mid-pull stops the batch from applying after it", async () => {
+  // The forget race: the pin (and floor) are deleted while a pull batch is
+  // in flight. The session re-reads its pairing epoch before the local
+  // write, so the batch must not land after the delete — even without an
+  // abort signal reaching this session.
+  const { phone, desktop } = await pair();
+  await createTasksRepo(desktop.driver).createTask({
+    title: "From the desktop",
+  });
+  const wire = ferry(phone, desktop);
+  const transport = {
+    ...wire.phone,
+    syncPull: async (
+      pullInput: Parameters<typeof wire.phone.syncPull>[0],
+      batch: number,
+      afterSeq: number,
+    ) => {
+      const reply = await wire.phone.syncPull(pullInput, batch, afterSeq);
+      // Forget lands after the batch was fetched, before it is applied.
+      await phone.driver.batch([
+        {
+          sql: "DELETE FROM sync_peers WHERE device_id = ?",
+          params: [DESKTOP],
+        },
+      ]);
+      return reply;
+    },
+  };
+  const outcome = await runSync(phone.driver, transport, input, {
+    sleep: async () => undefined,
+  });
+  assert.equal(outcome.state, "refused");
+  assert.equal(outcome.refusal?.code, "cancelled");
+  assert.equal(
+    await count(phone, "SELECT count(*) AS n FROM tasks"),
+    0,
+    "the pulled batch did not land after Forget",
+  );
+  assert.equal(
+    await count(phone, "SELECT count(*) AS n FROM sync_peers"),
+    0,
+    "and the pin stays deleted",
+  );
+});

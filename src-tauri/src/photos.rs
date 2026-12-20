@@ -137,27 +137,73 @@ fn write_atomic(abs_path: &Path, bytes: &[u8]) -> Result<(), Refusal> {
         .map_err(|e| Refusal::new("rust.error.photoWrite").with("detail", e))
 }
 
+/// Whether `meta` (from `symlink_metadata`, never `metadata`) is a link or
+/// reparse point the sweep must not follow or delete through. On Windows a
+/// junction is a reparse point whose `file_type().is_symlink()` is not
+/// guaranteed to say so on every toolchain, so the reparse attribute itself
+/// is checked: any reparse point (symlink, junction, mount point) is left
+/// exactly as found.
+fn is_link_or_reparse(meta: &fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT.
+        if meta.file_attributes() & 0x400 != 0 {
+            return true;
+        }
+    }
+    false
+}
+
 /// FixWave Session 3: startup orphan-photo sweep. Removes files under
 /// `photos/` that no `photos.rel_path` row references, including thumbnails
-/// whose source photo is gone. Symlinks are never followed; a file that cannot
-/// be removed is logged and skipped so boot still completes.
+/// whose source photo is gone. Links/junctions are never followed or deleted
+/// through; a file that cannot be removed is logged and skipped so boot
+/// still completes.
+///
+/// Fail-closed on the reference set: if the `photos` query cannot be
+/// prepared, cannot run, or ANY row cannot be read, the sweep aborts having
+/// deleted nothing. The keep-set is the only proof a file is unreferenced,
+/// so a partial keep-set must never be treated as a complete one — that
+/// fail-open shape deleted every referenced photo whose row failed to read.
 pub fn sweep_orphan_photos(conn: &rusqlite::Connection, data_dir: &Path) {
     use std::collections::HashSet;
     let root = data_dir.join("photos");
-    if !root.is_dir() {
-        return;
+    // The root itself may be a symlink/junction planted (or restored) over
+    // the real tree: `is_dir()` follows it, so check the link first and
+    // sweep nothing through it.
+    match fs::symlink_metadata(&root) {
+        Ok(meta) if meta.is_dir() && !is_link_or_reparse(&meta) => {}
+        _ => return,
     }
     let mut keep: HashSet<std::path::PathBuf> = HashSet::new();
     let Ok(mut statement) = conn.prepare("SELECT rel_path FROM photos") else {
+        eprintln!("purple-memo: orphan photo sweep skipped — the photo list could not be read");
         return;
     };
-    let rows = statement.query_map([], |row| row.get::<_, String>(0));
-    if let Ok(rows) = rows {
-        for rel in rows.flatten() {
-            keep.insert(data_dir.join(&rel));
-            if let Ok(thumb) = thumb_rel_path(&rel) {
-                keep.insert(data_dir.join(thumb));
+    let rows = match statement.query_map([], |row| row.get::<_, String>(0)) {
+        Ok(rows) => rows,
+        Err(error) => {
+            eprintln!("purple-memo: orphan photo sweep skipped — {error}");
+            return;
+        }
+    };
+    for rel in rows {
+        let rel = match rel {
+            Ok(rel) => rel,
+            Err(error) => {
+                eprintln!(
+                    "purple-memo: orphan photo sweep skipped — a photo row could not be read: {error}"
+                );
+                return;
             }
+        };
+        keep.insert(data_dir.join(&rel));
+        if let Ok(thumb) = thumb_rel_path(&rel) {
+            keep.insert(data_dir.join(thumb));
         }
     }
     fn walk(dir: &Path, data_dir: &Path, keep: &HashSet<std::path::PathBuf>) {
@@ -169,8 +215,9 @@ pub fn sweep_orphan_photos(conn: &rusqlite::Connection, data_dir: &Path) {
             let Ok(meta) = fs::symlink_metadata(&path) else {
                 continue;
             };
-            // Never follow symlinks/junctions out of the photo tree.
-            if meta.file_type().is_symlink() {
+            // Never follow or delete through symlinks/junctions: the entry
+            // itself and everything behind it stay untouched.
+            if is_link_or_reparse(&meta) {
                 continue;
             }
             if meta.is_dir() {
@@ -679,5 +726,104 @@ mod tests {
                 "delete of {path:?} must be rejected"
             );
         }
+    }
+
+    /// Plant one referenced photo (row + file + thumb) and one orphan file.
+    fn seed_sweep(dir: &Path) -> (rusqlite::Connection, String, PathBuf) {
+        let rel = save_photo(dir, "2026/10", b"kept photo", "jpg").expect("save kept");
+        save_thumb(dir, &rel, b"kept thumb").expect("save thumb");
+        let orphan = dir.join("photos/2026/10/orphan.jpg");
+        fs::write(&orphan, b"orphan").expect("plant orphan");
+        let conn = rusqlite::Connection::open_in_memory().expect("conn");
+        // No column affinity on purpose: the failure test plants a BLOB row
+        // whose `rel_path` cannot be read back as a String.
+        conn.execute_batch("CREATE TABLE photos (rel_path)")
+            .expect("table");
+        conn.execute("INSERT INTO photos (rel_path) VALUES (?1)", [&rel])
+            .expect("row");
+        (conn, rel, orphan)
+    }
+
+    #[test]
+    fn orphan_sweep_removes_only_unreferenced_files() {
+        let dir = TempDir::new();
+        let (conn, rel, orphan) = seed_sweep(&dir.0);
+        sweep_orphan_photos(&conn, &dir.0);
+        assert!(dir.0.join(&rel).exists(), "referenced photo kept");
+        assert!(
+            dir.0.join(thumb_rel_path(&rel).expect("thumb")).exists(),
+            "referenced thumb kept"
+        );
+        assert!(!orphan.exists(), "orphan removed");
+    }
+
+    #[test]
+    fn orphan_sweep_aborts_when_a_photo_row_cannot_be_read() {
+        // Failure injection: one unreadable row must abort the WHOLE sweep.
+        // The old fail-open shape skipped the bad row (and treated a failed
+        // query as an empty keep-set), deleting referenced photos.
+        let dir = TempDir::new();
+        let (conn, rel, orphan) = seed_sweep(&dir.0);
+        conn.execute("INSERT INTO photos (rel_path) VALUES (x'fffe')", [])
+            .expect("plant unreadable row");
+        sweep_orphan_photos(&conn, &dir.0);
+        assert!(dir.0.join(&rel).exists(), "referenced photo kept");
+        assert!(
+            orphan.exists(),
+            "nothing at all is deleted when the keep-set is incomplete"
+        );
+    }
+
+    #[test]
+    fn orphan_sweep_aborts_when_the_photo_table_cannot_be_queried() {
+        let dir = TempDir::new();
+        let (conn, rel, orphan) = seed_sweep(&dir.0);
+        conn.execute_batch("DROP TABLE photos").expect("drop");
+        sweep_orphan_photos(&conn, &dir.0);
+        assert!(dir.0.join(&rel).exists(), "referenced photo kept");
+        assert!(orphan.exists(), "a failed query deletes nothing");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn orphan_sweep_never_follows_or_deletes_through_a_link() {
+        // A linked directory inside the tree (the Unix shape of a Windows
+        // junction): its contents are outside the photo tree and must
+        // survive, and the link itself is left in place.
+        let dir = TempDir::new();
+        let (conn, _rel, orphan) = seed_sweep(&dir.0);
+        let outside = TempDir::new();
+        let outside_file = outside.0.join("not-ours.jpg");
+        fs::write(&outside_file, b"outside").expect("plant outside file");
+        std::os::unix::fs::symlink(&outside.0, dir.0.join("photos/linked")).expect("link dir");
+        std::os::unix::fs::symlink(&outside_file, dir.0.join("photos/2026/10/link.jpg"))
+            .expect("link file");
+        sweep_orphan_photos(&conn, &dir.0);
+        assert!(outside_file.exists(), "nothing behind a link is deleted");
+        assert!(
+            fs::symlink_metadata(dir.0.join("photos/linked"))
+                .expect("link still there")
+                .file_type()
+                .is_symlink(),
+            "the link itself is not deleted either"
+        );
+        assert!(!orphan.exists(), "the real orphan still goes");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn orphan_sweep_refuses_a_linked_photo_root() {
+        // `photos/` itself replaced by a link to elsewhere: sweeping
+        // through it would delete another tree's files as "orphans".
+        let dir = TempDir::new();
+        let outside = TempDir::new();
+        let outside_file = outside.0.join("keep.jpg");
+        fs::write(&outside_file, b"outside").expect("plant");
+        std::os::unix::fs::symlink(&outside.0, dir.0.join("photos")).expect("link root");
+        let conn = rusqlite::Connection::open_in_memory().expect("conn");
+        conn.execute_batch("CREATE TABLE photos (rel_path)")
+            .expect("table");
+        sweep_orphan_photos(&conn, &dir.0);
+        assert!(outside_file.exists(), "a linked root is never swept");
     }
 }

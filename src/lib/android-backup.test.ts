@@ -88,10 +88,33 @@ test("a failed export cancels and removes the cached archive", () => {
     moduleSrc,
     /async function cancelExport\(\): Promise<void> \{\s*await invoke\("mobile_backup_export_cancel"\)/,
   );
+  // Only an export this call began is cancelled by it: a refused begin
+  // (another export owns the cache) must not delete that export's archive.
   assert.match(
     moduleSrc,
-    /catch \(error\) \{\s*await cancelExport\(\);\s*throw error;\s*\}/,
+    /catch \(error\) \{\s*if \(begun\) await cancelExport\(\);\s*throw error;\s*\}/,
   );
+});
+
+test("no sweep deletes an in-flight export archive", () => {
+  // Kotlin: attach runs on every resume, so the leftover sweep is
+  // once-per-process and never while the picker is up.
+  assert.match(
+    kotlinSrc,
+    /if \(sweptOnce\.compareAndSet\(false, true\)\) \{\s*sweepCache\(/,
+  );
+  assert.match(
+    kotlinSrc,
+    /fun sweepCache\(context: Context\): Boolean \{\s*if \(busy\.get\(\)\) return false/,
+  );
+  // Rust: begin claims the cache (a second begin refuses), the boot sweep
+  // skips an active export, and finish/cancel release the claim.
+  assert.match(rustSrc, /if !EXPORT_GATE\.claim\(\)/);
+  assert.match(
+    rustSrc,
+    /pub fn sweep_cache_at_boot\(\) \{[\s\S]*?if EXPORT_GATE\.is_active\(\) \{\s*return;/,
+  );
+  assert.match(rustSrc, /EXPORT_GATE\.release\(\);/);
 });
 
 test("the Kotlin bridge opens the chosen file in truncating mode", () => {

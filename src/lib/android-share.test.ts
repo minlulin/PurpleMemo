@@ -68,3 +68,22 @@ test("the Kotlin slot keeps the same 32 KiB bound", () => {
     "the phone slot and the webview must bound a share at the same size",
   );
 });
+
+test("share accept, take and reset-clear are serialized and clear the whole file", () => {
+  const source = readFileSync(
+    new URL(
+      "../../src-tauri/gen/android/app/src/main/java/com/minlulin/purplememo/ShareIntake.kt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(source, /private val lock = Any\(\)/);
+  for (const name of ["clearAll", "accept", "take", "takeTruncated"]) {
+    assert.match(
+      source,
+      new RegExp(`fun ${name}\\([\\s\\S]{0,700}?synchronized\\(lock\\)`),
+      `${name} must hold the share lock`,
+    );
+  }
+  assert.match(source, /store\.edit\(\)\.clear\(\)\.commit\(\)/);
+});

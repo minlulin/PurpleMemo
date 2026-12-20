@@ -474,16 +474,35 @@ object ReminderBridge {
         return try {
             val manager = context.getSystemService(AlarmManager::class.java)
             val store = prefs(context)
+            val hadState = store.all.isNotEmpty()
+            // The pending set is the only list of armed alarm ids. If it is
+            // present but unreadable, alarms may exist that this pass cannot
+            // name — clearing the prefs and claiming success would leave
+            // them armed for a wiped workspace. Report the partial clear
+            // instead; the reset marker stays and recovery retries.
+            val rawPending = store.getString(KEY_PENDING, null)
             val pending = readObject(store, KEY_PENDING)
+            val pendingUnreadable =
+                rawPending != null && rawPending.isNotBlank() && pending.length() == 0 &&
+                    rawPending.trim() != "{}"
             val keys = pending.keys()
-            var hadState = store.contains(KEY_PENDING) || store.contains(KEY_DELIVERED)
+            var armed = 0
             while (keys.hasNext()) {
                 val id = keys.next().toLongOrNull() ?: continue
                 cancel(context, manager, id)
-                hadState = true
+                armed += 1
             }
+            if (armed > 0 && manager == null) {
+                return "failed: reminder alarms could not be cancelled"
+            }
+            // Posted reminder cards carry title/body on the lock screen;
+            // they are part of the state a reset erases.
+            context.getSystemService(NotificationManager::class.java)?.cancelAll()
             val ok = store.edit().clear().commit()
             if (!ok) return "failed: reminder preferences could not be written"
+            if (pendingUnreadable) {
+                return "failed: armed reminders could not be listed for cancelling"
+            }
             if (hadState) {
                 Log.i(TAG, "reminder state cleared (reset)")
                 "removed"
@@ -607,6 +626,36 @@ object SensitiveClipboard {
     }
 
     /**
+     * Reset clear: drop a sensitive clip this app put on the clipboard (and
+     * its pending timer) so a wiped workspace's secret does not outlive it.
+     * A clip with any other label is the user's own copy and is left alone.
+     * Answers `removed`, `absent` or `failed: ...` like the other bridges.
+     */
+    @JvmStatic
+    fun clearAll(context: Context): String {
+        return try {
+            handler.removeCallbacksAndMessages(null)
+            val manager = context.getSystemService(ClipboardManager::class.java)
+                ?: return "absent"
+            val clip = manager.primaryClip
+            if (clip == null || clip.description?.label?.toString() != CLIP_LABEL) {
+                return "absent"
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                manager.clearPrimaryClip()
+            } else {
+                manager.setPrimaryClip(ClipData.newPlainText("", ""))
+            }
+            "removed"
+        } catch (e: Exception) {
+            Log.w(TAG, "the sensitive clipboard could not be cleared", e)
+            "failed: sensitive clipboard could not be cleared"
+        }
+    }
+
+    private const val CLIP_LABEL = "Purple Memo (sensitive)"
+
+    /**
      * Copy [text] as a sensitive clip and clear it after [CLEAR_DELAY_MS].
      * Returns the delay actually used, so the UI can tell the truth about it.
      */
@@ -614,7 +663,7 @@ object SensitiveClipboard {
     fun copy(text: String): Long {
         val context = appContext ?: return 0L
         val manager = context.getSystemService(ClipboardManager::class.java) ?: return 0L
-        val clip = ClipData.newPlainText("Purple Memo (sensitive)", text)
+        val clip = ClipData.newPlainText(CLIP_LABEL, text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val extras = PersistableBundle()
             extras.putBoolean("android.content.extra.IS_SENSITIVE", true)

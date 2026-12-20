@@ -129,6 +129,17 @@ pub(crate) fn boot_phase() -> BootPhase {
     BOOT_PHASE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// Whether `key_loss_wipe` may run: only when THIS process's boot actually
+/// detected the unrecoverable key-loss state. The command erases the whole
+/// workspace with no acknowledgement flow of its own (the fail-closed
+/// screen is its confirmation), so a renderer calling it in any other
+/// state — a healthy session, an ordinary boot failure — must be refused
+/// before anything is deleted. An incomplete wipe leaves the phase
+/// untouched, so the retry from the same screen stays allowed.
+pub(crate) fn key_loss_wipe_allowed(phase: &BootPhase) -> bool {
+    matches!(phase, BootPhase::Failed { key_lost: true, .. })
+}
+
 /// Retire every armed watchdog. Called the moment a wait state ends and when
 /// the app recovers; the bump happens under [`WATCHDOG_EXIT`] so it can never
 /// slip between the watchdog's final check and its exit.
@@ -1611,6 +1622,27 @@ mod tray_tests {
             matches!(boot_phase(), BootPhase::Ready),
             "a successful boot settles at ready"
         );
+    }
+
+    #[test]
+    fn key_loss_wipe_is_allowed_only_in_the_detected_key_loss_state() {
+        use super::{key_loss_wipe_allowed, BootPhase};
+        assert!(!key_loss_wipe_allowed(&BootPhase::Pending));
+        assert!(
+            !key_loss_wipe_allowed(&BootPhase::Ready),
+            "a healthy session must never reach the wipe"
+        );
+        assert!(
+            !key_loss_wipe_allowed(&BootPhase::Failed {
+                message: "credential store locked".to_string(),
+                key_lost: false,
+            }),
+            "an ordinary boot failure is not key loss"
+        );
+        assert!(key_loss_wipe_allowed(&BootPhase::Failed {
+            message: "key gone".to_string(),
+            key_lost: true,
+        }));
     }
 
     #[test]

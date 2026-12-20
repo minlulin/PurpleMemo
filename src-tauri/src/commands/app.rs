@@ -126,19 +126,17 @@ pub(crate) fn install_counter_persistence(app: &tauri::AppHandle) {
             };
             crate::pairing_counter::read_floor(&conn, &key)
         }),
-        std::sync::Arc::new(move |pairing_id: &str, floor: u64| {
-            let Some(state) = save_app.try_state::<AppState>() else {
-                return;
-            };
-            let Some(key) = crate::pairing_counter::peer_floor_key(pairing_id) else {
-                return;
-            };
-            let Ok(conn) = lock_conn(&state) else {
-                return;
-            };
-            if let Err(error) = crate::pairing_counter::write_floor(&conn, &key, floor) {
-                eprintln!("purple-memo: could not persist the phone reply floor: {error}");
-            }
+        // Fail closed: any failure here refuses the envelope (retryable)
+        // instead of accepting it with an unpersisted floor.
+        std::sync::Arc::new(move |pairing_id: &str, floor: u64| -> Result<(), String> {
+            let state = save_app
+                .try_state::<AppState>()
+                .ok_or_else(|| "the database is not available".to_string())?;
+            let key = crate::pairing_counter::peer_floor_key(pairing_id).ok_or_else(|| {
+                "the pairing id is not one this app can key a floor by".to_string()
+            })?;
+            let conn = lock_conn(&state).map_err(|e| e.diagnostic())?;
+            crate::pairing_counter::write_floor(&conn, &key, floor).map_err(|e| e.to_string())
         }),
     );
 }
@@ -147,9 +145,28 @@ pub(crate) fn install_counter_persistence(app: &tauri::AppHandle) {
 /// Boot stops on a fail-closed key-loss screen; the explicit "wipe and start
 /// over" tap calls this command, which records the durable marker before the
 /// first deletion and runs the same shared reset coordinator.
+///
+/// Gated in Rust, not just by which screen is showing: the wipe runs only
+/// when this process's boot actually detected key loss
+/// (`key_loss_wipe_allowed`), and only one run at a time. A renderer
+/// calling it from a healthy session — where the acknowledgement-gated
+/// factory reset is the intended path — is refused before anything is
+/// deleted. An incomplete outcome keeps the boot phase, so the retry from
+/// the fail-closed screen is still allowed.
 #[tauri::command]
 pub async fn key_loss_wipe() -> CmdResult<crate::reset::ResetOutcome> {
-    tauri::async_runtime::spawn_blocking(move || {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WIPE_RUNNING: AtomicBool = AtomicBool::new(false);
+    if !crate::key_loss_wipe_allowed(&crate::boot_phase()) {
+        return Err(Refusal::new("rust.error.keyLossNotDetected"));
+    }
+    if WIPE_RUNNING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err(Refusal::new("rust.error.keyLossWipeRunning"));
+    }
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
         let data_dir = crate::known_data_dir()
             .ok_or_else(|| "the app data directory is not known".to_string())?;
         crate::reset::run_key_loss_reset(
@@ -159,9 +176,11 @@ pub async fn key_loss_wipe() -> CmdResult<crate::reset::ResetOutcome> {
             crate::reminders::clear_android_state,
         )
     })
-    .await
-    .map_err(|e| Refusal::from(e.to_string()))?
-    .map_err(Refusal::from)
+    .await;
+    WIPE_RUNNING.store(false, Ordering::SeqCst);
+    outcome
+        .map_err(|e| Refusal::from(e.to_string()))?
+        .map_err(Refusal::from)
 }
 
 /// Republish the paired-phone reachability toggle from the live connection,

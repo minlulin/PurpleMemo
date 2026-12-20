@@ -37,6 +37,46 @@ const MAX_CHUNK_BASE64: usize = 8 * 1024 * 1024;
 #[cfg(target_os = "android")]
 const MAX_CACHE_BYTES: u64 = 128 * 1024 * 1024;
 
+/// Whether one export owns the cache file right now (begin → finish/cancel).
+/// The cache has ONE fixed name, so without this a second `begin` — or a
+/// boot-retry sweep — deleted the archive an in-flight export was still
+/// appending to. `begin` claims it (a second begin is refused, never a
+/// sweep of the first), the boot sweep skips while it is claimed, and
+/// finish/cancel release it. Reset is the one deliberate exception:
+/// [`clear_export_cache`] deletes regardless, because a wiped workspace's
+/// plaintext archive must not survive.
+struct ExportGate(std::sync::atomic::AtomicBool);
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+impl ExportGate {
+    const fn new() -> Self {
+        Self(std::sync::atomic::AtomicBool::new(false))
+    }
+
+    /// Claim the cache for a new export; false when one is already active.
+    fn claim(&self) -> bool {
+        self.0
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            )
+            .is_ok()
+    }
+
+    fn release(&self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn is_active(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+static EXPORT_GATE: ExportGate = ExportGate::new();
+
 /// A plain ASCII file name the picker can show: no path separators, no `..`.
 fn valid_file_name(name: &str) -> bool {
     !name.is_empty()
@@ -123,16 +163,27 @@ pub fn mobile_backup_export_begin(name: String, mime_type: String) -> Result<(),
     }
     #[cfg(target_os = "android")]
     {
-        let path = cache_path()?;
-        // Sweep any leftover from a process that died mid-export, then create
-        // a brand-new file. Never append to bytes an earlier export left.
-        sweep_at(&path);
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map(|_| ())
-            .map_err(|e| format!("could not start the backup file: {e}"))
+        if !EXPORT_GATE.claim() {
+            return Err("a backup export is already in progress".to_string());
+        }
+        let started = (|| {
+            let path = cache_path()?;
+            // Sweep any leftover from a process that died mid-export, then
+            // create a brand-new file. Never append to bytes an earlier
+            // export left. The claim above is what makes this sweep safe:
+            // no live export can own the file while we hold it.
+            sweep_at(&path);
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .map(|_| ())
+                .map_err(|e| format!("could not start the backup file: {e}"))
+        })();
+        if started.is_err() {
+            EXPORT_GATE.release();
+        }
+        started
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -151,6 +202,9 @@ pub fn mobile_backup_export_chunk(data: String) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
         use std::io::Write;
+        if !EXPORT_GATE.is_active() {
+            return Err("no backup export is in progress".to_string());
+        }
         let path = cache_path()?;
         let existing = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         if existing.saturating_add(bytes.len() as u64) > MAX_CACHE_BYTES {
@@ -188,7 +242,7 @@ pub async fn mobile_backup_export_finish(
     }
     #[cfg(target_os = "android")]
     {
-        tauri::async_runtime::spawn_blocking(move || {
+        let finished = tauri::async_runtime::spawn_blocking(move || {
             let path = cache_path()?;
             let source = path.to_string_lossy().into_owned();
             let outcome = match android::save(&source, &name, &mime_type) {
@@ -202,7 +256,10 @@ pub async fn mobile_backup_export_finish(
             Ok(outcome)
         })
         .await
-        .map_err(|e| format!("the save picker could not be awaited: {e}"))?
+        .map_err(|e| format!("the save picker could not be awaited: {e}"));
+        // Whatever happened, this export no longer owns the cache file.
+        EXPORT_GATE.release();
+        finished?
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -226,12 +283,43 @@ fn sweep_at(path: &std::path::Path) {
 
 /// Startup sweep (Android review A-07): remove a leftover plaintext export
 /// archive before any new export can begin. Off Android there is no cache.
+/// A retried boot can run this while an export is in flight in the same
+/// process, so an active export is excluded — its archive is not a leftover.
 pub fn sweep_cache_at_boot() {
     #[cfg(target_os = "android")]
     {
+        if EXPORT_GATE.is_active() {
+            return;
+        }
         if let Ok(path) = cache_path() {
             sweep_at(&path);
         }
+    }
+}
+
+/// Reset/key-loss clear: the plaintext export archive is Android-owned
+/// state outside the database, so a wipe must remove it too — including
+/// one an in-flight export owns (the workspace it came from is being
+/// erased). `Ok(true)` = a file was removed, `Ok(false)` = absent/off
+/// Android, `Err` = it could not be removed and the reset must not claim
+/// complete.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn clear_export_cache() -> Result<bool, String> {
+    #[cfg(target_os = "android")]
+    {
+        EXPORT_GATE.release();
+        let path = cache_path()?;
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(format!(
+                "could not remove the backup export cache file: {error}"
+            )),
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(false)
     }
 }
 
@@ -242,12 +330,16 @@ pub fn sweep_cache_at_boot() {
 pub fn mobile_backup_export_cancel() -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
-        let path = cache_path()?;
-        match std::fs::remove_file(&path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(format!("could not remove the backup file: {error}")),
-        }
+        let removed = (|| {
+            let path = cache_path()?;
+            match std::fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(error) => Err(format!("could not remove the backup file: {error}")),
+            }
+        })();
+        EXPORT_GATE.release();
+        removed
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -428,6 +520,22 @@ mod tests {
     #[test]
     fn cancel_is_a_noop_off_android() {
         assert!(mobile_backup_export_cancel().is_ok());
+    }
+
+    #[test]
+    fn only_one_export_owns_the_cache_file_at_a_time() {
+        // The sweep/begin exclusion: while one export is active a second
+        // claim fails (so its begin refuses instead of sweeping the
+        // in-flight archive), and the boot sweep's `is_active` check sees
+        // the owner. Release re-opens the cache for the next export.
+        let gate = ExportGate::new();
+        assert!(!gate.is_active());
+        assert!(gate.claim(), "the first export claims the cache");
+        assert!(gate.is_active());
+        assert!(!gate.claim(), "a second export cannot claim over it");
+        gate.release();
+        assert!(!gate.is_active());
+        assert!(gate.claim(), "after release the next export may begin");
     }
 
     #[test]

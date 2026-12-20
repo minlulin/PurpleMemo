@@ -76,12 +76,14 @@ pub fn reminder_sync(rows: Vec<ReminderSyncRow>) -> Result<ReminderSyncReport, S
 
 /// Clear the phone's Android-owned state after a reset has deleted the
 /// database and key-store material: armed reminder alarms and delivery
-/// records, the widget mirror / pending action / reset epoch, and the pending
-/// share text with its truncation flag. All three live OUTSIDE the database
-/// the reset engine wipes (AlarmManager registrations and the bridges'
-/// SharedPreferences), so without this an old reminder could still fire for a
-/// record that no longer exists — and an old widget tap or share could act on
-/// the next workspace.
+/// records, the widget mirror / pending action / reset epoch, the pending
+/// share text with its truncation flag, and any plaintext backup-export
+/// archive in the app cache. All live OUTSIDE the database the reset
+/// engine wipes (AlarmManager registrations, the bridges'
+/// SharedPreferences, the cache dir), so without this an old reminder
+/// could still fire for a record that no longer exists — and an old
+/// widget tap, share or export archive could act on (or leak from) the
+/// next workspace.
 ///
 /// This is the reset engine's `android_state` component, not a best-effort
 /// afterthought: every bridge is called through its static
@@ -99,6 +101,7 @@ pub fn clear_android_state() -> Result<bool, String> {
             ("ReminderBridge", android::BRIDGE),
             ("WidgetBridge", android::WIDGET),
             ("ShareIntake", android::SHARE),
+            ("SensitiveClipboard", android::CLIPBOARD),
         ];
         let mut removed = false;
         let mut failures: Vec<String> = Vec::new();
@@ -113,6 +116,13 @@ pub fn clear_android_state() -> Result<bool, String> {
                 },
                 Err(error) => failures.push(format!("{label}: {error}")),
             }
+        }
+        // The export cache is attempted like every bridge: one failure
+        // must not hide the others, and any failure blocks `complete`.
+        match crate::mobile_backup::clear_export_cache() {
+            Ok(true) => removed = true,
+            Ok(false) => {}
+            Err(error) => failures.push(format!("BackupExport: {error}")),
         }
         if failures.is_empty() {
             Ok(removed)

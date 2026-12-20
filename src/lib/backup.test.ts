@@ -2852,8 +2852,7 @@ test("a backup whose payment child sum disagrees with its parent is refused", as
     },
     [],
   );
-  refuses(() => parseBackupZip(bytes), "refusal.backupPaymentMismatch", {
-    table: "jobs",
+  refuses(() => parseBackupZip(bytes), "refusal.backupJobPaymentMismatch", {
     row: 1,
   });
 });

@@ -356,10 +356,12 @@ test("native accept, take and reset-clear are serialized under one lock", () => 
   const accept = /fun accept\([\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
   const take = /fun take\(\)[\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
   const clear = /fun clearAll\([\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
+  const publish = /fun publish\([\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
   for (const [name, body] of [
     ["accept", accept],
     ["take", take],
     ["clearAll", clear],
+    ["publish", publish],
   ] as const) {
     assert.ok(
       body.includes("synchronized(lock)"),
@@ -375,6 +377,9 @@ test("native accept, take and reset-clear are serialized under one lock", () => 
     !take.includes("substring("),
     "take returns the stamped action so the webview checks its epoch",
   );
+  // Reset-clear empties the whole prefs file (no legacy key survives) and
+  // re-seeds only the rotated epoch.
+  assert.match(clear, /\.clear\(\)\s*\.putString\(KEY_EPOCH, fresh\)/);
 });
 
 test("the app poller is single-flight and widget writes use idempotent UID paths", () => {

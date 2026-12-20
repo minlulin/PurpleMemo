@@ -1036,8 +1036,9 @@ function validatePaymentChildSums(payload: BackupPayload): void {
     const total = Number(parent.paid_cents ?? 0);
     const sum = jobSums.get(id) ?? 0;
     if (sum !== total) {
-      throw new RefusalError("refusal.backupPaymentMismatch", {
-        table: "jobs",
+      // A plain localized label per record kind, never the English table
+      // name: the refusal renders in the chosen language.
+      throw new RefusalError("refusal.backupJobPaymentMismatch", {
         row: index + 1,
       });
     }
@@ -1053,8 +1054,7 @@ function validatePaymentChildSums(payload: BackupPayload): void {
     const total = Number(parent.repaid_cents ?? 0);
     const sum = loanSums.get(id) ?? 0;
     if (sum !== total) {
-      throw new RefusalError("refusal.backupPaymentMismatch", {
-        table: "loans",
+      throw new RefusalError("refusal.backupLoanPaymentMismatch", {
         row: index + 1,
       });
     }

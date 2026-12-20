@@ -131,6 +131,14 @@ export function MobilePairingCard() {
   const mountedRef = useRef(true);
   /** Cancels an in-flight sync when this phone forgets the desktop. */
   const syncAbortRef = useRef<AbortController | null>(null);
+  /**
+   * The in-flight sync session itself. Forget aborts AND waits for this
+   * to settle before deleting the pin/floor: abort alone only stops the
+   * session between steps, so a batch (or a Rust floor persist) already
+   * in flight could still land after the delete. Serializing makes the
+   * delete the last write of the pairing.
+   */
+  const syncRunRef = useRef<Promise<void> | null>(null);
 
   // A pin is what makes a sync possible at all (§11.2), so the card reads them
   // rather than inferring one from this session's pairing.
@@ -207,10 +215,12 @@ export function MobilePairingCard() {
     if (pin === undefined) return;
     setForgettingDesktop(true);
     setError(null);
-    // Cancel an in-flight sync before the pin disappears, so no later batch
-    // of that session can apply or write after Forget.
+    // Cancel an in-flight sync and wait for it to settle before the pin
+    // disappears, so no batch or floor persist of that session can land
+    // after Forget deletes the pin and floor.
     syncAbortRef.current?.abort();
     try {
+      await syncRunRef.current?.catch(() => undefined);
       await forgetPinnedPeer(pin.device_id, pin.pairing_id);
       await settingsRepo
         .forgetSyncEndpoint(pin.device_id)
@@ -544,32 +554,40 @@ export function MobilePairingCard() {
     setSyncing(true);
     setSyncError(null);
     setSynced(null);
+    const run = (async () => {
+      try {
+        const outcome = await syncRepo.run(
+          {
+            endpoint,
+            desktopDeviceId: syncPin.device_id,
+          },
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        setSynced(outcome);
+        // Only a session that actually landed proves this address reaches the
+        // desktop; a refusal or a missed verdict leaves the remembered one alone.
+        if (outcome.state === "applied") {
+          remember(syncPin.device_id, endpoint);
+          // The desktop may have changed what today asks for (Batch 7): the
+          // home-screen panel is redrawn by whoever holds the day's plan, and this
+          // card never learns how one is built.
+          requestWidgetRefresh();
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setSyncError(errText(error));
+      } finally {
+        if (syncAbortRef.current === controller) {
+          syncAbortRef.current = null;
+        }
+        setSyncing(false);
+      }
+    })();
+    syncRunRef.current = run;
     try {
-      const outcome = await syncRepo.run(
-        {
-          endpoint,
-          desktopDeviceId: syncPin.device_id,
-        },
-        { signal: controller.signal },
-      );
-      if (controller.signal.aborted) return;
-      setSynced(outcome);
-      // Only a session that actually landed proves this address reaches the
-      // desktop; a refusal or a missed verdict leaves the remembered one alone.
-      if (outcome.state === "applied") {
-        remember(syncPin.device_id, endpoint);
-        // The desktop may have changed what today asks for (Batch 7): the
-        // home-screen panel is redrawn by whoever holds the day's plan, and this
-        // card never learns how one is built.
-        requestWidgetRefresh();
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) setSyncError(errText(error));
+      await run;
     } finally {
-      if (syncAbortRef.current === controller) {
-        syncAbortRef.current = null;
-      }
-      setSyncing(false);
+      if (syncRunRef.current === run) syncRunRef.current = null;
     }
   };
 

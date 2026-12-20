@@ -335,6 +335,28 @@ export async function runSync(
     );
   }
   const pairingId = peer.pairing_id ?? "";
+  /**
+   * The pairing epoch this session started under, re-read before every
+   * local write. Forget deletes the pin (and the replay floor) in one
+   * batch; a session that only checked the abort signal could still land
+   * its apply/ack batch after that delete if the forget came from a
+   * surface that does not hold this session's controller. The card also
+   * serializes Forget behind the in-flight session, so the check and the
+   * write cannot straddle the delete there; this re-read is the guard
+   * for every other path. A re-pair under a new pairing id is a new
+   * epoch: this session's batches belong to the old one and must not land.
+   */
+  const pairingGone = async (): Promise<boolean> => {
+    if (aborted()) return true;
+    const current = (await readPeers(driver)).find(
+      (row) => row.device_id === input.desktopDeviceId,
+    );
+    return (
+      current === undefined ||
+      current.revoked_at !== null ||
+      (current.pairing_id ?? "") !== pairingId
+    );
+  };
 
   // 1. Push. Only the tables Stages 1–2 move travel (§12.1, §12.2, decision
   // 3): an op for a later stage can exist here (a Trash restore records for
@@ -435,7 +457,7 @@ export async function runSync(
       }
       // Check again after the (possibly awaited) apply plan and before the
       // write: a Forget during this batch must leave the database untouched.
-      if (aborted()) return cancelled();
+      if (await pairingGone()) return cancelled();
       try {
         await transport.batch(statements);
       } catch (error) {
@@ -459,7 +481,7 @@ export async function runSync(
   // generation rule's wipe and the metadata write are one transaction, and a
   // failure here is an apply failure like any other, never a silent skip.
   if (vaultMeta !== null) {
-    if (aborted()) return cancelled();
+    if (await pairingGone()) return cancelled();
     try {
       await transport.batch(await vaultCarriageStatements(driver, vaultMeta));
     } catch (error) {
@@ -475,7 +497,7 @@ export async function runSync(
 
   // 3. Report the position. The desktop turns it into an acknowledgement on
   // its own tick; sending the unchanged cursor is a no-op there (§6.5).
-  if (aborted()) return cancelled();
+  if (await pairingGone()) return cancelled();
   try {
     await transport.syncApplied(input, appliedThrough);
   } catch (error) {
@@ -507,7 +529,9 @@ export async function runSync(
     options.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   for (let attempt = 0; attempt < STATUS_ATTEMPTS; attempt += 1) {
-    if (aborted()) return cancelled();
+    // A sealed verdict's floor persist would re-create the floor row a
+    // Forget just deleted, so the poll stops with the pairing too.
+    if (await pairingGone()) return cancelled();
     let status: SyncStatusResult;
     try {
       status = await transport.syncStatus(input);
@@ -526,7 +550,7 @@ export async function runSync(
       // (what was pushed, pulled and applied) instead of a raw exception —
       // otherwise the one step that makes the rows prunable reports itself as a
       // crash and loses everything the session had already learned.
-      if (aborted()) return cancelled();
+      if (await pairingGone()) return cancelled();
       try {
         await transport.batch([
           ...ackStatements(input.desktopDeviceId, status.throughSeq),

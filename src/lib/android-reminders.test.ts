@@ -145,3 +145,24 @@ test("the reminder bridge serializes its shared-preference writes", () => {
     );
   }
 });
+
+test("reset clear covers alarms, posted cards and every preference key", () => {
+  const source = readFileSync(
+    new URL(
+      "../../src-tauri/gen/android/app/src/main/java/com/minlulin/purplememo/Reminders.kt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const clear =
+    /private fun clearAllLocked[\s\S]*?\n {4}\}/.exec(source)?.[0] ?? "";
+  assert.ok(clear.length > 0, "clearAllLocked must exist");
+  // Whole-file clear, posted notifications cancelled, and a partial clear
+  // (unreadable pending set / no AlarmManager) reported as failed rather
+  // than claimed as success.
+  assert.match(clear, /store\.edit\(\)\.clear\(\)\.commit\(\)/);
+  assert.match(clear, /cancelAll\(\)/);
+  assert.match(clear, /pendingUnreadable/);
+  assert.match(clear, /failed: armed reminders could not be listed/);
+  assert.match(clear, /failed: reminder alarms could not be cancelled/);
+});

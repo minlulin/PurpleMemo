@@ -48,22 +48,36 @@ object BackupExportBridge {
     /** True while a picker is up, so two exports cannot race one Activity. */
     private val busy = AtomicBoolean(false)
 
+    /**
+     * The leftover sweep runs once per process, at the first attach.
+     * `attach` also runs on every resume, and an export archive being
+     * built (begin/chunks, before the picker) is indistinguishable from a
+     * dead process's leftover by name alone — sweeping on resume deleted
+     * in-flight exports. A leftover can only predate this process, so the
+     * first attach is the only moment it can exist.
+     */
+    private val sweptOnce = AtomicBoolean(false)
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @JvmStatic
     fun attach(activity: WryActivity) {
         attached = WeakReference(activity)
         appContext = activity.applicationContext
-        sweepCache(activity.applicationContext)
+        if (sweptOnce.compareAndSet(false, true)) {
+            sweepCache(activity.applicationContext)
+        }
     }
 
     /**
      * Remove a leftover plaintext export archive from a process that died
-     * mid-export. Called at startup (before any export can begin) and before
-     * a new export writes its first chunk. Missing is success.
+     * mid-export. Only ever called at the first attach of a process (see
+     * [sweptOnce]) and never while a picker is up, so it cannot delete an
+     * in-flight export. Missing is success.
      */
     @JvmStatic
     fun sweepCache(context: Context): Boolean {
+        if (busy.get()) return false
         return try {
             val stale = File(context.cacheDir, CACHE_FILE)
             if (stale.exists() && !stale.delete()) {

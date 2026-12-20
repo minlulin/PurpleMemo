@@ -52,8 +52,10 @@ export const enRefusal = {
   "refusal.backupPasswordEmpty": "A backup password cannot be empty.",
   "refusal.backupPasswordTooShort":
     "A backup password must be at least {min} characters long.",
-  "refusal.backupPaymentMismatch":
-    "The backup's {table} row {row} has a payment total that does not match its payment records, so it was refused.",
+  "refusal.backupJobPaymentMismatch":
+    "Work record {row} in the backup has a payment total that does not match its payment records, so the backup was refused.",
+  "refusal.backupLoanPaymentMismatch":
+    "Loan record {row} in the backup has a repayment total that does not match its repayment records, so the backup was refused.",
   "refusal.trashCorrupt":
     "This Trash item has a corrupt snapshot and cannot be restored.",
   "refusal.trashUnsupported":

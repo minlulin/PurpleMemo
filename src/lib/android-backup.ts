@@ -75,11 +75,16 @@ export async function exportBackupOnPhone(file: {
   bytes: Uint8Array;
 }): Promise<MobileBackupOutcome> {
   if (!isAndroidPlatform()) return "unavailable";
+  // Only an export THIS call began may be cancelled by it: `begin` is
+  // refused while another export owns the cache file, and cancelling then
+  // would delete that export's in-flight archive.
+  let begun = false;
   try {
     await invoke("mobile_backup_export_begin", {
       name: file.name,
       mimeType: file.mimeType,
     });
+    begun = true;
     for (
       let offset = 0;
       offset < file.bytes.byteLength;
@@ -97,7 +102,7 @@ export async function exportBackupOnPhone(file: {
     });
     return boundOutcome(outcome);
   } catch (error) {
-    await cancelExport();
+    if (begun) await cancelExport();
     throw error;
   }
 }

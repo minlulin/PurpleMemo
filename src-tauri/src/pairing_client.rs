@@ -341,7 +341,10 @@ pub struct SnapshotPull<'a> {
 /// tests constructing a bare `ReplyCounter`) the counter stays in memory.
 type ReplyFloorLoader =
     std::sync::Arc<dyn Fn(&str) -> crate::pairing_counter::FloorRead + Send + Sync>;
-type ReplyFloorSaver = std::sync::Arc<dyn Fn(&str, u64) + Send + Sync>;
+/// Persist one floor advance. `Err` refuses the envelope (fail closed): an
+/// accepted-but-unpersisted floor re-opens replay after a restart, so the
+/// saver must be able to say no — log-and-accept is not an option here.
+type ReplyFloorSaver = std::sync::Arc<dyn Fn(&str, u64) -> Result<(), String> + Send + Sync>;
 static REPLY_FLOOR_LOADER: Mutex<Option<ReplyFloorLoader>> = Mutex::new(None);
 static REPLY_FLOOR_SAVER: Mutex<Option<ReplyFloorSaver>> = Mutex::new(None);
 
@@ -365,14 +368,41 @@ pub(crate) fn install_reply_floor(loader: ReplyFloorLoader, saver: ReplyFloorSav
 #[derive(Default)]
 pub struct ReplyCounter {
     inner: Mutex<HashMap<String, u64>>,
+    /// Per-instance hooks for failure-injection tests; production uses the
+    /// process-wide pair installed at boot. `None` means "use the global".
+    loader: Option<ReplyFloorLoader>,
+    saver: Option<ReplyFloorSaver>,
+}
+
+/// What one `accept` decided. `PersistFailed` is distinct from `Replay`:
+/// the envelope was fresh, but its floor could not be made durable, so it
+/// is refused WITHOUT being recorded — a retry of the same exchange (the
+/// desktop mints a new counter) can still land once storage recovers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AcceptOutcome {
+    Accepted,
+    Replay,
+    PersistFailed,
 }
 
 impl ReplyCounter {
+    #[cfg(test)]
+    fn with_hooks(loader: ReplyFloorLoader, saver: ReplyFloorSaver) -> Self {
+        Self {
+            inner: Mutex::new(HashMap::new()),
+            loader: Some(loader),
+            saver: Some(saver),
+        }
+    }
+
     fn load(&self, pairing_id: &str) -> crate::pairing_counter::FloorRead {
-        let loader = REPLY_FLOOR_LOADER
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone();
+        let loader = match &self.loader {
+            Some(loader) => Some(loader.clone()),
+            None => REPLY_FLOOR_LOADER
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone(),
+        };
         match loader {
             Some(loader) => loader(pairing_id),
             None => crate::pairing_counter::FloorRead::Absent,
@@ -396,30 +426,44 @@ impl ReplyCounter {
         }
     }
 
-    /// Record `counter`. False means it did not advance, so it is a replay, or
-    /// the jump is outside the sanity cap.
-    fn accept(&self, pairing_id: &str, counter: u64) -> bool {
+    /// Record `counter`, durably first. A replay (or a jump outside the
+    /// sanity cap, or an unreadable stored floor) is `Replay`; a saver
+    /// failure is `PersistFailed` and records NOTHING — neither in memory
+    /// nor on disk — so the envelope is not accepted and the exchange can
+    /// be retried. Persisting before the in-memory insert also means a
+    /// crash between the two can only leave the durable floor ahead,
+    /// which refuses replays rather than admitting them.
+    fn accept(&self, pairing_id: &str, counter: u64) -> AcceptOutcome {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         let seen = match inner.get(pairing_id) {
             Some(seen) => *seen,
             None => match self.load(pairing_id) {
                 crate::pairing_counter::FloorRead::Value(value) => value,
                 crate::pairing_counter::FloorRead::Absent => 0,
-                crate::pairing_counter::FloorRead::Unreadable => return false,
+                crate::pairing_counter::FloorRead::Unreadable => return AcceptOutcome::Replay,
             },
         };
         if !crate::pairing_counter::within_counter_jump(seen, counter) {
-            return false;
+            return AcceptOutcome::Replay;
+        }
+        let saver = match &self.saver {
+            Some(saver) => Some(saver.clone()),
+            None => REPLY_FLOOR_SAVER
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone(),
+        };
+        if let Some(saver) = saver {
+            if let Err(error) = saver(pairing_id, counter) {
+                eprintln!(
+                    "purple-memo: could not persist the phone reply floor ({error}); \
+                     refusing the envelope so it can be retried"
+                );
+                return AcceptOutcome::PersistFailed;
+            }
         }
         inner.insert(pairing_id.to_string(), counter);
-        let saver = REPLY_FLOOR_SAVER
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone();
-        if let Some(saver) = saver {
-            saver(pairing_id, counter);
-        }
-        true
+        AcceptOutcome::Accepted
     }
 }
 
@@ -933,11 +977,23 @@ fn exchange_on(
         raw: reply_wire,
     })
     .map_err(PairingClientError::refused)?;
-    if !counters.accept(pull.pairing_id, opened.header.counter) {
-        return Err(PairingClientError::local(
-            "replayed",
-            "the desktop re-used an envelope counter in this pull (§7.2).",
-        ));
+    match counters.accept(pull.pairing_id, opened.header.counter) {
+        AcceptOutcome::Accepted => {}
+        AcceptOutcome::Replay => {
+            return Err(PairingClientError::local(
+                "replayed",
+                "the desktop re-used an envelope counter in this pull (§7.2).",
+            ));
+        }
+        // Fail closed, retryable: the envelope is NOT accepted and nothing
+        // was recorded, so running the sync again is safe once the floor
+        // can be written.
+        AcceptOutcome::PersistFailed => {
+            return Err(PairingClientError::local(
+                "floor-persist",
+                "this phone could not save its sync position, so the reply was not accepted. Try the sync again.",
+            ));
+        }
     }
     Ok(opened.message)
 }
@@ -1655,21 +1711,83 @@ mod tests {
     fn a_counter_that_does_not_advance_is_a_replay() {
         let counters = ReplyCounter::default();
         assert_eq!(counters.last(PAIRING_ID), 0);
-        assert!(counters.accept(PAIRING_ID, 4));
-        assert!(!counters.accept(PAIRING_ID, 4), "the same counter twice");
-        assert!(!counters.accept(PAIRING_ID, 3), "an older counter");
-        assert!(counters.accept(PAIRING_ID, 5));
+        assert_eq!(counters.accept(PAIRING_ID, 4), AcceptOutcome::Accepted);
+        assert_eq!(
+            counters.accept(PAIRING_ID, 4),
+            AcceptOutcome::Replay,
+            "the same counter twice"
+        );
+        assert_eq!(
+            counters.accept(PAIRING_ID, 3),
+            AcceptOutcome::Replay,
+            "an older counter"
+        );
+        assert_eq!(counters.accept(PAIRING_ID, 5), AcceptOutcome::Accepted);
         assert_eq!(counters.last(PAIRING_ID), 5);
-        assert!(
-            !counters.accept(PAIRING_ID, 5 + crate::pairing_counter::MAX_COUNTER_JUMP + 1),
+        assert_eq!(
+            counters.accept(PAIRING_ID, 5 + crate::pairing_counter::MAX_COUNTER_JUMP + 1),
+            AcceptOutcome::Replay,
             "a jump past the sanity cap is refused"
         );
-        assert!(
+        assert_eq!(
             counters.accept(PAIRING_ID, 6),
+            AcceptOutcome::Accepted,
             "the floor survives what used to be a window restart"
         );
         assert_eq!(counters.last(PAIRING_ID), 6);
-        assert!(!counters.accept(PAIRING_ID, 1));
+        assert_eq!(counters.accept(PAIRING_ID, 1), AcceptOutcome::Replay);
+    }
+
+    /// Failure injection: a floor saver that fails must refuse the envelope
+    /// WITHOUT recording it — log-and-accept would re-open replay after a
+    /// restart. Once the saver recovers, the same counter is still
+    /// acceptable (the refusal consumed nothing), and only then does it
+    /// become the floor a replay is measured against.
+    #[test]
+    fn a_floor_that_cannot_be_persisted_refuses_the_envelope() {
+        use std::sync::atomic::AtomicBool;
+        let failing = std::sync::Arc::new(AtomicBool::new(true));
+        let saved = std::sync::Arc::new(Mutex::new(Vec::<u64>::new()));
+        let counters = ReplyCounter::with_hooks(
+            std::sync::Arc::new(|_| crate::pairing_counter::FloorRead::Absent),
+            std::sync::Arc::new({
+                let failing = failing.clone();
+                let saved = saved.clone();
+                move |_pairing_id: &str, floor: u64| {
+                    if failing.load(Ordering::SeqCst) {
+                        Err("disk full".to_string())
+                    } else {
+                        saved.lock().unwrap().push(floor);
+                        Ok(())
+                    }
+                }
+            }),
+        );
+        assert_eq!(
+            counters.accept(PAIRING_ID, 4),
+            AcceptOutcome::PersistFailed,
+            "an unpersistable floor refuses the envelope"
+        );
+        assert_eq!(
+            counters.last(PAIRING_ID),
+            0,
+            "nothing was recorded in memory either"
+        );
+        assert!(saved.lock().unwrap().is_empty(), "nothing was persisted");
+
+        failing.store(false, Ordering::SeqCst);
+        assert_eq!(
+            counters.accept(PAIRING_ID, 4),
+            AcceptOutcome::Accepted,
+            "the retry lands once storage recovers"
+        );
+        assert_eq!(counters.last(PAIRING_ID), 4);
+        assert_eq!(*saved.lock().unwrap(), vec![4]);
+        assert_eq!(
+            counters.accept(PAIRING_ID, 4),
+            AcceptOutcome::Replay,
+            "and now the same counter is a replay"
+        );
     }
 
     // -----------------------------------------------------------------------
