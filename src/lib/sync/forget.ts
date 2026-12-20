@@ -22,15 +22,24 @@
 import type { BatchStatement } from "../../data/driver.ts";
 import { forgetPeerStatements } from "./store.ts";
 
-/** The DELETE for every device-local §7.2 floor row. Exported for the test
- * that pins the escaped LIKE — an unescaped `_` would widen the delete. */
-export const FLOOR_ROWS_DELETE_SQL =
-  "DELETE FROM settings WHERE key LIKE 'pairing\\_counter.%' ESCAPE '\\'";
+/** The DELETE for one pairing's device-local §7.2 floor row. `local` is the
+ * device's own outbound floor and is deliberately kept (FixWave Session 3). */
+export const FLOOR_ROW_DELETE_SQL = "DELETE FROM settings WHERE key = ?";
 
-/** Forget one peer: its `sync_peers` row and this device's floor rows. */
-export function forgetPairingStatements(deviceId: string): BatchStatement[] {
+/** Forget one peer: its `sync_peers` row and only that pairing's floor row. */
+export function forgetPairingStatements(
+  deviceId: string,
+  pairingId: string | null,
+): BatchStatement[] {
   return [
     ...forgetPeerStatements(deviceId),
-    { sql: FLOOR_ROWS_DELETE_SQL, params: [] },
+    ...(pairingId === null
+      ? []
+      : [
+          {
+            sql: FLOOR_ROW_DELETE_SQL,
+            params: [`pairing_counter.${pairingId}`],
+          },
+        ]),
   ];
 }

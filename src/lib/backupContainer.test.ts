@@ -24,6 +24,7 @@ import {
   ENCRYPTED_BACKUP_EXTENSION,
   encodeContainerHeader,
   isEncryptedBackup,
+  MIN_BACKUP_PASSWORD_LENGTH,
   openBackupContainer,
   readContainerHeader,
   sealBackupContainer,
@@ -48,6 +49,22 @@ function samplePhotos(): BackupPhotoEntry[] {
 }
 
 const PASSWORD = "correct horse battery staple";
+
+test("a backup password shorter than the minimum is refused", async () => {
+  assert.equal(MIN_BACKUP_PASSWORD_LENGTH, 8);
+  await assert.rejects(
+    () => sealBackupContainer(ARCHIVE, "1234567"),
+    (e: unknown) => {
+      assert.equal(
+        (e as { messageKey?: string }).messageKey,
+        "refusal.backupPasswordTooShort",
+      );
+      return true;
+    },
+  );
+  const sealedBytes = await sealBackupContainer(ARCHIVE, "12345678");
+  expectBytes(await openBackupContainer(sealedBytes, "12345678"), [...ARCHIVE]);
+});
 const ARCHIVE = Uint8Array.from({ length: 4096 }, (_, i) => (i * 7 + 3) % 256);
 
 async function sealed(): Promise<Uint8Array> {

@@ -139,6 +139,16 @@ export const mySettings: Record<keyof typeof enSettings, string> = {
   "settings.protectBackup":
     "အရန်သိမ်းဆည်းမှုကို စကားဝှက်ဖြင့် ကာကွယ်မည် (ဖွင့်ရန် ဤစကားဝှက် လိုအပ်သော .{ext} ဖိုင်)",
   "settings.backupPassword": "အရန်သိမ်းဆည်းမှု စကားဝှက်",
+  "settings.backupPlainWarning":
+    "စကားဝှက်မပါသော အရန်သိမ်းဆည်းမှုသည် ကုဒ်ဝှက်ထားခြင်း မရှိပါ။ ဖိုင်ကို ရရှိသူတိုင်း ၎င်းအတွင်းရှိ အရာအားလုံးကို ဖတ်နိုင်သည် — အရေးကြီးပါက စကားဝှက် ကာကွယ်မှုကို ဖွင့်ပါ။",
+  "settings.passwordTooShort":
+    "အရန်သိမ်းဆည်းမှု စကားဝှက်သည် အနည်းဆုံး စာလုံး {min} လုံး ရှိရမည် — မည်သည့်အရာမျှ မထုတ်ယူရသေးပါ။",
+  "settings.safetyCopiesTitle": "ဘေးကင်းမိတ္တူများ",
+  "settings.safetyCopiesNote":
+    "ပြန်လည်သွင်းခြင်း သို့မဟုတ် စနစ်အဆင့်မြှင့်ခြင်းမပြုမီ Purple Memo သိမ်းဆည်းထားသော မိတ္တူများ။ အသစ်ဆုံးနှစ်ခုကို အလိုအလျောက် ထားရှိသည်။",
+  "settings.safetyCopiesSummary": "ဘေးကင်းမိတ္တူ {count} ခု၊ စုစုပေါင်း {size}",
+  "settings.safetyCopiesNone": "လက်ရှိ ဘေးကင်းမိတ္တူ မရှိပါ။",
+  "settings.safetyCopyDelete": "ဖျက်မည်",
   "settings.confirmBackupPassword": "အရန်သိမ်းဆည်းမှု စကားဝှက် အတည်ပြုမည်",
   "settings.exporting": "ထုတ်ယူနေသည်…",
   "settings.exportBackup": "အရန်သိမ်းဆည်းမှု ထုတ်ယူမည်",

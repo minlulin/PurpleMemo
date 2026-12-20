@@ -1,8 +1,6 @@
 //! The §8.4 pull: one batch at a time out of this window's single consistent
 //! read, acknowledged batch by batch, adopted whole.
 
-use std::sync::atomic::Ordering;
-
 use serde_json::{json, Value as JsonValue};
 
 use crate::envelope::{self, Opened, SealInput};
@@ -94,7 +92,7 @@ pub(crate) fn serve_batch(
     let batch = stream.batches[requested].clone();
     drop(stream);
 
-    let counter = gate.send_counter.fetch_add(1, Ordering::SeqCst) + 1;
+    let counter = crate::pairing_listener::mint_send_counter(gate);
     let wire = envelope::seal(SealInput {
         secret: &gate.local_secret,
         peer_public: &pin.public_key,

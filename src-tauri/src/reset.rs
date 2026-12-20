@@ -17,14 +17,20 @@
 //! * `backups` — the whole `backups/` safety-copy tree,
 //! * `logs` — `key-export.log`, `share.log` (the removed LAN share's
 //!   leftover), `boot-error.log`,
-//! * `keyring_key` — the OS credential-store key, deleted **last**.
+//! * `keyring_key` — the OS credential-store key, deleted **last**,
+//! * `android_state` — the phone's Android-owned state outside the database:
+//!   armed reminder alarms and delivery records, the widget mirror / pending
+//!   action / reset epoch, and the pending shared text with its truncation
+//!   flag. On desktop this component is simply already absent.
 //!
 //! A durable marker file (E3) brackets the whole run: `mark_reset_started`
 //! must succeed **before** the first component deletes anything, and the
-//! marker is cleared only once the outcome reports `complete`. A session that
-//! dies mid-run therefore leaves proof on disk, and the next boot's
-//! [`finish_interrupted_reset`] finishes the job before ordinary first-run
-//! initialization can mistake the leftovers for a fresh start.
+//! marker is cleared only once the outcome reports `complete` — which requires
+//! Android-state cleanup to have completed too, not just the filesystem and
+//! key-store work. A session that dies mid-run therefore leaves proof on disk,
+//! and the next boot's [`finish_interrupted_reset`] finishes the job before
+//! ordinary first-run initialization can mistake the leftovers for a fresh
+//! start.
 //!
 //! Two ordering invariants, both owner decisions:
 //!
@@ -67,18 +73,22 @@ pub enum ResetComponent {
     Backups,
     Logs,
     KeyringKey,
+    AndroidState,
 }
 
-/// Every component, in removal order. The key is last on purpose (invariant
-/// 1 above); the listener stop is first because nothing may be deleted while
-/// a listener could still be serving it.
-pub const RESET_COMPONENTS: [ResetComponent; 6] = [
+/// Every component, in removal order. The key is last among the
+/// key-gated filesystem work on purpose (invariant 1 above); the listener stop
+/// is first because nothing may be deleted while a listener could still be
+/// serving it. Android state is cleared after the key-store work so a failure
+/// there still blocks `complete` and keeps the marker for a retry.
+pub const RESET_COMPONENTS: [ResetComponent; 7] = [
     ResetComponent::ListenersStop,
     ResetComponent::Database,
     ResetComponent::Photos,
     ResetComponent::Backups,
     ResetComponent::Logs,
     ResetComponent::KeyringKey,
+    ResetComponent::AndroidState,
 ];
 
 impl ResetComponent {
@@ -91,6 +101,7 @@ impl ResetComponent {
             Self::Backups => "backups",
             Self::Logs => "logs",
             Self::KeyringKey => "keyring_key",
+            Self::AndroidState => "android_state",
         }
     }
 
@@ -283,28 +294,62 @@ fn write_durable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// key (so a database can never be created under the old key while the old
 /// photos still exist).
 ///
-/// The seams are an earlier session's run re-expressed for a process that has
-/// not opened anything yet: no LAN server exists this early in boot
-/// (`Ok(false)` = already absent), and there is no managed connection to take
-/// (`Ok(())` — the files are simply still on disk). `fail` is injected so
-/// tests can pin the failure behaviour without the debug env-var switch;
-/// `boot` passes [`fault_injection`].
+/// This is the boot-recovery entry point into the same start/run/finish
+/// coordinator every reset path uses: the marker was already recorded by the
+/// earlier session, the engine runs with no live listener or managed
+/// connection this early in boot (`Ok(false)` / `Ok(())` are "already absent"),
+/// and Android state is cleared through `clear_android_state`. `fail` is
+/// injected so tests can pin the failure behaviour without the debug env-var
+/// switch; `boot` passes [`fault_injection`].
 ///
 /// Clears the marker when the outcome is `complete`. On failure the marker
 /// stays — the next start (or the Retry dialog) runs this again, because the
-/// deletions are idempotent and the user's confirmed intent still stands.
+/// deletions and Android clears are idempotent and the user's confirmed intent
+/// still stands.
 pub fn finish_interrupted_reset(
     fail: impl FnMut(ResetComponent) -> bool,
     data_dir: &Path,
     delete_key: impl FnMut() -> Result<bool, String>,
+    clear_android_state: impl FnMut() -> Result<bool, String>,
 ) -> ResetOutcome {
-    let outcome = run_factory_reset(fail, || Ok(false), || Ok(()), data_dir, delete_key);
+    finish_recorded_reset(
+        fail,
+        || Ok(false),
+        || Ok(()),
+        clear_android_state,
+        data_dir,
+        delete_key,
+    )
+}
+
+/// The shared finish half of the reset lifecycle: run the engine and clear the
+/// durable marker only when every component — including Android-owned state —
+/// reported removed or already absent. Explicit reset, key-loss wipe, and boot
+/// recovery all end here, so none of them can clear the marker before a
+/// pending component failed.
+///
+/// A marker that cannot be removed is reported but not fatal: the next start
+/// re-runs this pass over an already-empty surface, which is harmless and
+/// retries the removal — whereas failing the boot on it would brick the app
+/// behind a file it was not allowed to delete.
+pub fn finish_recorded_reset(
+    fail: impl FnMut(ResetComponent) -> bool,
+    stop_listeners: impl FnMut() -> Result<bool, String>,
+    close_db: impl FnMut() -> Result<(), String>,
+    clear_android_state: impl FnMut() -> Result<bool, String>,
+    data_dir: &Path,
+    delete_key: impl FnMut() -> Result<bool, String>,
+) -> ResetOutcome {
+    let outcome = run_factory_reset(
+        fail,
+        stop_listeners,
+        close_db,
+        clear_android_state,
+        data_dir,
+        delete_key,
+    );
     if outcome.complete {
-        // Best effort, deliberately: a marker that cannot be removed makes
-        // the next start re-run this pass over an already-empty app-data dir,
-        // which is harmless and retries the removal — while failing the boot
-        // on it would brick the app behind a file it was not allowed to
-        // delete. `eprintln` keeps the anomaly visible either way.
+        // Best effort, deliberately: see the doc comment above.
         if let Err(e) = clear_reset_marker(data_dir) {
             eprintln!("purple-memo: {e} — the reset was finished; the leftover marker is retried on the next start");
         }
@@ -312,9 +357,53 @@ pub fn finish_interrupted_reset(
     outcome
 }
 
+/// The key-loss reset entry point (Android's boot path when the wrapped key
+/// cannot be loaded): record the durable marker BEFORE the first destructive
+/// operation, then run the same shared finish coordinator. If the marker
+/// cannot be recorded this returns `Err` without unlocking the engine — the
+/// caller must not delete anything in that case.
+pub fn run_key_loss_reset(
+    fail: impl FnMut(ResetComponent) -> bool,
+    data_dir: &Path,
+    delete_key: impl FnMut() -> Result<bool, String>,
+    clear_android_state: impl FnMut() -> Result<bool, String>,
+) -> Result<ResetOutcome, String> {
+    mark_reset_started(data_dir)?;
+    Ok(finish_recorded_reset(
+        fail,
+        || Ok(false),
+        || Ok(()),
+        clear_android_state,
+        data_dir,
+        delete_key,
+    ))
+}
+
+/// `blocked_summary`'s companion for the key-loss diagnostic: every component's
+/// outcome in engine order, so the user is told not only which steps failed but
+/// which later steps were still attempted (and what happened to them).
+pub fn outcome_summary(outcome: &ResetOutcome) -> String {
+    outcome
+        .components
+        .iter()
+        .map(|c| match c.status {
+            ResetStatus::Removed => format!("{}: removed", c.name),
+            ResetStatus::AlreadyAbsent => format!("{}: already absent", c.name),
+            ResetStatus::Failed => format!(
+                "{}: failed ({})",
+                c.name,
+                c.detail.as_deref().unwrap_or("failed")
+            ),
+            ResetStatus::NotAttempted => format!("{}: not attempted", c.name),
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// The components that blocked `complete`, as one line for the boot-failure
 /// dialog: name and detail for each, so the user is told which file to free
 /// or close before pressing Retry.
+#[cfg(test)]
 pub fn blocked_summary(outcome: &ResetOutcome) -> String {
     outcome
         .components
@@ -340,11 +429,16 @@ pub fn blocked_summary(outcome: &ResetOutcome) -> String {
 ///   so tests point it at a temp dir;
 /// * `delete_key` — delete the OS credential-store key; same bool contract
 ///   as `stop_listeners`, and called **only** after the database files are
-///   confirmed gone.
+///   confirmed gone;
+/// * `clear_android_state` — clear Android-owned state outside the database
+///   (reminders, widget mirror/action/epoch, pending share); same bool
+///   contract, non-aborting, and a failure blocks `complete` so the marker
+///   survives for the next recovery pass.
 pub fn run_factory_reset(
     mut fail: impl FnMut(ResetComponent) -> bool,
     mut stop_listeners: impl FnMut() -> Result<bool, String>,
     mut close_db: impl FnMut() -> Result<(), String>,
+    mut clear_android_state: impl FnMut() -> Result<bool, String>,
     data_dir: &Path,
     mut delete_key: impl FnMut() -> Result<bool, String>,
 ) -> ResetOutcome {
@@ -403,6 +497,15 @@ pub fn run_factory_reset(
             // nothing left to protect: the data files are already deleted and
             // the outcome record is the user's evidence.
             ResetComponent::KeyringKey => match delete_key() {
+                Ok(true) => outcome(component, ResetStatus::Removed, None),
+                Ok(false) => outcome(component, ResetStatus::AlreadyAbsent, None),
+                Err(e) => outcome(component, ResetStatus::Failed, Some(e)),
+            },
+            // Android-owned preferences, alarms, widgets and shares live
+            // outside the database and key store. A failure here does not
+            // abort anything else (everything above is already done) but it
+            // must block `complete` and keep the marker so recovery retries.
+            ResetComponent::AndroidState => match clear_android_state() {
                 Ok(true) => outcome(component, ResetStatus::Removed, None),
                 Ok(false) => outcome(component, ResetStatus::AlreadyAbsent, None),
                 Err(e) => outcome(component, ResetStatus::Failed, Some(e)),
@@ -592,6 +695,7 @@ mod tests {
             |_| false,
             || Ok(true),
             || Ok(()),
+            || Ok(true),
             &dir.0,
             || {
                 keyring_called.set(true);
@@ -615,7 +719,14 @@ mod tests {
     fn every_component_already_absent_still_reports_complete() {
         let dir = TempDir::new("absent");
         // Nothing planted; no listener was ever started; the key is gone.
-        let outcome = run_factory_reset(|_| false, || Ok(false), || Ok(()), &dir.0, || Ok(false));
+        let outcome = run_factory_reset(
+            |_| false,
+            || Ok(false),
+            || Ok(()),
+            || Ok(false),
+            &dir.0,
+            || Ok(false),
+        );
 
         assert!(outcome.complete, "already absent is success: {outcome:?}");
         for component in outcome.components.iter().map(|c| (c.name, c.status)) {
@@ -691,6 +802,7 @@ mod tests {
                 key_deleted.set(true);
                 Ok(true)
             },
+            || Ok(true),
         );
 
         assert!(
@@ -715,8 +827,12 @@ mod tests {
         seed(&dir.0);
         mark_reset_started(&dir.0).expect("plant marker");
 
-        let outcome =
-            finish_interrupted_reset(|c| c == ResetComponent::Photos, &dir.0, || Ok(true));
+        let outcome = finish_interrupted_reset(
+            |c| c == ResetComponent::Photos,
+            &dir.0,
+            || Ok(true),
+            || Ok(true),
+        );
 
         assert!(!outcome.complete, "a failed photos tree blocks completion");
         assert_eq!(
@@ -745,6 +861,7 @@ mod tests {
                 close_called.set(true);
                 Ok(())
             },
+            || Ok(true),
             &dir.0,
             || {
                 keyring_called.set(true);
@@ -783,6 +900,7 @@ mod tests {
             |_| false,
             || Err("listener refused to stop".to_string()),
             || Ok(()),
+            || Ok(true),
             &dir.0,
             || Ok(true),
         );
@@ -817,6 +935,7 @@ mod tests {
             |c| c == ResetComponent::Database,
             || Ok(true),
             || Ok(()),
+            || Ok(true),
             &dir.0,
             || {
                 keyring_called.set(true);
@@ -873,6 +992,7 @@ mod tests {
             |_| false,
             || Ok(true),
             || Ok(()),
+            || Ok(true),
             &dir.0,
             || {
                 keyring_called.set(true);
@@ -919,8 +1039,14 @@ mod tests {
         ] {
             let dir = TempDir::new(&format!("injected-{target}"));
             seed(&dir.0);
-            let outcome =
-                run_factory_reset(|c| c == target, || Ok(true), || Ok(()), &dir.0, || Ok(true));
+            let outcome = run_factory_reset(
+                |c| c == target,
+                || Ok(true),
+                || Ok(()),
+                || Ok(true),
+                &dir.0,
+                || Ok(true),
+            );
 
             assert!(!outcome.complete, "{target} failed: {outcome:?}");
             assert_eq!(status_of(&outcome, target), ResetStatus::Failed);
@@ -948,7 +1074,14 @@ mod tests {
         std::fs::remove_dir_all(dir.0.join("photos")).expect("drop the tree");
         std::fs::write(dir.0.join("photos"), b"not a tree").expect("file in its place");
 
-        let outcome = run_factory_reset(|_| false, || Ok(true), || Ok(()), &dir.0, || Ok(true));
+        let outcome = run_factory_reset(
+            |_| false,
+            || Ok(true),
+            || Ok(()),
+            || Ok(true),
+            &dir.0,
+            || Ok(true),
+        );
 
         assert!(!outcome.complete, "a failed component blocks complete");
         assert_eq!(
@@ -991,6 +1124,7 @@ mod tests {
             |c| c == ResetComponent::Photos,
             || Ok(true),
             || Ok(()),
+            || Ok(true),
             &dir.0,
             || Ok(true),
         );
@@ -1000,7 +1134,14 @@ mod tests {
             ResetStatus::Removed
         );
 
-        let second = run_factory_reset(|_| false, || Ok(true), || Ok(()), &dir.0, || Ok(false));
+        let second = run_factory_reset(
+            |_| false,
+            || Ok(true),
+            || Ok(()),
+            || Ok(false),
+            &dir.0,
+            || Ok(false),
+        );
         assert!(second.complete, "the re-run finishes the job: {second:?}");
         assert_eq!(
             status_of(&second, ResetComponent::Photos),
@@ -1023,6 +1164,7 @@ mod tests {
             |_| false,
             || Ok(false),
             || Ok(()),
+            || Ok(false),
             Path::new("/nonexistent"),
             || Ok(false),
         );
@@ -1041,7 +1183,8 @@ mod tests {
                 "photos",
                 "backups",
                 "logs",
-                "keyring_key"
+                "keyring_key",
+                "android_state"
             ]
         );
         for row in rows {
@@ -1053,6 +1196,7 @@ mod tests {
             |c| c == ResetComponent::KeyringKey,
             || Ok(true),
             || Ok(()),
+            || Ok(true),
             Path::new("/nonexistent"),
             || Ok(true),
         );
@@ -1060,11 +1204,20 @@ mod tests {
         assert_eq!(json["complete"], serde_json::json!(false));
         assert_eq!(json["components"][5]["status"], serde_json::json!("failed"));
         assert!(json["components"][5]["detail"].is_string());
+        assert_eq!(
+            json["components"][6]["name"],
+            serde_json::json!("android_state")
+        );
+        assert_eq!(
+            json["components"][6]["status"],
+            serde_json::json!("removed")
+        );
 
         let aborted = run_factory_reset(
             |c| c == ResetComponent::ListenersStop,
             || Ok(true),
             || Ok(()),
+            || Ok(true),
             Path::new("/nonexistent"),
             || Ok(true),
         );
@@ -1251,6 +1404,7 @@ mod tests {
             |_| false,
             || Ok(true),
             || Ok(()),
+            || Ok(true),
             &phone.0,
             || {
                 // This is where key material goes: on Android `db::delete_db_key`

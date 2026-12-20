@@ -43,6 +43,25 @@ object ShareIntake {
   }
 
   /**
+   * Clear the pending share text and its truncation flag, so a share that
+   * arrived before a reset can never land in the new workspace's inbox.
+   * Called through JNI by the reset engine; idempotent and reports `removed`,
+   * `absent` or `failed: ...`.
+   */
+  @JvmStatic
+  fun clearAll(context: Context): String {
+    return try {
+      val store = prefs(context)
+      val hadState = store.contains(KEY) || store.contains(KEY_TRUNCATED)
+      val ok = store.edit().remove(KEY).remove(KEY_TRUNCATED).commit()
+      if (!ok) return "failed: share preferences could not be written"
+      if (hadState) "removed" else "absent"
+    } catch (e: Exception) {
+      "failed: share state could not be cleared"
+    }
+  }
+
+  /**
    * Store the newest share, replacing one that was never taken.
    *
    * `install` has run in `onCreate` before any intent is handled, so the

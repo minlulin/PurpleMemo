@@ -235,6 +235,11 @@ test("readBackupData queries each table once, reads photo bytes, stamps the mani
     !queries.some((sql) => sql.includes("notes_fts")),
     "the trigger-maintained FTS index is derived data — never backed up",
   );
+  assert.equal(
+    driver.callsTo("backupSnapshot").length,
+    1,
+    "the export read one consistent snapshot command, not separate table queries",
+  );
   const readCalls = driver.callsTo("readPhoto");
   assert.deepEqual(readCalls[0]?.args, ["photos/2026/10/aaa.jpg"]);
 });
@@ -2750,6 +2755,107 @@ test("a pre-v24 archive imports with no health rows and gains four empty lists",
       `${table} arrives empty, so no row is invented for it`,
     );
   }
+});
+
+test("an older backup backfills payment children per parent and keeps existing children", async () => {
+  const data = emptyTables();
+  delete data.job_payments;
+  delete data.loan_repayments;
+  data.jobs = [
+    {
+      id: 1,
+      uid: "11111111-1111-4111-8111-111111111111",
+      title: "Already migrated job",
+      total_cents: 100_000,
+      paid_cents: 40_000,
+      job_date: "2026-12-01",
+      status: "open",
+      created_at: "2026-12-01",
+    },
+    {
+      id: 2,
+      uid: "33333333-3333-4333-8333-333333333333",
+      title: "Old paid job",
+      total_cents: 50_000,
+      paid_cents: 5_000,
+      job_date: "2026-12-02",
+      status: "open",
+      created_at: "2026-12-02",
+    },
+  ];
+  data.job_payments = [
+    {
+      uid: "existing-child",
+      job_id: 1,
+      amount_cents: 40_000,
+      paid_date: "2026-12-01",
+      created_at: "2026-12-01",
+    },
+  ];
+  data.loans = [];
+  data.loan_repayments = [];
+  const parsed = parseBackupZip(
+    await buildBackupZip(
+      {
+        app: BACKUP_APP,
+        version: BACKUP_FORMAT_VERSION,
+        exportedAt: "2026-12-18T00:00:00.000Z",
+        data,
+      },
+      [],
+    ),
+  );
+  const rows = parsed.payload.data.job_payments ?? [];
+  assert.equal(
+    rows.length,
+    2,
+    "only the parent with no children is synthesized",
+  );
+  assert.ok(rows.some((row) => row.uid === "existing-child"));
+  const synthetic = rows.find((row) => row.job_id === 2);
+  assert.equal(synthetic?.amount_cents, 5_000);
+  assert.equal(
+    synthetic?.uid,
+    backfillPaymentUid("33333333-3333-4333-8333-333333333333"),
+  );
+});
+
+test("a backup whose payment child sum disagrees with its parent is refused", async () => {
+  const data = emptyTables();
+  data.jobs = [
+    {
+      id: 1,
+      uid: "11111111-1111-4111-8111-111111111111",
+      title: "Mismatched job",
+      total_cents: 100_000,
+      paid_cents: 40_000,
+      job_date: "2026-12-01",
+      status: "open",
+      created_at: "2026-12-01",
+    },
+  ];
+  data.job_payments = [
+    {
+      uid: "child",
+      job_id: 1,
+      amount_cents: 30_000,
+      paid_date: "2026-12-01",
+      created_at: "2026-12-01",
+    },
+  ];
+  const bytes = await buildBackupZip(
+    {
+      app: BACKUP_APP,
+      version: BACKUP_FORMAT_VERSION,
+      exportedAt: "2026-12-18T00:00:00.000Z",
+      data,
+    },
+    [],
+  );
+  refuses(() => parseBackupZip(bytes), "refusal.backupPaymentMismatch", {
+    table: "jobs",
+    row: 1,
+  });
 });
 
 test("a pre-v26 archive imports with no versions and gains one empty list", async () => {

@@ -138,8 +138,9 @@ class TodayWidgetProvider : AppWidgetProvider() {
      * `PendingIntent` instead of leaking a new one every redraw.
      */
     fun open(context: Context, action: String, request: Int): PendingIntent {
+      val stamped = WidgetBridge.stampAction(context, action)
       val intent = Intent(context, MainActivity::class.java).apply {
-        putExtra(WidgetBridge.EXTRA_WIDGET_ACTION, action)
+        putExtra(WidgetBridge.EXTRA_WIDGET_ACTION, stamped)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
       val code = if (action.isEmpty()) request else action.hashCode()

@@ -115,7 +115,7 @@ static WATCHDOG_EXIT: Mutex<()> = Mutex::new(());
 pub(crate) enum BootPhase {
     Pending,
     Ready,
-    Failed(String),
+    Failed { message: String, key_lost: bool },
 }
 
 static BOOT_PHASE: Mutex<BootPhase> = Mutex::new(BootPhase::Pending);
@@ -198,9 +198,13 @@ pub fn run() {
             commands::photo_delete,
             commands::db_key_save,
             commands::backup_save_file,
+            commands::backup_snapshot_read,
+            commands::safety_copies_list,
+            commands::safety_copy_delete,
             commands::backup_safety_copy,
             commands::backup_import_begin,
             commands::backup_import_end,
+            commands::key_loss_wipe,
             commands::close_to_tray_set,
             commands::paired_reachable_set,
             commands::ui_locale_set,
@@ -315,14 +319,19 @@ fn boot(app: &tauri::AppHandle) -> Result<(), db::KeyLoadError> {
     // the user gets the blocked components in the dialog, and Retry runs this
     // same pass again.
     if reset::reset_in_progress(&data_dir) {
-        let outcome =
-            reset::finish_interrupted_reset(reset::fault_injection(), &data_dir, db::delete_db_key);
+        let outcome = reset::finish_interrupted_reset(
+            reset::fault_injection(),
+            &data_dir,
+            db::delete_db_key,
+            reminders::clear_android_state,
+        );
         if !outcome.complete {
             return Err(format!(
                 "a factory reset started in an earlier session was interrupted and could not \
-                 be finished ({}); nothing further was touched — close whatever is using \
-                 the app's data folder and press Retry",
-                reset::blocked_summary(&outcome)
+                 be completed. No key was loaded or minted and no database was opened while \
+                 the reset is pending; step outcomes: {} — close whatever is using the app's \
+                 data folder, resolve the failed step(s), and press Retry",
+                reset::outcome_summary(&outcome)
             )
             .into());
         }
@@ -349,6 +358,14 @@ fn boot(app: &tauri::AppHandle) -> Result<(), db::KeyLoadError> {
     // and every later boot would offer a key restore for a database the user
     // never had.
     let opened = db::open_encrypted_db(&db_path, &key.hex).and_then(|conn| {
+        // FixWave Session 3: when a pre-existing database is about to be
+        // migrated, keep a durable copy of its bytes first. The checkpoint
+        // and copy happen before init_schema touches a single row; a failed
+        // copy aborts boot instead of migrating without an undo copy.
+        let version = db::schema_version(&conn)?;
+        if database_preexisted && version < schema::SCHEMA_VERSION {
+            crate::safety_copy::copy_database_before_migration(&conn, &data_dir, version)?;
+        }
         db::init_schema(&conn)?;
         Ok(conn)
     });
@@ -382,6 +399,16 @@ fn boot(app: &tauri::AppHandle) -> Result<(), db::KeyLoadError> {
             return Err(e.into());
         }
     };
+    // FixWave Session 3: safety copies never accumulate without bound (newest
+    // two kept), and a photo file with no row pointing at it is swept at boot
+    // so a crashed import/delete never leaves the library growing forever.
+    if let Err(error) =
+        crate::safety_copy::prune_safety_copies(&data_dir, crate::safety_copy::SAFETY_COPY_KEEP)
+    {
+        eprintln!("purple-memo: could not prune old safety copies: {error}");
+    }
+    crate::photos::sweep_orphan_photos(&conn, &data_dir);
+    crate::mobile_backup::sweep_cache_at_boot();
     // §11.2 (N2): the pairing identity is checked at boot for the same reason
     // the database key is — a lost secret must surface with its own recovery
     // path, not as a bare error the first time the pairing panel is opened.
@@ -434,9 +461,12 @@ fn boot(app: &tauri::AppHandle) -> Result<(), db::KeyLoadError> {
 ///
 /// Android: a lost Keystore key is unrecoverable, and the design decision is
 /// fail closed → wipe the mobile copy → re-pair from desktop. The wipe runs
-/// through the same factory-reset engine Settings uses, so it removes exactly
-/// the owned surface (database files, photos, safety copies, logs, and the
-/// wrapped key plus its Keystore entry) and reports each component.
+/// through the shared reset coordinator, so it records the durable marker
+/// BEFORE the first deletion, removes exactly the owned surface (database
+/// files, photos, safety copies, logs, the wrapped key plus its Keystore
+/// entry, and Android-owned reminder/widget/share state) and reports each
+/// component. A failed component keeps the marker, so the next boot retries
+/// the same recovery pass instead of starting first-run setup.
 #[cfg(not(target_os = "android"))]
 fn handle_key_load_failure(
     _data_dir: &std::path::Path,
@@ -447,41 +477,12 @@ fn handle_key_load_failure(
 
 #[cfg(target_os = "android")]
 fn handle_key_load_failure(
-    data_dir: &std::path::Path,
+    _data_dir: &std::path::Path,
     failure: db::KeyLoadError,
 ) -> db::KeyLoadError {
-    if !failure.is_key_lost() {
-        return failure;
-    }
-    eprintln!("purple-memo: {}", failure.message());
-    // No listener and no open connection exist this early in boot, so those
-    // two seams are already-absent/no-op.
-    let outcome = reset::run_factory_reset(
-        reset::fault_injection(),
-        || Ok(false),
-        || Ok(()),
-        data_dir,
-        db::delete_db_key,
-    );
-    if outcome.complete {
-        // The phone's armed reminders and delivery records live outside the
-        // database the engine just wiped; forget them too (Android only,
-        // best-effort — see reminders.rs).
-        reminders::clear_reminder_state_after_reset();
-    }
-    let detail = if outcome.complete {
-        "the phone's local copy has been wiped; pairing with the desktop app is required to \
-         use Purple Memo on this device again"
-            .to_string()
-    } else {
-        format!(
-            "wiping the phone's local copy was blocked ({}); nothing further was touched, so no \
-             copy can be opened until this is fixed — free whatever is holding those files and \
-             try again",
-            reset::blocked_summary(&outcome)
-        )
-    };
-    db::KeyLoadError::KeyLost(format!("{}. {detail}", failure.message()))
+    // FixWave Session 3: stop auto-wiping. A lost key boots to a fail-closed
+    // screen; the explicit "wipe and start over" action calls `key_loss_wipe`.
+    failure
 }
 
 /// Debug-only fault injection: `kind` (every attempt fails) or `kind:N` (the
@@ -560,7 +561,10 @@ fn report_boot_failure(app: &tauri::AppHandle, failure: &db::KeyLoadError) {
     // The log keeps the English cause and the English hint: it is read on a
     // bug report, often on another machine, and it is the one place the
     // diagnostic must read the same whatever the interface language is (D7).
-    record_boot_phase(BootPhase::Failed(failure.message().to_string()));
+    record_boot_phase(BootPhase::Failed {
+        message: failure.message().to_string(),
+        key_lost: failure.is_key_lost(),
+    });
     let logged = if failure.is_missing_key_for_existing_db() {
         // The credential store is reachable but empty — the keyring hint
         // would blame the wrong thing.
@@ -1181,6 +1185,10 @@ fn remember_data_dir(dir: &std::path::Path) {
     let _ = DATA_DIR.set(dir.to_path_buf());
 }
 
+pub(crate) fn known_data_dir() -> Option<std::path::PathBuf> {
+    DATA_DIR.get().cloned()
+}
+
 /// Lowercase hex of a byte slice — the single copy shared by the key mint
 /// (`db::mint_key_hex`) and the photo content hash (`photos::save_photo`),
 /// which previously each rolled their own.
@@ -1582,11 +1590,19 @@ mod tray_tests {
     #[test]
     fn the_boot_phase_record_tracks_failure_and_recovery() {
         use super::{boot_phase, record_boot_phase, BootPhase};
-        record_boot_phase(BootPhase::Failed("first cause".to_string()));
-        assert!(matches!(boot_phase(), BootPhase::Failed(c) if c == "first cause"));
-        record_boot_phase(BootPhase::Failed("second cause".to_string()));
+        record_boot_phase(BootPhase::Failed {
+            message: "first cause".to_string(),
+            key_lost: false,
+        });
         assert!(
-            matches!(boot_phase(), BootPhase::Failed(c) if c == "second cause"),
+            matches!(boot_phase(), BootPhase::Failed { message, .. } if message == "first cause")
+        );
+        record_boot_phase(BootPhase::Failed {
+            message: "second cause".to_string(),
+            key_lost: true,
+        });
+        assert!(
+            matches!(boot_phase(), BootPhase::Failed { message, key_lost } if message == "second cause" && key_lost),
             "a later failure replaces the earlier cause"
         );
         record_boot_phase(BootPhase::Ready);

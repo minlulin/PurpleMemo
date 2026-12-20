@@ -22,6 +22,7 @@ import type {
   PairingPhoneInput,
   PhonePairResult,
   Queryable,
+  Row,
   SnapshotBatchResult,
   SnapshotPullInput,
   SyncBatchResult,
@@ -463,6 +464,27 @@ export function createMockDriver(script: MockScript = {}): MockDriver {
       lastLease += 1;
       importLease = lastLease;
       return `/app-data/backups/pre-import-${label}`;
+    },
+    async backupSnapshot(tables: string[]) {
+      record("backupSnapshot", [tables]);
+      const collected: Record<string, Row[]> = {};
+      for (const table of tables) {
+        collected[table] = (await mock.query(
+          `SELECT * FROM ${table}`,
+        )) as Row[];
+      }
+      const photos = await mock.query<{
+        rel_path: string;
+        size_bytes: number;
+      }>("SELECT rel_path, size_bytes FROM photos ORDER BY id");
+      return { tables: collected, photos };
+    },
+    async safetyCopiesList() {
+      record("safetyCopiesList", []);
+      return [];
+    },
+    async safetyCopyDelete(name: string) {
+      record("safetyCopyDelete", [name]);
     },
     async beginImportLease(): Promise<number> {
       record("beginImportLease", []);

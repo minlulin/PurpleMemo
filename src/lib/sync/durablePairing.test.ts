@@ -10,7 +10,7 @@ import {
   durablePin,
   ensurePairedPhoneReachable,
 } from "./durablePairing.ts";
-import { FLOOR_ROWS_DELETE_SQL, forgetPairingStatements } from "./forget.ts";
+import { FLOOR_ROW_DELETE_SQL, forgetPairingStatements } from "./forget.ts";
 import type { PeerRow } from "./store.ts";
 
 const PHONE = "phone-1";
@@ -194,16 +194,17 @@ test("a legacy pin without a pairing id adopts one and binds under it", async ()
   assert.equal(fake.opened[0]?.pairingId, adopted.value);
 });
 
-test("forgetting deletes the peer row and every floor row in one batch", () => {
-  const statements = forgetPairingStatements(PHONE);
+test("forgetting deletes the peer row and only that pairing's floor row in one batch", () => {
+  const statements = forgetPairingStatements(PHONE, PAIRING_ID);
   assert.equal(statements.length, 2);
   assert.equal(
     statements[0]?.sql,
     "DELETE FROM sync_peers WHERE device_id = ?",
   );
   assert.deepEqual(statements[0]?.params, [PHONE]);
-  assert.equal(statements[1]?.sql, FLOOR_ROWS_DELETE_SQL);
-  // The underscore wildcard must stay escaped, or `pairingXcounter.` rows
-  // would be deleted too.
-  assert.ok(FLOOR_ROWS_DELETE_SQL.includes("pairing\\_counter."));
+  assert.equal(statements[1]?.sql, FLOOR_ROW_DELETE_SQL);
+  assert.deepEqual(statements[1]?.params, [`pairing_counter.${PAIRING_ID}`]);
+  // The device's own outbound floor (`pairing_counter.local`) is kept, and no
+  // LIKE wildcard can widen this delete to another pairing's floor.
+  assert.ok(!JSON.stringify(statements[1]?.params).includes("local"));
 });

@@ -9,7 +9,7 @@
 // before applying and reloads afterwards.
 
 import { save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import {
@@ -36,7 +36,7 @@ import {
   publishUiLocale,
   settingsRepo,
 } from "../data/app.ts";
-import { factoryReset } from "../data/driver.ts";
+import { factoryReset, type SafetyCopyInfo } from "../data/driver.ts";
 import {
   AUTO_LOCK_CHOICES,
   classifyPin,
@@ -53,6 +53,7 @@ import {
   ENCRYPTED_BACKUP_EXTENSION,
   ENCRYPTED_BACKUP_MIME,
   isEncryptedBackup,
+  MIN_BACKUP_PASSWORD_LENGTH,
 } from "../lib/backupContainer.ts";
 import { exportBackupToFile } from "../lib/backupExport.ts";
 import {
@@ -430,8 +431,10 @@ export default function SettingsPage(p: SettingsPageProps) {
     try {
       const dropped =
         pairedPhonePending > 0 ? await pairingRepo.discard(pin.device_id) : 0;
-      await forgetPinnedPeer(pin.device_id);
+      // Close the listener BEFORE deleting the pin: a window keeping its own
+      // pin clone must not keep syncing for a pairing that is being forgotten.
       await pairingRepo.close().catch(() => undefined);
+      await forgetPinnedPeer(pin.device_id, pin.pairing_id);
       setPairedPhone(null);
       setPairedPhonePending(0);
       setForgetNote(t("settings.pairedPhoneForgotten", { count: dropped }));
@@ -528,6 +531,27 @@ export default function SettingsPage(p: SettingsPageProps) {
   const [backupPassword, setBackupPassword] = useState("");
   const [backupPasswordConfirm, setBackupPasswordConfirm] = useState("");
   const [passwordBackup, setPasswordBackup] = useState(false);
+  const [safetyCopies, setSafetyCopies] = useState<SafetyCopyInfo[] | null>(
+    null,
+  );
+  const loadSafetyCopies = useCallback(async () => {
+    try {
+      setSafetyCopies(await backupRepo.listSafetyCopies());
+    } catch {
+      setSafetyCopies([]);
+    }
+  }, []);
+  useEffect(() => {
+    void loadSafetyCopies();
+  }, [loadSafetyCopies]);
+  const deleteSafetyCopy = async (name: string) => {
+    try {
+      await backupRepo.deleteSafetyCopy(name);
+      await loadSafetyCopies();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
   /**
    * A picked file waiting for its password, before it can be inspected. Held
    * as bytes, never as a promise to decrypt later, so the password is used
@@ -566,6 +590,12 @@ export default function SettingsPage(p: SettingsPageProps) {
     }
     if (passwordBackup && backupPassword === "") {
       setError(t("settings.passwordRequired"));
+      return;
+    }
+    if (passwordBackup && backupPassword.length < MIN_BACKUP_PASSWORD_LENGTH) {
+      setError(
+        t("settings.passwordTooShort", { min: MIN_BACKUP_PASSWORD_LENGTH }),
+      );
       return;
     }
     savingRef.current = true;
@@ -1257,6 +1287,11 @@ export default function SettingsPage(p: SettingsPageProps) {
           />{" "}
           {t("settings.protectBackup", { ext: ENCRYPTED_BACKUP_EXTENSION })}
         </label>
+        {!passwordBackup && (
+          <p className="alert alert-warn" role="status">
+            {t("settings.backupPlainWarning")}
+          </p>
+        )}
         {passwordBackup && (
           <div className="form-grid">
             <label>
@@ -1308,6 +1343,46 @@ export default function SettingsPage(p: SettingsPageProps) {
               }}
             />
           </label>
+        </div>
+        <div className="safety-copies">
+          <h4 className="side-heading">{t("settings.safetyCopiesTitle")}</h4>
+          <p className="muted">{t("settings.safetyCopiesNote")}</p>
+          {safetyCopies !== null && safetyCopies.length > 0 ? (
+            <>
+              <p className="muted">
+                {t("settings.safetyCopiesSummary", {
+                  count: formatNumber(locale, safetyCopies.length),
+                  size: `${(
+                    safetyCopies.reduce(
+                      (sum, copy) => sum + copy.sizeBytes,
+                      0,
+                    ) /
+                      (1024 * 1024)
+                  ).toFixed(1)} MB`,
+                })}
+              </p>
+              <ul className="safety-copy-list">
+                {safetyCopies.map((copy) => (
+                  <li key={copy.name} className="safety-copy-row">
+                    <span>{copy.name}</span>{" "}
+                    <span className="muted">
+                      {(copy.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                    </span>{" "}
+                    <ConfirmButton
+                      what={t("settings.safetyCopiesTitle")}
+                      onConfirm={() => deleteSafetyCopy(copy.name)}
+                    >
+                      {t("settings.safetyCopyDelete")}
+                    </ConfirmButton>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : safetyCopies !== null ? (
+            <p className="muted">{t("settings.safetyCopiesNone")}</p>
+          ) : null}
+        </div>
+        <div className="editor-row">
           <label className="btn">
             {checkBusy
               ? t("settings.checkingBackup")

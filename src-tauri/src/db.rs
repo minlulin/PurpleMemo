@@ -673,10 +673,9 @@ fn separated_db_and_key(db_path: &Path) -> KeyLoadError {
 pub fn key_lost_for_existing_db(db_path: &Path) -> String {
     format!(
         "the database {} exists but the Android Keystore no longer holds the key that protected \
-         its encryption key (the key was removed, rotated, or the device lost it). Purple Memo \
-         will not open this copy with anything else and will not mint a replacement key over it. \
-         The phone's local copy is wiped so the data cannot be left stranded, and the phone must \
-         be paired with the desktop app again.",
+         its encryption key (the key was removed, rotated, or the device lost it). This copy \
+         cannot be opened, and Purple Memo will not mint a replacement key over it. Choose \
+         \"wipe and start over\" to erase this phone's copy and pair with the desktop again.",
         db_path.display()
     )
 }
@@ -867,6 +866,12 @@ fn apply_schema_step(conn: &Connection, sql: &str, stamp: i64, what: &str) -> Re
             let _ = conn.execute_batch("ROLLBACK");
             format!("failed to stamp user_version {stamp}: {e}")
         })
+}
+
+/// The database's stored schema version (`PRAGMA user_version`).
+pub fn schema_version(conn: &Connection) -> Result<i64, String> {
+    conn.pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|e| format!("failed to read user_version: {e}"))
 }
 
 /// Bring a database up to [`schema::SCHEMA_VERSION`]

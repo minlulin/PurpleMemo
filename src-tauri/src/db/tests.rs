@@ -5690,7 +5690,7 @@ const FROZEN_FIXTURE_KEY: &str = "5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5e
 /// database that release wrote, which is the point of the set — every
 /// published version has its own witness, and the same-version pairs prove
 /// a real file from each side of a release opens today.
-const FROZEN_FIXTURES: [(&str, &str, i64); 8] = [
+const FROZEN_FIXTURES: [(&str, &str, i64); 9] = [
     ("schema5_v0.1.0.db", "v0.1.0", 5),
     ("schema6_v0.1.1.db", "v0.1.1", 6),
     ("schema12_v0.2.0.db", "v0.2.0", 12),
@@ -5699,6 +5699,7 @@ const FROZEN_FIXTURES: [(&str, &str, i64); 8] = [
     ("schema15_v0.5.0.db", "v0.5.0", 15),
     ("schema26_v0.6.0.db", "v0.6.0", 26),
     ("schema26_v0.7.0.db", "v0.7.0", 26),
+    ("schema26_v0.9.0.db", "v0.9.0", 26),
 ];
 
 fn frozen_fixture_path(file: &str) -> PathBuf {
@@ -5783,6 +5784,17 @@ fn frozen_seed_sql(version: i64) -> String {
     }
 }
 
+/// FixWave Session 3: a v26 fixture seeded with a partially paid job and a
+/// partially repaid loan exercises the v27 child-row backfill on migration.
+fn frozen_v27_seed_sql(version: i64) -> String {
+    format!(
+        "INSERT INTO jobs (id, uid, title, total_cents, paid_cents, job_date, status, created_at)
+           VALUES (1, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa05', 'fixture-v{version} job', 50000, 20000, '2026-03-04', 'open', '2026-03-04');
+         INSERT INTO loans (id, uid, counterparty, direction, amount_cents, repaid_cents, created_at)
+           VALUES (1, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa06', 'fixture-v{version} loan', 'lent', 30000, 10000, '2026-03-03');"
+    )
+}
+
 /// Write the committed fixtures again from the release tags.
 ///
 /// Ignored on purpose: a fixture is a committed artefact, not a build
@@ -5813,6 +5825,10 @@ fn regenerate_frozen_migration_fixtures() {
             .unwrap_or_else(|e| panic!("{tag}'s BASELINE_SQL failed: {e}"));
         conn.execute_batch(&frozen_seed_sql(version))
             .expect("seed the fixture");
+        if version == 26 {
+            conn.execute_batch(&frozen_v27_seed_sql(version))
+                .expect("seed the v27 backfill rows");
+        }
         conn.pragma_update(None, "user_version", version)
             .expect("stamp the fixture's schema version");
         let journal_mode: String = conn
@@ -6146,4 +6162,34 @@ fn frozen_schema26_from_v0_6_0_migrates_to_current_and_keeps_its_rows() {
 fn frozen_schema26_from_v0_7_0_migrates_to_current_and_keeps_its_rows() {
     let (_dir, conn) = migrate_frozen_fixture("schema26_v0.7.0.db", 26);
     assert_frozen_fixture_survives(&conn, "schema26_v0.7.0.db", 26);
+}
+
+#[test]
+fn frozen_schema26_from_v0_9_0_backfills_payments_for_paid_job_and_repaid_loan() {
+    let (_dir, conn) = migrate_frozen_fixture("schema26_v0.9.0.db", 26);
+    assert_frozen_fixture_survives(&conn, "schema26_v0.9.0.db", 26);
+    assert_eq!(
+        scalar_i64(&conn, "SELECT paid_cents FROM jobs WHERE id = 1"),
+        20_000
+    );
+    assert_eq!(
+        scalar_i64(
+            &conn,
+            "SELECT sum(amount_cents) FROM job_payments WHERE job_id = 1"
+        ),
+        20_000,
+        "the v27 migration must synthesize a payment child for the paid job"
+    );
+    assert_eq!(
+        scalar_i64(&conn, "SELECT repaid_cents FROM loans WHERE id = 1"),
+        10_000
+    );
+    assert_eq!(
+        scalar_i64(
+            &conn,
+            "SELECT sum(amount_cents) FROM loan_repayments WHERE loan_id = 1"
+        ),
+        10_000,
+        "the v27 migration must synthesize a repayment child for the repaid loan"
+    );
 }

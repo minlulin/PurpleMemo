@@ -43,6 +43,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use rusqlite::Connection;
+use serde::Serialize;
+
+/// How many safety copies stay on disk; older ones are pruned at boot/import.
+pub const SAFETY_COPY_KEEP: usize = 2;
+
 /// Folder under the app-data dir holding every safety copy. `pub(crate)`
 /// because factory reset removes the whole tree as one component —
 /// the name must not be able to drift from the folder this module writes.
@@ -81,6 +87,172 @@ pub fn folder_name(label: &str) -> String {
     } else {
         format!("pre-import-{trimmed}")
     }
+}
+
+/// One safety copy as Settings shows it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SafetyCopyInfo {
+    pub name: String,
+    pub size_bytes: u64,
+    pub modified_ms: u64,
+}
+
+fn dir_size(path: &Path) -> u64 {
+    let mut total = 0u64;
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            total += dir_size(&path);
+        } else if meta.is_file() {
+            total += meta.len();
+        }
+    }
+    total
+}
+
+/// Every safety copy, newest first. Non-directories in `backups/` are ignored:
+/// only the folders this module mints are copies.
+pub fn list_safety_copies(data_dir: &Path) -> Vec<SafetyCopyInfo> {
+    let root = safety_root(data_dir);
+    let Ok(entries) = fs::read_dir(&root) else {
+        return Vec::new();
+    };
+    let mut copies: Vec<(SafetyCopyInfo, std::time::SystemTime)> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+        .map(|entry| {
+            let path = entry.path();
+            let modified = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            let modified_ms = modified
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            (
+                SafetyCopyInfo {
+                    name: entry.file_name().to_string_lossy().to_string(),
+                    size_bytes: dir_size(&path),
+                    modified_ms,
+                },
+                modified,
+            )
+        })
+        .collect();
+    copies.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.name.cmp(&a.0.name)));
+    copies.into_iter().map(|(info, _)| info).collect()
+}
+
+/// Keep the newest `keep` safety copies and remove the rest. Returns the
+/// names removed.
+pub fn prune_safety_copies(data_dir: &Path, keep: usize) -> Result<Vec<String>, String> {
+    let mut removed = Vec::new();
+    for copy in list_safety_copies(data_dir).into_iter().skip(keep) {
+        let path = safety_root(data_dir).join(&copy.name);
+        fs::remove_dir_all(&path)
+            .map_err(|e| format!("could not prune {}: {e}", path.display()))?;
+        removed.push(copy.name);
+    }
+    Ok(removed)
+}
+
+/// Delete one safety copy by its folder name. The name is a single plain
+/// component; anything else is refused so a renderer string cannot escape
+/// `backups/`.
+pub fn delete_safety_copy(data_dir: &Path, name: &str) -> Result<(), String> {
+    let safe = !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\'])
+        && !name.contains("..");
+    if !safe {
+        return Err("that is not a safety copy name".to_string());
+    }
+    let path = safety_root(data_dir).join(name);
+    match fs::remove_dir_all(&path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("could not delete {}: {e}", path.display())),
+    }
+}
+
+fn unique_folder(root: &Path, base: &str) -> Result<PathBuf, String> {
+    let safe: String = base
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let stem = safe.trim_matches(['-', '.']);
+    if stem.is_empty() {
+        return Err("empty safety copy name".to_string());
+    }
+    fs::create_dir_all(root).map_err(|e| format!("create {}: {e}", root.display()))?;
+    for suffix in 1..=1000u32 {
+        let name = if suffix == 1 {
+            stem.to_string()
+        } else {
+            format!("{stem}-{suffix}")
+        };
+        let candidate = root.join(name);
+        match fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("create {}: {e}", candidate.display())),
+        }
+    }
+    Err(format!("could not find a free name for {stem}"))
+}
+
+/// FixWave Session 3: copy a pre-existing database before a schema migration.
+/// The WAL is checkpointed and the file copied while the caller holds the
+/// connection lock; a failed checkpoint or copy returns `Err`, and boot aborts
+/// before `init_schema` changes any row.
+pub fn copy_database_before_migration(
+    conn: &Connection,
+    data_dir: &Path,
+    version: i64,
+) -> Result<PathBuf, String> {
+    let (busy, log_pages, checkpointed) = conn
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE);", [], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })
+        .map_err(|e| {
+            format!("could not flush the database before taking a pre-migration copy: {e}")
+        })?;
+    if busy != 0 {
+        return Err(format!(
+            "the database flush before the pre-migration copy did not finish ({checkpointed} of {log_pages} pages); boot stopped before migrating"
+        ));
+    }
+    let db_path = data_dir.join(crate::db::DB_FILE_NAME);
+    if !db_path.is_file() {
+        return Err(format!(
+            "no database at {} to copy before migration — boot stopped",
+            db_path.display()
+        ));
+    }
+    let dest = unique_folder(&safety_root(data_dir), &format!("pre-migration-v{version}"))?;
+    let copied = dest.join(crate::db::DB_FILE_NAME);
+    fs::copy(&db_path, &copied).map_err(|e| format!("copy {}: {e}", db_path.display()))?;
+    sync_file(&copied)?;
+    Ok(dest)
 }
 
 /// Step 1 of the safety copy: create the destination folder and copy the

@@ -56,9 +56,15 @@ export function publishUiLocale(locale: Locale): void {
  */
 export async function readBootStatus(): Promise<BootStatus> {
   try {
-    return (await driver.bootStatus?.()) ?? { state: "ready", error: null };
+    return (
+      (await driver.bootStatus?.()) ?? {
+        state: "ready",
+        error: null,
+        keyLost: false,
+      }
+    );
   } catch {
-    return { state: "ready", error: null };
+    return { state: "ready", error: null, keyLost: false };
   }
 }
 
@@ -198,8 +204,11 @@ export function pairedPhoneReachabilityEnabled(): Promise<boolean> {
  * republish the decision surface it needs (close the listener, discard the
  * phone's pending outbox, refresh its lists) after this resolves.
  */
-export function forgetPinnedPeer(deviceId: string): Promise<void> {
-  return driver.batch(forgetPairingStatements(deviceId));
+export function forgetPinnedPeer(
+  deviceId: string,
+  pairingId: string | null,
+): Promise<void> {
+  return driver.batch(forgetPairingStatements(deviceId, pairingId));
 }
 
 /**

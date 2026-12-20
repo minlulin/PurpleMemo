@@ -41,6 +41,10 @@ export const myRefusal: Record<keyof typeof enRefusal, string> = {
   "refusal.cannotLinkNoRow": "မှတ်တမ်း မရှိသေးသော အရာကို ချိတ်ဆက်၍ မရပါ။",
   "refusal.selfLink": "အရာတစ်ခုကို သူ့ကိုယ်သူ ချိတ်ဆက်၍ မရပါ။",
   "refusal.backupPasswordEmpty": "အရန်သိမ်း စကားဝှက် မလွတ်ရပါ။",
+  "refusal.backupPasswordTooShort":
+    "အရန်သိမ်း စကားဝှက်သည် အနည်းဆုံး စာလုံး {min} လုံး ရှိရမည်။",
+  "refusal.backupPaymentMismatch":
+    "အရန်သိမ်းထဲရှိ {table} အတန်း {row} ၏ ငွေပေးချေမှု စုစုပေါင်းသည် ၎င်း၏ ငွေပေးချေမှု မှတ်တမ်းများနှင့် မကိုက်ညီသဖြင့် ငြင်းပယ်ခဲ့သည်။",
   "refusal.trashCorrupt": "ဤအမှိုက်ပုံး အရာတွင် ပျက်နေသော မှတ်တမ်း ရှိသဖြင့် ပြန်မရနိုင်ပါ။",
   "refusal.trashUnsupported": "ဤအမှိုက်ပုံး အရာသည် မပံ့ပိုးသော မှတ်တမ်း ပုံစံ သုံးထားသည်။",
   "refusal.trashIncomplete": "ဤအမှိုက်ပုံး အရာ မပြည့်စုံသဖြင့် ပြန်မရနိုင်ပါ။",

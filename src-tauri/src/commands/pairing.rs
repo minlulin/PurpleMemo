@@ -192,15 +192,22 @@ pub fn pairing_open(
     // keeps old envelopes refused.
     let floor_key = crate::pairing_counter::peer_floor_key(&input.pairing_id)
         .ok_or_else(|| Refusal::new("rust.error.pairingIdUnusable"))?;
-    let floor = {
+    let (floor, local_floor) = {
         let conn = lock_conn(&db_state)?;
-        match crate::pairing_counter::read_floor(&conn, &floor_key) {
+        let floor = match crate::pairing_counter::read_floor(&conn, &floor_key) {
             crate::pairing_counter::FloorRead::Value(value) => Some(value),
             crate::pairing_counter::FloorRead::Absent => None,
             crate::pairing_counter::FloorRead::Unreadable => {
                 return Err(Refusal::new("rust.error.floorUnreadable"));
             }
-        }
+        };
+        let local =
+            match crate::pairing_counter::read_floor(&conn, crate::pairing_counter::LOCAL_KEY) {
+                crate::pairing_counter::FloorRead::Value(value) => value,
+                crate::pairing_counter::FloorRead::Absent
+                | crate::pairing_counter::FloorRead::Unreadable => 0,
+            };
+        (floor, local)
     };
     let offer = match (input.offer_code, input.offer_expires_at) {
         (Some(code), Some(expires_at)) => Some(PairingOffer { code, expires_at }),
@@ -216,6 +223,7 @@ pub fn pairing_open(
         offer,
         peer: input.peer,
         last_counter: floor.unwrap_or(input.last_counter.unwrap_or(0)),
+        local_counter: local_floor,
     };
     // §8.4: the snapshot is read in Rust, under the same connection lock every
     // other reader takes, because §8.4 requires one transaction across the whole

@@ -1,6 +1,6 @@
 # Frozen migration fixtures
 
-Eight SQLCipher databases written by released versions of Purple Memo. They
+Nine SQLCipher databases written by released versions of Purple Memo. They
 exist so the migration chain in `src-tauri/src/schema.rs` is tested against
 databases that an old install really produced, instead of only against shapes
 hand-built by a test in `src-tauri/src/db.rs`.
@@ -37,11 +37,12 @@ constant in `src-tauri/src/db.rs`.
 | `schema15_v0.5.0.db` | `v0.5.0` | `ed7a726b4974872517abdd4dd2cef12dfa8c0cb6` | 15 | 40 regular + `notes_fts` |
 | `schema26_v0.6.0.db` | `v0.6.0` | `32427dc2f2f1487f1f8b02d2bf4992f3987eab76` | 26 | 53 regular + `notes_fts` |
 | `schema26_v0.7.0.db` | `v0.7.0` | `2f17bdb7a63efffa1c21a99d28e1d5b765540a33` | 26 | 53 regular + `notes_fts` |
+| `schema26_v0.9.0.db` | `v0.9.0` | `2eca99265fd320668f58ecb168e231b2e373e84f` | 26 | 53 regular + `notes_fts` |
 
 The versions are the ones each tag's own `schema.rs` declares
 (`pub const SCHEMA_VERSION`), not an assumption about what a release number
 should mean. Two releases can declare the same version: 0.3.0 and 0.4.0 both
-stamp 14, and 0.6.0 and 0.7.0 both stamp 26. The file names follow the version
+stamp 14, and 0.6.0, 0.7.0 and 0.9.0 all stamp 26. The file names follow the version
 the file holds, and the tag column says which release wrote it — each is still
 the database that release really produced, and the pair proves a real file from
 either side of a release opens on today's build.
@@ -70,7 +71,7 @@ No DDL in these files was retyped, reformatted, or adapted. The generator opens
 the database without WAL and leaves `journal_mode = delete`, so each fixture is
 one file with no `-wal`/`-shm` sibling.
 
-Regenerate all four (needs the tags locally — `git fetch --tags` first):
+Regenerate all nine (needs the tags locally — `git fetch --tags` first):
 
 ```
 cargo test --manifest-path src-tauri/Cargo.toml regenerate_frozen_migration_fixtures -- --ignored
@@ -93,8 +94,12 @@ every run; the assertions only depend on those.
 Inserted after the tagged baseline, so the seeded wallets and categories the
 baseline creates are still present (5 wallets, 7 expense categories, 4 income
 categories). `{V}` is the fixture's schema version — `5`, `6`, `12`, `14`, `15`
-or `26` — so the titles differ per file. The seed names only columns that all
-six shapes have, so one SQL statement set fits every version from 7 up.
+or `26` — so the titles differ per file. Version-26 fixtures also seed a
+partially paid job (`jobs` id 1, `paid_cents = 20000`) and a partially repaid
+loan (`loans` id 1, `repaid_cents = 10000`), so the v27 child-row backfill
+runs against real v26 rows rather than only synthetic test data. The base seed
+names only columns that all six shapes have, so one SQL statement set fits
+every version from 7 up.
 
 At v5 and v6 the tables have no `uid` column yet:
 
@@ -130,7 +135,7 @@ one". No photos or blobs.
 
 ## Adding a fixture for a future release
 
-Every fixture from v7 up uses the same four-row seed: the generator writes it for
+Every fixture from v7 up uses the same four-row seed (v26 adds the paid job and repaid loan above): the generator writes it for
 every version from 7 on, and no column it names changed between v12 and v26.
 
 1. Add `(file, tag, version)` to `FROZEN_FIXTURES` in `src-tauri/src/db.rs`.

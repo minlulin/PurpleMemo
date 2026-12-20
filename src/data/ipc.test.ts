@@ -82,13 +82,15 @@ test("every command the driver invokes is registered in Rust", () => {
   // `boot_retry`, F13) — 46 — plus the paired-phone reachability
   // mirror (`paired_reachable_set`, durable pairing) — 47 — plus the lock
   // path's epoch-raising close (`pairing_close_for_lock`, D2a) — 48 — plus
-  // the batched thumbnail read (`photo_read_thumbs`, M8) — 49.
+  // the batched thumbnail read (`photo_read_thumbs`, M8) — 49 — plus FixWave
+  // Session 3's four (`backup_snapshot_read`, `key_loss_wipe`,
+  // `safety_copies_list`, `safety_copy_delete`) — 53.
   // Bump deliberately, with the change that adds the command —
   // the count is what catches a command dropped from BOTH sides at once.
   assert.equal(
     commands.length,
-    49,
-    `expected the full 49-command surface, got ${commands.length}`,
+    53,
+    `expected the full 53-command surface, got ${commands.length}`,
   );
   for (const command of commands) {
     assert.ok(

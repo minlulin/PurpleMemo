@@ -6,14 +6,16 @@
 //! `export_save_file` stays in this file after `backup_safety_copy`:
 //! `safety_copy.rs`'s source pin bounds the copy's body with it.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use serde::Serialize;
 use tauri::ipc::Request;
 use tauri::{Manager, State};
 
 use super::app::{refresh_close_to_tray_from, refresh_paired_reachable_from};
 use super::{header_str, lock_conn, raw_body, CmdResult};
-use crate::db::AppState;
+use crate::db::{AppState, JsonObj};
 use crate::file_write;
 use crate::lifecycle::Lifecycle;
 use crate::messages::Refusal;
@@ -47,6 +49,97 @@ pub async fn backup_save_file(request: Request<'_>) -> CmdResult<()> {
     })
     .await
     .map_err(|e| Refusal::from(e.to_string()))?
+}
+
+/// One consistent backup snapshot: every requested table plus the photo rows,
+/// all read inside one read transaction under the connection lock.
+#[derive(Debug, Serialize)]
+pub struct BackupSnapshot {
+    pub tables: BTreeMap<String, Vec<JsonObj>>,
+    pub photos: Vec<JsonObj>,
+}
+
+fn plain_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// FixWave Session 3: backup export is a snapshot. All tables + photo rows are
+/// read under one connection lock inside a single read transaction, so rows a
+/// write changes between two table reads can never produce an archive that
+/// cannot be restored (a child row without its parent, a photo row with no
+/// byte entry, and so on). Photo bytes are read afterwards only for the
+/// `photos` rows this snapshot returned.
+#[tauri::command]
+pub async fn backup_snapshot_read(
+    app: tauri::AppHandle,
+    tables: Vec<String>,
+) -> CmdResult<BackupSnapshot> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app
+            .try_state::<AppState>()
+            .ok_or_else(|| Refusal::new("rust.error.stateUnavailable"))?;
+        let conn = lock_conn(&state)?;
+        conn.execute_batch("BEGIN DEFERRED")
+            .map_err(|e| Refusal::from(e.to_string()))?;
+        let result = (|| -> CmdResult<BackupSnapshot> {
+            let mut collected = BTreeMap::new();
+            for table in &tables {
+                if !plain_identifier(table) {
+                    return Err(Refusal::from(format!("invalid table name: {table}")));
+                }
+                let rows = crate::db::query_rows(&conn, &format!("SELECT * FROM {table}"), &[])
+                    .map_err(Refusal::from)?;
+                collected.insert(table.clone(), rows);
+            }
+            let photos = crate::db::query_rows(
+                &conn,
+                "SELECT rel_path, size_bytes FROM photos ORDER BY id",
+                &[],
+            )
+            .map_err(Refusal::from)?;
+            Ok(BackupSnapshot {
+                tables: collected,
+                photos,
+            })
+        })();
+        match result {
+            Ok(snapshot) => {
+                if let Err(e) = conn.execute_batch("COMMIT") {
+                    let _ = conn.execute_batch("ROLLBACK");
+                    return Err(Refusal::from(e.to_string()));
+                }
+                Ok(snapshot)
+            }
+            Err(error) => {
+                let _ = conn.execute_batch("ROLLBACK");
+                Err(error)
+            }
+        }
+    })
+    .await
+    .map_err(|e| Refusal::from(e.to_string()))?
+}
+
+/// List the safety copies on disk, newest first, with sizes.
+#[tauri::command]
+pub fn safety_copies_list(
+    app: tauri::AppHandle,
+) -> CmdResult<Vec<crate::safety_copy::SafetyCopyInfo>> {
+    let state = app
+        .try_state::<AppState>()
+        .ok_or_else(|| Refusal::new("rust.error.stateUnavailable"))?;
+    Ok(crate::safety_copy::list_safety_copies(&state.data_dir))
+}
+
+/// Delete one safety copy folder by name.
+#[tauri::command]
+pub fn safety_copy_delete(app: tauri::AppHandle, name: String) -> CmdResult<()> {
+    let state = app
+        .try_state::<AppState>()
+        .ok_or_else(|| Refusal::new("rust.error.stateUnavailable"))?;
+    crate::safety_copy::delete_safety_copy(&state.data_dir, &name).map_err(Refusal::from)
 }
 
 /// Take a copy of the encrypted database and the photo library before an
@@ -120,6 +213,14 @@ pub async fn backup_safety_copy(app: tauri::AppHandle, label: String) -> CmdResu
             };
             // Outside the lock: the photo tree (~110 MiB) and README.txt.
             crate::safety_copy::copy_photos_for_import(&state.data_dir, &dest)?;
+            // Keep newest two safety copies (FixWave Session 3). Pruning is
+            // best-effort: the new copy exists either way.
+            if let Err(error) = crate::safety_copy::prune_safety_copies(
+                &state.data_dir,
+                crate::safety_copy::SAFETY_COPY_KEEP,
+            ) {
+                eprintln!("purple-memo: could not prune old safety copies: {error}");
+            }
             Ok(dest)
         })();
         if copied.is_ok() {

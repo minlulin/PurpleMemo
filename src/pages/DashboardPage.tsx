@@ -693,6 +693,9 @@ export default function DashboardPage(p: DashboardPageProps) {
           >
             <IconDownload className="icon" /> {t("dashboard.backUpNow")}
           </button>
+          <p className="alert alert-warn" role="status">
+            {t("settings.backupPlainWarning")}
+          </p>
         </div>
       ) : null}
 

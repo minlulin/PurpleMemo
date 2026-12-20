@@ -1,6 +1,7 @@
 package com.minlulin.purplememo
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -35,8 +36,14 @@ object BackupExportBridge {
     /** How long the calling thread waits for the picker before giving up. */
     private const val PICK_TIMEOUT_SECONDS = 600L
 
+    /** The one temp name in the app cache directory used for an in-flight export. */
+    private const val CACHE_FILE = "purple-memo-backup-export.tmp"
+
     @Volatile
     private var attached: WeakReference<WryActivity>? = null
+
+    @Volatile
+    private var appContext: Context? = null
 
     /** True while a picker is up, so two exports cannot race one Activity. */
     private val busy = AtomicBoolean(false)
@@ -46,12 +53,33 @@ object BackupExportBridge {
     @JvmStatic
     fun attach(activity: WryActivity) {
         attached = WeakReference(activity)
+        appContext = activity.applicationContext
+        sweepCache(activity.applicationContext)
+    }
+
+    /**
+     * Remove a leftover plaintext export archive from a process that died
+     * mid-export. Called at startup (before any export can begin) and before
+     * a new export writes its first chunk. Missing is success.
+     */
+    @JvmStatic
+    fun sweepCache(context: Context): Boolean {
+        return try {
+            val stale = File(context.cacheDir, CACHE_FILE)
+            if (stale.exists() && !stale.delete()) {
+                Log.w(TAG, "a leftover backup export cache file could not be removed")
+                false
+            } else true
+        } catch (e: Exception) {
+            Log.w(TAG, "a leftover backup export cache file could not be removed", e)
+            false
+        }
     }
 
     /** The app cache directory; empty when no Activity is attached yet. */
     @JvmStatic
     fun cacheDir(): String =
-        attached?.get()?.cacheDir?.absolutePath ?: ""
+        appContext?.cacheDir?.absolutePath ?: ""
 
     /**
      * Ask the system where to save, copy [sourcePath] there, and return the

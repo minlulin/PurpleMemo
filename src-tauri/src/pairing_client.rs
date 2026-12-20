@@ -336,46 +336,90 @@ pub struct SnapshotPull<'a> {
     pub generation: u64,
 }
 
+/// FixWave Session 3: durable per-pairing phone reply floor hooks, installed
+/// once at boot by `commands::install_counter_persistence`. Without them (unit
+/// tests constructing a bare `ReplyCounter`) the counter stays in memory.
+type ReplyFloorLoader =
+    std::sync::Arc<dyn Fn(&str) -> crate::pairing_counter::FloorRead + Send + Sync>;
+type ReplyFloorSaver = std::sync::Arc<dyn Fn(&str, u64) + Send + Sync>;
+static REPLY_FLOOR_LOADER: Mutex<Option<ReplyFloorLoader>> = Mutex::new(None);
+static REPLY_FLOOR_SAVER: Mutex<Option<ReplyFloorSaver>> = Mutex::new(None);
+
+pub(crate) fn install_reply_floor(loader: ReplyFloorLoader, saver: ReplyFloorSaver) {
+    *REPLY_FLOOR_LOADER
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(loader);
+    *REPLY_FLOOR_SAVER
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(saver);
+}
+
 /// The highest desktop counter this build has accepted, per pairing.
 ///
 /// §7.2 needs the highest counter *already accepted*, and that has to live on
 /// this side of the IPC boundary: a webview allowed to pass `last_counter`
 /// could pass 0 and accept a replay. So the number is kept here, in Rust, and
-/// every sealed reply the phone opens advances it.
+/// every sealed reply the phone opens advances it. When the durable loader is
+/// installed the floor comes from `pairing_counter.<pairing_id>` and every
+/// advance is written back; a window restart no longer retires it.
 #[derive(Default)]
 pub struct ReplyCounter {
     inner: Mutex<HashMap<String, u64>>,
 }
 
 impl ReplyCounter {
+    fn load(&self, pairing_id: &str) -> crate::pairing_counter::FloorRead {
+        let loader = REPLY_FLOOR_LOADER
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        match loader {
+            Some(loader) => loader(pairing_id),
+            None => crate::pairing_counter::FloorRead::Absent,
+        }
+    }
+
     /// The highest counter accepted from `pairing_id`, or 0 for a fresh pull.
     pub fn last(&self, pairing_id: &str) -> u64 {
-        *self
-            .inner
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .get(pairing_id)
-            .unwrap_or(&0)
+        let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(seen) = inner.get(pairing_id) {
+            return *seen;
+        }
+        match self.load(pairing_id) {
+            crate::pairing_counter::FloorRead::Value(value) => {
+                inner.insert(pairing_id.to_string(), value);
+                value
+            }
+            crate::pairing_counter::FloorRead::Absent => 0,
+            // Fail closed: an unreadable floor cannot be treated as zero.
+            crate::pairing_counter::FloorRead::Unreadable => u64::MAX,
+        }
     }
 
-    /// Record `counter`. False means it did not advance, so it is a replay.
+    /// Record `counter`. False means it did not advance, so it is a replay, or
+    /// the jump is outside the sanity cap.
     fn accept(&self, pairing_id: &str, counter: u64) -> bool {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
-        let seen = inner.entry(pairing_id.to_string()).or_insert(0);
-        if counter <= *seen {
+        let seen = match inner.get(pairing_id) {
+            Some(seen) => *seen,
+            None => match self.load(pairing_id) {
+                crate::pairing_counter::FloorRead::Value(value) => value,
+                crate::pairing_counter::FloorRead::Absent => 0,
+                crate::pairing_counter::FloorRead::Unreadable => return false,
+            },
+        };
+        if !crate::pairing_counter::within_counter_jump(seen, counter) {
             return false;
         }
-        *seen = counter;
-        true
-    }
-
-    /// A pull begins at batch 0 and a window's `send_counter` begins again at 1
-    /// (§11.4), so the counters a previous window left behind are retired.
-    fn restart(&self, pairing_id: &str) {
-        self.inner
+        inner.insert(pairing_id.to_string(), counter);
+        let saver = REPLY_FLOOR_SAVER
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .remove(pairing_id);
+            .clone();
+        if let Some(saver) = saver {
+            saver(pairing_id, counter);
+        }
+        true
     }
 }
 
@@ -396,9 +440,6 @@ pub fn request_snapshot(
     counters: &ReplyCounter,
     batch: u64,
 ) -> Result<JsonValue, PairingClientError> {
-    if batch == 0 {
-        counters.restart(pull.pairing_id);
-    }
     let reply = exchange(
         pull,
         facts,
@@ -516,9 +557,6 @@ pub fn send_upload_batch(
     total: u64,
     ops: &[JsonValue],
 ) -> Result<(), PairingClientError> {
-    if batch == 0 {
-        counters.restart(pull.pairing_id);
-    }
     let reply = exchange_on(
         pull,
         facts,
@@ -640,9 +678,6 @@ pub fn send_sync_push(
     total: u64,
     ops: &[JsonValue],
 ) -> Result<(), PairingClientError> {
-    if batch == 0 {
-        counters.restart(pull.pairing_id);
-    }
     let reply = exchange_on(
         pull,
         facts,
@@ -724,9 +759,6 @@ pub fn pull_sync_ops(
     batch: u64,
     after_seq: u64,
 ) -> Result<JsonValue, PairingClientError> {
-    if batch == 0 {
-        counters.restart(pull.pairing_id);
-    }
     let reply = exchange_on(
         pull,
         facts,
@@ -1283,6 +1315,7 @@ mod tests {
             }),
             peer: None,
             last_counter: 0,
+            local_counter: 0,
         };
         let info = state
             .start(
@@ -1469,6 +1502,7 @@ mod tests {
             }),
             peer: None,
             last_counter: 0,
+            local_counter: 0,
         };
         let source: SnapshotSource = std::sync::Arc::new(move || Ok(snapshot_of(rows)));
         let info = state
@@ -1615,7 +1649,8 @@ mod tests {
     }
 
     /// §7.2 on the phone's side: a counter that does not advance is a replay,
-    /// and a new pull is allowed to start again from the window's first value.
+    /// an absurd jump is refused, and a window restart no longer retires the
+    /// floor (Session 3: replay protection must not reset on every transfer).
     #[test]
     fn a_counter_that_does_not_advance_is_a_replay() {
         let counters = ReplyCounter::default();
@@ -1625,13 +1660,16 @@ mod tests {
         assert!(!counters.accept(PAIRING_ID, 3), "an older counter");
         assert!(counters.accept(PAIRING_ID, 5));
         assert_eq!(counters.last(PAIRING_ID), 5);
-        counters.restart(PAIRING_ID);
-        assert_eq!(
-            counters.last(PAIRING_ID),
-            0,
-            "a new window restarts its counter"
+        assert!(
+            !counters.accept(PAIRING_ID, 5 + crate::pairing_counter::MAX_COUNTER_JUMP + 1),
+            "a jump past the sanity cap is refused"
         );
-        assert!(counters.accept(PAIRING_ID, 1));
+        assert!(
+            counters.accept(PAIRING_ID, 6),
+            "the floor survives what used to be a window restart"
+        );
+        assert_eq!(counters.last(PAIRING_ID), 6);
+        assert!(!counters.accept(PAIRING_ID, 1));
     }
 
     // -----------------------------------------------------------------------
@@ -1692,6 +1730,15 @@ mod tests {
 
     /// A desktop window that also serves `ops` of its own operation stream.
     fn serving_with_sync(ops: Vec<JsonValue>) -> (PairingListenerState, u16) {
+        serving_with_sync_from(ops, 0)
+    }
+
+    /// A desktop window whose outbound counter starts at `local_counter`, as
+    /// `pairing_open` seeds it from `pairing_counter.local` (Session 3).
+    fn serving_with_sync_from(
+        ops: Vec<JsonValue>,
+        local_counter: u64,
+    ) -> (PairingListenerState, u16) {
         let state = PairingListenerState::default();
         let window = PairingWindow {
             local_device_id: DESKTOP_ID.to_string(),
@@ -1705,6 +1752,7 @@ mod tests {
             }),
             peer: None,
             last_counter: 0,
+            local_counter,
         };
         let source: crate::pairing_listener::SyncSource = std::sync::Arc::new(move |after_seq| {
             Ok(ops
@@ -1786,12 +1834,11 @@ mod tests {
         state.stop().expect("stop");
     }
 
-    /// A session with nothing to push never sends a push batch 0, so the
-    /// pull must retire the previous window's reply counters itself: the
-    /// desktop binds a fresh window whose `send_counter` begins again at 1
-    /// while this process — and its process-wide ReplyCounter — lives on,
-    /// and without the retirement the first sealed reply is refused as
-    /// already accepted (§7.2).
+    /// A session with nothing to push never sends a push batch 0. A fresh
+    /// desktop window seeds its outbound counter from `pairing_counter.local`
+    /// (Session 3), so the phone's ReplyCounter — which no longer retires its
+    /// floor on restart — accepts the next sealed reply. Starting the second
+    /// window at 0 would be refused, which is the replay protection it keeps.
     #[test]
     fn a_pull_only_session_survives_a_window_restart() {
         let (state, port) = serving_with_sync(vec![sync_op(1)]);
@@ -1803,15 +1850,13 @@ mod tests {
         let batch =
             pull_sync_ops(&pull, &facts(), &identity, &counters, 0, 0).expect("a sealed batch");
         assert_eq!(batch["kind"], json!("sync-ops"));
-        assert!(
-            counters.last(PAIRING_ID) > 0,
-            "the first window's replies advanced the counter"
-        );
+        let floor = counters.last(PAIRING_ID);
+        assert!(floor > 0, "the first window's replies advanced the counter");
         state.stop().expect("stop");
 
-        // A fresh window, the same phone process: the pull-only session
-        // must still land.
-        let (state, port) = serving_with_sync(vec![sync_op(2)]);
+        // A fresh desktop window seeded from its persisted outbound floor,
+        // the same phone process: the pull-only session must still land.
+        let (state, port) = serving_with_sync_from(vec![sync_op(2)], floor);
         let endpoint = format!("127.0.0.1:{port}");
         let identity = paired(&endpoint);
         let pull = pulling(&endpoint);

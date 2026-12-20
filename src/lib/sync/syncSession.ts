@@ -314,8 +314,17 @@ export async function runSync(
   input: SnapshotPullInput,
   options: {
     sleep?: (ms: number) => Promise<void>;
+    /** Aborts between steps; no local write or network call starts after it. */
+    signal?: AbortSignal;
   } = {},
 ): Promise<SyncOutcome> {
+  const aborted = () => options.signal?.aborted === true;
+  const cancelled = (): SyncOutcome =>
+    refuse(
+      "cancelled",
+      "this sync was cancelled because the pairing was forgotten.",
+    );
+  if (aborted()) return cancelled();
   const peer = (await readPeers(driver)).find(
     (row) => row.device_id === input.desktopDeviceId,
   );
@@ -338,8 +347,10 @@ export async function runSync(
   const pushing: PeerOp[] = [];
   for (const row of pending) pushing.push(await resolvedWireOp(driver, row));
   if (pushing.length > 0) {
+    if (aborted()) return cancelled();
     const batches = batchSyncOps(pushing);
     for (let batch = 0; batch < batches.length; batch += 1) {
+      if (aborted()) return cancelled();
       try {
         await transport.syncPush(
           input,
@@ -354,6 +365,7 @@ export async function runSync(
         };
       }
     }
+    if (aborted()) return cancelled();
     try {
       await transport.syncCommit(input);
     } catch (error) {
@@ -374,6 +386,7 @@ export async function runSync(
   // first one seen is the session's, applied once the pull completes.
   let vaultMeta: VaultMetaWire | null = null;
   for (;;) {
+    if (aborted()) return cancelled();
     let raw: Awaited<ReturnType<SyncTransport["syncPull"]>>;
     try {
       raw = await transport.syncPull(input, batch, afterSeq);
@@ -420,6 +433,9 @@ export async function runSync(
           refusal: splitRefusal(refusalDetailText(error)),
         };
       }
+      // Check again after the (possibly awaited) apply plan and before the
+      // write: a Forget during this batch must leave the database untouched.
+      if (aborted()) return cancelled();
       try {
         await transport.batch(statements);
       } catch (error) {
@@ -443,6 +459,7 @@ export async function runSync(
   // generation rule's wipe and the metadata write are one transaction, and a
   // failure here is an apply failure like any other, never a silent skip.
   if (vaultMeta !== null) {
+    if (aborted()) return cancelled();
     try {
       await transport.batch(await vaultCarriageStatements(driver, vaultMeta));
     } catch (error) {
@@ -458,6 +475,7 @@ export async function runSync(
 
   // 3. Report the position. The desktop turns it into an acknowledgement on
   // its own tick; sending the unchanged cursor is a no-op there (§6.5).
+  if (aborted()) return cancelled();
   try {
     await transport.syncApplied(input, appliedThrough);
   } catch (error) {
@@ -489,6 +507,7 @@ export async function runSync(
     options.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   for (let attempt = 0; attempt < STATUS_ATTEMPTS; attempt += 1) {
+    if (aborted()) return cancelled();
     let status: SyncStatusResult;
     try {
       status = await transport.syncStatus(input);
@@ -507,6 +526,7 @@ export async function runSync(
       // (what was pushed, pulled and applied) instead of a raw exception —
       // otherwise the one step that makes the rows prunable reports itself as a
       // crash and loses everything the session had already learned.
+      if (aborted()) return cancelled();
       try {
         await transport.batch([
           ...ackStatements(input.desktopDeviceId, status.throughSeq),
@@ -583,6 +603,7 @@ export function createSyncRepo(driver: DataDriver & PairingDriver) {
     batch: (statements) => driver.batch(statements),
   };
   return {
-    run: (input: SnapshotPullInput) => runSync(driver, transport, input),
+    run: (input: SnapshotPullInput, options?: { signal?: AbortSignal }) =>
+      runSync(driver, transport, input, options),
   };
 }

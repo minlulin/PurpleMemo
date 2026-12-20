@@ -49,6 +49,7 @@ const ALL_NAMES: ResetComponentName[] = [
   "backups",
   "logs",
   "keyring_key",
+  "android_state",
 ];
 const ALL_STATUSES: ResetComponentStatus[] = [
   "removed",

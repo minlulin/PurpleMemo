@@ -78,7 +78,7 @@ pub use photos::*;
 
 /// Every command's failure is a key plus params (D7): the renderer has the
 /// catalogue, and Rust only knows which message to use.
-type CmdResult<T> = Result<T, Refusal>;
+pub(crate) type CmdResult<T> = Result<T, Refusal>;
 
 /// The body is returned owned so callers can move it into a
 /// `spawn_blocking` closure: an `async` command future must be `'static`,

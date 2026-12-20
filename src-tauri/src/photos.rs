@@ -137,6 +137,57 @@ fn write_atomic(abs_path: &Path, bytes: &[u8]) -> Result<(), Refusal> {
         .map_err(|e| Refusal::new("rust.error.photoWrite").with("detail", e))
 }
 
+/// FixWave Session 3: startup orphan-photo sweep. Removes files under
+/// `photos/` that no `photos.rel_path` row references, including thumbnails
+/// whose source photo is gone. Symlinks are never followed; a file that cannot
+/// be removed is logged and skipped so boot still completes.
+pub fn sweep_orphan_photos(conn: &rusqlite::Connection, data_dir: &Path) {
+    use std::collections::HashSet;
+    let root = data_dir.join("photos");
+    if !root.is_dir() {
+        return;
+    }
+    let mut keep: HashSet<std::path::PathBuf> = HashSet::new();
+    let Ok(mut statement) = conn.prepare("SELECT rel_path FROM photos") else {
+        return;
+    };
+    let rows = statement.query_map([], |row| row.get::<_, String>(0));
+    if let Ok(rows) = rows {
+        for rel in rows.flatten() {
+            keep.insert(data_dir.join(&rel));
+            if let Ok(thumb) = thumb_rel_path(&rel) {
+                keep.insert(data_dir.join(thumb));
+            }
+        }
+    }
+    fn walk(dir: &Path, data_dir: &Path, keep: &HashSet<std::path::PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            // Never follow symlinks/junctions out of the photo tree.
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                walk(&path, data_dir, keep);
+            } else if meta.is_file() && !keep.contains(&path) {
+                if let Err(error) = fs::remove_file(&path) {
+                    eprintln!(
+                        "purple-memo: could not remove orphan photo {}: {error}",
+                        path.strip_prefix(data_dir).unwrap_or(&path).display()
+                    );
+                }
+            }
+        }
+    }
+    walk(&root, data_dir, &keep);
+}
+
 /// The thumbnail that belongs to a stored photo: same directory and hash, with a
 /// `.thumb` marker before the extension.
 ///

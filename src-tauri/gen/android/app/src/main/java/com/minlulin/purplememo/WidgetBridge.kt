@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import java.util.UUID
 
 /**
  * What the home-screen widgets read, and what a widget tap leaves behind.
@@ -35,6 +36,7 @@ object WidgetBridge {
   private const val PREFS = "purple_memo_widget"
   private const val KEY_MIRROR = "mirror_json"
   private const val KEY_ACTION = "pending_action"
+  private const val KEY_EPOCH = "workspace_epoch"
 
   /**
    * The most mirror JSON this slot keeps — 8 KiB.
@@ -56,6 +58,56 @@ object WidgetBridge {
   /** Hand over a context that outlives any single activity. */
   fun install(context: Context) {
     appContext = context.applicationContext
+    // A fresh workspace always starts with an epoch, so a legacy action
+    // without one is refused from the first launch on.
+    ensureEpoch(appContext!!)
+  }
+
+  private fun ensureEpoch(context: Context): String {
+    val store = prefs(context)
+    val existing = store.getString(KEY_EPOCH, "").orEmpty()
+    if (existing.isNotEmpty()) return existing
+    val fresh = UUID.randomUUID().toString()
+    store.edit().putString(KEY_EPOCH, fresh).commit()
+    return fresh
+  }
+
+  /** Current workspace epoch; rotates on every reset. */
+  @JvmStatic
+  fun epoch(): String {
+    val context = appContext ?: return ""
+    return ensureEpoch(context)
+  }
+
+  /** Stamp a widget action with the current workspace epoch. */
+  fun stampAction(context: Context, action: String): String =
+    "${ensureEpoch(context)}:$action"
+
+  /**
+   * Clear the widget mirror and pending action, rotate the workspace epoch so
+   * every launcher PendingIntent minted before the reset is refused, and
+   * redraw the widgets to their empty first-run state. Called through JNI by
+   * the reset engine with the application Context; idempotent and reports
+   * `removed`, `absent` or `failed: ...`.
+   */
+  @JvmStatic
+  fun clearAll(context: Context): String {
+    return try {
+      val store = prefs(context)
+      val hadState = store.contains(KEY_MIRROR) || store.contains(KEY_ACTION)
+      val fresh = UUID.randomUUID().toString()
+      val ok = store.edit()
+        .remove(KEY_MIRROR)
+        .remove(KEY_ACTION)
+        .putString(KEY_EPOCH, fresh)
+        .commit()
+      if (!ok) return "failed: widget preferences could not be written"
+      refresh(context)
+      if (hadState) "removed" else "absent"
+    } catch (e: Exception) {
+      Log.w(TAG, "the widget state could not be cleared", e)
+      "failed: widget state could not be cleared"
+    }
   }
 
   /**
@@ -90,6 +142,11 @@ object WidgetBridge {
     val context = appContext ?: return
     val text = action?.trim().orEmpty()
     if (text.isEmpty() || text.length > MAX_ACTION_CHARS) return
+    val epoch = ensureEpoch(context)
+    // A tap minted before a reset carries the old epoch (or no epoch at all
+    // for a legacy action) and must never reach the new workspace, whose
+    // integer row ids may reuse the ones the old action names.
+    if (!text.startsWith("$epoch:")) return
     prefs(context).edit().putString(KEY_ACTION, text).apply()
   }
 
@@ -106,7 +163,9 @@ object WidgetBridge {
     val action = store.getString(KEY_ACTION, "").orEmpty()
     if (action.isEmpty()) return ""
     store.edit().remove(KEY_ACTION).apply()
-    return action
+    val prefix = "${ensureEpoch(context)}:"
+    if (!action.startsWith(prefix)) return ""
+    return action.substring(prefix.length)
   }
 
   /**

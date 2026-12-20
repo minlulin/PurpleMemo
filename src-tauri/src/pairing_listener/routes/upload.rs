@@ -1,8 +1,6 @@
 //! The §9.1 upload: the phone's own records staged batch by batch, applied by
 //! the panel in one transaction, and its verdict sealed back.
 
-use std::sync::atomic::Ordering;
-
 use serde_json::{json, Value as JsonValue};
 
 use crate::envelope::{self, Opened, SealInput};
@@ -201,7 +199,7 @@ pub(crate) fn upload_status_reply(gate: &Gate, pin: &Pin) -> Result<JsonValue, R
     if let Some(message) = message {
         reply["message"] = json!(message);
     }
-    let counter = gate.send_counter.fetch_add(1, Ordering::SeqCst) + 1;
+    let counter = crate::pairing_listener::mint_send_counter(gate);
     let wire = envelope::seal(SealInput {
         secret: &gate.local_secret,
         peer_public: &pin.public_key,

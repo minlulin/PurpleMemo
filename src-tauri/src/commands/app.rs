@@ -78,6 +78,23 @@ pub(crate) fn install_counter_persistence(app: &tauri::AppHandle) {
             eprintln!("purple-memo: could not persist the pairing counter floor: {error}");
         }
     }));
+    // FixWave Session 3: the desktop listener's outbound `send_counter` also
+    // persists its floor on every mint, so a restarted desktop never mints an
+    // old counter that the phone's durable floor would refuse as a replay.
+    let listener_app = app.clone();
+    crate::pairing_listener::install_send_counter_sink(std::sync::Arc::new(move |floor: u64| {
+        let Some(state) = listener_app.try_state::<AppState>() else {
+            return;
+        };
+        let Ok(conn) = lock_conn(&state) else {
+            return;
+        };
+        if let Err(error) =
+            crate::pairing_counter::write_floor(&conn, crate::pairing_counter::LOCAL_KEY, floor)
+        {
+            eprintln!("purple-memo: could not persist the listener counter floor: {error}");
+        }
+    }));
     let listener_app = app.clone();
     crate::pairing_listener::install_counter_sink(std::sync::Arc::new(
         move |pairing_id: &str, floor: u64| -> Result<(), String> {
@@ -91,6 +108,60 @@ pub(crate) fn install_counter_persistence(app: &tauri::AppHandle) {
             crate::pairing_counter::write_floor(&conn, &key, floor).map_err(|e| e.to_string())
         },
     ));
+    // FixWave Session 3: per-pairing phone reply floor lives in the database,
+    // not only in this process. A restarted phone starts above the desktop's
+    // durable outbound floor instead of refusing its first reply as a replay.
+    let load_app = app.clone();
+    let save_app = app.clone();
+    crate::pairing_client::install_reply_floor(
+        std::sync::Arc::new(move |pairing_id: &str| {
+            let Some(state) = load_app.try_state::<AppState>() else {
+                return crate::pairing_counter::FloorRead::Unreadable;
+            };
+            let Some(key) = crate::pairing_counter::peer_floor_key(pairing_id) else {
+                return crate::pairing_counter::FloorRead::Unreadable;
+            };
+            let Ok(conn) = lock_conn(&state) else {
+                return crate::pairing_counter::FloorRead::Unreadable;
+            };
+            crate::pairing_counter::read_floor(&conn, &key)
+        }),
+        std::sync::Arc::new(move |pairing_id: &str, floor: u64| {
+            let Some(state) = save_app.try_state::<AppState>() else {
+                return;
+            };
+            let Some(key) = crate::pairing_counter::peer_floor_key(pairing_id) else {
+                return;
+            };
+            let Ok(conn) = lock_conn(&state) else {
+                return;
+            };
+            if let Err(error) = crate::pairing_counter::write_floor(&conn, &key, floor) {
+                eprintln!("purple-memo: could not persist the phone reply floor: {error}");
+            }
+        }),
+    );
+}
+
+/// FixWave Session 3: Android key loss no longer destroys the copy silently.
+/// Boot stops on a fail-closed key-loss screen; the explicit "wipe and start
+/// over" tap calls this command, which records the durable marker before the
+/// first deletion and runs the same shared reset coordinator.
+#[tauri::command]
+pub async fn key_loss_wipe() -> CmdResult<crate::reset::ResetOutcome> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let data_dir = crate::known_data_dir()
+            .ok_or_else(|| "the app data directory is not known".to_string())?;
+        crate::reset::run_key_loss_reset(
+            crate::reset::fault_injection(),
+            &data_dir,
+            crate::db::delete_db_key,
+            crate::reminders::clear_android_state,
+        )
+    })
+    .await
+    .map_err(|e| Refusal::from(e.to_string()))?
+    .map_err(Refusal::from)
 }
 
 /// Republish the paired-phone reachability toggle from the live connection,
@@ -167,9 +238,13 @@ pub fn ui_locale_set(app: tauri::AppHandle, locale: String) -> CmdResult<()> {
 /// that screen to show — the boot-failure dialog is the desktop's surface,
 /// not the phone's.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BootStatus {
     pub state: &'static str,
     pub error: Option<String>,
+    /// True only for the unrecoverable Android key-loss class: the renderer
+    /// shows the fail-closed screen with the explicit wipe action.
+    pub key_lost: bool,
 }
 
 #[tauri::command]
@@ -178,14 +253,17 @@ pub fn boot_status() -> CmdResult<BootStatus> {
         crate::BootPhase::Pending => BootStatus {
             state: "pending",
             error: None,
+            key_lost: false,
         },
         crate::BootPhase::Ready => BootStatus {
             state: "ready",
             error: None,
+            key_lost: false,
         },
-        crate::BootPhase::Failed(cause) => BootStatus {
+        crate::BootPhase::Failed { message, key_lost } => BootStatus {
             state: "failed",
-            error: Some(cause),
+            error: Some(message),
+            key_lost,
         },
     })
 }
@@ -209,15 +287,16 @@ pub fn boot_retry(app: tauri::AppHandle) -> CmdResult<()> {
 /// app only when the outcome says `complete`. The engine stops the pairing
 /// listener first, checkpoints the WAL and takes the managed connection (from then on
 /// every DB command fails closed with `rust.error.dbClosed`), deletes the
-/// database files, the photo tree, the safety-copy tree and the logs, and
-/// deletes the credential-store key **last** — never orphaning a live
-/// database from its key. Anything it cannot remove blocks `complete` and is
-/// named in the outcome. The reset creates nothing: the restart's first-run
-/// boot owns the new key, database and seed rows.
+/// database files, the photo tree, the safety-copy tree, the logs, the
+/// credential-store key **last**, and the phone's Android-owned state. Anything
+/// it cannot remove blocks `complete` and is named in the outcome. The reset
+/// creates nothing: the restart's first-run boot owns the new key, database and
+/// seed rows.
 ///
 /// The heavy work runs on a blocking thread so a large photo library cannot
 /// stall the async runtime; ordering and seams live in
-/// [`crate::reset::run_factory_reset`], where the tests pin them.
+/// [`crate::reset::finish_recorded_reset`], the shared start/finish
+/// coordinator where the tests pin them.
 #[tauri::command]
 pub async fn factory_reset(app: tauri::AppHandle) -> CmdResult<crate::reset::ResetOutcome> {
     let handle = app.clone();
@@ -260,10 +339,14 @@ pub async fn factory_reset(app: tauri::AppHandle) -> CmdResult<crate::reset::Res
             // writer that arrives from now on (including post-reset photo
             // commands, for the rest of the process) and waits out the photo
             // and safety-copy workers already in flight — so nothing can
-            // write back into what `run_factory_reset` is about to delete,
-            // and `complete: true` cannot be followed by reappearing files.
+            // write back into what the reset is about to delete, and
+            // `complete: true` cannot be followed by reappearing files.
             lifecycle.raise_reset();
-            let outcome = crate::reset::run_factory_reset(
+            // The shared finish coordinator runs the engine and clears the
+            // durable marker only when every component — Android-owned state
+            // included — reported removed or already absent. A blocked outcome
+            // keeps the marker so the next boot's recovery pass retries it.
+            let outcome = crate::reset::finish_recorded_reset(
                 crate::reset::fault_injection(),
                 || {
                     // §11.5 before anything is deleted: the pairing window
@@ -271,26 +354,12 @@ pub async fn factory_reset(app: tauri::AppHandle) -> CmdResult<crate::reset::Res
                     pairing.stop_for_reset()
                 },
                 || db::close_connection_for_reset(&db_state),
+                crate::reminders::clear_android_state,
                 &db_state.data_dir,
                 db::delete_db_key,
             );
             // The session was already terminal before the engine ran (D2);
             // the outcome only decides whether anything is left to finish.
-            if outcome.complete {
-                // E3: the run reported `complete`, so the record of it goes
-                // away too. Best effort, deliberately — same reasoning as
-                // `finish_interrupted_reset`: a marker that cannot be removed
-                // makes the next start re-run a now-harmless recovery pass
-                // that retries the removal, while failing the reset here
-                // would report a deletion that actually succeeded as failed.
-                if let Err(e) = crate::reset::clear_reset_marker(&db_state.data_dir) {
-                    eprintln!("purple-memo: {e} — the reset completed; the leftover marker is retried on the next start");
-                }
-                // The phone's armed reminders and delivery records live
-                // outside the database the engine just wiped; forget them
-                // too (Android only, best-effort — see reminders.rs).
-                crate::reminders::clear_reminder_state_after_reset();
-            }
             Ok(outcome)
         })
         .await
@@ -346,7 +415,9 @@ mod tests {
         let barrier = body
             .find("raise_reset()")
             .expect("the barrier is raised before the engine (E1)");
-        let engine = body.find("run_factory_reset(").expect("the engine runs");
+        let engine = body
+            .find("finish_recorded_reset(")
+            .expect("the shared coordinator runs the engine");
         assert!(
             marker < terminal && terminal < barrier && barrier < engine,
             "order must be: marker -> terminal -> barrier -> engine \
@@ -387,18 +458,18 @@ mod tests {
             .find("raise_reset()")
             .expect("the barrier is raised (E1)");
         let run = body
-            .find("run_factory_reset(")
-            .expect("the engine runs after both");
-        let clear = body
-            .find("clear_reset_marker")
-            .expect("the record is cleared after (E3)");
+            .find("finish_recorded_reset(")
+            .expect("the shared coordinator runs the engine after both");
         assert!(
-            mark < raise && raise < run && run < clear,
-            "record -> raise -> run -> clear: {mark} {raise} {run} {clear}"
+            mark < raise && raise < run,
+            "record -> raise -> run: {mark} {raise} {run}"
         );
+        // Clearing the marker on `complete` belongs to the one shared finish
+        // coordinator (`reset.rs` pins that rule); a second clear here could
+        // drift from it and erase the recovery record of an incomplete run.
         assert!(
-            body.contains("if outcome.complete"),
-            "the marker survives an incomplete outcome so the next start can finish it"
+            !body.contains("clear_reset_marker"),
+            "the marker is cleared by finish_recorded_reset, only on a complete outcome"
         );
     }
 }

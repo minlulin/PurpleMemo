@@ -31,6 +31,12 @@ const UNAVAILABLE: &str = "unavailable";
 /// The largest chunk base64 string accepted: one 3 MiB raw chunk is 4 MiB.
 const MAX_CHUNK_BASE64: usize = 8 * 1024 * 1024;
 
+/// The export cache's total size ceiling, matching the frontend's
+/// `MAX_BACKUP_ARCHIVE_BYTES` (128 MiB). An app that appends past it would
+/// hold a plain archive it can never restore.
+#[cfg(target_os = "android")]
+const MAX_CACHE_BYTES: u64 = 128 * 1024 * 1024;
+
 /// A plain ASCII file name the picker can show: no path separators, no `..`.
 fn valid_file_name(name: &str) -> bool {
     !name.is_empty()
@@ -118,7 +124,15 @@ pub fn mobile_backup_export_begin(name: String, mime_type: String) -> Result<(),
     #[cfg(target_os = "android")]
     {
         let path = cache_path()?;
-        std::fs::write(&path, []).map_err(|e| format!("could not start the backup file: {e}"))
+        // Sweep any leftover from a process that died mid-export, then create
+        // a brand-new file. Never append to bytes an earlier export left.
+        sweep_at(&path);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map(|_| ())
+            .map_err(|e| format!("could not start the backup file: {e}"))
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -138,6 +152,10 @@ pub fn mobile_backup_export_chunk(data: String) -> Result<(), String> {
     {
         use std::io::Write;
         let path = cache_path()?;
+        let existing = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        if existing.saturating_add(bytes.len() as u64) > MAX_CACHE_BYTES {
+            return Err("the backup archive is larger than the 128 MiB limit".to_string());
+        }
         let mut file = std::fs::OpenOptions::new()
             .append(true)
             .open(&path)
@@ -190,6 +208,30 @@ pub async fn mobile_backup_export_finish(
     {
         let _ = (name, mime_type);
         Ok(UNAVAILABLE.to_string())
+    }
+}
+
+/// Remove the fixed temp archive at a plain path (shared by startup sweep and
+/// the start of a fresh export). Missing is success.
+#[cfg(target_os = "android")]
+fn sweep_at(path: &std::path::Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            eprintln!("purple-memo: could not remove a leftover backup export file: {error}")
+        }
+    }
+}
+
+/// Startup sweep (Android review A-07): remove a leftover plaintext export
+/// archive before any new export can begin. Off Android there is no cache.
+pub fn sweep_cache_at_boot() {
+    #[cfg(target_os = "android")]
+    {
+        if let Ok(path) = cache_path() {
+            sweep_at(&path);
+        }
     }
 }
 

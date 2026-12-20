@@ -188,6 +188,21 @@ export interface PairingListenerInfo {
 export interface BootStatus {
   state: "pending" | "ready" | "failed";
   error: string | null;
+  /** True for Android key loss: the shell shows the fail-closed screen. */
+  keyLost: boolean;
+}
+
+/** One safety copy folder as Settings lists it. */
+export interface SafetyCopyInfo {
+  name: string;
+  sizeBytes: number;
+  modifiedMs: number;
+}
+
+/** All data tables plus photo rows, read in one Rust read transaction. */
+export interface BackupSnapshot {
+  tables: Record<string, Row[]>;
+  photos: { rel_path: string; size_bytes: number }[];
 }
 
 export interface PairingLocalInfo {
@@ -481,6 +496,17 @@ export interface DataDriver {
    * path out, including failure.
    */
   safetyBackupCopy(label: string): Promise<string>;
+  /**
+   * FixWave Session 3: read every backup table plus the photo rows inside one
+   * Rust read transaction under the connection lock, so an export is a
+   * consistent snapshot. Optional for SQL-only test harnesses, which fall
+   * back to the per-table queries.
+   */
+  backupSnapshot?(tables: string[]): Promise<BackupSnapshot>;
+  /** List safety copies on disk, newest first. */
+  safetyCopiesList?(): Promise<SafetyCopyInfo[]>;
+  /** Delete one safety copy folder by name. */
+  safetyCopyDelete?(name: string): Promise<void>;
   /**
    * Claim (or attach to) the import exclusion window and return its lease
    * (E5). The window opens at the safety copy; this returns the SAME lease
@@ -790,6 +816,9 @@ export function createTauriDriver(): DataDriver & PairingDriver {
       }),
     // Pre-import safety copy — opens the import exclusion window (E5).
     safetyBackupCopy: (label) => invoke("backup_safety_copy", { label }),
+    backupSnapshot: (tables) => invoke("backup_snapshot_read", { tables }),
+    safetyCopiesList: () => invoke("safety_copies_list"),
+    safetyCopyDelete: (name) => invoke("safety_copy_delete", { name }),
     beginImportLease: () => invoke("backup_import_begin"),
     endImportLease: (lease) => invoke("backup_import_end", { lease }),
     // D1: the close handler reads a mirror, so the write that changes the row
@@ -855,7 +884,8 @@ export type ResetComponentName =
   | "photos"
   | "backups"
   | "logs"
-  | "keyring_key";
+  | "keyring_key"
+  | "android_state";
 
 /**
  * Per-component reset statuses. `already_absent` counts as success for
@@ -899,6 +929,15 @@ export interface FactoryResetOutcome {
  */
 export function factoryReset(): Promise<FactoryResetOutcome> {
   return invoke("factory_reset");
+}
+
+/**
+ * Android key-loss screen's explicit wipe action. Records the reset marker
+ * before deleting anything and runs the same reset coordinator as factory
+ * reset; the caller restarts only when the outcome is complete.
+ */
+export function keyLossWipe(): Promise<FactoryResetOutcome> {
+  return invoke("key_loss_wipe");
 }
 
 /**

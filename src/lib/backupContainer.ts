@@ -45,6 +45,8 @@ export const BACKUP_CONTAINER_CIPHER_AES_256_GCM = 1;
 /** Distinct from `.zip`, so the two files are not confused on disk or in a dialog. */
 export const ENCRYPTED_BACKUP_EXTENSION = "pmbk";
 export const ENCRYPTED_BACKUP_MIME = "application/vnd.purplememo.backup";
+/** FixWave Session 3: a backup password shorter than this is refused. */
+export const MIN_BACKUP_PASSWORD_LENGTH = 8;
 
 export interface BackupContainerHeader {
   version: number;
@@ -200,6 +202,11 @@ export async function sealBackupContainer(
 ): Promise<Uint8Array> {
   if (password === "") {
     throw new RefusalError("refusal.backupPasswordEmpty");
+  }
+  if (password.length < MIN_BACKUP_PASSWORD_LENGTH) {
+    throw new RefusalError("refusal.backupPasswordTooShort", {
+      min: MIN_BACKUP_PASSWORD_LENGTH,
+    });
   }
   const header = encodeContainerHeader({
     version: BACKUP_CONTAINER_VERSION,

@@ -1,8 +1,6 @@
 //! The §11.1 rendezvous: a plaintext code-confirmed first pairing, and the
 //! sealed acknowledgement that follows it.
 
-use std::sync::atomic::Ordering;
-
 use serde::Deserialize;
 use serde_json::{json, Value as JsonValue};
 
@@ -151,7 +149,7 @@ pub(crate) fn rendezvous(gate: &Gate, body: &[u8]) -> Result<JsonValue, RefusalR
         "schemaVersion": gate.local_schema_version,
         "protocolVersion": gate.local_protocol_version,
     });
-    let counter = gate.send_counter.fetch_add(1, Ordering::SeqCst) + 1;
+    let counter = crate::pairing_listener::mint_send_counter(gate);
     let wire = envelope::seal(SealInput {
         secret: &gate.local_secret,
         peer_public: &key,
@@ -197,7 +195,7 @@ pub(crate) fn acknowledged(
     pin: &Pin,
     opened: Opened,
 ) -> Result<JsonValue, RefusalReply> {
-    let counter = gate.send_counter.fetch_add(1, Ordering::SeqCst) + 1;
+    let counter = crate::pairing_listener::mint_send_counter(gate);
     let ack = json!({
         "kind": "ack",
         "accepted": opened.header.message_id,

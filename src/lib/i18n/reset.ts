@@ -15,7 +15,12 @@ export const enReset = {
   "reset.restart": "Restart Purple Memo",
   "reset.incompleteTitle": "Factory reset did NOT complete",
   "reset.incompleteBody":
-    "Some items could not be removed, and this session is over: the database connection is closed, so Purple Memo cannot be used until it is started again. The reset is safe to run again — retry it. If it keeps failing, close Purple Memo and start it yourself: the next launch opens either with whatever remains or into first-run setup, and the list below is exactly what was left behind.",
+    "Some steps failed, and this session is over: the database connection is closed, so Purple Memo cannot be used until it is started again. The reset is safe to run again — retry it. If it keeps failing, close Purple Memo and start it yourself: the next launch finishes the reset before opening. Each step below shows whether it was removed, already absent, failed, or was not attempted.",
+  "reset.keyLossTitle": "This copy cannot be opened",
+  "reset.keyLossBody":
+    "The key that protects this phone's copy is gone, so Purple Memo cannot open it and will not create a new key over it. Nothing has been erased yet. If you choose to wipe and start over, everything on this phone is erased and you will pair with the desktop again.",
+  "reset.keyLossWipe": "Wipe and start over",
+  "reset.keyLossWiping": "Wiping…",
   "reset.retry": "Retry reset",
   "reset.errorTitle": "The factory reset could not run",
   "reset.errorBody":
@@ -26,6 +31,7 @@ export const enReset = {
   "reset.component.backups": "Backup copies the app made",
   "reset.component.logs": "Log files",
   "reset.component.keyringKey": "Database key (Windows credential store)",
+  "reset.component.androidState": "Reminder alarms, widgets and pending shares",
   "reset.status.removed": "Removed",
   "reset.status.alreadyAbsent": "Already absent",
   "reset.status.failed": "Failed",

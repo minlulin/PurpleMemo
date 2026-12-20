@@ -138,6 +138,16 @@ export const enSettings = {
     "Last backup: {age} ({date}) — more than {days} days old. A disk failure would now lose everything written since then.",
   "settings.protectBackup":
     "Protect the backup with a password (a .{ext} file that needs this password to open)",
+  "settings.backupPlainWarning":
+    "A backup without a password is not encrypted. Anyone who gets the file can read everything in it — turn on password protection if that matters.",
+  "settings.passwordTooShort":
+    "The backup password must be at least {min} characters long — nothing was exported.",
+  "settings.safetyCopiesTitle": "Safety copies",
+  "settings.safetyCopiesNote":
+    "Copies Purple Memo keeps before an import or a schema update. The newest two are kept automatically.",
+  "settings.safetyCopiesSummary": "{count} safety copies, {size} in total",
+  "settings.safetyCopiesNone": "No safety copies are kept right now.",
+  "settings.safetyCopyDelete": "Delete",
   "settings.backupPassword": "Backup password",
   "settings.confirmBackupPassword": "Confirm backup password",
   "settings.exporting": "Exporting…",

@@ -74,19 +74,58 @@ pub fn reminder_sync(rows: Vec<ReminderSyncRow>) -> Result<ReminderSyncReport, S
     }
 }
 
-/// After a factory reset, forget the phone's armed reminders and delivery
-/// records too: they live OUTSIDE the database the reset engine wipes
-/// (AlarmManager registrations and the bridge's SharedPreferences), so
-/// without this an old reminder still fires for a record that no longer
-/// exists — and, reminder row ids restarting at 1, a stale delivered id
-/// could settle a new reminder that never fired. Best-effort by design: the
-/// reset has already happened, so a bridge failure must never turn a
-/// completed reset into a failed one. Not a command; called from the two
-/// reset paths. A no-op off Android, where this state does not exist.
-pub fn clear_reminder_state_after_reset() {
+/// Clear the phone's Android-owned state after a reset has deleted the
+/// database and key-store material: armed reminder alarms and delivery
+/// records, the widget mirror / pending action / reset epoch, and the pending
+/// share text with its truncation flag. All three live OUTSIDE the database
+/// the reset engine wipes (AlarmManager registrations and the bridges'
+/// SharedPreferences), so without this an old reminder could still fire for a
+/// record that no longer exists — and an old widget tap or share could act on
+/// the next workspace.
+///
+/// This is the reset engine's `android_state` component, not a best-effort
+/// afterthought: every bridge is called through its static
+/// `clearAll(Context)` method with the application object as the Context, so
+/// cleanup works during early boot recovery even before `MainActivity` has
+/// installed a bridge. Each bridge answers `removed`, `absent`, or
+/// `failed: ...`; all three are attempted so one failure cannot hide the
+/// others, and any failure or unavailable bridge is an error (`Ok(false)`
+/// means every bridge had nothing to remove). Off Android there is no such
+/// state, so the component is already absent.
+pub fn clear_android_state() -> Result<bool, String> {
     #[cfg(target_os = "android")]
     {
-        let _ = android::call_void(android::BRIDGE, "clearAll");
+        let bridges = [
+            ("ReminderBridge", android::BRIDGE),
+            ("WidgetBridge", android::WIDGET),
+            ("ShareIntake", android::SHARE),
+        ];
+        let mut removed = false;
+        let mut failures: Vec<String> = Vec::new();
+        for (label, class) in bridges {
+            match android::call_context_string(class, "clearAll") {
+                Ok(answer) => match answer.trim() {
+                    "removed" => removed = true,
+                    "absent" => {}
+                    other => {
+                        failures.push(format!("{label}: unexpected clearAll answer {other:?}"))
+                    }
+                },
+                Err(error) => failures.push(format!("{label}: {error}")),
+            }
+        }
+        if failures.is_empty() {
+            Ok(removed)
+        } else {
+            Err(format!(
+                "could not clear Android-owned state ({})",
+                failures.join("; ")
+            ))
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(false)
     }
 }
 
@@ -187,7 +226,7 @@ pub fn clipboard_probe_read() -> Result<String, String> {
 
 #[cfg(target_os = "android")]
 pub(crate) mod android {
-    use jni::objects::{JClass, JString, JValue};
+    use jni::objects::{JClass, JObject, JString, JValue};
     use jni::{JNIEnv, JavaVM};
 
     /// The app's own bridge classes. Resolved through the *app's* class loader —
@@ -196,6 +235,8 @@ pub(crate) mod android {
     pub const BRIDGE: &str = "com.minlulin.purplememo.ReminderBridge";
     pub const CLIPBOARD: &str = "com.minlulin.purplememo.SensitiveClipboard";
     pub const SYSTEM_BARS: &str = "com.minlulin.purplememo.SystemBars";
+    pub const WIDGET: &str = "com.minlulin.purplememo.WidgetBridge";
+    pub const SHARE: &str = "com.minlulin.purplememo.ShareIntake";
 
     /// Run `f` on a thread attached to the app's JVM.
     fn with_env<T>(f: impl FnOnce(&mut JNIEnv) -> Result<T, String>) -> Result<T, String> {
@@ -214,12 +255,19 @@ pub(crate) mod android {
         f(env)
     }
 
+    /// The app's class inside its own class loader, plus the application object
+    /// itself (which is the `Context` a reset-time bridge cleanup takes).
+    struct AppBridge<'a> {
+        class: JClass<'a>,
+        context: JObject<'a>,
+    }
+
     /// Resolve one of the app's classes through its own class loader.
-    fn app_class<'a>(env: &mut JNIEnv<'a>, name: &str) -> Result<JClass<'a>, String> {
+    fn app_bridge<'a>(env: &mut JNIEnv<'a>, name: &str) -> Result<AppBridge<'a>, String> {
         let thread = env
             .find_class("android/app/ActivityThread")
             .map_err(|e| format!("android.app.ActivityThread is not reachable: {e}"))?;
-        let application = env
+        let context = env
             .call_static_method(
                 thread,
                 "currentApplication",
@@ -228,16 +276,11 @@ pub(crate) mod android {
             )
             .and_then(|v| v.l())
             .map_err(|e| format!("could not reach the application object: {e}"))?;
-        if application.is_null() {
+        if context.is_null() {
             return Err("the application object is not available yet".to_string());
         }
         let loader = env
-            .call_method(
-                &application,
-                "getClassLoader",
-                "()Ljava/lang/ClassLoader;",
-                &[],
-            )
+            .call_method(&context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])
             .and_then(|v| v.l())
             .map_err(|e| format!("could not reach the app class loader: {e}"))?;
         let jname = env
@@ -252,7 +295,15 @@ pub(crate) mod android {
             )
             .and_then(|v| v.l())
             .map_err(|e| format!("{name} is not on the app's class path: {e}"))?;
-        Ok(JClass::from(loaded))
+        Ok(AppBridge {
+            class: JClass::from(loaded),
+            context,
+        })
+    }
+
+    /// Resolve one of the app's classes through its own class loader.
+    fn app_class<'a>(env: &mut JNIEnv<'a>, name: &str) -> Result<JClass<'a>, String> {
+        Ok(app_bridge(env, name)?.class)
     }
 
     /// Keep the JNI failure visible: the Java exception text is what turns a
@@ -320,6 +371,34 @@ pub(crate) mod android {
             let object = value
                 .l()
                 .map_err(|e| format!("{method} did not return a string: {e}"))?;
+            let text: String = env
+                .get_string(&JString::from(object))
+                .map_err(|e| format!("could not read the {method} result: {e}"))?
+                .into();
+            Ok(text)
+        })
+    }
+
+    /// Call a static `(Context) -> String` bridge method, passing the
+    /// application object as the Context so it works before any Activity has
+    /// installed the bridge's own context.
+    pub fn call_context_string(class: &str, method: &str) -> Result<String, String> {
+        with_env(|env| {
+            let bridge = app_bridge(env, class)?;
+            let value = env
+                .call_static_method(
+                    &bridge.class,
+                    method,
+                    "(Landroid/content/Context;)Ljava/lang/String;",
+                    &[JValue::Object(&bridge.context)],
+                )
+                .map_err(|e| throwable_message(env, e))?;
+            let object = value
+                .l()
+                .map_err(|e| format!("{method} did not return a string: {e}"))?;
+            if object.is_null() {
+                return Err(format!("{method} returned no result"));
+            }
             let text: String = env
                 .get_string(&JString::from(object))
                 .map_err(|e| format!("could not read the {method} result: {e}"))?

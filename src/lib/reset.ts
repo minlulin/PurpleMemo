@@ -104,6 +104,7 @@ export const RESET_COMPONENT_LABEL_KEYS: Record<
   backups: "reset.component.backups",
   logs: "reset.component.logs",
   keyring_key: "reset.component.keyringKey",
+  android_state: "reset.component.androidState",
 };
 
 /** Status → catalogue key, with the same compile-time coverage. */

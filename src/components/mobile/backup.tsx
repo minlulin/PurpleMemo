@@ -19,6 +19,7 @@ import {
 import {
   ENCRYPTED_BACKUP_EXTENSION,
   isEncryptedBackup,
+  MIN_BACKUP_PASSWORD_LENGTH,
 } from "../../lib/backupContainer.ts";
 import {
   describeBackupAge,
@@ -94,6 +95,13 @@ export function MobileBackupCard() {
     }
     if (passwordBackup && backupPassword === "") {
       setError(t("settings.passwordRequired"));
+      setBackupPasswordConfirm("");
+      return;
+    }
+    if (passwordBackup && backupPassword.length < MIN_BACKUP_PASSWORD_LENGTH) {
+      setError(
+        t("settings.passwordTooShort", { min: MIN_BACKUP_PASSWORD_LENGTH }),
+      );
       setBackupPasswordConfirm("");
       return;
     }

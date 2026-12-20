@@ -436,16 +436,34 @@ export function backupRowCount(data: Record<string, Row[]>): number {
 export async function readBackupData(
   driver: DataDriver,
 ): Promise<{ payload: BackupPayload; photos: BackupPhotoEntry[] }> {
-  // Every table read is independent, so they all go out together instead of
-  // one round trip after another. Order is fixed by
-  // BACKUP_TABLES, not by which query answers first.
-  const tableRows = await Promise.all(
-    BACKUP_TABLES.map((table) => driver.query<Row>(`SELECT * FROM ${table}`)),
-  );
   const data: Record<string, Row[]> = {};
-  BACKUP_TABLES.forEach((table, i) => {
-    data[table] = tableRows[i] ?? [];
-  });
+  let photoRows: { rel_path: string; size_bytes: number }[];
+  if (driver.backupSnapshot) {
+    // FixWave Session 3: one Rust read transaction holds the connection lock
+    // across every table and the photo rows, so concurrent writes cannot
+    // produce a cross-table-inconsistent archive. Photo bytes are read below,
+    // only for the rows this snapshot returned.
+    const snapshot = await driver.backupSnapshot(BACKUP_TABLES);
+    for (const table of BACKUP_TABLES) {
+      const rows = snapshot.tables[table] ?? [];
+      data[table] = rows;
+    }
+    data.photos = snapshot.tables.photos ?? data.photos ?? [];
+    photoRows = snapshot.photos;
+  } else {
+    // SQL-only test harness fallback: the production driver always exposes
+    // `backupSnapshot`.
+    const tableRows = await Promise.all(
+      BACKUP_TABLES.map((table) => driver.query<Row>(`SELECT * FROM ${table}`)),
+    );
+    BACKUP_TABLES.forEach((table, i) => {
+      data[table] = tableRows[i] ?? [];
+    });
+    photoRows = await driver.query<{
+      rel_path: string;
+      size_bytes: number;
+    }>("SELECT rel_path, size_bytes FROM photos ORDER BY id");
+  }
   // §10.3: the app PIN never enters a payload — not the hash, and not the
   // recovery question that unlocks the same device. Everything else in
   // `settings` is user data or the vault's own line and travels (§12.3).
@@ -464,10 +482,6 @@ export async function readBackupData(
       limit: MAX_BACKUP_ROWS.toLocaleString("en-US"),
     });
   }
-  const photoRows = await driver.query<{
-    rel_path: string;
-    size_bytes: number;
-  }>("SELECT rel_path, size_bytes FROM photos ORDER BY id");
   const budget = exportBudget(photoRows);
   if (!budget.ok) {
     if (budget.photos > MAX_BACKUP_PHOTOS) {
@@ -937,60 +951,114 @@ export function backfillPaymentUid(parentUid: string): string {
 
 /**
  * Schema v27 backfill for old archives: their `jobs.paid_cents` /
- * `loans.repaid_cents` totals predate child rows. Give each non-zero total one
- * synthetic child row, so the restored parent triggers derive the same sum
- * and a later payment never resets the history to zero.
+ * `loans.repaid_cents` totals predate child rows. Synthesis is PER PARENT
+ * (Session 3): a mixed archive that already carries children for one job must
+ * still get synthetic children for every other job with a non-zero total, and
+ * an existing child list must never suppress backfill for the rest. Each
+ * parent with no existing child rows and a non-zero total gets one synthetic
+ * child with the deterministic `backfillPaymentUid`.
  */
 function withPaymentChildren(payload: BackupPayload): BackupPayload {
-  const existingJobs = payload.data.job_payments;
-  const existingLoans = payload.data.loan_repayments;
-  const needJobs = !Array.isArray(existingJobs) || existingJobs.length === 0;
-  const needLoans = !Array.isArray(existingLoans) || existingLoans.length === 0;
-  if (!needJobs && !needLoans) return payload;
-  const jobPayments = needJobs
-    ? (payload.data.jobs ?? [])
-        .filter(
-          (row) =>
-            typeof row.id === "number" && Number(row.paid_cents ?? 0) > 0,
-        )
-        .map((row) => ({
-          uid: backfillPaymentUid(
-            typeof row.uid === "string" && row.uid.length > 0
-              ? row.uid
-              : String(row.id),
-          ),
-          job_id: row.id,
-          amount_cents: row.paid_cents,
-          paid_date: row.job_date ?? row.created_at ?? "",
-          created_at: row.created_at ?? row.job_date ?? "",
-        }))
-    : existingJobs;
-  const loanRepayments = needLoans
-    ? (payload.data.loans ?? [])
-        .filter(
-          (row) =>
-            typeof row.id === "number" && Number(row.repaid_cents ?? 0) > 0,
-        )
-        .map((row) => ({
-          uid: backfillPaymentUid(
-            typeof row.uid === "string" && row.uid.length > 0
-              ? row.uid
-              : String(row.id),
-          ),
-          loan_id: row.id,
-          amount_cents: row.repaid_cents,
-          repaid_date: row.created_at ?? "",
-          created_at: row.created_at ?? "",
-        }))
-    : existingLoans;
+  const existingJobs = Array.isArray(payload.data.job_payments)
+    ? payload.data.job_payments
+    : [];
+  const existingLoans = Array.isArray(payload.data.loan_repayments)
+    ? payload.data.loan_repayments
+    : [];
+  const paidJobs = new Set(
+    existingJobs.map((row) => Number(row.job_id)).filter(Number.isFinite),
+  );
+  const paidLoans = new Set(
+    existingLoans.map((row) => Number(row.loan_id)).filter(Number.isFinite),
+  );
+  const syntheticJobs = (payload.data.jobs ?? [])
+    .filter(
+      (row) =>
+        typeof row.id === "number" &&
+        Number(row.paid_cents ?? 0) > 0 &&
+        !paidJobs.has(row.id),
+    )
+    .map((row) => ({
+      uid: backfillPaymentUid(
+        typeof row.uid === "string" && row.uid.length > 0
+          ? row.uid
+          : String(row.id),
+      ),
+      job_id: row.id,
+      amount_cents: row.paid_cents,
+      paid_date: row.job_date ?? row.created_at ?? "",
+      created_at: row.created_at ?? row.job_date ?? "",
+    }));
+  const syntheticLoans = (payload.data.loans ?? [])
+    .filter(
+      (row) =>
+        typeof row.id === "number" &&
+        Number(row.repaid_cents ?? 0) > 0 &&
+        !paidLoans.has(row.id),
+    )
+    .map((row) => ({
+      uid: backfillPaymentUid(
+        typeof row.uid === "string" && row.uid.length > 0
+          ? row.uid
+          : String(row.id),
+      ),
+      loan_id: row.id,
+      amount_cents: row.repaid_cents,
+      repaid_date: row.created_at ?? "",
+      created_at: row.created_at ?? "",
+    }));
   return {
     ...payload,
     data: {
       ...payload.data,
-      job_payments: jobPayments,
-      loan_repayments: loanRepayments,
+      job_payments: [...existingJobs, ...syntheticJobs],
+      loan_repayments: [...existingLoans, ...syntheticLoans],
     },
   };
+}
+
+/**
+ * Refuse a backup whose parent payment total disagrees with the sum of its
+ * child rows. This catches a hand-edited or mixed archive where a parent says
+ * 40,000 was paid while its children record 30,000: restoring it would let the
+ * v27 triggers rewrite history to the child sum. Runs after per-parent
+ * synthesis, so every old archive whose totals match passes.
+ */
+function validatePaymentChildSums(payload: BackupPayload): void {
+  const jobSums = new Map<number, number>();
+  for (const child of payload.data.job_payments ?? []) {
+    const id = Number(child.job_id);
+    const amount = Number(child.amount_cents ?? 0);
+    jobSums.set(id, (jobSums.get(id) ?? 0) + amount);
+  }
+  for (const [index, parent] of (payload.data.jobs ?? []).entries()) {
+    const id = Number(parent.id);
+    const total = Number(parent.paid_cents ?? 0);
+    const sum = jobSums.get(id) ?? 0;
+    if (sum !== total) {
+      throw new RefusalError("refusal.backupPaymentMismatch", {
+        table: "jobs",
+        row: index + 1,
+      });
+    }
+  }
+  const loanSums = new Map<number, number>();
+  for (const child of payload.data.loan_repayments ?? []) {
+    const id = Number(child.loan_id);
+    const amount = Number(child.amount_cents ?? 0);
+    loanSums.set(id, (loanSums.get(id) ?? 0) + amount);
+  }
+  for (const [index, parent] of (payload.data.loans ?? []).entries()) {
+    const id = Number(parent.id);
+    const total = Number(parent.repaid_cents ?? 0);
+    const sum = loanSums.get(id) ?? 0;
+    if (sum !== total) {
+      throw new RefusalError("refusal.backupPaymentMismatch", {
+        table: "loans",
+        row: index + 1,
+      });
+    }
+  }
 }
 
 function parseBackupJson(text: string): BackupPayload {
@@ -1070,6 +1138,7 @@ function parseBackupJson(text: string): BackupPayload {
   );
   // After the upgrade, so a v2 payload's absent `links` key is not mistaken for
   // "no validation needed" — and still before a single byte is written.
+  validatePaymentChildSums(upgraded);
   validateLinks(upgraded);
   validateCentsColumns(upgraded);
   validateWaterRows(upgraded);
@@ -1387,9 +1456,8 @@ export async function applyBackup(
   // The residual window this does NOT cover: if the process dies between
   // `savePhoto` above and the committed batch, the files written so far stay
   // on disk with no row pointing at them. Caught failures are cleaned up
-  // above; a crash is not. There is no startup orphan sweep, because adding
-  // one needs approval — so the honest statement is "a crashed import can
-  // leave unreferenced photo files behind", not "import is atomic".
+  // above; a crash is cleaned up by the startup orphan-photo sweep in Rust
+  // (FixWave Session 3), so the archive path stays bounded.
   for (const path of oldPaths) {
     if (kept.has(path)) continue;
     await driver.deletePhoto(path, lease).catch(() => undefined);
@@ -1505,6 +1573,16 @@ export function createBackupRepo(
      */
     async saveSafetyCopy(label: string): Promise<string> {
       return driver.safetyBackupCopy(label);
+    },
+
+    /** Safety copies on disk, newest first (FixWave Session 3). */
+    async listSafetyCopies() {
+      return (await driver.safetyCopiesList?.()) ?? [];
+    },
+
+    /** Delete one safety copy folder by name. */
+    async deleteSafetyCopy(name: string): Promise<void> {
+      await driver.safetyCopyDelete?.(name);
     },
 
     /**

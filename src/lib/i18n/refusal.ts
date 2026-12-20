@@ -50,6 +50,10 @@ export const enRefusal = {
   "refusal.cannotLinkNoRow": "An item with no saved row cannot be linked.",
   "refusal.selfLink": "An item cannot be linked to itself.",
   "refusal.backupPasswordEmpty": "A backup password cannot be empty.",
+  "refusal.backupPasswordTooShort":
+    "A backup password must be at least {min} characters long.",
+  "refusal.backupPaymentMismatch":
+    "The backup's {table} row {row} has a payment total that does not match its payment records, so it was refused.",
   "refusal.trashCorrupt":
     "This Trash item has a corrupt snapshot and cannot be restored.",
   "refusal.trashUnsupported":

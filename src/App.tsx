@@ -59,6 +59,7 @@ import {
   waitForBoot,
   waterRepo,
 } from "./data/boot.ts";
+import { keyLossWipe } from "./data/driver.ts";
 import {
   ANDROID_REMINDER_SYNC_MS,
   isAndroidPlatform,
@@ -107,7 +108,7 @@ import {
   pageHistoryForward,
   recordPageVisit,
 } from "./lib/navigation.ts";
-import type { ResetAttempt } from "./lib/reset.ts";
+import { type ResetAttempt, resetAttemptFromOutcome } from "./lib/reset.ts";
 import { specFor } from "./lib/searchContract.ts";
 import {
   createReminderTicker,
@@ -740,6 +741,10 @@ function AppShell() {
    * Rust's boot retry rather than re-reading settings that cannot answer.
    */
   const [bootFailure, setBootFailure] = useState<string | null>(null);
+  /** Android key loss: fail-closed screen until the user taps wipe. */
+  const [bootKeyLost, setBootKeyLost] = useState(false);
+  const [keyLossBusy, setKeyLossBusy] = useState(false);
+  const [keyLossError, setKeyLossError] = useState<string | null>(null);
   const [page, setPage] = useState<PageKey>("dashboard");
   /**
    * Where a relationship click goes: a page AND the exact row to select.
@@ -1240,9 +1245,10 @@ function AppShell() {
       // honest error for the screen — this read's own error only names the
       // symptom ("state not managed …"). Async and best-effort: no recorded
       // failure leaves the screen exactly as it was.
-      void readBootStatus().then((status) =>
-        setBootFailure(status.state === "failed" ? status.error : null),
-      );
+      void readBootStatus().then((status) => {
+        setBootFailure(status.state === "failed" ? status.error : null);
+        setBootKeyLost(status.state === "failed" && status.keyLost === true);
+      });
       return { ok: false, error };
     }
   }, []);
@@ -1276,6 +1282,7 @@ function AppShell() {
       const status = await waitForBoot();
       if (status.state === "failed") {
         setBootFailure(status.error);
+        setBootKeyLost(status.keyLost === true);
         return;
       }
       await loadSecurity();
@@ -1327,6 +1334,9 @@ function AppShell() {
   const retryReset = () => {
     setResetAttempt(null);
     showPage("settings");
+    // Key-loss wipe retry returns to the fail-closed key-loss screen: the
+    // database never opened, so Settings behind it is never shown.
+    if (bootKeyLost) return;
     // The workspace behind the result screen is not a place back should
     // return to; history starts again from Settings.
     historyRef.current = EMPTY_PAGE_HISTORY;
@@ -1702,6 +1712,55 @@ function AppShell() {
         <div className="entry-form vault-narrow">
           <Skeleton variant="icon" />
           <Skeleton variant="card" />
+        </div>
+      </div>
+    );
+  }
+
+  // FixWave Session 3: Android key loss is fail-closed and silent destruction
+  // is gone. The recovery area is erased only after this explicit tap, which
+  // runs the recorded-only-until-complete reset coordinator.
+  if (stage === "error" && bootKeyLost && bootFailure !== null) {
+    return (
+      <div className="lock-wrap">
+        <div className="entry-form vault-narrow">
+          <div className="lock-brand-head">
+            <h1 className="editor-title">{t("reset.keyLossTitle")}</h1>
+            <p className="page-subtitle">{t("reset.keyLossBody")}</p>
+          </div>
+          <p className="alert alert-error" role="alert">
+            {bootFailure}
+          </p>
+          {keyLossError !== null && (
+            <p className="alert alert-error" role="alert">
+              {keyLossError}
+            </p>
+          )}
+          <div className="editor-actions">
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={keyLossBusy}
+              onClick={() => {
+                if (keyLossBusy) return;
+                setKeyLossBusy(true);
+                setKeyLossError(null);
+                void keyLossWipe()
+                  .then((outcome) => {
+                    // Keep bootKeyLost true so a retry from an incomplete
+                    // outcome returns to this fail-closed screen, not to a
+                    // workspace whose database never opened.
+                    setResetAttempt(resetAttemptFromOutcome(outcome));
+                  })
+                  .catch((e) => {
+                    setKeyLossError(errText(e));
+                  })
+                  .finally(() => setKeyLossBusy(false));
+              }}
+            >
+              {keyLossBusy ? t("reset.keyLossWiping") : t("reset.keyLossWipe")}
+            </button>
+          </div>
         </div>
       </div>
     );

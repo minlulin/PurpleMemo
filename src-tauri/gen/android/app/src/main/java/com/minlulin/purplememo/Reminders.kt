@@ -447,18 +447,30 @@ object ReminderBridge {
      * could settle a new reminder that never fired.
      */
     @JvmStatic
-    fun clearAll() {
-        val context = context() ?: return
-        val manager = context.getSystemService(AlarmManager::class.java)
-        val store = prefs(context)
-        val pending = readObject(store, KEY_PENDING)
-        val keys = pending.keys()
-        while (keys.hasNext()) {
-            val id = keys.next().toLongOrNull() ?: continue
-            cancel(context, manager, id)
+    fun clearAll(context: Context): String {
+        return try {
+            val manager = context.getSystemService(AlarmManager::class.java)
+            val store = prefs(context)
+            val pending = readObject(store, KEY_PENDING)
+            val keys = pending.keys()
+            var hadState = store.contains(KEY_PENDING) || store.contains(KEY_DELIVERED)
+            while (keys.hasNext()) {
+                val id = keys.next().toLongOrNull() ?: continue
+                cancel(context, manager, id)
+                hadState = true
+            }
+            val ok = store.edit().clear().commit()
+            if (!ok) return "failed: reminder preferences could not be written"
+            if (hadState) {
+                Log.i(TAG, "reminder state cleared (reset)")
+                "removed"
+            } else {
+                "absent"
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "the reminder state could not be cleared", e)
+            "failed: reminder state could not be cleared"
         }
-        store.edit().clear().apply()
-        Log.i(TAG, "reminder state cleared (reset)")
     }
 
     private fun takeDelivered(store: android.content.SharedPreferences): JSONArray {

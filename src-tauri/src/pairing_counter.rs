@@ -38,6 +38,20 @@ pub(crate) const PREFIX: &str = "pairing_counter.";
 /// The outbound stream's own floor.
 pub(crate) const LOCAL_KEY: &str = "pairing_counter.local";
 
+/// FixWave Session 3: sanity cap on how far one accepted envelope counter may
+/// jump past the stored floor. Real sessions advance by one per envelope; a
+/// sealed envelope claiming a jump of millions (a corrupt or hostile counter)
+/// is refused instead of moving the floor into an unreachable future that
+/// would lock the pairing out.
+pub(crate) const MAX_COUNTER_JUMP: u64 = 1_000_000;
+
+/// True when `incoming` advances strictly past `previous` and by no more than
+/// [`MAX_COUNTER_JUMP`]. Both the desktop admit path and the phone reply
+/// counter use this single rule so the two sides cannot drift.
+pub(crate) fn within_counter_jump(previous: u64, incoming: u64) -> bool {
+    incoming > previous && incoming - previous <= MAX_COUNTER_JUMP
+}
+
 /// `pairing_counter.<pairing_id>`, or `None` when the id is not one this app
 /// would mint. The HKDF salt (§11.6.1) is the id, so a key that cannot be a
 /// salt cannot be a floor either.

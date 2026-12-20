@@ -227,6 +227,12 @@ pub(crate) fn admit(
                 "another message was accepted while this one was being opened; send it again.",
             ));
         }
+        if !crate::pairing_counter::within_counter_jump(floor_seen, floor) {
+            return Err(RefusalReply::refused(
+                "replay-counter-jump",
+                "the envelope counter is outside the accepted range for this pairing.",
+            ));
+        }
         if let Err(reason) = crate::pairing_listener::raise_counter_floor(&gate.pairing_id, floor) {
             return Err(RefusalReply::refused(
                 "replay-floor",

@@ -129,6 +129,8 @@ export function MobilePairingCard() {
 
   /** False once the card unmounts, so a late `getUserMedia` is released (N6). */
   const mountedRef = useRef(true);
+  /** Cancels an in-flight sync when this phone forgets the desktop. */
+  const syncAbortRef = useRef<AbortController | null>(null);
 
   // A pin is what makes a sync possible at all (§11.2), so the card reads them
   // rather than inferring one from this session's pairing.
@@ -205,8 +207,11 @@ export function MobilePairingCard() {
     if (pin === undefined) return;
     setForgettingDesktop(true);
     setError(null);
+    // Cancel an in-flight sync before the pin disappears, so no later batch
+    // of that session can apply or write after Forget.
+    syncAbortRef.current?.abort();
     try {
-      await forgetPinnedPeer(pin.device_id);
+      await forgetPinnedPeer(pin.device_id, pin.pairing_id);
       await settingsRepo
         .forgetSyncEndpoint(pin.device_id)
         .catch(() => undefined);
@@ -534,14 +539,20 @@ export function MobilePairingCard() {
   const syncNow = async () => {
     if (syncEndpoint === null || syncPin === undefined || syncing) return;
     const { endpoint } = syncEndpoint;
+    const controller = new AbortController();
+    syncAbortRef.current = controller;
     setSyncing(true);
     setSyncError(null);
     setSynced(null);
     try {
-      const outcome = await syncRepo.run({
-        endpoint,
-        desktopDeviceId: syncPin.device_id,
-      });
+      const outcome = await syncRepo.run(
+        {
+          endpoint,
+          desktopDeviceId: syncPin.device_id,
+        },
+        { signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
       setSynced(outcome);
       // Only a session that actually landed proves this address reaches the
       // desktop; a refusal or a missed verdict leaves the remembered one alone.
@@ -553,8 +564,11 @@ export function MobilePairingCard() {
         requestWidgetRefresh();
       }
     } catch (error) {
-      setSyncError(errText(error));
+      if (!controller.signal.aborted) setSyncError(errText(error));
     } finally {
+      if (syncAbortRef.current === controller) {
+        syncAbortRef.current = null;
+      }
       setSyncing(false);
     }
   };

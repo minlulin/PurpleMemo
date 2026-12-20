@@ -258,6 +258,32 @@ pub struct PairingOpenInput {
     pub last_counter: Option<u64>,
 }
 
+/// Where an outbound counter mint is persisted. Installed once at boot by
+/// `commands::install_counter_persistence`; blocking like the phone side so a
+/// skipped flush cannot re-open the replay lockout after a restart.
+type SendCounterSink = std::sync::Arc<dyn Fn(u64) + Send + Sync>;
+static SEND_COUNTER_SINK: Mutex<Option<SendCounterSink>> = Mutex::new(None);
+
+pub(crate) fn install_send_counter_sink(sink: SendCounterSink) {
+    *SEND_COUNTER_SINK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(sink);
+}
+
+/// Mint the next outbound counter and persist it. Every route that seals an
+/// envelope uses this instead of touching `send_counter` directly.
+fn mint_send_counter(gate: &Gate) -> u64 {
+    let counter = gate.send_counter.fetch_add(1, Ordering::SeqCst) + 1;
+    let sink = SEND_COUNTER_SINK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    if let Some(sink) = sink {
+        sink(counter);
+    }
+    counter
+}
+
 /// Everything the listener needs about this pairing window. Parsed from the
 /// command's JSON argument, so the shell passes one value and no key material.
 #[derive(Debug, Clone, Deserialize)]
@@ -281,6 +307,12 @@ pub struct PairingWindow {
     /// re-opens after a previous one.
     #[serde(default)]
     pub last_counter: u64,
+    /// FixWave Session 3: the device-local outbound floor
+    /// (`pairing_counter.local`), read by `pairing_open` so a restarted
+    /// desktop mints above every counter it already sent instead of starting
+    /// at 1 again.
+    #[serde(default)]
+    pub local_counter: u64,
 }
 
 /// What the UI sees. Serialized camelCase: the IPC contract.
@@ -415,7 +447,8 @@ struct Gate {
     /// same envelope cannot both be accepted.
     last_counter: Mutex<u64>,
     /// This device's own counter for acks and snapshot batches: per-sender and
-    /// monotonic, one sequence for every message this window seals.
+    /// monotonic, one sequence for every message this window seals. Seeded
+    /// from `pairing_counter.local` and persisted on every mint (Session 3).
     send_counter: AtomicU64,
     /// The held §8.4 snapshot: read once per window, then served from memory.
     snapshot: Mutex<SnapshotStream>,
@@ -905,7 +938,7 @@ impl PairingListenerState {
             offer,
             paired: Mutex::new(None),
             last_counter: Mutex::new(window.last_counter),
-            send_counter: AtomicU64::new(0),
+            send_counter: AtomicU64::new(window.local_counter),
             snapshot: Mutex::new(SnapshotStream::default()),
             snapshot_source: snapshot,
             upload: Mutex::new(UploadState::default()),
@@ -1275,6 +1308,7 @@ mod tests {
                 revoked,
             }),
             last_counter: 0,
+            local_counter: 0,
         }
     }
 
