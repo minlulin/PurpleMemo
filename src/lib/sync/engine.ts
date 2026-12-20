@@ -30,6 +30,7 @@ import {
   isSyncTable,
   type OpKind,
   type Origin,
+  reminderSettleNeedsCreator,
   reminderUpdateOwnedBy,
   type SyncTable,
   updateFieldsAllowed,
@@ -40,15 +41,19 @@ import {
   ABSENT_ROW_COPY_LABEL,
   applyStatements,
   CONFLICT_TRASH_TYPES,
+  childReferencesOf,
   conflictCopyStatements,
   DROPPED_OP_COPY_LABEL,
   droppedOpCopyStatements,
   FOREIGN_KEYS,
   foldStatements,
   type HeldConflictRow,
+  isNullableForeignKey,
   LOCAL_FOREIGN_KEYS,
-  NATURAL_KEYS,
+  naturalKeyWhere,
+  PLAIN_UID_COLUMNS,
   readVaultMetadata,
+  repointChildrenStatements,
   splitVaultMetadata,
   uidAliasStatements,
   type VaultMetadata,
@@ -120,6 +125,14 @@ const OP_KINDS: readonly OpKind[] = ["create", "update", "toggle", "delete"];
  * than showing a dangling reference.
  */
 const NO_LOCAL_TARGET = 0;
+
+/**
+ * Trace label for a phone edit of an expense that has splits on the receiver:
+ * the entry and its splits must never disagree, so the edit is dropped with a
+ * copy of what it carried (FixWave Session 1).
+ */
+const SPLIT_OP_COPY_LABEL =
+  "Conflict copy — this expense has splits and was edited on the other device; kept on this device only";
 
 /** A field name an op may carry: lowercase, unquoted, never SQL. */
 const IDENTIFIER = /^[a-z][a-z0-9_]*$/;
@@ -293,6 +306,9 @@ function destinationOf(
       "a local row number that means nothing on this device; name the parent by uid",
     );
   }
+  if ((PLAIN_UID_COLUMNS[table] ?? []).includes(field)) {
+    return { column: field };
+  }
   if (field.endsWith("_uid")) {
     refuse("which names no parent table this build syncs");
   }
@@ -408,18 +424,18 @@ function validate(op: PeerOp, request: ApplyRequest): void {
   const rawFields = rowFieldsOf(op);
   const rawKeys = Object.keys(rawFields);
   const fields = rawKeys.filter((field) => !isDerivedField(table, field));
+  const isFieldOp = op.op === "update" || op.op === "toggle";
   // A payload naming only derived parent fields is ignored, not applied.
-  if (op.op === "update" && fields.length === 0 && rawKeys.length > 0) {
+  if (isFieldOp && fields.length === 0 && rawKeys.length > 0) {
     const onlyDerived = writeAllowed(table, "update", request.origin);
     if (!onlyDerived.allowed) {
       throw new Error(`${name} was refused: ${onlyDerived.reason}`);
     }
     return;
   }
-  const verdict =
-    op.op === "update"
-      ? updateFieldsAllowed(table, fields, request.origin)
-      : writeAllowed(table, op.op, request.origin);
+  const verdict = isFieldOp
+    ? updateFieldsAllowed(table, fields, request.origin)
+    : writeAllowed(table, op.op, request.origin);
   if (!verdict.allowed)
     throw new Error(`${name} was refused: ${verdict.reason}`);
   for (const field of fields) destinationOf(table, field, op);
@@ -502,17 +518,11 @@ async function identityOf(
   // third per-op read of every create.
   if (heldByUid) return { kind: "held" };
 
-  const key = NATURAL_KEYS[table];
-  if (key === undefined) return { kind: "new" };
-  const value = fields[key];
-  // A natural key is never null on these tables (`name TEXT NOT NULL UNIQUE`),
-  // so a create that omitted one has nothing to collide with.
-  if (typeof value !== "string" && typeof value !== "number") {
-    return { kind: "new" };
-  }
+  const match = naturalKeyWhere(table, fields);
+  if (match === null) return { kind: "new" };
   const [byKey] = await driver.query<{ uid: string | null }>(
-    `SELECT uid FROM "${table}" WHERE "${key}" = ? LIMIT 1`,
-    [value],
+    `SELECT uid FROM "${table}" WHERE ${match.sql} LIMIT 1`,
+    match.params,
   );
   if (byKey === undefined) return { kind: "new" };
   // A row with no uid is pre-v7 drift; it cannot be re-keyed onto one.
@@ -1168,6 +1178,10 @@ async function missingParent(
       if ("held" in prior) continue;
       return { field, parent, uid };
     }
+    // A nullable key survives a missing parent as NULL (a deleted shop leaves
+    // its jobs shopless), so it is not a wedge and the create lands unlinked.
+    const column = `${field.slice(0, -"_uid".length)}_id`;
+    if (isNullableForeignKey(table, column)) continue;
     const [row] = await driver.query<{ one: number }>(
       `SELECT 1 AS one FROM "${parent}" WHERE uid = ?`,
       [uid],
@@ -1253,6 +1267,19 @@ async function composeOp(
         : undefined
       : await tombstoneFor(driver, reads, table, op.entity_uid);
 
+  // FixWave Session 1: conversion is terminal. An archive or unarchive (or a
+  // second conversion) landing on a row this device already holds as converted
+  // writes nothing — the alternation of archive and convert on the two devices
+  // used to leave status/converted columns that fail the table's CHECK.
+  if (
+    op.op === "update" &&
+    table === "inbox_items" &&
+    held !== undefined &&
+    held.row.status === "converted"
+  ) {
+    return { ...EMPTY_OUTCOME, next: { held } };
+  }
+
   if (op.op === "delete") {
     if (tombstone !== undefined && tombstone.opId === op.op_id) {
       return EMPTY_OUTCOME; // §7.2: already applied.
@@ -1260,6 +1287,22 @@ async function composeOp(
     const effects: BatchStatement[] = [];
     const removed = held !== undefined && outranks(stamp, held.stamp);
     if (removed) {
+      // Cascade-with-trace: a concurrent child create can land before this
+      // parent delete and the FK would refuse the whole batch for ever. The
+      // parent delete removes referencing synced children (with a tombstone
+      // and a trace copy where Trash keeps one) and unlinks nullable keys.
+      if (typeof held.row.id === "number" && !held.pending) {
+        effects.push(
+          ...(await cascadeDeleteStatements(
+            driver,
+            table,
+            held.row.id,
+            stamp,
+            now,
+            new Set(),
+          )),
+        );
+      }
       effects.push({
         sql: `DELETE FROM "${table}" WHERE uid = ?`,
         params: [op.entity_uid],
@@ -1395,20 +1438,97 @@ async function composeOp(
     };
   }
 
-  // §13.1: a mobile settle or re-arm is legal only on the reminder that device
+  // §13.1 (FixWave Session 1): definition edits (title/time/repeat) are allowed
+  // from either device; a settle/fire settles only a reminder the sender
   // created. The field matrix has no row context, so the row is checked here,
   // where it has just been read — and refused by name (§7.7) rather than
-  // applied to a peer's reminder. A NULL creator is the receiving device's own
-  // legacy row, so it never matches (only a desktop op may update it).
+  // applied to a peer's reminder. A NULL creator never matches a mobile op.
   if (
     op.op === "update" &&
     table === "reminders" &&
-    origin === "mobile" &&
+    reminderSettleNeedsCreator(fields) &&
     !reminderUpdateOwnedBy(held.row.created_by_device_id, op.device_id)
   ) {
     throw new Error(
-      `op ${op.device_id}#${op.seq} was refused: a device settles and re-arms only the reminders it created (§13.1).`,
+      `op ${op.device_id}#${op.seq} was refused: a device settles and fires only the reminders it created (§13.1).`,
     );
+  }
+
+  if (op.op === "update" && held !== undefined) {
+    // FixWave Session 1: an expense with splits must not be edited from the
+    // phone — the entry amount and its split parts would disagree. The edit is
+    // dropped with a trace copy instead of wedging or half-writing.
+    if (
+      table === "expense_entries" &&
+      origin === "mobile" &&
+      typeof held.row.id === "number" &&
+      !held.pending
+    ) {
+      const [split] = await driver.query<{ one: number }>(
+        "SELECT 1 AS one FROM entry_splits WHERE entry_id = ? LIMIT 1",
+        [held.row.id],
+      );
+      if (split !== undefined) {
+        return droppedOpOutcome(op, fields, SPLIT_OP_COPY_LABEL);
+      }
+    }
+    // FixWave Session 1: a rename colliding with a row the other device
+    // created under the same natural key folds like a create — the loser uid
+    // is aliased to the winner and its children are re-pointed. The stamp
+    // order decides the winner, exactly as the create fold does, so both
+    // devices converge on ONE uid whichever op arrives first.
+    const natural = naturalKeyWhere(table, fields);
+    if (natural !== null && !held.pending) {
+      const [collision] = await driver.query<{ uid: string }>(
+        `SELECT uid FROM "${table}" WHERE ${natural.sql} AND uid IS NOT NULL AND uid != ? LIMIT 1`,
+        [...natural.params, op.entity_uid],
+      );
+      if (collision !== undefined) {
+        const other = await heldFor(driver, reads, table, collision.uid);
+        if (other !== undefined) {
+          const localWins =
+            other.stamp !== undefined && compareStamps(other.stamp, stamp) > 0;
+          if (localWins) {
+            const effects = [
+              ...foldAliasStatements(
+                aliases,
+                table,
+                op.entity_uid,
+                collision.uid,
+                now,
+              ),
+              ...repointChildrenStatements(table, op.entity_uid, collision.uid),
+              {
+                sql: `DELETE FROM "${table}" WHERE uid = ?`,
+                params: [op.entity_uid],
+              },
+              {
+                sql: "DELETE FROM sync_row_stamps WHERE entity_table = ? AND entity_uid = ?",
+                params: [table, op.entity_uid],
+              },
+            ];
+            overlay.set(batchKey(table, collision.uid), { held: other });
+            return {
+              ...EMPTY_OUTCOME,
+              effects,
+              next: { held: other },
+            };
+          }
+          const fold = [
+            ...foldAliasStatements(
+              aliases,
+              table,
+              collision.uid,
+              op.entity_uid,
+              now,
+            ),
+            ...foldStatements({ table, uid: op.entity_uid, fields }),
+          ];
+          const merged = mergeOp(op, held, stamp, delivered, now, fields);
+          return { ...merged, effects: [...fold, ...merged.effects] };
+        }
+      }
+    }
   }
 
   const merged = mergeOp(op, held, stamp, delivered, now, fields);
@@ -1421,6 +1541,77 @@ async function composeOp(
     return droppedOpOutcome(op, fields);
   }
   return merged;
+}
+
+/**
+ * Cascade-with-trace for a parent delete that lands while referencing synced
+ * children exist (FixWave Session 1). NOT NULL children are deleted with their
+ * own tombstone under the parent delete's stamp (and a trace copy where Trash
+ * has a type); nullable foreign keys are unlinked instead. Recurses through a
+ * child's own children (an entry's splits) before deleting it.
+ */
+async function cascadeDeleteStatements(
+  driver: DataDriver,
+  table: SyncTable,
+  parentId: number,
+  stamp: VersionStamp,
+  now: string,
+  visited: Set<string>,
+): Promise<BatchStatement[]> {
+  const statements: BatchStatement[] = [];
+  for (const ref of childReferencesOf(table)) {
+    const rows = await driver.query<Record<string, unknown>>(
+      `SELECT * FROM "${ref.child}" WHERE "${ref.column}" = ?`,
+      [parentId],
+    );
+    if (rows.length === 0) continue;
+    if (ref.nullable) {
+      statements.push({
+        sql: `UPDATE "${ref.child}" SET "${ref.column}" = NULL WHERE "${ref.column}" = ?`,
+        params: [parentId],
+      });
+      continue;
+    }
+    for (const row of rows) {
+      const childUid = row.uid;
+      const childId = row.id;
+      if (typeof childUid === "string" && childUid.length > 0) {
+        const visitKey = `${ref.child}\u0000${childUid}`;
+        if (visited.has(visitKey)) continue;
+        visited.add(visitKey);
+      }
+      if (typeof childId === "number") {
+        statements.push(
+          ...(await cascadeDeleteStatements(
+            driver,
+            ref.child,
+            childId,
+            stamp,
+            now,
+            visited,
+          )),
+        );
+      }
+      if (typeof childUid === "string" && childUid.length > 0) {
+        statements.push(...droppedOpCopyStatements(ref.child, childUid, row));
+        statements.push({
+          sql: `DELETE FROM "${ref.child}" WHERE uid = ?`,
+          params: [childUid],
+        });
+        statements.push({
+          sql: "DELETE FROM sync_row_stamps WHERE entity_table = ? AND entity_uid = ?",
+          params: [ref.child, childUid],
+        });
+        statements.push(tombstoneStatement(ref.child, childUid, stamp, now));
+      } else if (typeof childId === "number") {
+        statements.push({
+          sql: `DELETE FROM "${ref.child}" WHERE id = ?`,
+          params: [childId],
+        });
+      }
+    }
+  }
+  return statements;
 }
 
 /**

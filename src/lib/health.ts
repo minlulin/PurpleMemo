@@ -548,8 +548,20 @@ export function createHealthRepo(driver: DataDriver) {
       const existing = await this.checkinForDay(date);
       const uid = existing?.uid ?? newUid();
       const stamp = localISODateTime(new Date());
-      const fields = {
+      // FixWave Session 1: a create carries created_at (NOT NULL on the
+      // receiver); an update carries only the fields the phone may change
+      // (log_date is identity and sits outside the update matrix).
+      const createFields = {
         log_date: date,
+        mood,
+        energy,
+        sleep_hours: sleep,
+        activities,
+        show_in_journal: showInJournal,
+        created_at: stamp,
+        updated_at: stamp,
+      };
+      const updateFields = {
         mood,
         energy,
         sleep_hours: sleep,
@@ -596,7 +608,7 @@ export function createHealthRepo(driver: DataDriver) {
             table: "mood_logs",
             uid,
             kind: existing ? "update" : "create",
-            fields,
+            fields: existing ? updateFields : createFields,
           },
         ]),
       ]);
@@ -838,9 +850,18 @@ export function createHealthRepo(driver: DataDriver) {
         input.status === "snoozed"
           ? (existing?.snoozes ?? 0) + 1
           : (existing?.snoozes ?? 0);
-      const fields = {
+      // FixWave Session 1: a create carries created_at; an update carries only
+      // the answer fields the phone may change, never medication_uid/due_at.
+      const createFields = {
         medication_uid: input.medicationUid,
         due_at: input.dueAt,
+        status: input.status,
+        snoozed_to: snoozedTo,
+        snoozes,
+        created_at: stamp,
+        updated_at: stamp,
+      };
+      const updateFields = {
         status: input.status,
         snoozed_to: snoozedTo,
         snoozes,
@@ -875,7 +896,7 @@ export function createHealthRepo(driver: DataDriver) {
             table: "medication_doses",
             uid,
             kind: existing ? "update" : "create",
-            fields,
+            fields: existing ? updateFields : createFields,
           },
         ]),
       ]);

@@ -484,7 +484,11 @@ export function createInboxRepo(driver: DataDriver) {
       ]);
     },
 
-    /** Bring an archived capture back to open. */
+    /**
+     * Bring an archived capture back to open. Guarded on `archived`, like
+     * `archive` is guarded on `open`, so a row another device converted is
+     * never overwritten and the guard and the op agree.
+     */
     async unarchive(id: number): Promise<void> {
       const uid = await readRowUid(driver, "inbox_items", id);
       await driver.batch([
@@ -499,6 +503,11 @@ export function createInboxRepo(driver: DataDriver) {
                 },
               ]
             : [],
+          undefined,
+          {
+            sql: "SELECT 1 FROM inbox_items WHERE id = ? AND status = 'archived'",
+            params: [id],
+          },
         ),
         {
           sql: "UPDATE inbox_items SET status = 'open' WHERE id = ? AND status = 'archived'",

@@ -34,14 +34,14 @@ import { applyOps, type PeerOp, UNLOCKED_TABLES } from "./engine.ts";
 import { isSyncTable, MAX_BATCH_OPS } from "./protocol.ts";
 import {
   ackStatements,
+  collectTombstonesStatements,
   type OutboxRow,
   readOutbox,
   readPeers,
-  readVaultMetadata,
   readVaultMetaWire,
   resolveWireParentUids,
   type VaultMetaWire,
-  vaultMetaApplyStatements,
+  vaultCarriageStatements,
 } from "./store.ts";
 
 /** The driver surface one session uses — one method per Rust command. */
@@ -444,8 +444,7 @@ export async function runSync(
   // failure here is an apply failure like any other, never a silent skip.
   if (vaultMeta !== null) {
     try {
-      const local = await readVaultMetadata(driver);
-      await transport.batch(vaultMetaApplyStatements(vaultMeta, local));
+      await transport.batch(await vaultCarriageStatements(driver, vaultMeta));
     } catch (error) {
       return {
         ...refuse("apply-refused", refusalDetailText(error), pushing.length),
@@ -509,9 +508,12 @@ export async function runSync(
       // otherwise the one step that makes the rows prunable reports itself as a
       // crash and loses everything the session had already learned.
       try {
-        await transport.batch(
-          ackStatements(input.desktopDeviceId, status.throughSeq),
-        );
+        await transport.batch([
+          ...ackStatements(input.desktopDeviceId, status.throughSeq),
+          // §5.4: once everything is acked the tombstones every live peer has
+          // acknowledged are collected (FixWave Session 1: this had no caller).
+          ...collectTombstonesStatements(),
+        ]);
       } catch (error) {
         return {
           ...refuse("ack-refused", refusalDetailText(error), pushing.length),

@@ -203,8 +203,10 @@ export interface WriteVerdict {
  *    edit or reorder control, so `text` and `sort_order` stay closed.
  *  - `reminders`: the phone editor saves `title`, `remind_at`, `repeat` (and
  *    `remind_at` also re-arms a reminder); a settle writes `fired`/`remind_at`.
- *    §13.1 still narrows every mobile reminder update to the creator's own row
- *    (`reminderUpdateOwnedBy`), because the field list has no row context.
+ *    Definition edits travel from either device; a settle/fire (`fired` with
+ *    no definition field) stays creator-only (§13.1) through
+ *    `reminderSettleNeedsCreator` and the row's `created_by_device_id`. Delete
+ *    follows the same rule as Edit: either device may delete one.
  *  - `inbox_items`: the phone archives a capture (`status`) and converts it
  *    (`status`, `converted_type`). `converted_id` is a local row id and stays
  *    phone-local — the phone records it without an op field, and the desktop
@@ -329,7 +331,8 @@ const MOBILE_TOGGLE_FIELDS: Partial<Record<SyncTable, readonly string[]>> = {
 /**
  * §13.1's per-row half of the reminder rule: a device may settle and re-arm
  * only a reminder it created. A NULL creator never matches a mobile op — a
- * NULL-creator row is the receiving device's own legacy-local row, and only a
+ * NULL-creator row is the receiving device's own legacy-local row whose
+ * creator was another device, or NULL for a pre-column local row, and only a
  * desktop-origin op may update it.
  */
 export function reminderUpdateOwnedBy(
@@ -340,6 +343,26 @@ export function reminderUpdateOwnedBy(
     typeof createdBy === "string" &&
     createdBy.length > 0 &&
     createdBy === deviceId
+  );
+}
+
+/** Fields that are the reminder's definition, editable from either device. */
+const REMINDER_DEFINITION_FIELDS = ["title", "remind_at", "repeat"] as const;
+
+/**
+ * True when an update is a settle/fire — it carries `fired` and no definition
+ * field — which stays creator-only (§13.1). A time edit legitimately re-arms
+ * the reminder (`remind_at` with `fired = 0`) and is a definition edit, so it
+ * is allowed from either device. FixWave Session 1's ruling: definition edits
+ * (title/time/repeat) from either device; settle/fire stays creator-only;
+ * Delete follows the same rule as Edit.
+ */
+export function reminderSettleNeedsCreator(
+  fields: Record<string, unknown>,
+): boolean {
+  if (!Object.hasOwn(fields, "fired")) return false;
+  return !REMINDER_DEFINITION_FIELDS.some((field) =>
+    Object.hasOwn(fields, field),
   );
 }
 
@@ -636,8 +659,8 @@ export const SETTLED_DECISIONS: readonly SettledDecision[] = [
     id: "reminder-definition-owner",
     clause: "§13.1",
     ruling:
-      "Option A: reminder definitions are two-way, and each device arms and settles only the reminders it created.",
+      "Option A: reminder definitions are two-way and editable from either device; each device arms, settles and fires only the reminders it created. Delete follows the same rule as Edit.",
     built:
-      "schema v8's created_by_device_id column, engine.ts's reminderUpdateOwnedBy guard, and the snapshot/upload border stamp in store.ts.",
+      "schema v8's created_by_device_id column, engine.ts's reminderSettleNeedsCreator/reminderUpdateOwnedBy guard, and the snapshot/upload border stamp in store.ts.",
   },
 ];

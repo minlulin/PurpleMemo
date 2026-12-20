@@ -106,6 +106,45 @@ CREATE TABLE wallets (
   created_at TEXT NOT NULL,
   kind TEXT NOT NULL DEFAULT 'cash',
   opening_balance_cents INTEGER NOT NULL DEFAULT 0
+);
+-- The wallet's synced children: a natural-key fold re-points them, so the
+-- fixture declares them as the shipped schema does.
+CREATE TABLE income_entries (
+  id INTEGER PRIMARY KEY, uid TEXT, amount_cents INTEGER NOT NULL,
+  category_id INTEGER NOT NULL, wallet_id INTEGER NOT NULL,
+  entry_date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE expense_entries (
+  id INTEGER PRIMARY KEY, uid TEXT, amount_cents INTEGER NOT NULL,
+  category_id INTEGER NOT NULL, wallet_id INTEGER NOT NULL,
+  entry_date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE transfers (
+  id INTEGER PRIMARY KEY, uid TEXT, from_wallet_id INTEGER NOT NULL,
+  to_wallet_id INTEGER NOT NULL, amount_cents INTEGER NOT NULL,
+  fee_cents INTEGER NOT NULL DEFAULT 0, fee_category_id INTEGER,
+  transfer_date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE schedules (
+  id INTEGER PRIMARY KEY, uid TEXT, name TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL, category_id INTEGER NOT NULL,
+  wallet_id INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE schedule_drafts (
+  id INTEGER PRIMARY KEY, uid TEXT, schedule_id INTEGER NOT NULL,
+  due_date TEXT NOT NULL, amount_cents INTEGER NOT NULL,
+  category_id INTEGER NOT NULL, wallet_id INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE entry_rules (
+  id INTEGER PRIMARY KEY, uid TEXT, match_text TEXT NOT NULL,
+  category_id INTEGER NOT NULL, wallet_id INTEGER,
+  created_at TEXT NOT NULL
 );`;
 
 const DESKTOP_DEVICE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

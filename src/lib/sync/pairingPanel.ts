@@ -61,6 +61,7 @@ import type { SyncTable } from "./protocol.ts";
 import {
   ackStatements,
   assertSyncTable,
+  collectTombstonesStatements,
   discardPendingForPeerStatements,
   type PeerRow,
   pendingForPeer,
@@ -698,7 +699,10 @@ export async function settlePairingPanel(
     current.peerDeviceId !== null
   ) {
     await transport
-      .batch(ackStatements(current.peerDeviceId, current.syncApplied))
+      .batch([
+        ...ackStatements(current.peerDeviceId, current.syncApplied),
+        ...collectTombstonesStatements(),
+      ])
       .catch(() => undefined);
     syncAcked = current.syncApplied;
   }

@@ -1169,6 +1169,11 @@ export const FOREIGN_KEYS: Partial<
     category_uid: "expense_categories",
     wallet_uid: "wallets",
   },
+  // Schema v21: a standing bill names the category and wallet it owes from.
+  schedules: {
+    category_uid: "expense_categories",
+    wallet_uid: "wallets",
+  },
   // Schema v22: a rule names what it prefills, and a split names the entry
   // it is a part of.
   entry_rules: {
@@ -1212,6 +1217,10 @@ export const LOCAL_FOREIGN_KEYS: Partial<
     category_id: "expense_categories",
     wallet_id: "wallets",
   },
+  schedules: {
+    category_id: "expense_categories",
+    wallet_id: "wallets",
+  },
   entry_rules: {
     category_id: "expense_categories",
     wallet_id: "wallets",
@@ -1239,6 +1248,105 @@ export const NATURAL_KEYS: Partial<Record<SyncTable, string>> = {
   income_categories: "name",
   expense_categories: "name",
 };
+
+/**
+ * Payload fields that ARE the uid of another record but are stored as a plain
+ * text column here, not as a local row number with a foreign key. They travel
+ * unchanged and are never mapped to an `_id` column (FixWave Session 1).
+ */
+export const PLAIN_UID_COLUMNS: Partial<Record<SyncTable, readonly string[]>> =
+  {
+    schedule_drafts: ["entry_uid"],
+    medication_doses: ["medication_uid"],
+  };
+
+/** A SQL predicate naming the rows that collide on this record's natural key. */
+export interface NaturalKeyMatch {
+  sql: string;
+  params: unknown[];
+}
+
+/**
+ * The natural-key collision predicate for a record's fields (§8.4).
+ *
+ * Most tables collide on one UNIQUE `name`; a habit check-in has no uid-wide
+ * uniqueness but its `(habit_id, log_date)` pair is unique, so two devices
+ * checking in the same habit on the same day are one record spelled two ways
+ * (FixWave Session 1). `habit_id` is resolved from the payload's habit uid.
+ */
+export function naturalKeyWhere(
+  table: SyncTable,
+  fields: Record<string, unknown>,
+): NaturalKeyMatch | null {
+  if (table === "habit_logs") {
+    const habit = fields.habit_uid;
+    const date = fields.log_date;
+    if (typeof habit !== "string" || typeof date !== "string") return null;
+    return {
+      sql: `"habit_id" = (SELECT id FROM "habits" WHERE uid = ?) AND "log_date" = ?`,
+      params: [habit, date],
+    };
+  }
+  const key = NATURAL_KEYS[table];
+  if (key === undefined) return null;
+  const value = fields[key];
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  return { sql: `"${key}" = ?`, params: [value] };
+}
+
+/** One synced child table pointing at a parent through a local foreign key. */
+export interface ChildReference {
+  child: SyncTable;
+  column: string;
+  nullable: boolean;
+}
+
+/** The foreign keys a parent delete may clear instead of deleting the child. */
+const NULLABLE_FOREIGN_KEYS: ReadonlySet<string> = new Set([
+  "notes.collection_id",
+  "jobs.shop_id",
+  "transfers.fee_category_id",
+  "entry_rules.wallet_id",
+]);
+
+/** True when the local key may legally be NULL (a parent delete unlinks it). */
+export function isNullableForeignKey(
+  table: SyncTable,
+  column: string,
+): boolean {
+  return NULLABLE_FOREIGN_KEYS.has(`${table}.${column}`);
+}
+
+/** Every synced table that references `parent`, with its local key column. */
+export function childReferencesOf(parent: SyncTable): ChildReference[] {
+  const refs: ChildReference[] = [];
+  for (const [childTable, columns] of Object.entries(LOCAL_FOREIGN_KEYS)) {
+    for (const [column, target] of Object.entries(columns ?? {})) {
+      if (target !== parent) continue;
+      const child = childTable as SyncTable;
+      refs.push({
+        child,
+        column,
+        nullable: NULLABLE_FOREIGN_KEYS.has(`${childTable}.${column}`),
+      });
+    }
+  }
+  return refs;
+}
+
+/** Move every synced child row pointing at `fromUid`'s row onto `toUid`'s row. */
+export function repointChildrenStatements(
+  parent: SyncTable,
+  fromUid: string,
+  toUid: string,
+): BatchStatement[] {
+  return childReferencesOf(parent).map((ref) => ({
+    sql: `UPDATE "${ref.child}" SET "${ref.column}" = (SELECT id FROM "${parent}" WHERE uid = ?)
+          WHERE "${ref.column}" = (SELECT id FROM "${parent}" WHERE uid = ?)
+            AND EXISTS (SELECT 1 FROM "${parent}" WHERE uid = ?)`,
+    params: [toUid, fromUid, toUid],
+  }));
+}
 
 /** The one §4.2 stamp a snapshot row (or tombstone) carries. */
 export interface SnapshotStamp {
@@ -1398,23 +1506,44 @@ export async function resolveWireParentUids(
 export function foldStatements(
   op: Pick<SnapshotOp, "table" | "uid" | "fields">,
 ): BatchStatement[] {
-  const key = NATURAL_KEYS[op.table];
-  if (key === undefined) return [];
-  const value = op.fields[key];
+  const match = naturalKeyWhere(op.table, op.fields);
   // No usable natural key in the incoming fields: nothing to fold.
-  if (typeof value !== "string") return [];
-  return [
+  if (match === null) return [];
+  const statements: BatchStatement[] = [
     {
       sql: `DELETE FROM sync_row_stamps
             WHERE entity_table = ?
-              AND entity_uid IN (SELECT uid FROM "${op.table}" WHERE "${key}" = ? AND uid != ?)`,
-      params: [op.table, value, op.uid],
-    },
-    {
-      sql: `UPDATE "${op.table}" SET uid = ? WHERE "${key}" = ? AND uid != ?`,
-      params: [op.uid, value, op.uid],
+              AND entity_uid IN (SELECT uid FROM "${op.table}" WHERE ${match.sql} AND uid IS NOT NULL AND uid != ?)`,
+      params: [op.table, ...match.params, op.uid],
     },
   ];
+  // A rename collision folds a row that already has its own children onto the
+  // incoming record. When the target uid is already held, the loser row is
+  // REMOVED and its children are re-pointed at the winner; when it is a new
+  // uid, the loser row is re-keyed in place and keeps its id and children.
+  for (const ref of childReferencesOf(op.table)) {
+    statements.push({
+      sql: `UPDATE "${ref.child}" SET "${ref.column}" = (SELECT id FROM "${op.table}" WHERE uid = ?)
+            WHERE "${ref.column}" IN (SELECT id FROM "${op.table}" WHERE ${match.sql} AND uid IS NOT NULL AND uid != ?)
+              AND EXISTS (SELECT 1 FROM "${op.table}" WHERE uid = ?)`,
+      params: [op.uid, ...match.params, op.uid, op.uid],
+    });
+  }
+  statements.push(
+    {
+      sql: `DELETE FROM "${op.table}"
+            WHERE ${match.sql} AND uid IS NOT NULL AND uid != ?
+              AND EXISTS (SELECT 1 FROM "${op.table}" WHERE uid = ?)`,
+      params: [...match.params, op.uid, op.uid],
+    },
+    {
+      sql: `UPDATE "${op.table}" SET uid = ?
+            WHERE ${match.sql} AND uid IS NOT NULL AND uid != ?
+              AND NOT EXISTS (SELECT 1 FROM "${op.table}" WHERE uid = ?)`,
+      params: [op.uid, ...match.params, op.uid, op.uid],
+    },
+  );
+  return statements;
 }
 
 /**
@@ -1454,6 +1583,7 @@ function snapshotColumns(op: SnapshotOp): {
   params: unknown[];
 } {
   const foreignKeys = FOREIGN_KEYS[op.table] ?? {};
+  const plainUids = PLAIN_UID_COLUMNS[op.table] ?? [];
   const columns: string[] = ["uid"];
   const values: string[] = ["?"];
   const params: unknown[] = [op.uid];
@@ -1497,7 +1627,7 @@ function snapshotColumns(op: SnapshotOp): {
       }
       continue;
     }
-    if (key.endsWith("_uid")) {
+    if (key.endsWith("_uid") && !plainUids.includes(key)) {
       throw new Error(
         `the snapshot sent ${op.table}.${key}, which names no parent table this build keeps (§8.4).`,
       );
@@ -1560,19 +1690,17 @@ function foldAliasFromKeyStatements(
   op: SnapshotOp,
   now: Date,
 ): BatchStatement[] {
-  const key = NATURAL_KEYS[op.table];
-  if (key === undefined) return [];
-  const value = op.fields[key];
-  if (typeof value !== "string") return [];
+  const match = naturalKeyWhere(op.table, op.fields);
+  if (match === null) return [];
   return [
     {
       sql: `INSERT INTO sync_uid_aliases (entity_table, loser_uid, winner_uid, updated_at)
             SELECT ?, uid, ?, ? FROM "${op.table}"
-            WHERE "${key}" = ? AND uid IS NOT NULL AND uid <> ?
+            WHERE ${match.sql} AND uid IS NOT NULL AND uid <> ?
             ON CONFLICT(entity_table, loser_uid) DO UPDATE SET
               winner_uid = excluded.winner_uid,
               updated_at = excluded.updated_at`,
-      params: [op.table, op.uid, nowIso(now), value, op.uid],
+      params: [op.table, op.uid, nowIso(now), ...match.params, op.uid],
     },
   ];
 }
@@ -1881,6 +2009,40 @@ export function droppedOpCopyStatements(
  * counters, so the same two deletes resolved differently depending on which
  * route delivered them.
  */
+/**
+ * True when a batch-level vault carriage names an OLDER generation than a
+ * vault this device already holds from its paired desktop (provenance-stamped
+ * rows or tombstones). A re-delivered older carriage must not roll the local
+ * vault back (FixWave Session 1).
+ */
+export async function vaultCarriageIsStale(
+  reader: AliasReader,
+  meta: VaultMetaWire,
+  local: VaultMetadata,
+): Promise<boolean> {
+  if (local.generation === null || meta.generation >= local.generation) {
+    return false;
+  }
+  const [provenance] = await reader.query<{ n: number }>(
+    `SELECT
+       (SELECT count(*) FROM sync_row_stamps
+         WHERE entity_table = 'vault_items')
+     + (SELECT count(*) FROM sync_tombstones
+         WHERE entity_table = 'vault_items') AS n`,
+  );
+  return (provenance?.n ?? 0) > 0;
+}
+
+/** §12.3's batch-level carriage, with the stale-generation guard applied. */
+export async function vaultCarriageStatements(
+  reader: AliasReader,
+  meta: VaultMetaWire,
+): Promise<BatchStatement[]> {
+  const local = await readVaultMetadata(reader);
+  if (await vaultCarriageIsStale(reader, meta, local)) return [];
+  return vaultMetaApplyStatements(meta, local);
+}
+
 export function snapshotStatements(
   ops: readonly SnapshotOp[],
   tombstones: readonly SnapshotTombstoneOp[] = [],
@@ -2048,6 +2210,10 @@ async function wireFieldsOfHeld(
   for (const field of Object.keys(writableFields(op))) {
     if (field === "id" || field === "uid") continue;
     if (isDerivedField(table, field)) continue;
+    if ((PLAIN_UID_COLUMNS[table] ?? []).includes(field)) {
+      fields[field] = row[field] ?? null;
+      continue;
+    }
     const column = field.endsWith("_uid")
       ? `${field.slice(0, -"_uid".length)}_id`
       : field;
@@ -2159,13 +2325,13 @@ export async function snapshotApplyStatements(
   // F-2: the batch-level carriage matters only when the snapshot carries no
   // vault rows of its own; the local generation is read only in that case.
   const hasVaultRows = ops.some((op) => op.table === "vault_items");
-  const carriage =
-    vaultMeta && !hasVaultRows
-      ? {
-          meta: vaultMeta,
-          local: await readVaultMetadata(reader),
-        }
-      : null;
+  let carriage: { meta: VaultMetaWire; local: VaultMetadata } | null = null;
+  if (vaultMeta && !hasVaultRows) {
+    const local = await readVaultMetadata(reader);
+    if (!(await vaultCarriageIsStale(reader, vaultMeta, local))) {
+      carriage = { meta: vaultMeta, local };
+    }
+  }
   if (mode === "replace") {
     return {
       statements: snapshotStatements(
