@@ -1308,12 +1308,35 @@ export function naturalKeyWhere(
   return { sql: `"${key}" = ?`, params: [value] };
 }
 
-/** One synced child table pointing at a parent through a local foreign key. */
+/**
+ * One child table pointing at a parent through a local foreign key.
+ *
+ * Most children are synced tables, but two desktop-only tables (§2.2) also
+ * reference synced parents: `recurring_payments` names an expense category
+ * and a wallet, `payables` names a shop. They never travel, yet a parent
+ * delete or a rename fold on the desktop still has to unlink or re-point
+ * them — leaving them out wedged the whole apply batch on their foreign
+ * keys, on every redelivery.
+ */
 export interface ChildReference {
-  child: SyncTable;
+  child: SyncTable | "recurring_payments" | "payables";
   column: string;
   nullable: boolean;
+  /** False for the desktop-only children: no uid, no tombstone, no trace. */
+  synced: boolean;
 }
+
+/** Desktop-only children of synced parents, keyed by the parent table. */
+const DESKTOP_ONLY_CHILDREN: Partial<
+  Record<
+    SyncTable,
+    readonly { child: ChildReference["child"]; column: string }[]
+  >
+> = {
+  expense_categories: [{ child: "recurring_payments", column: "category_id" }],
+  wallets: [{ child: "recurring_payments", column: "wallet_id" }],
+  shops: [{ child: "payables", column: "shop_id" }],
+};
 
 /** The foreign keys a parent delete may clear instead of deleting the child. */
 const NULLABLE_FOREIGN_KEYS: ReadonlySet<string> = new Set([
@@ -1331,7 +1354,7 @@ export function isNullableForeignKey(
   return NULLABLE_FOREIGN_KEYS.has(`${table}.${column}`);
 }
 
-/** Every synced table that references `parent`, with its local key column. */
+/** Every table that references `parent`, with its local key column. */
 export function childReferencesOf(parent: SyncTable): ChildReference[] {
   const refs: ChildReference[] = [];
   for (const [childTable, columns] of Object.entries(LOCAL_FOREIGN_KEYS)) {
@@ -1342,24 +1365,79 @@ export function childReferencesOf(parent: SyncTable): ChildReference[] {
         child,
         column,
         nullable: NULLABLE_FOREIGN_KEYS.has(`${childTable}.${column}`),
+        synced: true,
       });
     }
+  }
+  for (const ref of DESKTOP_ONLY_CHILDREN[parent] ?? []) {
+    refs.push({ ...ref, nullable: true, synced: false });
   }
   return refs;
 }
 
-/** Move every synced child row pointing at `fromUid`'s row onto `toUid`'s row. */
+/**
+ * The assignments that unlink one nullable child key.
+ *
+ * A transfer's fee category is the one nullable key with a CHECK behind it:
+ * `(fee_cents = 0 AND fee_category_id IS NULL) OR (fee_cents > 0 AND
+ * fee_category_id IS NOT NULL)`. Nulling the category alone violates it and
+ * wedges the batch for ever, so unlinking a fee category zeroes the fee in
+ * the same statement. The transfer itself (and the fee's own expense row,
+ * which is where the money actually sits) survives; only the explanation
+ * of a fee whose category is gone is dropped.
+ */
+export function unlinkAssignments(child: string, column: string): string {
+  return child === "transfers" && column === "fee_category_id"
+    ? `"fee_category_id" = NULL, "fee_cents" = 0`
+    : `"${column}" = NULL`;
+}
+
+/** Move every child row pointing at `fromUid`'s row onto `toUid`'s row. */
 export function repointChildrenStatements(
   parent: SyncTable,
   fromUid: string,
   toUid: string,
 ): BatchStatement[] {
-  return childReferencesOf(parent).map((ref) => ({
-    sql: `UPDATE "${ref.child}" SET "${ref.column}" = (SELECT id FROM "${parent}" WHERE uid = ?)
-          WHERE "${ref.column}" = (SELECT id FROM "${parent}" WHERE uid = ?)
-            AND EXISTS (SELECT 1 FROM "${parent}" WHERE uid = ?)`,
-    params: [toUid, fromUid, toUid],
-  }));
+  const statements: BatchStatement[] = [];
+  for (const ref of childReferencesOf(parent)) {
+    if (ref.child === "category_targets") {
+      // `category_id` is UNIQUE there: when the winner already holds a
+      // target, the loser's target cannot move onto it — it is removed
+      // instead of wedging the fold on the unique index. The winner's own
+      // target is the surviving definition either way.
+      statements.push({
+        sql: `DELETE FROM "category_targets"
+              WHERE "category_id" = (SELECT id FROM "${parent}" WHERE uid = ?)
+                AND EXISTS (SELECT 1 FROM "category_targets" held
+                             WHERE held."category_id" =
+                               (SELECT id FROM "${parent}" WHERE uid = ?))`,
+        params: [fromUid, toUid],
+      });
+    }
+    statements.push({
+      sql: `UPDATE "${ref.child}" SET "${ref.column}" = (SELECT id FROM "${parent}" WHERE uid = ?)
+            WHERE "${ref.column}" = (SELECT id FROM "${parent}" WHERE uid = ?)
+              AND EXISTS (SELECT 1 FROM "${parent}" WHERE uid = ?)`,
+      params: [toUid, fromUid, toUid],
+    });
+  }
+  if (parent === "expense_categories") {
+    // `expense_limits` is desktop-only and UNIQUE per category, with an
+    // ON DELETE CASCADE that would silently drop the loser's cap. Move it
+    // onto the winner when the winner holds no cap of its own; when it
+    // does, the winner's cap stands and the cascade takes the loser's.
+    statements.push({
+      sql: `UPDATE "expense_limits"
+            SET "category_id" = (SELECT id FROM "expense_categories" WHERE uid = ?)
+            WHERE "category_id" = (SELECT id FROM "expense_categories" WHERE uid = ?)
+              AND EXISTS (SELECT 1 FROM "expense_categories" WHERE uid = ?)
+              AND NOT EXISTS (SELECT 1 FROM "expense_limits" held
+                               WHERE held."category_id" =
+                                 (SELECT id FROM "expense_categories" WHERE uid = ?))`,
+      params: [toUid, fromUid, toUid, toUid],
+    });
+  }
+  return statements;
 }
 
 /** The one §4.2 stamp a snapshot row (or tombstone) carries. */
@@ -1536,11 +1614,38 @@ export function foldStatements(
   // REMOVED and its children are re-pointed at the winner; when it is a new
   // uid, the loser row is re-keyed in place and keeps its id and children.
   for (const ref of childReferencesOf(op.table)) {
+    if (ref.child === "category_targets") {
+      // UNIQUE `category_id`: a loser target cannot move onto a winner
+      // that already holds one (see `repointChildrenStatements`).
+      statements.push({
+        sql: `DELETE FROM "category_targets"
+              WHERE "category_id" IN (SELECT id FROM "${op.table}" WHERE ${match.sql} AND uid IS NOT NULL AND uid != ?)
+                AND EXISTS (SELECT 1 FROM "category_targets" held
+                             WHERE held."category_id" =
+                               (SELECT id FROM "${op.table}" WHERE uid = ?))`,
+        params: [...match.params, op.uid, op.uid],
+      });
+    }
     statements.push({
       sql: `UPDATE "${ref.child}" SET "${ref.column}" = (SELECT id FROM "${op.table}" WHERE uid = ?)
             WHERE "${ref.column}" IN (SELECT id FROM "${op.table}" WHERE ${match.sql} AND uid IS NOT NULL AND uid != ?)
               AND EXISTS (SELECT 1 FROM "${op.table}" WHERE uid = ?)`,
       params: [op.uid, ...match.params, op.uid, op.uid],
+    });
+  }
+  if (op.table === "expense_categories") {
+    // The loser's desktop-only cap moves to the winner when the winner
+    // holds none (see `repointChildrenStatements`); otherwise the
+    // ON DELETE CASCADE below takes it with the loser row.
+    statements.push({
+      sql: `UPDATE "expense_limits"
+            SET "category_id" = (SELECT id FROM "expense_categories" WHERE uid = ?)
+            WHERE "category_id" IN (SELECT id FROM "expense_categories" WHERE ${match.sql} AND uid IS NOT NULL AND uid != ?)
+              AND EXISTS (SELECT 1 FROM "expense_categories" WHERE uid = ?)
+              AND NOT EXISTS (SELECT 1 FROM "expense_limits" held
+                               WHERE held."category_id" =
+                                 (SELECT id FROM "expense_categories" WHERE uid = ?))`,
+      params: [op.uid, ...match.params, op.uid, op.uid, op.uid],
     });
   }
   statements.push(
@@ -1630,7 +1735,14 @@ function snapshotColumns(op: SnapshotOp): {
     if (parent !== undefined) {
       assertIdentifier(parent, op.table);
       columns.push(`${key.slice(0, -"_uid".length)}_id`);
-      if (value === null || value === undefined) {
+      if (
+        op.table === "transfers" &&
+        key === "fee_category_uid" &&
+        !(Number(writableFields(op).fee_cents ?? 0) > 0)
+      ) {
+        // The other half of the fee CHECK: no fee, no fee category.
+        values.push("NULL");
+      } else if (value === null || value === undefined) {
         // An unlinked row: the sender's own `NULL` foreign key. Spelled as
         // NULL rather than a subselect, so it cannot be confused with a parent
         // this batch merely failed to find.
@@ -1648,8 +1760,36 @@ function snapshotColumns(op: SnapshotOp): {
     }
     assertIdentifier(key, op.table);
     columns.push(key);
+    if (op.table === "transfers" && key === "fee_cents") {
+      // The fee CHECK: a fee with no category row here — the category was
+      // deleted on this device, or the payload names none — cannot land.
+      // Zero the fee in the same statement rather than wedging the whole
+      // snapshot batch on the constraint (the transfer survives; only the
+      // deleted category's explanation of its fee is dropped).
+      const feeCategory = writableFields(op).fee_category_uid;
+      if (typeof feeCategory === "string" && feeCategory.length > 0) {
+        values.push(
+          `(CASE WHEN (SELECT id FROM "expense_categories" WHERE uid = ?) IS NULL THEN 0 ELSE ? END)`,
+        );
+        params.push(feeCategory, value);
+      } else {
+        values.push("0");
+      }
+      continue;
+    }
     values.push("?");
     params.push(value);
+  }
+  if (
+    op.table === "inbox_items" &&
+    writableFields(op).status === "converted" &&
+    writableFields(op).converted_id == null &&
+    !columns.includes("converted_id")
+  ) {
+    // `converted_id` is local and never crosses; a converted row still
+    // needs one for the CHECK, and 0 is "no local target" (engine's rule).
+    columns.push("converted_id");
+    values.push("0");
   }
   if (columns.length === 1) {
     throw new Error(
@@ -1673,10 +1813,32 @@ export function isBackfillPaymentOp(op: SnapshotOp): boolean {
 }
 
 /**
+ * The deterministic uid of a v27 synthetic child: the parent's uid with its
+ * first and last characters swapped (`backfillPaymentUid` in backup.ts and
+ * MIGRATION_26_27 mint the same transform). Spelled here too because the
+ * sync store must not import the backup module.
+ */
+function syntheticChildUid(parentUid: string): string {
+  if (parentUid.length <= 1) return parentUid;
+  return `${parentUid.slice(-1)}${parentUid.slice(1, -1)}${parentUid.slice(0, 1)}`;
+}
+
+/**
  * The dedup guard for already-migrated devices: an unstamped synthetic child
- * whose amount equals the existing child sum for its parent records the SAME
- * money as those children, so applying it again would double the parent's
- * total. A real payment carries its own stamp and is never skipped here.
+ * records money this device may already hold as its own synthetic child, so
+ * applying it again would double that money. A real payment carries its
+ * own stamp and is never skipped here.
+ *
+ * Two shapes are the same money:
+ *
+ * - the existing child sum equals the incoming amount (the original guard:
+ *   the parent's whole paid total is this one synthetic row, spelled with
+ *   whatever uid the other migration minted);
+ * - this device already holds a synthetic child of the same amount — the
+ *   deterministic uid, or a child no local write ever stamped — beside
+ *   newer real payments. Sum equality alone missed that case: synthetic
+ *   4000 + a real 1000 payment sums to 5000, so an incoming unstamped 4000
+ *   was inserted and the total became 9000 instead of staying 5000.
  */
 export async function isDuplicateBackfillChild(
   reader: AliasReader,
@@ -1697,15 +1859,37 @@ export async function isDuplicateBackfillChild(
   const parentTable = job ? "jobs" : "loans";
   const childTable = job ? "job_payments" : "loan_repayments";
   const fk = job ? "job_id" : "loan_id";
-  const [row] = await reader.query<{ total: number | null }>(
+  const [row] = await reader.query<{
+    total: number | null;
+    synthetic: number | null;
+  }>(
     `SELECT (SELECT COALESCE(SUM(c.amount_cents), 0)
                FROM "${childTable}" c
-              WHERE c."${fk}" = p.id AND c.uid <> ?) AS total
+              WHERE c."${fk}" = p.id AND c.uid <> ?) AS total,
+            (SELECT count(*)
+               FROM "${childTable}" c
+              WHERE c."${fk}" = p.id AND c.uid <> ?
+                AND c.amount_cents = ?
+                AND (c.uid = ?
+                     OR NOT EXISTS (SELECT 1 FROM sync_row_stamps s
+                                     WHERE s.entity_table = ?
+                                       AND s.entity_uid = c.uid
+                                       AND s.counter > 0))) AS synthetic
        FROM "${parentTable}" p
       WHERE p.uid = ?`,
-    [op.uid, parentUid],
+    [
+      op.uid,
+      op.uid,
+      amount,
+      syntheticChildUid(parentUid),
+      childTable,
+      parentUid,
+    ],
   );
-  return row !== undefined && Number(row.total ?? 0) === amount;
+  return (
+    row !== undefined &&
+    (Number(row.total ?? 0) === amount || Number(row.synthetic ?? 0) > 0)
+  );
 }
 
 /** §4.2's clock carry for the statement builders outside the op engine. */
@@ -2057,10 +2241,28 @@ export async function droppedOpCopyStatements(
   if (type === undefined) return [];
   const entity: Record<string, unknown> = {};
   const foreignKeys = LOCAL_FOREIGN_KEYS[table] ?? {};
+  // A dropped UPDATE names only the fields it changed. When this device
+  // still holds the row (the split-expense drop is the case that matters),
+  // the trace is that row with the op's values overlaid — a whole record
+  // the Trash restore can actually insert. Built from the op alone, the
+  // copy carried `created_at: null` and restoring it died on a raw SQLite
+  // NOT NULL error.
+  const [held] = await driver.query<Record<string, unknown>>(
+    `SELECT * FROM "${table}" WHERE uid = ?`,
+    [uid],
+  );
   for (const column of TRASH_SNAPSHOT_COLUMNS[type]) {
     const value = fields[column];
     if (value !== undefined && value !== null) {
       entity[column] = value;
+      continue;
+    }
+    if (
+      held !== undefined &&
+      held[column] !== undefined &&
+      held[column] !== null
+    ) {
+      entity[column] = held[column];
       continue;
     }
     // The payload names parents by uid; the snapshot stores the local row
@@ -2263,6 +2465,38 @@ export function snapshotStatements(
         ...outranks.params,
       ],
     });
+    // Children first, under the same §4 guard: a row this device still
+    // references — a transfer's fee category, a desktop-only recurring
+    // payment's wallet, a payable's shop — would otherwise refuse the
+    // parent delete on its foreign key and wedge every re-adoption.
+    // Nullable keys unlink (a fee category zeroes its fee, see
+    // `unlinkAssignments`); NOT NULL children go with the parent, exactly
+    // as the engine's cascade-with-trace decides for an op delete.
+    for (const ref of childReferencesOf(tombstone.table)) {
+      const parentRows = `(SELECT id FROM "${tombstone.table}" WHERE uid = ? AND ${outranks.sql})`;
+      if (ref.nullable) {
+        statements.push({
+          sql: `UPDATE "${ref.child}" SET ${unlinkAssignments(ref.child, ref.column)}
+                WHERE "${ref.column}" IN ${parentRows}`,
+          params: [tombstone.uid, ...outranks.params],
+        });
+      } else {
+        if (ref.synced) {
+          statements.push({
+            sql: `DELETE FROM sync_row_stamps
+                  WHERE entity_table = ?
+                    AND entity_uid IN (SELECT uid FROM "${ref.child}"
+                                        WHERE "${ref.column}" IN ${parentRows}
+                                          AND uid IS NOT NULL)`,
+            params: [ref.child, tombstone.uid, ...outranks.params],
+          });
+        }
+        statements.push({
+          sql: `DELETE FROM "${ref.child}" WHERE "${ref.column}" IN ${parentRows}`,
+          params: [tombstone.uid, ...outranks.params],
+        });
+      }
+    }
     statements.push({
       // §5: a tombstone means the row is **deleted**, not merely recorded. On a
       // first adoption this finds nothing — the phone's uids are its own — but
@@ -2394,6 +2628,35 @@ async function mergeSnapshotRow(
     opId: op.stamp.opId,
   };
   const heldStamp = await heldSnapshotStamp(reader, op.table, op.uid);
+  // Conversion is terminal, stamp order aside (the engine's rule, at the
+  // snapshot border): a converted capture never un-converts to an archive,
+  // and a conversion never loses to a higher archive stamp — the target
+  // record already exists on the converting device either way.
+  if (op.table === "inbox_items") {
+    const heldConverted = held.status === "converted";
+    const incomingConverted = op.fields.status === "converted";
+    if (heldConverted && !incomingConverted) {
+      return { statements: [], replaced: 0 };
+    }
+    if (incomingConverted && !heldConverted) {
+      return {
+        statements: snapshotRowStatements(
+          {
+            ...op,
+            fields: {
+              ...op.fields,
+              // `converted_id` is a local row id and never crosses; the
+              // marker 0 is "converted, no local target" (engine's rule).
+              converted_id: op.fields.converted_id ?? 0,
+            },
+          },
+          now,
+          senderDeviceId,
+        ),
+        replaced: 0,
+      };
+    }
+  }
   // This device's value stands (or the two agree): nothing is written, and
   // the losing value is the SENDER's — its device writes that copy (§13.2).
   if (compareStamps(incoming, heldStamp ?? PRE_HISTORY) <= 0) {

@@ -22,6 +22,7 @@
  * 4. the cursor, appended by `applyStatements` (§6.4).
  */
 import type { BatchStatement, DataDriver } from "../../data/driver.ts";
+import { addDaysToDateTime, addMonthsToDateTime } from "../dates.ts";
 import { MAX_DRINK_ML } from "../water.ts";
 import { CONFLICT_COPY_LABEL } from "./bootstrap.ts";
 import {
@@ -56,6 +57,7 @@ import {
   repointChildrenStatements,
   splitVaultMetadata,
   uidAliasStatements,
+  unlinkAssignments,
   type VaultMetadata,
   vaultMetadataStatements,
   vaultWipeStatements,
@@ -904,6 +906,14 @@ function mergeOp(
   fieldStamps: Record<string, VersionStamp>,
   now: string,
   fields: Record<string, unknown> = parsePayload(op),
+  /**
+   * Fields that land regardless of stamp order. Two rules need it: an
+   * inbox conversion is terminal (it must not lose to a higher archive
+   * stamp), and a transfer fee whose category is gone must unlink and
+   * zero together or the row's CHECK wedges the batch. The row stamp
+   * still ends at the highest stamp involved, so nothing regresses.
+   */
+  forceFields?: ReadonlySet<string>,
 ): OpOutcome {
   const table = op.entity_table as SyncTable;
   const mergedFields: Record<string, VersionStamp> = { ...held.fieldStamps };
@@ -918,7 +928,7 @@ function mergeOp(
     const destination = destinationOf(table, field, op);
     const incoming = fieldStamps[field] ?? stamp;
     const local = held.fieldStamps[field] ?? held.stamp;
-    if (!outranks(incoming, local)) {
+    if (!outranks(incoming, local) && !forceFields?.has(field)) {
       // This device's value stands, and the peer's value is the loser — which
       // the PEER archives, on its own device (§13.2). Nothing to copy here.
       continue;
@@ -941,7 +951,13 @@ function mergeOp(
     const resolved = resolveValue(value, destination.parent);
     assignments.push(`"${destination.column}" = ${resolved.sql}`);
     params.push(...resolved.params);
-    mergedFields[field] = incoming;
+    // A forced field keeps the higher of the two stamps: the value landed
+    // by rule, not by order, and the next merge must not read it as older
+    // than the write it replaced.
+    mergedFields[field] =
+      local !== undefined && compareStamps(local, incoming) > 0
+        ? local
+        : incoming;
     moved.push(incoming);
     won[destination.column] = value ?? null;
   }
@@ -1215,6 +1231,68 @@ async function droppedOpOutcome(
   };
 }
 
+/**
+ * True when an update is a repeating reminder's settle, spelled exactly as
+ * the ticker emits it: `{ remind_at: <next occurrence>, fired: 0 }` and
+ * nothing else.
+ *
+ * That shape is also a bare time edit's, so the held row decides: the new
+ * time must be an exact later occurrence of the held schedule (one period
+ * at a time, the same walk `nextReminderAt` takes through an overdue
+ * catch-up). A time edit to any other moment — or one carrying a title or
+ * repeat change beside it — stays a definition edit either device may
+ * make. The one casualty is a non-creator deliberately re-arming to
+ * exactly the next occurrence with no other change: indistinguishable
+ * from the settle §13.1 reserves to the creator, and refused as one.
+ */
+function isRepeatingSettle(
+  fields: Record<string, unknown>,
+  held: HeldRow,
+): boolean {
+  const keys = Object.keys(fields);
+  if (keys.length !== 2 || fields.fired !== 0) return false;
+  const next = fields.remind_at;
+  const repeat = held.row.repeat;
+  const current = held.row.remind_at;
+  if (typeof next !== "string" || typeof current !== "string") return false;
+  if (next <= current) return false;
+  if (repeat !== "daily" && repeat !== "weekly" && repeat !== "monthly") {
+    return false;
+  }
+  let candidate = current;
+  for (let step = 0; step < 1000; step += 1) {
+    candidate =
+      repeat === "daily"
+        ? addDaysToDateTime(candidate, 1)
+        : repeat === "weekly"
+          ? addDaysToDateTime(candidate, 7)
+          : addMonthsToDateTime(candidate, 1);
+    if (candidate === next) return true;
+    if (candidate > next) return false;
+  }
+  return false;
+}
+
+/**
+ * True when a transfer payload names a fee category this device (and this
+ * batch) does not hold — deleted here while the sender still had it.
+ */
+async function feeCategoryGone(
+  driver: DataDriver,
+  overlay: Map<string, BatchEntry>,
+  fields: Record<string, unknown>,
+): Promise<boolean> {
+  const uid = fields.fee_category_uid;
+  if (typeof uid !== "string" || uid.length === 0) return false;
+  const prior = overlay.get(batchKey("expense_categories", uid));
+  if (prior !== undefined) return !("held" in prior);
+  const [row] = await driver.query<{ one: number }>(
+    `SELECT 1 AS one FROM "expense_categories" WHERE uid = ?`,
+    [uid],
+  );
+  return row === undefined;
+}
+
 async function composeOp(
   driver: DataDriver,
   op: PeerOp,
@@ -1426,6 +1504,23 @@ async function composeOp(
         return outcome;
       }
     }
+    if (table === "transfers") {
+      // A fee whose category is gone here (or named nowhere) cannot land:
+      // the fee CHECK would wedge the batch. The transfer lands with the
+      // fee explanation dropped, as a category-delete unlink leaves it.
+      const fee = Number(fields.fee_cents ?? 0);
+      const category = fields.fee_category_uid;
+      if (
+        fee > 0 &&
+        (typeof category !== "string" ||
+          category.length === 0 ||
+          (await feeCategoryGone(driver, overlay, fields)))
+      ) {
+        fields = { ...fields, fee_cents: 0, fee_category_uid: null };
+      } else if (fee === 0 && category != null) {
+        fields = { ...fields, fee_category_uid: null };
+      }
+    }
     // D-6: a create naming a parent that is gone cannot land its foreign key.
     // It is dropped with a trace (a §13.2 copy where the table has one) and
     // the batch proceeds, instead of failing its constraints for ever.
@@ -1448,7 +1543,7 @@ async function composeOp(
   if (
     op.op === "update" &&
     table === "reminders" &&
-    reminderSettleNeedsCreator(fields) &&
+    (reminderSettleNeedsCreator(fields) || isRepeatingSettle(fields, held)) &&
     !reminderUpdateOwnedBy(held.row.created_by_device_id, op.device_id)
   ) {
     throw new Error(
@@ -1480,13 +1575,49 @@ async function composeOp(
     // order decides the winner, exactly as the create fold does, so both
     // devices converge on ONE uid whichever op arrives first.
     const natural = naturalKeyWhere(table, fields);
-    if (natural !== null && !held.pending) {
-      const [collision] = await driver.query<{ uid: string }>(
+    if (natural !== null) {
+      // No pending exclusion: a create and its rename can ride one batch
+      // (Beta created, renamed to Shared, both ferried together), and the
+      // fold statements are SQL that runs after the create's insert in
+      // the same transaction. Skipping pending rows left the rename to
+      // merge straight into the UNIQUE name and wedge the batch.
+      const [found] = await driver.query<{ uid: string }>(
         `SELECT uid FROM "${table}" WHERE ${natural.sql} AND uid IS NOT NULL AND uid != ? LIMIT 1`,
         [...natural.params, op.entity_uid],
       );
+      // The colliding row may itself be pending in this batch (created
+      // under the target name moments ago); the database cannot see it
+      // yet, so the overlay is asked too.
+      let collision = found;
+      let overlayOther: HeldRow | undefined;
       if (collision !== undefined) {
-        const other = await heldFor(driver, reads, table, collision.uid);
+        // This batch may already have deleted or renamed the row the
+        // database still shows; the overlay is the current truth.
+        const prior = overlay.get(batchKey(table, collision.uid));
+        if (prior !== undefined) {
+          if ("gone" in prior || prior.held.row.name !== fields.name) {
+            collision = undefined;
+          } else {
+            overlayOther = prior.held;
+          }
+        }
+      }
+      if (collision === undefined && typeof fields.name === "string") {
+        for (const [key, entry] of overlay) {
+          if (!key.startsWith(`${table}\u0000`) || !("held" in entry)) {
+            continue;
+          }
+          const uid = key.slice(table.length + 1);
+          if (uid !== op.entity_uid && entry.held.row.name === fields.name) {
+            collision = { uid };
+            overlayOther = entry.held;
+            break;
+          }
+        }
+      }
+      if (collision !== undefined) {
+        const other =
+          overlayOther ?? (await heldFor(driver, reads, table, collision.uid));
         if (other !== undefined) {
           const localWins =
             other.stamp !== undefined && compareStamps(other.stamp, stamp) > 0;
@@ -1533,7 +1664,67 @@ async function composeOp(
     }
   }
 
-  const merged = mergeOp(op, held, stamp, delivered, now, fields);
+  // Fields that land by rule, not stamp order (see `mergeOp`).
+  const forceFields = new Set<string>();
+  if (
+    table === "inbox_items" &&
+    op.op === "update" &&
+    fields.status === "converted" &&
+    typeof fields.converted_type === "string" &&
+    held.row.status !== "converted"
+  ) {
+    // Conversion is terminal: the target record exists on the converting
+    // device, so the capture is converted here too — even when a
+    // concurrent archive carries the higher stamp. Without this the two
+    // devices diverged for ever: one converted, one archived, and every
+    // later archive was dropped on the converted side.
+    forceFields.add("status");
+    forceFields.add("converted_type");
+    if ("converted_id" in fields) forceFields.add("converted_id");
+  }
+  if (table === "transfers" && op.op === "update") {
+    // The fee CHECK, on the row as this update would leave it: a fee with
+    // no category (deleted here, or unlinked by the op) or a category
+    // with no fee cannot land. Unlink and zero together, forced, so a
+    // higher held stamp on either half cannot resurrect the violation.
+    const feeAfter = Number(fields.fee_cents ?? held.row.fee_cents ?? 0);
+    const categoryAfter =
+      "fee_category_uid" in fields
+        ? typeof fields.fee_category_uid === "string" &&
+          !(await feeCategoryGone(driver, overlay, fields))
+          ? fields.fee_category_uid
+          : null
+        : (held.row.fee_category_id ?? null);
+    // Only a half that would actually land can break the CHECK: a stale
+    // fee edit that loses its merge leaves the held pair untouched.
+    const lands = (field: string): boolean =>
+      outranks(
+        delivered[field] ?? stamp,
+        held.fieldStamps[field] ?? held.stamp,
+      );
+    const breaksCheck =
+      (feeAfter > 0 &&
+        categoryAfter === null &&
+        ("fee_category_uid" in fields || lands("fee_cents"))) ||
+      (feeAfter === 0 &&
+        categoryAfter !== null &&
+        ("fee_category_uid" in fields || lands("fee_cents")));
+    if (breaksCheck) {
+      fields = { ...fields, fee_cents: 0, fee_category_uid: null };
+      forceFields.add("fee_cents");
+      forceFields.add("fee_category_uid");
+    }
+  }
+
+  const merged = mergeOp(
+    op,
+    held,
+    stamp,
+    delivered,
+    now,
+    fields,
+    forceFields.size > 0 ? forceFields : undefined,
+  );
   // A stale op writes nothing, so there is nothing to guard and nothing to
   // copy — only an op whose values would land can be dropped for its parent.
   if (
@@ -1568,12 +1759,19 @@ async function cascadeDeleteStatements(
     );
     if (rows.length === 0) continue;
     if (ref.nullable) {
+      // Desktop-only children (recurring payments, payables) land here
+      // too: unlinking is exactly what the local delete repositories do,
+      // and leaving them pointing at the deleted parent wedged the batch
+      // on their foreign keys. A transfer's fee category zeroes its fee
+      // in the same statement (`unlinkAssignments`), or the fee CHECK
+      // wedges it instead.
       statements.push({
-        sql: `UPDATE "${ref.child}" SET "${ref.column}" = NULL WHERE "${ref.column}" = ?`,
+        sql: `UPDATE "${ref.child}" SET ${unlinkAssignments(ref.child, ref.column)} WHERE "${ref.column}" = ?`,
         params: [parentId],
       });
       continue;
     }
+    if (!ref.synced) continue; // unreachable: desktop-only keys are nullable
     for (const row of rows) {
       const childUid = row.uid;
       const childId = row.id;
@@ -1586,7 +1784,7 @@ async function cascadeDeleteStatements(
         statements.push(
           ...(await cascadeDeleteStatements(
             driver,
-            ref.child,
+            ref.child as SyncTable,
             childId,
             stamp,
             now,
@@ -1596,7 +1794,12 @@ async function cascadeDeleteStatements(
       }
       if (typeof childUid === "string" && childUid.length > 0) {
         statements.push(
-          ...(await droppedOpCopyStatements(driver, ref.child, childUid, row)),
+          ...(await droppedOpCopyStatements(
+            driver,
+            ref.child as SyncTable,
+            childUid,
+            row,
+          )),
         );
         statements.push({
           sql: `DELETE FROM "${ref.child}" WHERE uid = ?`,
@@ -1606,7 +1809,9 @@ async function cascadeDeleteStatements(
           sql: "DELETE FROM sync_row_stamps WHERE entity_table = ? AND entity_uid = ?",
           params: [ref.child, childUid],
         });
-        statements.push(tombstoneStatement(ref.child, childUid, stamp, now));
+        statements.push(
+          tombstoneStatement(ref.child as SyncTable, childUid, stamp, now),
+        );
       } else if (typeof childId === "number") {
         statements.push({
           sql: `DELETE FROM "${ref.child}" WHERE id = ?`,

@@ -1115,10 +1115,19 @@ export function createBudgetRepo(driver: DataDriver) {
      * not hit a foreign-key error.
      */
     async deleteWallet(id: number): Promise<void> {
+      // Every NOT NULL reference counts, not just the ledger entries: a
+      // transfer or schedule naming this wallet would otherwise refuse
+      // the delete with a raw foreign-key error. Nullable references
+      // (recurring payments, entry rules) are unlinked below instead.
       const rows = await driver.query<{ uses: number }>(
         `SELECT (SELECT COUNT(*) FROM income_entries  WHERE wallet_id = ?)
-              + (SELECT COUNT(*) FROM expense_entries WHERE wallet_id = ?) AS uses`,
-        [id, id],
+              + (SELECT COUNT(*) FROM expense_entries WHERE wallet_id = ?)
+              + (SELECT COUNT(*) FROM transfers
+                  WHERE from_wallet_id = ? OR to_wallet_id = ?)
+              + (SELECT COUNT(*) FROM schedules WHERE wallet_id = ?)
+              + (SELECT COUNT(*) FROM schedule_drafts WHERE wallet_id = ?)
+              AS uses`,
+        [id, id, id, id, id, id],
       );
       const uses = rows[0]?.uses ?? 0;
       if (uses > 0) {
@@ -1131,6 +1140,10 @@ export function createBudgetRepo(driver: DataDriver) {
       await driver.batch([
         {
           sql: "UPDATE recurring_payments SET wallet_id = NULL WHERE wallet_id = ?",
+          params: [id],
+        },
+        {
+          sql: "UPDATE entry_rules SET wallet_id = NULL WHERE wallet_id = ?",
           params: [id],
         },
         { sql: "DELETE FROM wallets WHERE id = ?", params: [id] },
@@ -2058,9 +2071,21 @@ export function createBudgetRepo(driver: DataDriver) {
      * not hit a foreign-key error.
      */
     async deleteExpenseCategory(id: number): Promise<void> {
+      // Every reference that cannot simply unlink counts: entries, a
+      // transfer's fee category (unlinking it alone would break the fee
+      // CHECK), schedules, drafts, rules, splits and targets. Counting
+      // only entries left the rest to refuse with a raw foreign-key or
+      // CHECK error. Recurring payments unlink below; limits cascade.
       const rows = await driver.query<{ uses: number }>(
-        "SELECT COUNT(*) AS uses FROM expense_entries WHERE category_id = ?",
-        [id],
+        `SELECT (SELECT COUNT(*) FROM expense_entries WHERE category_id = ?)
+              + (SELECT COUNT(*) FROM transfers WHERE fee_category_id = ?)
+              + (SELECT COUNT(*) FROM schedules WHERE category_id = ?)
+              + (SELECT COUNT(*) FROM schedule_drafts WHERE category_id = ?)
+              + (SELECT COUNT(*) FROM entry_rules WHERE category_id = ?)
+              + (SELECT COUNT(*) FROM entry_splits WHERE category_id = ?)
+              + (SELECT COUNT(*) FROM category_targets WHERE category_id = ?)
+              AS uses`,
+        [id, id, id, id, id, id, id],
       );
       const uses = rows[0]?.uses ?? 0;
       if (uses > 0) {

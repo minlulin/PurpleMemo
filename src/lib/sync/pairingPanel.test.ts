@@ -145,6 +145,24 @@ CREATE TABLE entry_rules (
   id INTEGER PRIMARY KEY, uid TEXT, match_text TEXT NOT NULL,
   category_id INTEGER NOT NULL, wallet_id INTEGER,
   created_at TEXT NOT NULL
+);
+-- Desktop-only children of synced parents: a fold re-points them too.
+CREATE TABLE recurring_payments (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL, category_id INTEGER, wallet_id INTEGER,
+  frequency TEXT NOT NULL, next_due_date TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE payables (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL, shop_id INTEGER, due_date TEXT,
+  paid INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE expense_limits (
+  id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL UNIQUE,
+  limit_cents INTEGER NOT NULL
 );`;
 
 const DESKTOP_DEVICE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

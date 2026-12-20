@@ -194,6 +194,31 @@ CREATE TABLE schedule_drafts (
   status TEXT NOT NULL DEFAULT 'pending', entry_uid TEXT,
   created_at TEXT NOT NULL
 );
+-- Desktop-only tables referencing synced parents (§2.2): a fold or a
+-- tombstone delete has to unlink/re-point them, so the fixture carries
+-- them exactly as the real schema does.
+CREATE TABLE recurring_payments (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  category_id INTEGER REFERENCES expense_categories(id),
+  wallet_id INTEGER REFERENCES wallets(id),
+  frequency TEXT NOT NULL CHECK (frequency IN ('weekly', 'monthly', 'quarterly', 'yearly')),
+  next_due_date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE payables (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  shop_id INTEGER REFERENCES shops(id), due_date TEXT,
+  paid INTEGER NOT NULL DEFAULT 0 CHECK (paid IN (0, 1)),
+  note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);
+CREATE TABLE expense_limits (
+  id INTEGER PRIMARY KEY,
+  category_id INTEGER NOT NULL UNIQUE REFERENCES expense_categories(id) ON DELETE CASCADE,
+  limit_cents INTEGER NOT NULL CHECK (limit_cents > 0)
+);
 `;
 
 interface Store {

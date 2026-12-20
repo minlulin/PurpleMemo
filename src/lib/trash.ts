@@ -984,6 +984,84 @@ export function createTrashRepo(
     rootId: number,
   ): Promise<void> {
     const table = TABLES[type] as SyncTable;
+    // A trace copy of a dropped partial update can lack the columns the op
+    // never named — `created_at` above all. Fill the ones with an honest
+    // default (today, empty text, zero) so the restore works; refuse
+    // plainly, by key, when an essential value (a name, an amount, a
+    // date the record is about) is missing instead of dying at INSERT
+    // with a raw SQLite NOT NULL / CHECK error.
+    const defaults: Record<string, unknown> = {
+      created_at: todayLocal(),
+      note: "",
+      notes: "",
+      phone: "",
+      address: "",
+      fee_cents: 0,
+      paid_cents: 0,
+      repaid_cents: 0,
+      opening_balance_cents: 0,
+      active: 1,
+      rollover: 0,
+      status: table === "jobs" ? "open" : "pending",
+      kind: "cash",
+    };
+    for (const column of COLUMNS[type]) {
+      if (
+        (restored[column] === null || restored[column] === undefined) &&
+        column in defaults
+      ) {
+        restored[column] = defaults[column];
+      }
+    }
+    const essential = [
+      "name",
+      "title",
+      "match_text",
+      "counterparty",
+      "amount_cents",
+      "total_cents",
+      "entry_date",
+      "transfer_date",
+      "job_date",
+      "paid_date",
+      "repaid_date",
+      "start_date",
+      "next_due_date",
+      "day_kind",
+      "direction",
+    ];
+    for (const column of essential) {
+      if (!COLUMNS[type].includes(column)) continue;
+      const value = restored[column];
+      if (value === null || value === undefined || value === "") {
+        throw new RefusalError("refusal.trashIncomplete");
+      }
+      if (
+        (column === "amount_cents" || column === "total_cents") &&
+        !(typeof value === "number" && Number.isSafeInteger(value) && value > 0)
+      ) {
+        throw new RefusalError("refusal.trashIncomplete");
+      }
+    }
+    if (
+      table === "category_targets" &&
+      restored.target_cents == null &&
+      restored.goal_cents == null
+    ) {
+      throw new RefusalError("refusal.trashIncomplete");
+    }
+    if (table === "schedule_drafts" && restored.due_date == null) {
+      throw new RefusalError("refusal.trashIncomplete");
+    }
+    if (
+      table === "schedule_drafts" &&
+      restored.status === "approved" &&
+      restored.entry_uid == null
+    ) {
+      // The draft CHECK pairs approval with the entry it wrote; a trace
+      // that lost that link comes back pending, not as a raw CHECK error.
+      restored.status = "pending";
+    }
     const foreignKeys = LOCAL_FOREIGN_KEYS[table];
     const optional = new Set(OPTIONAL_PARENT_KEYS[table] ?? []);
     for (const [column, parent] of Object.entries(foreignKeys ?? {})) {

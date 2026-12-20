@@ -1036,14 +1036,23 @@ test("deleteWallet: an unused wallet is deleted", async () => {
     sql: string;
     params: unknown[];
   }[];
-  assert.equal(batch.length, 2, "null the recurring reference, then delete");
+  assert.equal(
+    batch.length,
+    3,
+    "null the recurring and rule references, then delete",
+  );
   assert.equal(
     at(batch, 0, "batch").sql,
     "UPDATE recurring_payments SET wallet_id = NULL WHERE wallet_id = ?",
   );
   assert.deepEqual(at(batch, 0, "batch").params, [2]);
-  assert.equal(at(batch, 1, "batch").sql, "DELETE FROM wallets WHERE id = ?");
+  assert.equal(
+    at(batch, 1, "batch").sql,
+    "UPDATE entry_rules SET wallet_id = NULL WHERE wallet_id = ?",
+  );
   assert.deepEqual(at(batch, 1, "batch").params, [2]);
+  assert.equal(at(batch, 2, "batch").sql, "DELETE FROM wallets WHERE id = ?");
+  assert.deepEqual(at(batch, 2, "batch").params, [2]);
   assert.deepEqual(driver.callsTo("execute"), [], "no write outside the batch");
 });
 
