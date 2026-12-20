@@ -72,6 +72,10 @@ export const enRefusal = {
     "A related item is neither live nor in Trash, so this item cannot be restored safely.",
   "refusal.trashChildMap":
     "A part of this item could not be matched, so it cannot be restored safely.",
+  "refusal.trashParentGone":
+    "A wallet, category or other record this item needs is gone, so it cannot be restored safely.",
+  "refusal.trashDuplicate":
+    "Another record already uses this item's name or key, so it cannot be restored until that record is changed or removed.",
   "refusal.draftSettled":
     "This draft has already been settled, so it can no longer be changed.",
   "refusal.expenseCategoryInUseOne":

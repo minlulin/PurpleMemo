@@ -504,6 +504,24 @@ test("a parent delete cascades over a child the receiver still holds", async () 
     await count(desktop, "SELECT count(*) AS n FROM expense_entries"),
     0,
   );
+  const [desktopTrace] = await desktop.driver.query<{
+    entity_type: string;
+    snapshot: string;
+  }>("SELECT entity_type, snapshot FROM trash_items");
+  assert.equal(desktopTrace?.entity_type, "expense_entry");
+  const desktopSnapshot = JSON.parse(desktopTrace?.snapshot ?? "{}") as {
+    entity: { amount_cents: number; wallet_id: number | null; note: string };
+    conflict: { table: string; label: string };
+  };
+  assert.equal(desktopSnapshot.entity.amount_cents, 1_500);
+  assert.equal(desktopSnapshot.entity.note, "lunch");
+  assert.equal(
+    desktopSnapshot.entity.wallet_id,
+    null,
+    "the missing wallet is stored as null",
+  );
+  assert.equal(desktopSnapshot.conflict.table, "expense_entries");
+  assert.match(desktopSnapshot.conflict.label, /parent record is gone/);
 
   // The wallet delete arrives on the phone while the entry is still there:
   // the delete cascades with a tombstone instead of failing the FK.
@@ -524,6 +542,23 @@ test("a parent delete cascades over a child the receiver still holds", async () 
       "SELECT count(*) AS n FROM sync_tombstones WHERE entity_table = 'expense_entries'",
     ),
     1,
+  );
+  const [phoneTrace] = await phone.driver.query<{
+    entity_type: string;
+    snapshot: string;
+  }>("SELECT entity_type, snapshot FROM trash_items");
+  assert.equal(phoneTrace?.entity_type, "expense_entry");
+  const phoneSnapshot = JSON.parse(phoneTrace?.snapshot ?? "{}") as {
+    entity: { amount_cents: number; wallet_id: number | null; note: string };
+    conflict: { table: string };
+  };
+  assert.equal(phoneSnapshot.entity.amount_cents, 1_500);
+  assert.equal(phoneSnapshot.entity.note, "lunch");
+  assert.equal(phoneSnapshot.conflict.table, "expense_entries");
+  assert.equal(
+    phoneSnapshot.entity.wallet_id,
+    phoneWallet.id,
+    "the cascaded child keeps the parent id it had before the delete",
   );
 });
 
@@ -768,7 +803,27 @@ test("a phone expense edit is dropped when the receiver holds splits for it", as
   }>("SELECT amount_cents, note FROM expense_entries");
   assert.equal(row?.amount_cents, 3_000, "the edit was dropped");
   assert.equal(row?.note, "lunch");
-  void walletId;
+  const [splitTrace] = await desktop.driver.query<{
+    entity_type: string;
+    snapshot: string;
+  }>("SELECT entity_type, snapshot FROM trash_items");
+  assert.equal(splitTrace?.entity_type, "expense_entry");
+  const splitSnapshot = JSON.parse(splitTrace?.snapshot ?? "{}") as {
+    entity: {
+      amount_cents: number;
+      note: string;
+      category_id: number;
+      wallet_id: number;
+    };
+    conflict: { table: string; label: string };
+  };
+  assert.equal(splitSnapshot.entity.amount_cents, 4_000);
+  assert.equal(splitSnapshot.entity.note, "changed");
+  assert.equal(splitSnapshot.entity.wallet_id, walletId);
+  assert.equal(
+    splitSnapshot.conflict.label,
+    "Conflict copy — this expense has splits and was edited on the other device; kept on this device only",
+  );
 });
 
 test("a stale vault carriage is ignored when the local vault is provenance-stamped", async () => {

@@ -1002,7 +1002,9 @@ function baselineColumns(sql: string, table: string): string[] {
     const trimmed = line.trim();
     if (trimmed === "" || trimmed.startsWith("--")) continue;
     // Table constraints start with a keyword, column definitions with a name.
-    if (/^(CHECK|PRIMARY|UNIQUE|FOREIGN|CONSTRAINT)\b/i.test(trimmed)) continue;
+    // Multi-line table CHECKs continue with OR/AND, which are not columns.
+    if (/^(CHECK|PRIMARY|UNIQUE|FOREIGN|CONSTRAINT|OR|AND)\b/i.test(trimmed))
+      continue;
     const name = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed)?.[1];
     if (name !== undefined) columns.push(name);
   }
@@ -1027,6 +1029,22 @@ test("every trash snapshot column list matches the baseline DDL", () => {
       journal_entry: "journal_entries",
       shopping_list: "shopping_lists",
       shopping_item: "shopping_items",
+      wallet: "wallets",
+      income_category: "income_categories",
+      expense_category: "expense_categories",
+      income_entry: "income_entries",
+      expense_entry: "expense_entries",
+      transfer: "transfers",
+      schedule: "schedules",
+      schedule_draft: "schedule_drafts",
+      entry_rule: "entry_rules",
+      entry_split: "entry_splits",
+      category_target: "category_targets",
+      shop: "shops",
+      job: "jobs",
+      job_payment: "job_payments",
+      loan: "loans",
+      loan_repayment: "loan_repayments",
     }[type];
     assert.ok(table, `unmapped trash entity type ${type}`);
     assert.deepEqual(

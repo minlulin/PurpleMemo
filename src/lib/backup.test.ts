@@ -2150,8 +2150,8 @@ test("a v9-era Trash fixture restores into the v10 schema and round-trips unchan
   const schemaVersion = shippedSchemaVersion();
   assert.equal(
     schemaVersion,
-    27,
-    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts, v22 the entry rules and splits, v23 the category targets, v24 the four health tables, v25 the page text on notes, v26 a note's earlier versions and v27 additive payment/repayment child rows",
+    28,
+    "the Trash widening is the v10 step; v11 and v12 add only sync bookkeeping, v13 and v14 indexes, v15 the water ledger, v16 contact fields, v17 habit schedules and log fields, v18 the capture identity, v19 saved filters and the Burmese-aware notes index, v20 the wallet kind, opening balance and transfers, v21 the standing bills and their drafts, v22 the entry rules and splits, v23 the category targets, v24 the four health tables, v25 the page text on notes, v26 a note's earlier versions, v27 additive payment/repayment child rows and v28 the money Trash types",
   );
   driver.db.exec(`PRAGMA user_version = ${schemaVersion}`);
 

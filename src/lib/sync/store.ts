@@ -1828,6 +1828,25 @@ export const CONFLICT_TRASH_TYPES: Partial<Record<SyncTable, TrashEntityType>> =
     tasks: "task",
     shopping_lists: "shopping_list",
     shopping_items: "shopping_item",
+    // Schema v28 (FixWave Session 1): money rows get the same trace copies, so
+    // a dropped money op, a dropped split edit or a cascaded child is kept on
+    // this device instead of vanishing.
+    wallets: "wallet",
+    income_categories: "income_category",
+    expense_categories: "expense_category",
+    income_entries: "income_entry",
+    expense_entries: "expense_entry",
+    transfers: "transfer",
+    schedules: "schedule",
+    schedule_drafts: "schedule_draft",
+    entry_rules: "entry_rule",
+    entry_splits: "entry_split",
+    category_targets: "category_target",
+    shops: "shop",
+    jobs: "job",
+    job_payments: "job_payment",
+    loans: "loan",
+    loan_repayments: "loan_repayment",
   };
 
 /** The key a loser's locally held row is looked up by, §1.1's `(table, uid)`. */
@@ -1949,21 +1968,42 @@ export const DROPPED_OP_COPY_LABEL =
 export const ABSENT_ROW_COPY_LABEL =
   "Conflict copy — the record it edited is gone; kept on this device only";
 
-export function droppedOpCopyStatements(
+export async function droppedOpCopyStatements(
+  driver: DataDriver,
   table: SyncTable,
   uid: string,
   fields: Record<string, unknown>,
   today: string = todayLocal(),
   label: string = DROPPED_OP_COPY_LABEL,
-): BatchStatement[] {
+): Promise<BatchStatement[]> {
   const type = CONFLICT_TRASH_TYPES[table];
   if (type === undefined) return [];
   const entity: Record<string, unknown> = {};
+  const foreignKeys = LOCAL_FOREIGN_KEYS[table] ?? {};
   for (const column of TRASH_SNAPSHOT_COLUMNS[type]) {
+    const value = fields[column];
+    if (value !== undefined && value !== null) {
+      entity[column] = value;
+      continue;
+    }
     // The payload names parents by uid; the snapshot stores the local row
-    // number, which cannot be known for a row that was never written. Keeping
-    // it null is honest — the parent is exactly what is missing.
-    entity[column] = fields[column] ?? null;
+    // number. Resolve the uid when the parent is held here, so a trace copy of
+    // a split drop or an edit can be restored; when the parent is the thing
+    // that is missing, null is the honest value.
+    const parent = foreignKeys[column];
+    const parentUid =
+      parent === undefined
+        ? undefined
+        : fields[`${column.slice(0, -"_id".length)}_uid`];
+    if (parent !== undefined && typeof parentUid === "string" && parentUid) {
+      const [row] = await driver.query<{ id: number }>(
+        `SELECT id FROM "${parent}" WHERE uid = ?`,
+        [parentUid],
+      );
+      entity[column] = row?.id ?? null;
+    } else {
+      entity[column] = null;
+    }
   }
   const conflict: TrashConflictCopy = {
     kind: TRASH_CONFLICT_KIND,
@@ -1983,11 +2023,18 @@ export function droppedOpCopyStatements(
     inboxRefs: [],
     conflict,
   };
+  // There is no live row behind this copy, so `entity_id` is a fresh Trash
+  // slot; the snapshot's own `id` must name that same slot, or `list`'s
+  // payload validation refuses the row as incomplete.
+  const [slot] = await driver.query<{ next: number }>(
+    "SELECT COALESCE(MAX(entity_id), 0) + 1 AS next FROM trash_items",
+  );
+  const entityId = slot?.next ?? 1;
+  snapshot.entity = { ...entity, id: entityId };
   return [
     {
-      sql: `INSERT INTO trash_items (entity_type, entity_id, snapshot, deleted_at, created_at)
-            VALUES (?, COALESCE((SELECT MAX(entity_id) FROM trash_items), 0) + 1, ?, ?, ?)`,
-      params: [type, JSON.stringify(snapshot), today, today],
+      sql: "INSERT INTO trash_items (entity_type, entity_id, snapshot, deleted_at, created_at) VALUES (?, ?, ?, ?, ?)",
+      params: [type, entityId, JSON.stringify(snapshot), today, today],
     },
   ];
 }

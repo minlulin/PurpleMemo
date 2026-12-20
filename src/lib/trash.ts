@@ -41,7 +41,26 @@ export const TRASH_SNAPSHOT_VERSION = 1;
  */
 export const TRASH_CONFLICT_KIND = "conflict_loser";
 
-/** Every type the `trash_items.entity_type` CHECK names (schema v10). */
+/** Every type the `trash_items.entity_type` CHECK names (schema v28). */
+const MONEY_TRASH_TYPES = [
+  "wallet",
+  "income_category",
+  "expense_category",
+  "income_entry",
+  "expense_entry",
+  "transfer",
+  "schedule",
+  "schedule_draft",
+  "entry_rule",
+  "entry_split",
+  "category_target",
+  "shop",
+  "job",
+  "job_payment",
+  "loan",
+  "loan_repayment",
+] as const satisfies readonly TrashEntityType[];
+
 const TRASH_ENTITY_TYPES: readonly TrashEntityType[] = [
   "note",
   "task",
@@ -50,6 +69,7 @@ const TRASH_ENTITY_TYPES: readonly TrashEntityType[] = [
   "journal_entry",
   "shopping_list",
   "shopping_item",
+  ...MONEY_TRASH_TYPES,
 ];
 
 interface InboxReference {
@@ -108,6 +128,22 @@ const TABLES: Record<TrashEntityType, string> = {
   journal_entry: "journal_entries",
   shopping_list: "shopping_lists",
   shopping_item: "shopping_items",
+  wallet: "wallets",
+  income_category: "income_categories",
+  expense_category: "expense_categories",
+  income_entry: "income_entries",
+  expense_entry: "expense_entries",
+  transfer: "transfers",
+  schedule: "schedules",
+  schedule_draft: "schedule_drafts",
+  entry_rule: "entry_rules",
+  entry_split: "entry_splits",
+  category_target: "category_targets",
+  shop: "shops",
+  job: "jobs",
+  job_payment: "job_payments",
+  loan: "loans",
+  loan_repayment: "loan_repayments",
 };
 
 const COLUMNS: Record<TrashEntityType, string[]> = {
@@ -160,6 +196,139 @@ const COLUMNS: Record<TrashEntityType, string[]> = {
   // new uid on purpose (see `restoreUnlocked`).
   shopping_list: ["id", "uid", "name", "created_at"],
   shopping_item: ["id", "uid", "list_id", "text", "done", "sort_order"],
+  // Schema v28: money rows carry every column so a trace copy restores whole.
+  wallet: ["id", "uid", "name", "created_at", "kind", "opening_balance_cents"],
+  income_category: ["id", "uid", "name", "created_at"],
+  expense_category: ["id", "uid", "name", "created_at"],
+  income_entry: [
+    "id",
+    "uid",
+    "amount_cents",
+    "category_id",
+    "wallet_id",
+    "entry_date",
+    "note",
+    "created_at",
+  ],
+  expense_entry: [
+    "id",
+    "uid",
+    "amount_cents",
+    "category_id",
+    "wallet_id",
+    "entry_date",
+    "note",
+    "created_at",
+  ],
+  transfer: [
+    "id",
+    "uid",
+    "from_wallet_id",
+    "to_wallet_id",
+    "amount_cents",
+    "fee_cents",
+    "fee_category_id",
+    "transfer_date",
+    "note",
+    "created_at",
+  ],
+  schedule: [
+    "id",
+    "uid",
+    "name",
+    "amount_cents",
+    "category_id",
+    "wallet_id",
+    "note",
+    "day_kind",
+    "day_of_month",
+    "weekday",
+    "start_date",
+    "end_date",
+    "active",
+    "next_due_date",
+    "created_at",
+  ],
+  schedule_draft: [
+    "id",
+    "uid",
+    "schedule_id",
+    "due_date",
+    "amount_cents",
+    "category_id",
+    "wallet_id",
+    "note",
+    "status",
+    "entry_uid",
+    "created_at",
+  ],
+  entry_rule: [
+    "id",
+    "uid",
+    "match_text",
+    "category_id",
+    "wallet_id",
+    "created_at",
+  ],
+  entry_split: [
+    "id",
+    "uid",
+    "entry_id",
+    "category_id",
+    "amount_cents",
+    "created_at",
+  ],
+  category_target: [
+    "id",
+    "uid",
+    "category_id",
+    "target_cents",
+    "rollover",
+    "goal_cents",
+    "goal_date",
+    "created_at",
+  ],
+  shop: ["id", "uid", "name", "phone", "address", "notes", "created_at"],
+  job: [
+    "id",
+    "uid",
+    "title",
+    "shop_id",
+    "total_cents",
+    "paid_cents",
+    "job_date",
+    "warranty_days",
+    "status",
+    "note",
+    "created_at",
+  ],
+  job_payment: [
+    "id",
+    "uid",
+    "job_id",
+    "amount_cents",
+    "paid_date",
+    "created_at",
+  ],
+  loan: [
+    "id",
+    "uid",
+    "counterparty",
+    "direction",
+    "amount_cents",
+    "repaid_cents",
+    "due_date",
+    "note",
+    "created_at",
+  ],
+  loan_repayment: [
+    "id",
+    "uid",
+    "loan_id",
+    "amount_cents",
+    "repaid_date",
+    "created_at",
+  ],
 };
 
 const CONTACT_CHANNEL_COLUMNS = [
@@ -350,12 +519,57 @@ function entityLabel(type: TrashEntityType, entity: Row): string {
   if (type === "journal_entry") {
     return `Journal entry · ${String(entity.entry_date ?? "unknown date")}`;
   }
-  const name =
-    type === "contact" || type === "shopping_list"
-      ? entity.name
-      : type === "shopping_item"
-        ? entity.text
-        : entity.title;
+  if (type === "job_payment") {
+    return `Payment · ${String(entity.paid_date ?? "unknown date")}`;
+  }
+  if (type === "loan_repayment") {
+    return `Repayment · ${String(entity.repaid_date ?? "unknown date")}`;
+  }
+  if (type === "schedule_draft") {
+    return `Draft · ${String(entity.due_date ?? "unknown date")}`;
+  }
+  if (type === "entry_split") {
+    return `Split · ${String(entity.amount_cents ?? "")}`;
+  }
+  if (type === "category_target") {
+    return "Category plan";
+  }
+  if (type === "transfer") {
+    const note = typeof entity.note === "string" ? entity.note.trim() : "";
+    return (
+      note || `Transfer · ${String(entity.transfer_date ?? "unknown date")}`
+    );
+  }
+  if (type === "income_entry" || type === "expense_entry") {
+    const note = typeof entity.note === "string" ? entity.note.trim() : "";
+    return (
+      note ||
+      `${type === "income_entry" ? "Income" : "Expense"} · ${String(entity.entry_date ?? "unknown date")}`
+    );
+  }
+  let name: unknown;
+  switch (type) {
+    case "contact":
+    case "shopping_list":
+    case "wallet":
+    case "income_category":
+    case "expense_category":
+    case "schedule":
+    case "shop":
+      name = entity.name;
+      break;
+    case "shopping_item":
+      name = entity.text;
+      break;
+    case "entry_rule":
+      name = entity.match_text;
+      break;
+    case "loan":
+      name = entity.counterparty;
+      break;
+    default:
+      name = entity.title;
+  }
   return typeof name === "string" && name.trim() ? name : `Untitled ${type}`;
 }
 
@@ -737,6 +951,87 @@ export function createTrashRepo(
     ]);
   }
 
+  /** Foreign keys a money snapshot may safely drop to NULL when the parent is gone. */
+  const OPTIONAL_PARENT_KEYS: Partial<Record<SyncTable, readonly string[]>> = {
+    jobs: ["shop_id"],
+    transfers: ["fee_category_id"],
+    entry_rules: ["wallet_id"],
+  };
+
+  /** UNIQUE keys a money row must not duplicate on restore. */
+  const RESTORE_UNIQUE_KEYS: Partial<Record<SyncTable, readonly string[]>> = {
+    wallets: ["name"],
+    income_categories: ["name"],
+    expense_categories: ["name"],
+    entry_rules: ["match_text"],
+    category_targets: ["category_id"],
+    schedule_drafts: ["schedule_id", "due_date"],
+  };
+
+  /**
+   * Restore checks for a money row (schema v28).
+   *
+   * A trace copy can name a parent that no longer exists, or a conflict copy
+   * can collide with the live winner on a UNIQUE key. Both would otherwise fail
+   * at INSERT with a raw SQLite error and leave the Trash item in place with no
+   * explanation. A missing optional parent is unlinked; a missing required
+   * parent or a duplicate key refuses with a keyed sentence instead.
+   */
+  async function validateMoneyRestore(
+    driver: DataDriver,
+    type: TrashEntityType,
+    restored: Row,
+    rootId: number,
+  ): Promise<void> {
+    const table = TABLES[type] as SyncTable;
+    const foreignKeys = LOCAL_FOREIGN_KEYS[table];
+    const optional = new Set(OPTIONAL_PARENT_KEYS[table] ?? []);
+    for (const [column, parent] of Object.entries(foreignKeys ?? {})) {
+      const value = restored[column];
+      if (value === null || value === undefined) {
+        if (!optional.has(column)) {
+          throw new RefusalError("refusal.trashParentGone");
+        }
+        continue;
+      }
+      const [row] = await driver.query<{ id: number }>(
+        `SELECT id FROM "${parent}" WHERE id = ?`,
+        [value],
+      );
+      if (row !== undefined) continue;
+      if (!optional.has(column)) {
+        throw new RefusalError("refusal.trashParentGone");
+      }
+      restored[column] = null;
+    }
+    if (
+      table === "transfers" &&
+      Number(restored.fee_cents ?? 0) > 0 &&
+      restored.fee_category_id === null
+    ) {
+      throw new RefusalError("refusal.trashParentGone");
+    }
+    if (typeof restored.uid === "string" && restored.uid.length > 0) {
+      const [same] = await driver.query<{ id: number }>(
+        `SELECT id FROM "${table}" WHERE uid = ? AND id <> ? LIMIT 1`,
+        [restored.uid, rootId],
+      );
+      if (same !== undefined) {
+        throw new RefusalError("refusal.trashDuplicate");
+      }
+    }
+    const unique = RESTORE_UNIQUE_KEYS[table];
+    if (unique !== undefined) {
+      const [same] = await driver.query<{ id: number }>(
+        `SELECT id FROM "${table}" WHERE ${unique.map((column) => `"${column}" = ?`).join(" AND ")} AND id <> ? LIMIT 1`,
+        [...unique.map((column) => restored[column]), rootId],
+      );
+      if (same !== undefined) {
+        throw new RefusalError("refusal.trashDuplicate");
+      }
+    }
+  }
+
   async function restoreUnlocked(trashId: number): Promise<void> {
     const [item] = await driver.query<TrashItemRow>(
       "SELECT * FROM trash_items WHERE id = ?",
@@ -791,6 +1086,9 @@ export function createTrashRepo(
       if (dateRows.length) {
         throw new RefusalError("refusal.trashJournalDate");
       }
+    }
+    if ((MONEY_TRASH_TYPES as readonly string[]).includes(type)) {
+      await validateMoneyRestore(driver, type, restored, rootId);
     }
 
     const statements: BatchStatement[] = [

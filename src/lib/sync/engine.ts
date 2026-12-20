@@ -1196,14 +1196,16 @@ async function missingParent(
  * §13.2 mutable entity's named fields are archived on this device instead of
  * vanishing. Never a batch failure — the ops after it still apply (§7.7).
  */
-function droppedOpOutcome(
+async function droppedOpOutcome(
+  driver: DataDriver,
   op: PeerOp,
   fields: Record<string, unknown>,
   label: string = DROPPED_OP_COPY_LABEL,
-): OpOutcome {
+): Promise<OpOutcome> {
   return {
     ...EMPTY_OUTCOME,
-    effects: droppedOpCopyStatements(
+    effects: await droppedOpCopyStatements(
+      driver,
       op.entity_table as SyncTable,
       op.entity_uid,
       fields,
@@ -1339,7 +1341,7 @@ async function composeOp(
     // §13.2 mutable entity, the fields the op named are archived in local
     // trash instead of vanishing, so an acked edit is never a silent loss.
     if (op.op !== "create") {
-      return droppedOpOutcome(op, fields, ABSENT_ROW_COPY_LABEL);
+      return await droppedOpOutcome(driver, op, fields, ABSENT_ROW_COPY_LABEL);
     }
     const identity = await identityOf(
       driver,
@@ -1428,7 +1430,7 @@ async function composeOp(
     // It is dropped with a trace (a §13.2 copy where the table has one) and
     // the batch proceeds, instead of failing its constraints for ever.
     if ((await missingParent(driver, overlay, table, fields)) !== undefined) {
-      return droppedOpOutcome(op, fields);
+      return await droppedOpOutcome(driver, op, fields);
     }
     const inserted = insertStatements(op, fields, stamp, delivered, now);
     return {
@@ -1469,7 +1471,7 @@ async function composeOp(
         [held.row.id],
       );
       if (split !== undefined) {
-        return droppedOpOutcome(op, fields, SPLIT_OP_COPY_LABEL);
+        return await droppedOpOutcome(driver, op, fields, SPLIT_OP_COPY_LABEL);
       }
     }
     // FixWave Session 1: a rename colliding with a row the other device
@@ -1538,7 +1540,7 @@ async function composeOp(
     merged.effects.length > 0 &&
     (await missingParent(driver, overlay, table, fields)) !== undefined
   ) {
-    return droppedOpOutcome(op, fields);
+    return await droppedOpOutcome(driver, op, fields);
   }
   return merged;
 }
@@ -1593,7 +1595,9 @@ async function cascadeDeleteStatements(
         );
       }
       if (typeof childUid === "string" && childUid.length > 0) {
-        statements.push(...droppedOpCopyStatements(ref.child, childUid, row));
+        statements.push(
+          ...(await droppedOpCopyStatements(driver, ref.child, childUid, row)),
+        );
         statements.push({
           sql: `DELETE FROM "${ref.child}" WHERE uid = ?`,
           params: [childUid],

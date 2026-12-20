@@ -2757,6 +2757,96 @@ fn a_migrated_contacts_table_matches_a_fresh_baseline() {
 }
 
 #[test]
+fn migration_27_28_widens_the_trash_check_for_money_types_and_keeps_every_row() {
+    let (_dir, conn) = open_baseline("trash-v28-migration");
+    let before_rows = trash_rows(&conn);
+    // Step the baseline back to its v27 Trash CHECK.
+    conn.execute_batch(
+        "DROP INDEX idx_trash_items_entity;
+         DROP INDEX idx_trash_items_deleted;
+         ALTER TABLE trash_items RENAME TO trash_items_v28;
+         CREATE TABLE trash_items (
+           id             INTEGER PRIMARY KEY,
+           entity_type    TEXT NOT NULL CHECK (entity_type IN ('note', 'task', 'contact', 'memory', 'journal_entry', 'shopping_list', 'shopping_item')),
+           entity_id      INTEGER NOT NULL CHECK (entity_id > 0),
+           snapshot       TEXT NOT NULL CHECK (json_valid(snapshot)),
+           deleted_at     TEXT NOT NULL,
+           created_at     TEXT NOT NULL
+         );
+         INSERT INTO trash_items (id, entity_type, entity_id, snapshot, deleted_at, created_at)
+           SELECT id, entity_type, entity_id, snapshot, deleted_at, created_at FROM trash_items_v28;
+         DROP TABLE trash_items_v28;
+         CREATE INDEX idx_trash_items_entity ON trash_items(entity_type, entity_id);
+         CREATE INDEX idx_trash_items_deleted ON trash_items(deleted_at);",
+    )
+    .expect("rebuild trash_items at the v27 CHECK");
+    conn.execute_batch(
+        "INSERT INTO trash_items (entity_type, entity_id, snapshot, deleted_at, created_at) VALUES
+           ('note', 7, '{\"entity\":{\"id\":7,\"title\":\"note copy\"}}', '2026-02-01', '2026-02-01'),
+           ('task', 8, '{\"entity\":{\"id\":8,\"title\":\"task copy\"}}', '2026-02-02', '2026-02-02'),
+           ('shopping_item', 9, '{\"entity\":{\"id\":9,\"list_id\":1}}', '2026-02-03', '2026-02-03');",
+    )
+    .expect("seed v27 Trash rows");
+    conn.pragma_update(None, "user_version", 27i64)
+        .expect("stamp v27");
+    let before = trash_rows(&conn);
+    assert_eq!(before.len(), before_rows.len() + 3);
+    assert!(
+        conn.execute(
+            "INSERT INTO trash_items (entity_type, entity_id, snapshot, deleted_at, created_at)
+             VALUES ('wallet', 1, '{}', '2026-02-04', '2026-02-04')",
+            [],
+        )
+        .is_err(),
+        "the fixture must start at the v27 CHECK"
+    );
+
+    init_schema(&conn).expect("migrate 27 -> 28");
+
+    let version: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("read user_version");
+    assert_eq!(version, schema::SCHEMA_VERSION);
+    assert_eq!(
+        trash_rows(&conn),
+        before,
+        "every Trash row must survive the rebuild byte for byte"
+    );
+    conn.execute_batch(
+        "INSERT INTO trash_items (entity_type, entity_id, snapshot, deleted_at, created_at) VALUES
+           ('wallet', 11, '{}', '2026-02-04', '2026-02-04'),
+           ('expense_entry', 12, '{}', '2026-02-04', '2026-02-04'),
+           ('schedule_draft', 13, '{}', '2026-02-04', '2026-02-04'),
+           ('entry_split', 14, '{}', '2026-02-04', '2026-02-04'),
+           ('job_payment', 15, '{}', '2026-02-04', '2026-02-04'),
+           ('loan_repayment', 16, '{}', '2026-02-04', '2026-02-04');",
+    )
+    .expect("money trace copies must be storable after v28");
+    assert!(
+        conn.execute(
+            "INSERT INTO trash_items (entity_type, entity_id, snapshot, deleted_at, created_at)
+             VALUES ('photo', 1, '{}', '2026-02-07', '2026-02-07')",
+            [],
+        )
+        .is_err(),
+        "the CHECK must still name exactly the supported types"
+    );
+    for index in ["idx_trash_items_entity", "idx_trash_items_deleted"] {
+        assert_eq!(
+            scalar_i64(
+                &conn,
+                &format!(
+                    "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='{index}'"
+                )
+            ),
+            1,
+            "{index} must exist after the rebuild"
+        );
+    }
+    assert_eq!(table_count(&conn), 56, "v28 rebuilds a table, it adds none");
+}
+
+#[test]
 fn a_migrated_trash_table_matches_a_fresh_baseline() {
     // The baseline repeats the rebuilt DDL (one raw string cannot
     // reference a const), so the agreement is pinned rather than trusted.

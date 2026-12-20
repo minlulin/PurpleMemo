@@ -844,6 +844,7 @@ fn migration_step(from: i64) -> Option<&'static str> {
         24 => Some(schema::MIGRATION_24_25),
         25 => Some(schema::MIGRATION_25_26),
         26 => Some(schema::MIGRATION_26_27),
+        27 => Some(schema::MIGRATION_27_28),
         _ => None,
     }
 }

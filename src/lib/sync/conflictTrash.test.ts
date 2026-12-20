@@ -18,6 +18,8 @@ import type {
   ExecuteOutcome,
   Queryable,
 } from "../../data/driver.ts";
+import { todayLocal } from "../dates.ts";
+import { isMessageKeyError } from "../i18n.ts";
 import {
   createTrashRepo,
   restoreOpAllowed,
@@ -27,6 +29,7 @@ import { CONFLICT_COPY_LABEL, type ConflictLoser } from "./bootstrap.ts";
 import type { Origin } from "./protocol.ts";
 import {
   conflictCopyStatements,
+  droppedOpCopyStatements,
   type HeldConflictRow,
   type SnapshotOp,
   snapshotApplyStatements,
@@ -283,11 +286,12 @@ test("a batch that fails midway leaves neither the winner nor the copy", async (
 });
 
 test("a loser on a non-archiving table produces no statements (§13.2)", () => {
-  // Habit check-ins are not content (§9.5), Budget is append-only, Vault is
-  // read-only and a reminder definition is not content — none of them archive.
+  // Habit check-ins are not content (§9.5), collections, Vault and a reminder
+  // definition are not content — none of them archive. Money tables do archive
+  // since schema v28.
   for (const table of [
     "habit_logs",
-    "expense_entries",
+    "collections",
     "vault_items",
     "reminders",
   ] as const) {
@@ -592,4 +596,223 @@ test("a re-pair merges a shared uid by §4, and only a re-adoption replaces it",
     "replace is wholesale and ignores the newer local stamp (§9.4)",
   );
   assert.equal(trashRows(db).length, 1, "a replacement archives no extra copy");
+});
+
+// ---------------------------------------------------------------------------
+// Schema v28: money trace copies in Trash and their restore handling.
+// ---------------------------------------------------------------------------
+
+test("a dropped expense-entry trace restores against its real parents and records a create", async () => {
+  const driver = sqliteDriver();
+  const { db } = driver;
+  db.exec(
+    "DELETE FROM expense_entries; DELETE FROM wallets; DELETE FROM expense_categories;",
+  );
+  db.prepare(
+    "INSERT INTO wallets (uid, name, created_at) VALUES ('wallet-1', 'Cash', '2026-01-01')",
+  ).run();
+  db.prepare(
+    "INSERT INTO expense_categories (uid, name, created_at) VALUES ('cat-1', 'Food', '2026-01-01')",
+  ).run();
+  const wallet = db.prepare("SELECT id FROM wallets").get() as { id: number };
+  const category = db.prepare("SELECT id FROM expense_categories").get() as {
+    id: number;
+  };
+  const entryUid = "22222222-2222-4222-8222-222222222222";
+  const today = todayLocal();
+
+  await driver.batch(
+    await droppedOpCopyStatements(
+      driver,
+      "expense_entries",
+      entryUid,
+      {
+        amount_cents: 4_200,
+        category_uid: "cat-1",
+        wallet_uid: "wallet-1",
+        entry_date: "2026-03-01",
+        note: "lunch",
+        created_at: "2026-03-01",
+      },
+      today,
+    ),
+  );
+  await driver.batch(
+    await droppedOpCopyStatements(
+      driver,
+      "entry_splits",
+      "33333333-3333-4333-8333-333333333333",
+      {
+        entry_uid: entryUid,
+        category_uid: "cat-1",
+        amount_cents: 4_200,
+        created_at: "2026-03-01",
+      },
+      today,
+    ),
+  );
+
+  const repo = createTrashRepo(driver);
+  const listed = await repo.list();
+  assert.deepEqual(
+    listed.map((item) => [item.entity_type, item.title]),
+    [
+      ["entry_split", "Split · 4200"],
+      ["expense_entry", "lunch"],
+    ],
+  );
+  // Restore the entry first so the split's parent exists in the snapshot.
+  const entryItem = listed.find((item) => item.entity_type === "expense_entry");
+  assert.ok(entryItem);
+  const splitItem = listed.find((item) => item.entity_type === "entry_split");
+  assert.ok(splitItem);
+
+  // The split trace was captured before the entry was restored: its entry_id
+  // is null because the entry did not exist yet. Restore refuses cleanly.
+  await assert.rejects(
+    repo.restore(splitItem.id),
+    (error: unknown) =>
+      isMessageKeyError(error) &&
+      error.messageKey === "refusal.trashParentGone",
+  );
+
+  await repo.restore(entryItem.id);
+  const [entry] = await driver.query<{
+    id: number;
+    uid: string;
+    amount_cents: number;
+    category_id: number;
+    wallet_id: number;
+    note: string;
+  }>(
+    "SELECT id, uid, amount_cents, category_id, wallet_id, note FROM expense_entries",
+  );
+  assert.ok(entry);
+  assert.equal(entry.amount_cents, 4_200);
+  assert.equal(entry.category_id, category.id);
+  assert.equal(entry.wallet_id, wallet.id);
+  assert.equal(entry.note, "lunch");
+  assert.notEqual(entry.uid, entryUid, "a copy restores under a new uid");
+
+  // The split trace now has a live entry to attach to if restored from a
+  // fresh copy. Its stored null still refuses, so the row is still kept.
+  const remaining = await repo.list();
+  assert.equal(remaining.length, 1, "the refused split stayed in Trash");
+  assert.equal(remaining[0]?.id, splitItem.id);
+});
+
+test("a trace copy whose required parent is gone refuses restore and stays in Trash", async () => {
+  const driver = sqliteDriver();
+  const { db } = driver;
+  const today = todayLocal();
+  db.exec(
+    "DELETE FROM expense_entries; DELETE FROM wallets; DELETE FROM expense_categories;",
+  );
+  db.prepare(
+    "INSERT INTO expense_categories (uid, name, created_at) VALUES ('cat-1', 'Food', '2026-01-01')",
+  ).run();
+  await driver.batch(
+    await droppedOpCopyStatements(
+      driver,
+      "expense_entries",
+      "44444444-4444-4444-8444-444444444444",
+      {
+        amount_cents: 1_500,
+        category_uid: "cat-1",
+        wallet_uid: "deleted-wallet",
+        entry_date: "2026-03-01",
+        note: "orphan",
+        created_at: "2026-03-01",
+      },
+      today,
+    ),
+  );
+  const repo = createTrashRepo(driver);
+  const [item] = await repo.list();
+  assert.ok(item);
+  assert.equal(item.entity_type, "expense_entry");
+  await assert.rejects(
+    repo.restore(item.id),
+    (error: unknown) =>
+      isMessageKeyError(error) &&
+      error.messageKey === "refusal.trashParentGone",
+  );
+  assert.equal((await repo.list()).length, 1, "the Trash item is not consumed");
+});
+
+test("an optional money parent that is gone restores unlinked", async () => {
+  const driver = sqliteDriver();
+  const { db } = driver;
+  const today = todayLocal();
+  db.exec("DELETE FROM jobs; DELETE FROM shops;");
+  await driver.batch(
+    await droppedOpCopyStatements(
+      driver,
+      "jobs",
+      "55555555-5555-4555-8555-555555555555",
+      {
+        title: "Orphan job",
+        shop_uid: "gone-shop",
+        total_cents: 10_000,
+        paid_cents: 0,
+        job_date: "2026-03-01",
+        status: "open",
+        note: "",
+        created_at: "2026-03-01",
+      },
+      today,
+    ),
+  );
+  const repo = createTrashRepo(driver);
+  const [item] = await repo.list();
+  assert.ok(item);
+  await repo.restore(item.id);
+  const [job] = await driver.query<{ title: string; shop_id: number | null }>(
+    "SELECT title, shop_id FROM jobs",
+  );
+  assert.equal(job?.title, "Orphan job");
+  assert.equal(
+    job?.shop_id,
+    null,
+    "the missing shop is unlinked, not a failure",
+  );
+});
+
+test("a money conflict copy that duplicates a UNIQUE key refuses restore", async () => {
+  const driver = sqliteDriver();
+  const { db } = driver;
+  const today = todayLocal();
+  db.exec("DELETE FROM wallets;");
+  db.prepare(
+    "INSERT INTO wallets (uid, name, created_at, kind, opening_balance_cents) VALUES ('live-wallet', 'Cash', '2026-01-01', 'cash', 0)",
+  ).run();
+  await driver.batch(
+    await droppedOpCopyStatements(
+      driver,
+      "wallets",
+      "66666666-6666-4666-8666-666666666666",
+      {
+        name: "Cash",
+        kind: "cash",
+        opening_balance_cents: 0,
+        created_at: "2026-01-01",
+      },
+      today,
+    ),
+  );
+  const repo = createTrashRepo(driver);
+  const [item] = await repo.list();
+  assert.ok(item);
+  await assert.rejects(
+    repo.restore(item.id),
+    (error: unknown) =>
+      isMessageKeyError(error) && error.messageKey === "refusal.trashDuplicate",
+  );
+  assert.equal((await repo.list()).length, 1, "the Trash item is not consumed");
+  assert.equal(
+    (await driver.query<{ n: number }>("SELECT count(*) AS n FROM wallets"))[0]
+      ?.n,
+    1,
+    "the live winner is untouched",
+  );
 });

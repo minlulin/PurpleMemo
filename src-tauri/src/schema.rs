@@ -1,7 +1,7 @@
 //! Schema versions, the baseline DDL, and one migration per version step
 //!
 //!
-//! 56 tables at `PRAGMA user_version = 27`: 55 regular tables + the
+//! 56 tables at `PRAGMA user_version = 28`: 55 regular tables + the
 //! `notes_fts` FTS5 virtual table (its `_data`/`_idx`/`_docsize`/`_config`
 //! shadow tables are FTS internals, not part of the 55).
 //!
@@ -31,7 +31,7 @@
 use std::sync::OnceLock;
 
 /// The schema version this build expects and stamps.
-pub const SCHEMA_VERSION: i64 = 27;
+pub const SCHEMA_VERSION: i64 = 28;
 
 /// Relationships between notes, tasks and contacts.
 ///
@@ -1402,6 +1402,37 @@ SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(h
   FROM loans WHERE repaid_cents > 0;
 "#;
 
+/// Schema v27 -> v28: `trash_items` learns the money types (§13.2, FixWave Session 1).
+///
+/// Dropped money-row ops, split drops and cascaded children now keep a trace copy
+/// in Trash, and the entity type is named by the same CHECK that already lists
+/// the seven note/task/shopping types. The table is rebuilt with the wider CHECK
+/// and every existing row is copied byte for byte. No column, index or other
+/// table changes, so `BACKUP_FORMAT_VERSION` stays 5.
+pub const MIGRATION_27_28: &str = r#"
+DROP INDEX idx_trash_items_entity;
+DROP INDEX idx_trash_items_deleted;
+
+ALTER TABLE trash_items RENAME TO trash_items_v27;
+
+CREATE TABLE trash_items (
+  id             INTEGER PRIMARY KEY,
+  entity_type    TEXT NOT NULL CHECK (entity_type IN ('note', 'task', 'contact', 'memory', 'journal_entry', 'shopping_list', 'shopping_item', 'wallet', 'income_category', 'expense_category', 'income_entry', 'expense_entry', 'transfer', 'schedule', 'schedule_draft', 'entry_rule', 'entry_split', 'category_target', 'shop', 'job', 'job_payment', 'loan', 'loan_repayment')),
+  entity_id      INTEGER NOT NULL CHECK (entity_id > 0),
+  snapshot       TEXT NOT NULL CHECK (json_valid(snapshot)),
+  deleted_at     TEXT NOT NULL,
+  created_at     TEXT NOT NULL
+);
+
+INSERT INTO trash_items (id, entity_type, entity_id, snapshot, deleted_at, created_at)
+  SELECT id, entity_type, entity_id, snapshot, deleted_at, created_at FROM trash_items_v27;
+
+DROP TABLE trash_items_v27;
+
+CREATE INDEX idx_trash_items_entity ON trash_items(entity_type, entity_id);
+CREATE INDEX idx_trash_items_deleted ON trash_items(deleted_at);
+"#;
+
 /// The full baseline DDL + seed data. Applied inside a single transaction by
 /// `db::init_schema`, which then stamps `user_version`.
 pub const BASELINE_SQL: &str = r#"
@@ -1984,7 +2015,7 @@ CREATE TABLE vault_items (
 -- ============================================================
 CREATE TABLE trash_items (
   id             INTEGER PRIMARY KEY,
-  entity_type    TEXT NOT NULL CHECK (entity_type IN ('note', 'task', 'contact', 'memory', 'journal_entry', 'shopping_list', 'shopping_item')),
+  entity_type    TEXT NOT NULL CHECK (entity_type IN ('note', 'task', 'contact', 'memory', 'journal_entry', 'shopping_list', 'shopping_item', 'wallet', 'income_category', 'expense_category', 'income_entry', 'expense_entry', 'transfer', 'schedule', 'schedule_draft', 'entry_rule', 'entry_split', 'category_target', 'shop', 'job', 'job_payment', 'loan', 'loan_repayment')),
   entity_id      INTEGER NOT NULL CHECK (entity_id > 0),
   snapshot       TEXT NOT NULL CHECK (json_valid(snapshot)),
   deleted_at     TEXT NOT NULL,

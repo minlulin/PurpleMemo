@@ -1,9 +1,10 @@
 # Purple Memo 0.9.0
 
 > These notes describe 0.9.0, the last change release before 1.0.0. It
-> contains fixes and small completions only. The database moves to schema v27 —
-> the migration adds additive job payment and loan repayment child rows and
-> backfills existing paid and repaid totals.
+> contains fixes and small completions only. The database moves to schema v28 —
+> the migration widens Trash so it keeps trace copies of dropped money rows and
+> split parts. The earlier v27 step adds additive job payment and loan repayment
+> child rows and backfills existing paid and repaid totals.
 
 ## New in 0.9.0
 
@@ -107,7 +108,7 @@ schedules — daily, chosen weekdays, a weekly target or a measurable amount —
 a search you can narrow with plain words and keep for later, text shared into
 the app from any other app, a Today list that opens the Dashboard with what the
 day asks, and a Calendar that gathers a month at a glance. Nothing you already
-have is rewritten: this build **moves to schema v27**, and the
+have is rewritten: this build **moves to schema v28**, and the
 migrations add the new water table, four contact fields, six habit columns, a
 synced identity for quick captures, a table for saved searches, a rebuilt
 notes index that keeps Burmese words whole, a wallet model — a kind and an
@@ -342,7 +343,7 @@ wrong download fails at install instead of replacing your records.
   published for them.
 - The desktop installs its own updates: **Settings → Updates → Check for
   updates**. The phone does not; see above.
-- **This release moves to schema v27.** The migrations add the water ledger
+- **This release moves to schema v28.** The migrations add the water ledger
   (`water_logs`), four contact fields (`org`, `title`, `nickname`, `photo`,
   filled by a vCard import), six habit columns (`schedule_kind`,
   `schedule_days`, `weekly_target`, `target_amount` on `habits`, `skipped` and
@@ -396,8 +397,11 @@ wrong download fails at install instead of replacing your records.
   entry is written and one plan may not drop to zero. They rewrite and remove
   nothing else. A habit check-in
   keeps `done = 1` and a skip is a row with `done = 0, skipped = 1`, so an
-  existing check-in reads the same as before. A backup taken by
-  the previous release imports unchanged — the new tables (including the two
+  existing check-in reads the same as before. A dropped money edit, a dropped
+  split edit or a cascaded money child now leaves a trace copy in Trash:
+  `trash_items.entity_type` gains the money types, so the copy stays on this
+  device only and can be restored when its parent records still exist. A
+  backup taken by the previous release imports unchanged — the new tables (including the two
   standing-bill tables and `category_targets`) arrive empty and the new contact fields empty,
   without a backup-format bump. Migrations remain
   forward-only: a build older than the database's version refuses to open it,

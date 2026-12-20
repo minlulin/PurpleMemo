@@ -26,6 +26,22 @@ const TYPE_LABELS: Record<TrashListItem["entity_type"], MessageKey> = {
   journal_entry: "trash.type.journalEntry",
   shopping_list: "trash.type.shoppingList",
   shopping_item: "trash.type.shoppingItem",
+  wallet: "trash.type.wallet",
+  income_category: "trash.type.incomeCategory",
+  expense_category: "trash.type.expenseCategory",
+  income_entry: "trash.type.incomeEntry",
+  expense_entry: "trash.type.expenseEntry",
+  transfer: "trash.type.transfer",
+  schedule: "trash.type.schedule",
+  schedule_draft: "trash.type.scheduleDraft",
+  entry_rule: "trash.type.entryRule",
+  entry_split: "trash.type.entrySplit",
+  category_target: "trash.type.categoryTarget",
+  shop: "trash.type.shop",
+  job: "trash.type.job",
+  job_payment: "trash.type.jobPayment",
+  loan: "trash.type.loan",
+  loan_repayment: "trash.type.loanRepayment",
 };
 
 export default function TrashPage() {

@@ -613,7 +613,25 @@ export type TrashEntityType =
   | "memory"
   | "journal_entry"
   | "shopping_list"
-  | "shopping_item";
+  | "shopping_item"
+  // Schema v28 (FixWave Session 1): trace copies for dropped money-row ops,
+  // split drops and cascaded money children.
+  | "wallet"
+  | "income_category"
+  | "expense_category"
+  | "income_entry"
+  | "expense_entry"
+  | "transfer"
+  | "schedule"
+  | "schedule_draft"
+  | "entry_rule"
+  | "entry_split"
+  | "category_target"
+  | "shop"
+  | "job"
+  | "job_payment"
+  | "loan"
+  | "loan_repayment";
 
 /** One `trash_items` row. `snapshot` is JSON text. */
 export interface TrashItemRow {
