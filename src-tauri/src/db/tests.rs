@@ -3264,6 +3264,44 @@ fn migration_26_27_adds_additive_payment_rows_backfills_totals_and_derives_paren
     );
 }
 
+#[test]
+fn migration_26_27_derives_synthetic_uids_from_the_parent_uid() {
+    // FixWave Session 2: the synthetic child uid is deterministic, so a backup
+    // synthesized later from the same old archive mints the same uid.
+    let dir = TempDir::new("migrate-26-27-uid");
+    let key = mint_key_hex().expect("mint key");
+    let conn = open_encrypted_db(&dir.db_path(), &key).expect("open encrypted db");
+    conn.execute_batch(schema::BASELINE_SQL)
+        .expect("apply baseline");
+    strip_v27_tables(&conn);
+    conn.pragma_update(None, "user_version", 26i64)
+        .expect("stamp v26");
+    conn.execute_batch(
+        "INSERT INTO jobs (id, uid, title, total_cents, paid_cents, job_date, status, created_at)
+         VALUES (1, 'a0000000-0000-4000-8000-00000000000f', 'Fix roof', 100000, 40000, '2026-12-01', 'open', '2026-12-01');
+         INSERT INTO loans (id, uid, counterparty, direction, amount_cents, repaid_cents, created_at)
+         VALUES (1, 'b0000000-0000-4000-8000-00000000000c', 'U Kyaw', 'lent', 30000, 10000, '2026-12-03');",
+    )
+    .expect("seed pre-v27 jobs and loans");
+
+    init_schema(&conn).expect("migrate 26 -> current");
+
+    let job_uid: String = conn
+        .query_row("SELECT uid FROM job_payments", [], |row| row.get(0))
+        .expect("backfilled job payment uid");
+    assert_eq!(
+        job_uid, "f0000000-0000-4000-8000-00000000000a",
+        "the synthetic job payment uid is derived from the job uid"
+    );
+    let loan_uid: String = conn
+        .query_row("SELECT uid FROM loan_repayments", [], |row| row.get(0))
+        .expect("backfilled loan repayment uid");
+    assert_eq!(
+        loan_uid, "c0000000-0000-4000-8000-00000000000b",
+        "the synthetic loan repayment uid is derived from the loan uid"
+    );
+}
+
 fn strip_v26_tables(conn: &Connection) {
     strip_v27_tables(conn);
     conn.execute_batch(

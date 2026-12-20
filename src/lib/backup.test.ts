@@ -27,6 +27,7 @@ import {
   BACKUP_TABLES,
   type BackupPayload,
   type BackupPhotoEntry,
+  backfillPaymentUid,
   backupRowCount,
   buildBackupZip,
   createBackupRepo,
@@ -586,6 +587,67 @@ test("an older backup synthesizes additive child rows from paid and repaid total
   assert.equal(parsed.payload.data.loan_repayments?.length, 1);
   assert.equal(parsed.payload.data.loan_repayments?.[0]?.loan_id, 1);
   assert.equal(parsed.payload.data.loan_repayments?.[0]?.amount_cents, 10_000);
+});
+
+test("older-backup synthetic payment uids are deterministic and derived from the parent uid (FixWave Session 2)", async () => {
+  const data = emptyTables();
+  delete data.job_payments;
+  delete data.loan_repayments;
+  const jobUid = "a0000000-0000-4000-8000-00000000000f";
+  const loanUid = "b0000000-0000-4000-8000-00000000000c";
+  data.jobs = [
+    {
+      id: 1,
+      uid: jobUid,
+      title: "Fix roof",
+      total_cents: 100_000,
+      paid_cents: 40_000,
+      job_date: "2026-12-01",
+      status: "open",
+      created_at: "2026-12-01",
+    },
+  ];
+  data.loans = [
+    {
+      id: 1,
+      uid: loanUid,
+      counterparty: "U Kyaw",
+      direction: "lent",
+      amount_cents: 30_000,
+      repaid_cents: 10_000,
+      created_at: "2026-12-02",
+    },
+  ];
+  const archive = await buildBackupZip(
+    {
+      app: BACKUP_APP,
+      version: BACKUP_FORMAT_VERSION,
+      exportedAt: "2026-12-18T00:00:00.000Z",
+      data,
+    },
+    [],
+  );
+  const first = parseBackupZip(archive);
+  const second = parseBackupZip(archive);
+  assert.equal(
+    first.payload.data.job_payments?.[0]?.uid,
+    "f0000000-0000-4000-8000-00000000000a",
+    "the job payment uid matches MIGRATION_26_27's transform",
+  );
+  assert.equal(
+    first.payload.data.loan_repayments?.[0]?.uid,
+    "c0000000-0000-4000-8000-00000000000b",
+    "the loan repayment uid matches MIGRATION_26_27's transform",
+  );
+  assert.equal(
+    backfillPaymentUid(jobUid),
+    first.payload.data.job_payments?.[0]?.uid,
+  );
+  assert.deepEqual(
+    second.payload.data.job_payments,
+    first.payload.data.job_payments,
+    "parsing the same old archive again mints the same synthetic child",
+  );
 });
 
 test("parseBackupZip rejects bytes that are not a zip", () => {

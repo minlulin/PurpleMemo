@@ -1391,13 +1391,16 @@ CREATE TRIGGER trg_loan_repayments_ad AFTER DELETE ON loan_repayments BEGIN
    WHERE id = OLD.loan_id;
 END;
 
+-- The synthetic uid is derived from the parent's uid (first and last character
+-- swapped; FixWave Session 2), so backup synthesis of the same old archive
+-- mints the same uid and a re-pair dedups the row instead of doubling the sum.
 INSERT INTO job_payments (uid, job_id, amount_cents, paid_date, created_at)
-SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random() % 4)), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))),
+SELECT substr(uid, length(uid), 1) || substr(uid, 2, length(uid) - 2) || substr(uid, 1, 1),
        id, paid_cents, job_date, created_at
   FROM jobs WHERE paid_cents > 0;
 
 INSERT INTO loan_repayments (uid, loan_id, amount_cents, repaid_date, created_at)
-SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random() % 4)), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))),
+SELECT substr(uid, length(uid), 1) || substr(uid, 2, length(uid) - 2) || substr(uid, 1, 1),
        id, repaid_cents, created_at, created_at
   FROM loans WHERE repaid_cents > 0;
 "#;

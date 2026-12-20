@@ -810,20 +810,34 @@ export async function pendingForPeer(
  * old matrix would have wedged on; retiring them by `(table, uid)` keeps the
  * rest of the outbox (edits to records the desktop already held) on its way.
  */
+export async function readOutboxWatermark(driver: DataDriver): Promise<number> {
+  const [row] = await driver.query<{ seq: number }>(
+    "SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_outbox",
+  );
+  return row?.seq ?? 0;
+}
+
+/**
+ * FixWave Session 2's outbox retirement: only rows that existed when the upload
+ * began may go. `watermark` is captured BEFORE `readLocalRows`; a write made
+ * while the upload is in flight has a higher seq and must stay queued.
+ */
 export function retireAdoptedOutboxStatements(
   rows: readonly { table: string; uid: string }[],
+  watermark: number,
 ): BatchStatement[] {
   if (rows.length === 0) return [];
   const carried = JSON.stringify(rows.map((row) => [row.table, row.uid]));
   return [
     {
       sql: `DELETE FROM sync_outbox
-            WHERE EXISTS (
-              SELECT 1 FROM json_each(?) AS carried
-              WHERE json_extract(carried.value, '$[0]') = sync_outbox.entity_table
-                AND json_extract(carried.value, '$[1]') = sync_outbox.entity_uid
-            )`,
-      params: [carried],
+            WHERE seq <= ?
+              AND EXISTS (
+                SELECT 1 FROM json_each(?) AS carried
+                WHERE json_extract(carried.value, '$[0]') = sync_outbox.entity_table
+                  AND json_extract(carried.value, '$[1]') = sync_outbox.entity_uid
+              )`,
+      params: [watermark, carried],
     },
     {
       sql: "DELETE FROM sync_outbox_delivery WHERE outbox_id NOT IN (SELECT id FROM sync_outbox)",
@@ -1646,6 +1660,69 @@ function snapshotColumns(op: SnapshotOp): {
 }
 
 /**
+ * True when `op` is the pre-v27 synthetic child row: a payment or repayment
+ * whose amount was once a `paid_cents` / `repaid_cents` counter and which no
+ * local write ever stamped (FixWave Session 2).
+ */
+export function isBackfillPaymentOp(op: SnapshotOp): boolean {
+  return (
+    (op.table === "job_payments" || op.table === "loan_repayments") &&
+    op.stamp.counter === 0 &&
+    op.stamp.opId === "unstamped"
+  );
+}
+
+/**
+ * The dedup guard for already-migrated devices: an unstamped synthetic child
+ * whose amount equals the existing child sum for its parent records the SAME
+ * money as those children, so applying it again would double the parent's
+ * total. A real payment carries its own stamp and is never skipped here.
+ */
+export async function isDuplicateBackfillChild(
+  reader: AliasReader,
+  op: SnapshotOp,
+): Promise<boolean> {
+  if (!isBackfillPaymentOp(op)) return false;
+  const amount = op.fields.amount_cents;
+  if (
+    typeof amount !== "number" ||
+    !Number.isSafeInteger(amount) ||
+    amount <= 0
+  ) {
+    return false;
+  }
+  const job = op.table === "job_payments";
+  const parentUid = job ? op.fields.job_uid : op.fields.loan_uid;
+  if (typeof parentUid !== "string" || parentUid.length === 0) return false;
+  const parentTable = job ? "jobs" : "loans";
+  const childTable = job ? "job_payments" : "loan_repayments";
+  const fk = job ? "job_id" : "loan_id";
+  const [row] = await reader.query<{ total: number | null }>(
+    `SELECT (SELECT COALESCE(SUM(c.amount_cents), 0)
+               FROM "${childTable}" c
+              WHERE c."${fk}" = p.id AND c.uid <> ?) AS total
+       FROM "${parentTable}" p
+      WHERE p.uid = ?`,
+    [op.uid, parentUid],
+  );
+  return row !== undefined && Number(row.total ?? 0) === amount;
+}
+
+/** §4.2's clock carry for the statement builders outside the op engine. */
+export function lamportStatements(
+  highest: number,
+  now: Date = new Date(),
+): BatchStatement[] {
+  if (highest <= 0) return [];
+  return [
+    {
+      sql: "UPDATE sync_state SET lamport = max(lamport, ?), updated_at = ? WHERE id = 1",
+      params: [highest, nowIso(now)],
+    },
+  ];
+}
+
+/**
  * §13.1's border stamp for the two row-carrying borders that are not the
  * engine: a reminder whose payload carries no creator is stamped with the
  * SENDER's device id — the row came from that device, so that device is where
@@ -2379,15 +2456,33 @@ export async function snapshotApplyStatements(
       carriage = { meta: vaultMeta, local };
     }
   }
+  // FixWave Session 2: an unstamped backfill child that repeats this device's
+  // existing child sum is the same money; skip it in either mode.
+  const filteredOps: SnapshotOp[] = [];
+  for (const op of ops) {
+    assertSyncTable(op.table);
+    if (await isDuplicateBackfillChild(reader, op)) continue;
+    filteredOps.push(op);
+  }
+  // §4.2: the device's clock must cover every stamp the snapshot carried,
+  // tombstones included, so its next local write orders after them.
+  const highest = Math.max(
+    0,
+    ...ops.map((op) => op.stamp.counter),
+    ...tombstones.map((tombstone) => tombstone.stamp.counter),
+  );
   if (mode === "replace") {
     return {
-      statements: snapshotStatements(
-        ops,
-        tombstones,
-        now,
-        senderDeviceId,
-        carriage,
-      ),
+      statements: [
+        ...snapshotStatements(
+          filteredOps,
+          tombstones,
+          now,
+          senderDeviceId,
+          carriage,
+        ),
+        ...lamportStatements(highest, now),
+      ],
       // §9.4's wholesale replacement IS the rule, not a conflict: it archives
       // no copy, so there is nothing "replaced" to report.
       replaced: 0,
@@ -2395,8 +2490,7 @@ export async function snapshotApplyStatements(
   }
   const vault: SnapshotOp[] = [];
   const rows: SnapshotOp[] = [];
-  for (const op of ops) {
-    assertSyncTable(op.table);
+  for (const op of filteredOps) {
     (op.table === "vault_items" ? vault : rows).push(op);
   }
   const order = new Map(
@@ -2418,6 +2512,7 @@ export async function snapshotApplyStatements(
   }
   statements.push(
     ...snapshotStatements(vault, tombstones, now, senderDeviceId, carriage),
+    ...lamportStatements(highest, now),
   );
   return { statements, replaced };
 }

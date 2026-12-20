@@ -63,9 +63,12 @@ import {
   assertSyncTable,
   collectTombstonesStatements,
   discardPendingForPeerStatements,
+  isDuplicateBackfillChild,
+  lamportStatements,
   type PeerRow,
   pendingForPeer,
   readPeers,
+  type SnapshotOp,
   uploadStatements,
 } from "./store.ts";
 import { readSyncOps } from "./syncSession.ts";
@@ -88,6 +91,11 @@ export interface PairingTransport {
    * from a validated op, never free text.
    */
   existingUids(table: SyncTable, uids: readonly string[]): Promise<string[]>;
+  /**
+   * FixWave Session 2: true when an unstamped backfill child records the same
+   * money as the child sum this desktop already holds for its parent.
+   */
+  backfillDuplicate?(op: SnapshotOp): Promise<boolean>;
   /**
    * §11.4: this device's own operations that peer has not acknowledged — the
    * mutations a re-pair would strand. Read by Trust, which refuses while any
@@ -573,17 +581,36 @@ export async function applyStagedUpload(
     const fresh = read.ops.filter(
       (op) => !known.has(`${op.table}\u0000${op.uid}`),
     );
-    if (fresh.length > 0) {
+    const writable: SnapshotOp[] = [];
+    for (const op of fresh) {
+      if (
+        transport.backfillDuplicate !== undefined &&
+        (await transport.backfillDuplicate(op))
+      ) {
+        continue;
+      }
+      writable.push(op);
+    }
+    const now = new Date();
+    const highest = read.ops.reduce(
+      (max, op) => Math.max(max, op.stamp.counter),
+      0,
+    );
+    const statements = [
       // §13.1: the phone is the sender, so an uploaded reminder with no
       // creator lands stamped as the phone's.
-      await transport.batch(
-        uploadStatements(fresh, new Date(), senderDeviceId),
-      );
+      ...uploadStatements(writable, now, senderDeviceId),
+      // §4.2: the desktop's next local write orders after every stamp the
+      // upload carried.
+      ...lamportStatements(highest, now),
+    ];
+    if (statements.length > 0) {
+      await transport.batch(statements);
     }
     const outcome: UploadApplyOutcome = {
       staged: read.ops.length,
-      inserted: fresh.length,
-      alreadyKnown: read.ops.length - fresh.length,
+      inserted: writable.length,
+      alreadyKnown: read.ops.length - writable.length,
       error: null,
     };
     await transport.pairingUploadOutcome({
@@ -885,6 +912,7 @@ export function createPairingRepo(
       }
       return found;
     },
+    backfillDuplicate: (op) => isDuplicateBackfillChild(driver, op),
   };
   return {
     open: (now?: number) => openPairingPanel(transport, now),

@@ -22,6 +22,7 @@ import { applyStagedUpload, type PairingTransport } from "./pairingPanel.ts";
 import type { SyncTable } from "./protocol.ts";
 import {
   readOutbox,
+  readOutboxWatermark,
   registerPeerStatements,
   retireAdoptedOutboxStatements,
 } from "./store.ts";
@@ -1018,7 +1019,12 @@ test("first-pairing aftermath: phone-only edits → adoption → ongoing sync ap
   );
 
   // A confirmed upload retires the phone's ops for the uploaded records.
-  await phone.driver.batch(retireAdoptedOutboxStatements(plan.upload));
+  await phone.driver.batch(
+    retireAdoptedOutboxStatements(
+      plan.upload,
+      await readOutboxWatermark(phone.driver),
+    ),
+  );
   assert.equal(
     (await readOutbox(phone.driver)).length,
     0,
@@ -1084,7 +1090,10 @@ test("retiring adopted ops removes only the uploaded records and leaves other pe
   );
   assert.ok(adoptedRow?.uid && pendingRow?.uid);
   await phone.driver.batch(
-    retireAdoptedOutboxStatements([{ table: "notes", uid: adoptedRow.uid }]),
+    retireAdoptedOutboxStatements(
+      [{ table: "notes", uid: adoptedRow.uid }],
+      await readOutboxWatermark(phone.driver),
+    ),
   );
   const left = await readOutbox(phone.driver);
   assert.equal(left.length, 1);

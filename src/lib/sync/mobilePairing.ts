@@ -58,6 +58,7 @@ import {
   LOCAL_FOREIGN_KEYS,
   type PeerRow,
   pendingForPeer,
+  readOutboxWatermark,
   readPeers,
   readVaultMetaWire,
   retireAdoptedOutboxStatements,
@@ -736,10 +737,16 @@ export interface UploadTransport {
   /** This phone's synced rows, read after the snapshot applied (§9.1). */
   localRows(): Promise<SyncedRow[]>;
   /**
-   * FixWave Session 2: after the desktop confirms the upload, drop this
-   * phone's queued outbox rows for the records the upload carried.
+   * The outbox sequence at the moment the upload plan starts. Captured BEFORE
+   * `localRows` so a write made while the upload is in flight keeps its op.
    */
-  retireAdopted?(rows: readonly SyncedRow[]): Promise<void>;
+  outboxWatermark?(): Promise<number>;
+  /**
+   * FixWave Session 2: after the desktop confirms the upload, drop this
+   * phone's queued outbox rows for the records the upload carried, only up to
+   * the watermark captured before the local read.
+   */
+  retireAdopted?(rows: readonly SyncedRow[], watermark: number): Promise<void>;
 }
 
 /** A query surface narrowed to what a read needs — the data driver's. */
@@ -954,6 +961,16 @@ export async function pushUpload(
     refusal,
     summary: [],
   });
+  // Capture the outbox watermark BEFORE reading the local rows: a write that
+  // lands while the upload runs has a higher seq and must not be retired.
+  let watermark = Number.MAX_SAFE_INTEGER;
+  if (transport.outboxWatermark !== undefined) {
+    try {
+      watermark = await transport.outboxWatermark();
+    } catch (error) {
+      return failed(splitRefusal(refusalDetailText(error)));
+    }
+  }
   let local: SyncedRow[];
   try {
     local = await transport.localRows();
@@ -1012,7 +1029,7 @@ export async function pushUpload(
       // their queued operations so the first ongoing sync after adoption does
       // not replay pre-pairing ops the desktop already holds.
       try {
-        await transport.retireAdopted?.(plan.upload);
+        await transport.retireAdopted?.(plan.upload, watermark);
       } catch {
         // The records are on the desktop; a failed cleanup only leaves ops
         // that re-deliver harmlessly, so it never turns success into failure.
@@ -1098,8 +1115,9 @@ export function createMobilePairingRepo(driver: DataDriver & PairingDriver) {
           uploadStatus: (uploadInput) =>
             driver.pairingUploadStatus(uploadInput),
           localRows: () => readLocalRows(driver),
-          retireAdopted: async (rows) => {
-            await driver.batch(retireAdoptedOutboxStatements(rows));
+          outboxWatermark: () => readOutboxWatermark(driver),
+          retireAdopted: async (rows, watermark) => {
+            await driver.batch(retireAdoptedOutboxStatements(rows, watermark));
           },
         },
         input,

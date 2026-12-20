@@ -41,7 +41,6 @@ import { SETTING_KEYS } from "./settings.ts";
 import { restoreStatements } from "./sync/store.ts";
 import { validateTrashPayload } from "./trash.ts";
 import type { LinkableEntityType } from "./types.ts";
-import { newUid } from "./uid.ts";
 import { MAX_DRINK_ML } from "./water.ts";
 
 export const BACKUP_APP = "purple-memo";
@@ -926,6 +925,17 @@ const ADDITIVE_TABLES = new Set([
 ]);
 
 /**
+ * The deterministic uid of a v27 synthetic payment/repayment child (FixWave
+ * Session 2): the parent's uid with its first and last characters swapped.
+ * MIGRATION_26_27 uses the same transform, so restoring an old archive and
+ * migrating the same parent mint ONE synthetic child uid, not two.
+ */
+export function backfillPaymentUid(parentUid: string): string {
+  if (parentUid.length <= 1) return parentUid;
+  return `${parentUid.slice(-1)}${parentUid.slice(1, -1)}${parentUid.slice(0, 1)}`;
+}
+
+/**
  * Schema v27 backfill for old archives: their `jobs.paid_cents` /
  * `loans.repaid_cents` totals predate child rows. Give each non-zero total one
  * synthetic child row, so the restored parent triggers derive the same sum
@@ -944,7 +954,11 @@ function withPaymentChildren(payload: BackupPayload): BackupPayload {
             typeof row.id === "number" && Number(row.paid_cents ?? 0) > 0,
         )
         .map((row) => ({
-          uid: newUid(),
+          uid: backfillPaymentUid(
+            typeof row.uid === "string" && row.uid.length > 0
+              ? row.uid
+              : String(row.id),
+          ),
           job_id: row.id,
           amount_cents: row.paid_cents,
           paid_date: row.job_date ?? row.created_at ?? "",
@@ -958,7 +972,11 @@ function withPaymentChildren(payload: BackupPayload): BackupPayload {
             typeof row.id === "number" && Number(row.repaid_cents ?? 0) > 0,
         )
         .map((row) => ({
-          uid: newUid(),
+          uid: backfillPaymentUid(
+            typeof row.uid === "string" && row.uid.length > 0
+              ? row.uid
+              : String(row.id),
+          ),
           loan_id: row.id,
           amount_cents: row.repaid_cents,
           repaid_date: row.created_at ?? "",
