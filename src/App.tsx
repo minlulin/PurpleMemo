@@ -412,6 +412,18 @@ function useReminderPoll(
   messages: ReminderMessages,
   permissionDeniedNote: string,
 ): void {
+  // The Android reconcile's single-flight guard lives in a ref, not in the
+  // effect: locking re-runs the effect, and a per-effect guard would let the
+  // locked pass race the still-running unlocked one — whose preview-title
+  // alarms could then land after the lock and sit on the lock screen until
+  // the next poll. A trigger that arrives mid-run asks for one rerun with
+  // the newest closure instead, so the locked (generic-title) pass still
+  // happens as soon as the old one finishes.
+  const androidSyncGuard = useRef<{
+    running: boolean;
+    rerun: boolean;
+    latest: (() => Promise<void>) | null;
+  }>({ running: false, rerun: false, latest: null });
   useEffect(() => {
     if (isAndroidPlatform() ? !androidEnabled : !enabled) return;
     let cancelled = false;
@@ -422,12 +434,16 @@ function useReminderPoll(
     // notification. Desktop keeps the poll below unchanged.
     if (isAndroidPlatform()) {
       let denialReported = false;
-      let syncInFlight = false;
+      const guard = androidSyncGuard.current;
       const sync = async () => {
         // Mount, visibility, the interval and a water change can all ask at
-        // once; one reconcile at a time keeps the armed set from racing.
-        if (syncInFlight) return;
-        syncInFlight = true;
+        // once; one reconcile at a time keeps the armed set from racing —
+        // across lock/unlock too, via the shared guard above.
+        if (guard.running) {
+          guard.rerun = true;
+          return;
+        }
+        guard.running = true;
         try {
           // Never ask for permission over the lock screen. The reconcile still
           // runs while locked (the database is readable) and arms water and
@@ -473,6 +489,10 @@ function useReminderPoll(
           });
           const waterRows = waterAlarmRows({ ...waterInput, now });
           const medRows = medAlarmRows({ ...medInput, now, preview });
+          // A lock that landed while the rows were read must not let this
+          // pass arm preview-title alarms behind it; the rerun the locked
+          // effect asked for arms the generic set instead.
+          if (cancelled) return;
           const { report, outcomes } = await syncAndroidReminders(
             rows,
             preview,
@@ -480,6 +500,14 @@ function useReminderPoll(
             [...waterRows, ...medRows],
           );
           if (cancelled) return;
+          // Permission off: the future alarms above are armed (a later grant
+          // finds them waiting), but nothing due may be consumed invisibly.
+          // The fallback notifications below would show nothing, yet marking
+          // their slots and settling their rows would spend reminders the
+          // user never saw — so due water/medicine slots stay unmarked and
+          // due task rows stay pending until permission is granted, when
+          // the missed path notifies and settles them late.
+          if (!granted) return;
           const delivered = report.delivered ?? [];
           // A future slot is left to the OS alarm. Once its time has passed,
           // the delivered ids say whether that exact slot was shown; only a
@@ -507,6 +535,7 @@ function useReminderPoll(
             now,
           });
           await rememberMedNotifiedSlots(deliveredMedSlots, now);
+          if (cancelled) return;
           if (medPlan !== null && medPlan.due <= now) {
             const handled = new Set([...notifiedBefore, ...deliveredMedSlots]);
             if (!handled.has(medPlan.slot)) {
@@ -528,6 +557,9 @@ function useReminderPoll(
               reminderSyncRows(rows, preview).map((row) => [row.id, row]),
             );
             for (const outcome of missed) {
+              // A lock mid-burst stops the rest: preview titles must not
+              // keep landing on the lock screen.
+              if (cancelled) return;
               const row = text.get(outcome.id);
               if (row) {
                 await sendNotification({ title: row.title, body: row.body });
@@ -565,9 +597,14 @@ function useReminderPoll(
         } catch {
           // Best-effort, like the desktop poll: the rows stay listed.
         } finally {
-          syncInFlight = false;
+          guard.running = false;
+          if (guard.rerun) {
+            guard.rerun = false;
+            void guard.latest?.();
+          }
         }
       };
+      guard.latest = sync;
       void sync();
       const nativeTimer = setInterval(
         () => void sync(),
@@ -580,6 +617,9 @@ function useReminderPoll(
         cancelled = true;
         clearInterval(nativeTimer);
         stopWatchingWater();
+        // The next effect (lock/unlock) installs its own closure as latest;
+        // until then a finishing run must not rerun this cancelled one.
+        if (guard.latest === sync) guard.latest = null;
       };
     }
     const tick = createReminderTicker({
@@ -1196,9 +1236,7 @@ function AppShell() {
             currentEpoch,
             today: todayLocal(),
             done: (uid, day) => tasksRepo.completeTaskByUid(uid, day),
-            markHabitDone: async (uid, day) => {
-              await habitsRepo.markDoneByUid(uid, day);
-            },
+            markHabitDone: (uid, day) => habitsRepo.markDoneByUid(uid, day),
           });
           if (cancelled || !unlockedRef.current) return;
           if (outcome === "capture" || outcome === "done") {
@@ -1220,6 +1258,8 @@ function AppShell() {
             if ((await getWidgetEpoch()) !== action.epoch) return;
             toast.error(t("widget.tapFailed"));
           }
+          // "noop" (row deleted/moved/already answered), "locked" and
+          // "stale" wrote nothing: no notice, success or otherwise.
         } finally {
           widgetPollBusyRef.current = false;
         }

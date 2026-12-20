@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import java.util.UUID
+import org.json.JSONObject
 
 /**
  * What the home-screen widgets read, and what a widget tap leaves behind.
@@ -56,7 +57,7 @@ object WidgetBridge {
 
   private var appContext: Context? = null
 
-  /** One lock serializes accept, take and reset-clear (and epoch reads). */
+  /** One lock serializes publish, accept, take and reset-clear (and epoch reads). */
   private val lock = Any()
 
   /** Hand over a context that outlives any single activity. */
@@ -72,7 +73,11 @@ object WidgetBridge {
     val existing = store.getString(KEY_EPOCH, "").orEmpty()
     if (existing.isNotEmpty()) return existing
     val fresh = UUID.randomUUID().toString()
-    store.edit().putString(KEY_EPOCH, fresh).commit()
+    if (!store.edit().putString(KEY_EPOCH, fresh).commit()) {
+      // Unpersisted, the next read mints another epoch and actions stamped
+      // with this one are refused as stale — safe, but worth a log line.
+      Log.w(TAG, "the widget epoch could not be written")
+    }
     return fresh
   }
 
@@ -126,9 +131,15 @@ object WidgetBridge {
   /**
    * Store the mirror and redraw both widgets.
    *
-   * Answers `ok`, `empty`, `oversized` or `no-context`, because nothing may be
-   * thrown across JNI. Rust refuses anything but `ok`, so a mirror the phone
-   * would not keep is reported to the webview instead of looking published.
+   * The store happens under [lock], against the epoch embedded in the mirror:
+   * a publish that was in flight while a reset cleared the widget carries the
+   * pre-reset epoch and is refused as `stale`, so the old workspace's task
+   * and habit titles cannot reappear on the home screen after the clear.
+   *
+   * Answers `ok`, `empty`, `oversized`, `stale`, `failed` or `no-context`,
+   * because nothing may be thrown across JNI. Rust refuses anything but `ok`,
+   * so a mirror the phone would not keep is reported to the webview instead
+   * of looking published.
    */
   @JvmStatic
   fun publish(json: String?): String {
@@ -136,18 +147,25 @@ object WidgetBridge {
     val text = json?.trim().orEmpty()
     if (text.isEmpty()) return "empty"
     if (text.length > MAX_MIRROR_CHARS) return "oversized"
-    // Under the same lock as clearAll: a publish racing a reset-clear must
-    // land entirely before it (and be erased) or after it as the new
-    // workspace's own mirror — never slip its write in behind the clear.
-    synchronized(lock) {
-      prefs(context).edit().putString(KEY_MIRROR, text).commit()
+    val answer = synchronized(lock) {
+      val epoch = try {
+        JSONObject(text).optString("epoch", "")
+      } catch (e: Exception) {
+        ""
+      }
+      when {
+        epoch.isEmpty() || epoch != ensureEpoch(context) -> "stale"
+        prefs(context).edit().putString(KEY_MIRROR, text).commit() -> "ok"
+        else -> "failed"
+      }
     }
-    refresh(context)
-    return "ok"
+    if (answer == "ok") refresh(context)
+    return answer
   }
 
   /** The last mirror, or "" when the app has never published one. */
-  fun mirror(context: Context): String = prefs(context).getString(KEY_MIRROR, "").orEmpty()
+  fun mirror(context: Context): String =
+    synchronized(lock) { prefs(context).getString(KEY_MIRROR, "").orEmpty() }
 
   /**
    * Store the newest tap, replacing one that was never taken.
@@ -166,7 +184,9 @@ object WidgetBridge {
       // for a legacy action) and must never reach the new workspace, whose
       // row numbers may reuse the ones the old action names.
       if (!text.startsWith("$epoch:")) return
-      prefs(context).edit().putString(KEY_ACTION, text).commit()
+      if (!prefs(context).edit().putString(KEY_ACTION, text).commit()) {
+        Log.w(TAG, "the widget action could not be written")
+      }
     }
   }
 
@@ -184,7 +204,12 @@ object WidgetBridge {
       val action = store.getString(KEY_ACTION, "").orEmpty()
       if (action.isEmpty()) return ""
       // Atomic read-and-remove against accept and clearAll under `lock`.
-      store.edit().remove(KEY_ACTION).commit()
+      // If the removal did not land, delivering the action could replay it
+      // on the next take, so it is dropped instead.
+      if (!store.edit().remove(KEY_ACTION).commit()) {
+        Log.w(TAG, "the widget action could not be cleared")
+        return ""
+      }
       val prefix = "${ensureEpoch(context)}:"
       if (!action.startsWith(prefix)) return ""
       // Return the whole stamped string: the webview checks its epoch again

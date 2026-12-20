@@ -117,15 +117,48 @@ test("the Android reconcile is under water/medicine enablement and single-flight
     app.includes("androidEnabled") && app.includes("reminderPolls.waterMed"),
     "the reconcile runs while the database is readable, not only unlocked",
   );
-  assert.match(app, /let syncInFlight = false/);
+  // The guard is a hook-level ref shared across effect re-runs: a per-effect
+  // guard would let a locked pass race the still-running unlocked one, whose
+  // preview-title alarms could land after the lock. A trigger mid-run asks
+  // for one rerun with the newest closure instead.
+  assert.match(app, /const androidSyncGuard = useRef</);
   assert.ok(
-    app.includes("if (syncInFlight) return;"),
-    "overlapping sync triggers must not run at once",
+    app.includes("if (guard.running)") && app.includes("guard.rerun = true"),
+    "overlapping sync triggers must not run at once, across lock too",
+  );
+  assert.ok(
+    app.includes("void guard.latest?.()"),
+    "the newest (locked) pass reruns when the old one finishes",
+  );
+  assert.ok(
+    !app.includes("let syncInFlight"),
+    "no per-effect guard may come back",
   );
   assert.ok(
     app.includes("preview = locked ? false : previewStored"),
     "task titles stay generic while locked",
   );
+});
+
+test("permission off arms future alarms but consumes nothing due", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const arm = app.indexOf("await syncAndroidReminders(");
+  const gate = app.indexOf("if (!granted) return;");
+  assert.ok(arm >= 0 && gate > arm, "the gate sits after the arming sync");
+  // Everything that would spend a due reminder invisibly — fallback
+  // notifications, slot marks, settling — is below the gate, so due rows
+  // and slots survive until permission is granted.
+  for (const consuming of [
+    "waterLastReminderSlot, plan.slot",
+    "rememberMedNotifiedSlots(deliveredMedSlots",
+    "missedOutcomes(rows",
+    "tasksRepo.settleReminders(settled)",
+  ]) {
+    assert.ok(
+      app.indexOf(consuming) > gate,
+      `${consuming} must stay behind the permission gate`,
+    );
+  }
 });
 
 test("the reminder bridge serializes its shared-preference writes", () => {

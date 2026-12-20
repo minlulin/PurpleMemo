@@ -493,23 +493,29 @@ export function createHabitsRepo(driver: DataDriver) {
      * or skipped) is a no-op. A deleted or missing habit is also a no-op. The
      * working check-in creates the same kind of `habit_logs` row and sync op
      * as {@link toggleLog}'s check-in branch.
+     *
+     * Answers whether anything was actually marked, so a widget tap on a
+     * deleted or already-answered habit stays silent instead of showing a
+     * "done" notice for a write that never happened.
      */
     async markDoneByUid(
       uid: string,
       logDate: string = todayLocal(),
-    ): Promise<void> {
+    ): Promise<boolean> {
       const habits = await driver.query<HabitRow>(
         "SELECT * FROM habits WHERE uid = ?",
         [uid],
       );
       const habit = habits[0];
-      if (habit === undefined) return;
+      if (habit === undefined) return false;
       const existing = await this.getLog(habit.id, logDate);
       if (existing) {
         // A check-in or skip already answers this day; never touch it. An
         // existing row that is neither (unreadable legacy state) is marked done
         // below under the same id, never deleted and recreated.
-        if ((existing.done ?? 1) === 1 || (existing.skipped ?? 0) === 1) return;
+        if ((existing.done ?? 1) === 1 || (existing.skipped ?? 0) === 1) {
+          return false;
+        }
         await driver.batch([
           {
             sql: "UPDATE habit_logs SET done = 1, skipped = 0 WHERE id = ?",
@@ -528,7 +534,7 @@ export function createHabitsRepo(driver: DataDriver) {
               : [],
           ),
         ]);
-        return;
+        return true;
       }
       const logUid = newUid();
       const habitUid = await readRowUid(driver, "habits", habit.id);
@@ -552,6 +558,7 @@ export function createHabitsRepo(driver: DataDriver) {
           },
         ]),
       ]);
+      return true;
     },
 
     /**

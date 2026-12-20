@@ -305,12 +305,13 @@ export function createTasksRepo(
      * looking at was already stale, and failing loudly would only surface that
      * as a scary error on an action that changed nothing.
      */
-    async completeTask(id: number, today = todayLocal()): Promise<void> {
+    async completeTask(id: number, today = todayLocal()): Promise<boolean> {
       const task = await this.getTask(id);
-      if (task === undefined) return;
+      if (task === undefined) return false;
       const rolled = nextDueDate(task.due_date, task.repeat, today);
       if (rolled !== null) await this.updateTask(id, { dueDate: rolled });
       else await this.toggleTask(id, true);
+      return true;
     },
 
     /**
@@ -322,18 +323,25 @@ export function createTasksRepo(
      * is also a no-op because its due date is now in the future. This is the
      * repeat-aware path shared with the phone Tasks screen, never a blind
      * `toggleTask(id, true)`.
+     *
+     * Answers whether anything was actually completed, so a widget tap on a
+     * deleted or moved task stays silent instead of showing a "done" notice
+     * for a write that never happened.
      */
-    async completeTaskByUid(uid: string, today = todayLocal()): Promise<void> {
+    async completeTaskByUid(
+      uid: string,
+      today = todayLocal(),
+    ): Promise<boolean> {
       const rows = await driver.query<TaskRow>(
         "SELECT * FROM tasks WHERE uid = ?",
         [uid],
       );
       const task = rows[0];
-      if (task === undefined) return;
-      if (task.done === 1) return;
-      if (task.due_date === null || task.due_date === "") return;
-      if (task.due_date > today) return;
-      await this.completeTask(task.id, today);
+      if (task === undefined) return false;
+      if (task.done === 1) return false;
+      if (task.due_date === null || task.due_date === "") return false;
+      if (task.due_date > today) return false;
+      return this.completeTask(task.id, today);
     },
 
     /** Move the task and its relationships into Trash. */

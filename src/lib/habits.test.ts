@@ -324,7 +324,10 @@ test("markDoneByUid inserts a check-in by habit UID and never toggles", async ()
   const driver = createMockDriver({
     results: [[{ id: 5, uid: "habit-uid-5" }], [], [{ uid: "habit-uid-5" }]],
   });
-  await createHabitsRepo(driver).markDoneByUid("habit-uid-5", "2026-12-03");
+  assert.equal(
+    await createHabitsRepo(driver).markDoneByUid("habit-uid-5", "2026-12-03"),
+    true,
+  );
   const statements = at(driver.callsTo("batch"), 0, "batch")
     .args[0] as BatchStatement[];
   assert.match(String(statements[0]?.sql), /INSERT INTO habit_logs/);
@@ -361,7 +364,11 @@ test("markDoneByUid: an existing check-in or skip is a no-op, replay never delet
     const driver = createMockDriver({
       results: [[{ id: 5, uid: "habit-uid-5" }], [existing]],
     });
-    await createHabitsRepo(driver).markDoneByUid("habit-uid-5", "2026-12-03");
+    assert.equal(
+      await createHabitsRepo(driver).markDoneByUid("habit-uid-5", "2026-12-03"),
+      false,
+      "already answered writes nothing and says so, so no done notice shows",
+    );
     assert.deepEqual(
       driver.callsTo("batch"),
       [],
@@ -372,7 +379,13 @@ test("markDoneByUid: an existing check-in or skip is a no-op, replay never delet
 
 test("markDoneByUid: a deleted habit is a harmless no-op", async () => {
   const driver = createMockDriver({ results: [[]] });
-  await createHabitsRepo(driver).markDoneByUid("habit-uid-gone", "2026-12-03");
+  assert.equal(
+    await createHabitsRepo(driver).markDoneByUid(
+      "habit-uid-gone",
+      "2026-12-03",
+    ),
+    false,
+  );
   assert.deepEqual(driver.callsTo("batch"), []);
   assert.equal(driver.callsTo("query").length, 1);
 });

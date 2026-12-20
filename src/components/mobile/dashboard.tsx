@@ -14,6 +14,7 @@ import {
 import { isAndroidPlatform } from "../../lib/android-reminders.ts";
 import {
   buildWidgetMirror,
+  getWidgetEpoch,
   publishWidgetMirror,
 } from "../../lib/android-widgets.ts";
 import { dayMoneyTotals, onThisDay } from "../../lib/dashboard.ts";
@@ -201,14 +202,26 @@ export function DashboardScreen({
       },
       day,
     );
-    void publishWidgetMirror(
-      buildWidgetMirror(dayPlan, {
-        title: t("widget.title"),
-        date: formatLongDate(locale, day),
-        empty: t("widget.empty"),
-        capture: t("widget.capture"),
-      }),
-    );
+    // The epoch is read first and travels inside the mirror: the phone
+    // checks it under the reset lock, so a publish still in flight when a
+    // reset clears the widget is refused instead of putting this workspace's
+    // titles back on the home screen.
+    void (async () => {
+      const epoch = await getWidgetEpoch();
+      if (epoch === "") return;
+      await publishWidgetMirror(
+        buildWidgetMirror(
+          dayPlan,
+          {
+            title: t("widget.title"),
+            date: formatLongDate(locale, day),
+            empty: t("widget.empty"),
+            capture: t("widget.capture"),
+          },
+          epoch,
+        ),
+      );
+    })();
   }, [data, t, locale]);
 
   // Publish now, and again whenever the day may have changed elsewhere — a

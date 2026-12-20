@@ -25,6 +25,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isAndroidPlatform } from "./android-reminders.ts";
 import type { TodayPlan } from "./today.ts";
+import { isUid } from "./uid.ts";
 
 /**
  * The most mirror JSON the phone keeps — 8 KiB.
@@ -54,6 +55,13 @@ export interface WidgetWords {
 
 /** What one widget draws. Small on purpose; see the module comment. */
 export interface WidgetMirror extends WidgetWords {
+  /**
+   * The workspace epoch this mirror was built in. The phone checks it under
+   * the same lock that clears the mirror on reset, so a publish that was in
+   * flight across a reset is refused instead of resurrecting the old
+   * workspace's task and habit titles on the home screen.
+   */
+  epoch: string;
   tasks: { id: number; uid: string; title: string }[];
   habits: { id: number; uid: string; name: string }[];
 }
@@ -71,14 +79,19 @@ export type WidgetAction =
   | { kind: "habit"; uid: string; epoch: string }
   | { kind: "capture"; epoch: string };
 
-/** One safe token (epoch or UID): no colon, no whitespace, not all digits. */
+/**
+ * One safe token (epoch or UID): no colon, no whitespace, and never a bare
+ * numeric row id. A canonical UUID is always a token — its hex can happen to
+ * be all digits, and rejecting that one row (or epoch) would silently drop
+ * its tap.
+ */
 const WIDGET_TOKEN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 
 function isWidgetToken(value: unknown): value is string {
   return (
     typeof value === "string" &&
     WIDGET_TOKEN.test(value) &&
-    /[A-Za-z]/.test(value)
+    (/[A-Za-z]/.test(value) || isUid(value))
   );
 }
 
@@ -101,8 +114,10 @@ export function clipWidgetLabel(text: string): string {
 export function buildWidgetMirror(
   plan: TodayPlan,
   words: WidgetWords,
+  epoch = "",
 ): WidgetMirror {
   return {
+    epoch,
     title: clipWidgetLabel(words.title),
     date: clipWidgetLabel(words.date),
     empty: clipWidgetLabel(words.empty),
@@ -180,14 +195,18 @@ type NativeWidgetEpoch = string | null;
 /**
  * Publish the mirror, and say whether the phone kept it.
  *
- * `false` off Android (no home screen), when the JSON is over the slot's bound
- * (refused rather than truncated), or when the phone refused it. Best-effort at
- * every call site: a widget one refresh behind is not worth an error screen.
+ * `false` off Android (no home screen), when the mirror carries no valid
+ * workspace epoch (the phone would refuse it as pre-reset), when the JSON is
+ * over the slot's bound (refused rather than truncated), or when the phone
+ * refused it — including a reset that rotated the epoch while this publish
+ * was in flight. Best-effort at every call site: a widget one refresh behind
+ * is not worth an error screen.
  */
 export async function publishWidgetMirror(
   mirror: WidgetMirror,
 ): Promise<boolean> {
   if (!isAndroidPlatform()) return false;
+  if (!isWidgetToken(mirror.epoch)) return false;
   const json = JSON.stringify(mirror);
   if (json.length === 0 || json.length > MAX_WIDGET_MIRROR_CHARS) return false;
   try {
@@ -231,13 +250,16 @@ export async function getWidgetEpoch(): Promise<string> {
  * What a tap did, for the caller to say or stay quiet about.
  *
  * `stale` means the epoch changed before the write (a reset won): it is a
- * harmless no-op and must never show a success notice. `locked` is the same.
+ * harmless no-op and must never show a success notice. `locked` is the same,
+ * and so is `noop` — the row was deleted, moved off today, or already
+ * answered, so nothing was written and no "done" notice may claim otherwise.
  */
 export type WidgetActionOutcome =
   | "locked"
   | "stale"
   | "capture"
   | "done"
+  | "noop"
   | "failed";
 
 /** The writes a tap may make, passed in so this module never imports a repo. */
@@ -248,10 +270,16 @@ export interface WidgetActionDeps {
   currentEpoch: string;
   /** The local day a habit check-in belongs to. */
   today: string;
-  /** Complete a task by its stable UID (repeat-aware, idempotent no-op). */
-  done: (uid: string, day: string) => Promise<void>;
-  /** Mark a habit's check-in done by UID (never toggles or deletes). */
-  markHabitDone: (uid: string, day: string) => Promise<void>;
+  /**
+   * Complete a task by its stable UID (repeat-aware, idempotent). Answers
+   * whether anything was completed; `false` is a silent no-op.
+   */
+  done: (uid: string, day: string) => Promise<boolean>;
+  /**
+   * Mark a habit's check-in done by UID (never toggles or deletes). Answers
+   * whether anything was marked; `false` is a silent no-op.
+   */
+  markHabitDone: (uid: string, day: string) => Promise<boolean>;
 }
 
 /**
@@ -275,12 +303,11 @@ export async function applyWidgetAction(
   }
   if (action.kind === "capture") return "capture";
   try {
-    if (action.kind === "task") {
-      await deps.done(action.uid, deps.today);
-    } else {
-      await deps.markHabitDone(action.uid, deps.today);
-    }
-    return "done";
+    const applied =
+      action.kind === "task"
+        ? await deps.done(action.uid, deps.today)
+        : await deps.markHabitDone(action.uid, deps.today);
+    return applied ? "done" : "noop";
   } catch {
     return "failed";
   }

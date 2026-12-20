@@ -200,9 +200,11 @@ test("a task tap marks the task done, and a habit tap marks today done", async (
     today: "2026-12-08",
     done: async (uid: string, day: string) => {
       calls.push(`done:${uid}:${day}`);
+      return true;
     },
     markHabitDone: async (uid: string, day: string) => {
       calls.push(`done-habit:${uid}:${day}`);
+      return true;
     },
   };
   assert.equal(
@@ -233,9 +235,11 @@ test("a tap writes nothing while the app is locked", async () => {
     today: "2026-12-08",
     done: async (uid: string) => {
       calls.push(`done:${uid}`);
+      return true;
     },
     markHabitDone: async (uid: string) => {
       calls.push(`habit:${uid}`);
+      return true;
     },
   };
   assert.equal(
@@ -263,9 +267,11 @@ test("a pre-reset action is a stale no-op, never a write", async () => {
     today: "2026-12-08",
     done: async (uid: string) => {
       calls.push(`done:${uid}`);
+      return true;
     },
     markHabitDone: async (uid: string) => {
       calls.push(`habit:${uid}`);
+      return true;
     },
   };
   for (const action of [
@@ -302,10 +308,68 @@ test("a write that fails is reported, never swallowed into success", async () =>
       done: async () => {
         throw new Error("no");
       },
-      markHabitDone: async () => undefined,
+      markHabitDone: async () => true,
     },
   );
   assert.equal(outcome, "failed");
+});
+
+test("a tap on a deleted or moved row is a silent noop, never done", async () => {
+  // The repositories answer false when nothing was written (task deleted or
+  // moved off today, habit deleted or already answered); the outcome must
+  // not be "done", or the shell would toast success for a write that never
+  // happened.
+  const deps = {
+    unlocked: true,
+    currentEpoch: "epoch-1",
+    today: "2026-12-08",
+    done: async () => false,
+    markHabitDone: async () => false,
+  };
+  assert.equal(
+    await applyWidgetAction(
+      { kind: "task", uid: "task-uid-7", epoch: "epoch-1" },
+      deps,
+    ),
+    "noop",
+  );
+  assert.equal(
+    await applyWidgetAction(
+      { kind: "habit", uid: "habit-uid-3", epoch: "epoch-1" },
+      deps,
+    ),
+    "noop",
+  );
+});
+
+test("an all-digit UUID is a valid token; a numeric row id still is not", () => {
+  // A UUID's hex can happen to be all digits. Rejecting it would silently
+  // drop that row from the mirror and refuse its tap (and an all-digit
+  // epoch would refuse every tap).
+  const uid = "12345678-1234-4123-8123-123456789012";
+  const epoch = "87654321-4321-4432-8432-210987654321";
+  assert.deepEqual(parseWidgetAction(`${epoch}:task:${uid}`), {
+    kind: "task",
+    uid,
+    epoch,
+  });
+  assert.equal(
+    formatWidgetAction({ kind: "habit", uid, epoch }),
+    `${epoch}:habit:${uid}`,
+  );
+  const mirror = buildWidgetMirror(
+    plan({
+      tasks: [
+        { id: 7, uid, title: "Pay rent", dueDate: "2026-12-08", overdue: true },
+      ],
+      habits: [],
+    }),
+    WORDS,
+    epoch,
+  );
+  assert.deepEqual(mirror.tasks, [{ id: 7, uid, title: "Pay rent" }]);
+  assert.equal(mirror.epoch, epoch, "the mirror carries its workspace epoch");
+  assert.equal(parseWidgetAction(`${epoch}:task:12345678`), null);
 });
 
 test("off the phone, publishing and taking answer without touching native", async () => {
@@ -350,18 +414,18 @@ test("the providers build exactly the actions this module parses", () => {
   assert.ok(today.includes('optJSONArray("habits")'));
 });
 
-test("native accept, take and reset-clear are serialized under one lock", () => {
+test("native publish, accept, take and reset-clear are serialized under one lock", () => {
   const bridge = kotlin("WidgetBridge");
   assert.match(bridge, /private val lock = Any\(\)/);
+  const publish = /fun publish\([\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
   const accept = /fun accept\([\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
   const take = /fun take\(\)[\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
   const clear = /fun clearAll\([\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
-  const publish = /fun publish\([\s\S]*?\n {2}\}/.exec(bridge)?.[0] ?? "";
   for (const [name, body] of [
+    ["publish", publish],
     ["accept", accept],
     ["take", take],
     ["clearAll", clear],
-    ["publish", publish],
   ] as const) {
     assert.ok(
       body.includes("synchronized(lock)"),
@@ -380,6 +444,24 @@ test("native accept, take and reset-clear are serialized under one lock", () => 
   // Reset-clear empties the whole prefs file (no legacy key survives) and
   // re-seeds only the rotated epoch.
   assert.match(clear, /\.clear\(\)\s*\.putString\(KEY_EPOCH, fresh\)/);
+  // The mirror's embedded epoch is checked inside the lock, so a publish in
+  // flight across a reset is refused instead of resurrecting pre-reset
+  // titles after clearAll; and no commit() answer is ignored.
+  assert.ok(
+    publish.includes('optString("epoch"') && publish.includes('"stale"'),
+    "publish must refuse a mirror from a previous workspace epoch",
+  );
+  assert.ok(
+    publish.includes("putString(KEY_MIRROR, text).commit()"),
+    "publish stores synchronously under the lock, not via apply()",
+  );
+  for (const checked of [
+    "if (!store.edit().putString(KEY_EPOCH, fresh).commit())",
+    "if (!prefs(context).edit().putString(KEY_ACTION, text).commit())",
+    "if (!store.edit().remove(KEY_ACTION).commit())",
+  ]) {
+    assert.ok(bridge.includes(checked), `commit() answer checked: ${checked}`);
+  }
 });
 
 test("the app poller is single-flight and widget writes use idempotent UID paths", () => {
