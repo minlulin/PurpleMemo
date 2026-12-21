@@ -34,6 +34,7 @@ export default function ShoppingPage({
   const [itemsForListId, setItemsForListId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [listName, setListName] = useState("");
   const [itemName, setItemName] = useState("");
   /** The item the Delete key asked about; the question above the list. */
@@ -60,13 +61,15 @@ export default function ShoppingPage({
   const itemLoadSeq = useRef(0);
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const ls = await shoppingRepo.listLists();
       setLists(ls);
       setError(null);
+      setLoadFailed(false);
       return ls;
-    } catch (e) {
-      setError(errText(e));
+    } catch {
+      setLoadFailed(true);
       return [];
     }
   }, []);
@@ -310,7 +313,12 @@ export default function ShoppingPage({
       </header>
 
       {loading ? <Skeleton count={3} /> : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {pendingDeleteItem !== null ? (
         <ListDeleteConfirm
           name={pendingDeleteItem.text}
@@ -323,7 +331,7 @@ export default function ShoppingPage({
         />
       ) : null}
 
-      {error !== null || loading ? null : lists.length === 0 ? (
+      {loadFailed || loading ? null : lists.length === 0 ? (
         <section className="settings-section">
           <EmptyState>{t("shopping.emptyLists")}</EmptyState>
         </section>

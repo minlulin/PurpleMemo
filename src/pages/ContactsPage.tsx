@@ -176,6 +176,7 @@ export default function ContactsPage(p: ContactsPageProps) {
   const [limit, setLimit] = useState(LIST_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [newName, setNewName] = useState("");
   /**
    * `savingRef` is the authoritative add-contact guard and the state is what
@@ -227,6 +228,7 @@ export default function ContactsPage(p: ContactsPageProps) {
   }, [selectedId]);
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     try {
       // The search runs in SQL over the whole table, so a bounded page still
       // searches every contact (audit M8) — a filter over the loaded page
@@ -237,8 +239,9 @@ export default function ContactsPage(p: ContactsPageProps) {
           : await contactsRepo.listContacts(limit),
       );
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -752,7 +755,12 @@ export default function ContactsPage(p: ContactsPageProps) {
         </div>
       </header>
 
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {pendingDeleteContact !== null ? (
         <ListDeleteConfirm
           name={pendingDeleteContact.name}
@@ -769,11 +777,13 @@ export default function ContactsPage(p: ContactsPageProps) {
         <aside className="contacts-sidebar">
           <div className="dash-card-head">
             <span className="side-heading">{t("contacts.directory")}</span>
-            <span className="badge">
-              {contacts.length >= limit
-                ? `${contacts.length}+`
-                : contacts.length}
-            </span>
+            {loadFailed ? null : (
+              <span className="badge">
+                {contacts.length >= limit
+                  ? `${contacts.length}+`
+                  : contacts.length}
+              </span>
+            )}
           </div>
           <span className="input-icon-wrap">
             <input
@@ -811,7 +821,7 @@ export default function ContactsPage(p: ContactsPageProps) {
 
           {loading ? (
             <Skeleton count={5} />
-          ) : visible.length === 0 ? (
+          ) : loadFailed ? null : visible.length === 0 ? (
             <EmptyState>
               {contacts.length === 0
                 ? t("contacts.emptyAll")
@@ -1210,7 +1220,7 @@ export default function ContactsPage(p: ContactsPageProps) {
                 onOpenEntity={p.onOpenEntity}
               />
             </>
-          ) : (
+          ) : loadFailed && !focusMissing ? null : (
             <EmptyState>
               {focusMissing
                 ? t("contacts.missing")

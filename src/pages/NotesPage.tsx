@@ -432,6 +432,7 @@ export default function NotesPage(p: NotesPageProps) {
   /** Collections sidebar collapsed — page preference, persisted. */
   const [collectionsCollapsed, setCollectionsCollapsed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [newCollection, setNewCollection] = useState("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -661,6 +662,7 @@ export default function NotesPage(p: NotesPageProps) {
     const token = listGuard.begin();
     setLoading(true);
     setError(null);
+    setLoadFailed(false);
     try {
       // One filter for BOTH paths (review P2-13): the sidebar selection used to
       // be applied only when the search box was empty, so clicking a collection
@@ -689,8 +691,8 @@ export default function NotesPage(p: NotesPageProps) {
       if (!listGuard.isCurrent(token)) return; // superseded by a newer search
       setCollections(cols);
       setNotes(list);
-    } catch (e) {
-      if (listGuard.isCurrent(token)) setError(errText(e));
+    } catch {
+      if (listGuard.isCurrent(token)) setLoadFailed(true);
     } finally {
       if (listGuard.isCurrent(token)) setLoading(false);
     }
@@ -1169,7 +1171,7 @@ export default function NotesPage(p: NotesPageProps) {
   const pendingDeleteNote = notes.find((n) => n.id === pendingDeleteId) ?? null;
 
   const listBody =
-    notes.length === 0 ? (
+    loadFailed && notes.length === 0 ? null : notes.length === 0 ? (
       <li className="note-list-empty">
         <IconNotes className="icon" />
         <span>
@@ -1358,10 +1360,12 @@ export default function NotesPage(p: NotesPageProps) {
             <IconPlus className="icon" /> {t("notes.newNote")}
           </button>
         </div>
-        <LoadErrorBanner
-          failed={error !== null}
-          onRetry={() => void refresh()}
-        />
+        <LoadErrorBanner failed={loadFailed} onRetry={() => void refresh()} />
+        {error !== null ? (
+          <p className="alert alert-error" role="alert">
+            {error}
+          </p>
+        ) : null}
         {pendingDeleteNote !== null && (
           <ListDeleteConfirm
             name={
@@ -1412,7 +1416,7 @@ export default function NotesPage(p: NotesPageProps) {
                 {selected === null ? (
                   focusMissing ? (
                     <EmptyState>{t("notes.missing")}</EmptyState>
-                  ) : (
+                  ) : loadFailed ? null : (
                     <EmptyState>{t("notes.selectPrompt")}</EmptyState>
                   )
                 ) : (

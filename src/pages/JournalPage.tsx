@@ -113,6 +113,7 @@ export default function JournalPage({
   const pageRootRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [searchMissing, setSearchMissing] = useState(false);
   /** Mirror of the textarea for decisions made after an awaited save —
    *  closures cannot see keystrokes typed while a save is in flight. */
@@ -182,6 +183,7 @@ export default function JournalPage({
       const seq = ++loadSeqRef.current;
       setLoading(true);
       setError(null);
+      setLoadFailed(false);
       try {
         const row = await journalRepo.getEntry(date);
         // The day's health, best-effort: a failed read must not stop the entry
@@ -232,8 +234,8 @@ export default function JournalPage({
         loadedForRef.current = date;
         contentRef.current = draftContent ?? rowContent;
         setContent(draftContent ?? rowContent);
-      } catch (e) {
-        if (seq === loadSeqRef.current) setError(errText(e));
+      } catch {
+        if (seq === loadSeqRef.current) setLoadFailed(true);
       } finally {
         if (seq === loadSeqRef.current) setLoading(false);
       }
@@ -704,9 +706,17 @@ export default function JournalPage({
         </div>
 
         <LoadErrorBanner
-          failed={error !== null}
-          onRetry={() => void refreshGrid()}
+          failed={loadFailed}
+          onRetry={() => {
+            void loadEntry(activeDate);
+            void refreshGrid();
+          }}
         />
+        {error !== null ? (
+          <p className="alert alert-error" role="alert">
+            {error}
+          </p>
+        ) : null}
 
         {loading ? (
           <div className="editor-split journal-split">

@@ -97,6 +97,7 @@ export default function TasksPage({
   const [showDone, setShowDone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   /** The task a relationship sent us to; highlighted in the list. */
   const [focusedId, setFocusedId] = useState<number | null>(null);
   const [focusMissing, setFocusMissing] = useState(false);
@@ -159,6 +160,7 @@ export default function TasksPage({
    */
   const loadTasks = useCallback(
     async (showDoneNow: boolean) => {
+      setLoadFailed(false);
       const token = listGuard.begin();
       try {
         const rows = await tasksRepo.listTasks(showDoneNow);
@@ -166,8 +168,9 @@ export default function TasksPage({
         setToday(todayLocal());
         setTasks(rows);
         setError(null);
-      } catch (e) {
-        if (listGuard.isCurrent(token)) setError(errText(e));
+        setLoadFailed(false);
+      } catch {
+        if (listGuard.isCurrent(token)) setLoadFailed(true);
       } finally {
         if (listGuard.isCurrent(token)) setLoading(false);
       }
@@ -405,7 +408,12 @@ export default function TasksPage({
       </header>
 
       {loading ? <Skeleton count={3} /> : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {notifyNote ? (
         <p className="alert alert-note" role="status">
           {notifyNote}
@@ -444,7 +452,7 @@ export default function TasksPage({
             </label>
           </div>
 
-          {error !== null || loading ? null : open.length === 0 ? (
+          {loadFailed || loading ? null : open.length === 0 ? (
             <EmptyState>{t("tasks.empty")}</EmptyState>
           ) : (
             <ul className="budget-list">

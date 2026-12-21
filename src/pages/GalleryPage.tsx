@@ -104,6 +104,7 @@ export default function GalleryPage() {
   const [saving, setSaving] = useState(false);
   const [retryingId, setRetryingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const thumbWriteNoticeRef = useRef(false);
 
   const saveThumb = useCallback(
@@ -124,13 +125,15 @@ export default function GalleryPage() {
   );
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const list = await galleryRepo.listPhotos();
       setPhotos(list);
       setError(null);
+      setLoadFailed(false);
       return list;
-    } catch (e) {
-      setError(errText(e));
+    } catch {
+      setLoadFailed(true);
       return [];
     }
   }, []);
@@ -454,12 +457,17 @@ export default function GalleryPage() {
         </div>
       </header>
 
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <section className="settings-section">
         <div className="dash-card-head">
           <h3 className="side-heading">{t("gallery.stored")}</h3>
-          <span className="badge">{photos.length}</span>
+          {loadFailed ? null : <span className="badge">{photos.length}</span>}
         </div>
         {loading ? (
           <div className="skeleton-grid">
@@ -471,7 +479,7 @@ export default function GalleryPage() {
               />
             ))}
           </div>
-        ) : photos.length === 0 ? (
+        ) : loadFailed ? null : photos.length === 0 ? (
           <EmptyState>{t("gallery.empty")}</EmptyState>
         ) : (
           <div className="photo-grid">

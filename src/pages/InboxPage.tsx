@@ -115,6 +115,7 @@ export default function InboxPage(p: InboxPageProps) {
   const [showArchived, setShowArchived] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [text, setText] = useState("");
   /** The capture whose expense form is open, with that form's values. */
   const [expenseDraft, setExpenseDraft] = useState<{
@@ -166,6 +167,7 @@ export default function InboxPage(p: InboxPageProps) {
   const errMessage = (e: unknown): string => errText(e);
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     const token = reloadGuard.begin();
     // The list is knowingly pre-write while this runs: say so, instead of
     // leaving the old rows sitting there as if current (D6 — the B9 second
@@ -183,11 +185,12 @@ export default function InboxPage(p: InboxPageProps) {
       setConverted(done);
       setArchived(away);
       setError(null);
-    } catch (e) {
+      setLoadFailed(false);
+    } catch {
       // Reload only reads: its failures are driver errors, never the keyed
       // conversion refusals — so no `t` is captured here and this callback
       // keeps its identity across renders.
-      if (reloadGuard.isCurrent(token)) setError(errText(e));
+      if (reloadGuard.isCurrent(token)) setLoadFailed(true);
     } finally {
       if (reloadGuard.isCurrent(token)) setLoading(false);
     }
@@ -440,9 +443,14 @@ export default function InboxPage(p: InboxPageProps) {
           ))}
         </div>
       ) : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
-      {error === null && items.length === 0 && !loading ? (
+      {!loadFailed && items.length === 0 && !loading ? (
         <section className="settings-section">
           <EmptyState>{t("inbox.empty")}</EmptyState>
         </section>

@@ -194,6 +194,7 @@ function ManageView() {
   const [incomeCats, setIncomeCats] = useState<IncomeCategoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [walletDraft, setWalletDraft] = useState("");
   const [walletKind, setWalletKind] = useState<WalletKind>("cash");
   const [walletOpening, setWalletOpening] = useState("");
@@ -238,6 +239,7 @@ function ManageView() {
   const [addingRule, setAddingRule] = useState(false);
 
   const refresh = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const [ws, ec, ic, walletBalances, transferRows, scheduleRows, ruleRows] =
         await Promise.all([
@@ -260,8 +262,9 @@ function ManageView() {
       setExpenseCats(ec);
       setIncomeCats(ic);
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -628,7 +631,12 @@ function ManageView() {
   return (
     <section className="budget-manage" aria-label={t("budget.manage.title")}>
       {loading ? <Skeleton count={3} /> : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void refresh()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void refresh()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <section aria-label={t("budget.walletsHeading")} className="surface-card">
         <div className="dash-card-head">
@@ -639,7 +647,9 @@ function ManageView() {
           <span className="badge">{wallets.length}</span>
         </div>
         {wallets.length === 0 ? (
-          <p className="muted">{t("budget.noWallets")}</p>
+          loadFailed || loading ? null : (
+            <p className="muted">{t("budget.noWallets")}</p>
+          )
         ) : (
           <>
             <div className="wallet-grid">
@@ -734,7 +744,9 @@ function ManageView() {
           <span className="badge">{transfers.length}</span>
         </div>
         {transfers.length === 0 ? (
-          <p className="muted">{t("budget.noTransfers")}</p>
+          loadFailed || loading ? null : (
+            <p className="muted">{t("budget.noTransfers")}</p>
+          )
         ) : (
           <ul className="budget-list">
             {transfers.map((row) => (
@@ -885,7 +897,9 @@ function ManageView() {
           <span className="badge">{schedules.length}</span>
         </div>
         {schedules.length === 0 ? (
-          <p className="muted">{t("budget.noSchedules")}</p>
+          loadFailed || loading ? null : (
+            <p className="muted">{t("budget.noSchedules")}</p>
+          )
         ) : (
           <ul className="budget-list">
             {schedules.map((s) => (
@@ -1064,7 +1078,9 @@ function ManageView() {
           <span className="badge">{rules.length}</span>
         </div>
         {rules.length === 0 ? (
-          <p className="muted">{t("budget.noRules")}</p>
+          loadFailed || loading ? null : (
+            <p className="muted">{t("budget.noRules")}</p>
+          )
         ) : (
           <ul className="budget-list">
             {rules.map((rule) => (
@@ -1167,7 +1183,9 @@ function ManageView() {
             <span className="badge">{expenseCats.length}</span>
           </div>
           {expenseCats.length === 0 ? (
-            <p className="muted">{t("budget.noExpenseCategories")}</p>
+            loadFailed || loading ? null : (
+              <p className="muted">{t("budget.noExpenseCategories")}</p>
+            )
           ) : (
             <ul className="budget-list">
               {expenseCats.map((c) => (
@@ -1210,7 +1228,9 @@ function ManageView() {
             <span className="badge">{incomeCats.length}</span>
           </div>
           {incomeCats.length === 0 ? (
-            <p className="muted">{t("budget.noIncomeCategories")}</p>
+            loadFailed || loading ? null : (
+              <p className="muted">{t("budget.noIncomeCategories")}</p>
+            )
           ) : (
             <ul className="budget-list">
               {incomeCats.map((c) => (
@@ -1271,6 +1291,7 @@ function EntriesView({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [kind, setKind] = useState<"income" | "expense">("expense");
   const [amountRaw, setAmountRaw] = useState("");
@@ -1343,6 +1364,7 @@ function EntriesView({
   }, []);
 
   const refreshDay = useCallback(async (d: string) => {
+    setLoadFailed(false);
     try {
       const [rows, splitRows] = await Promise.all([
         budgetRepo.listDayEntries(d),
@@ -1351,8 +1373,9 @@ function EntriesView({
       setEntries(rows);
       setDaySplits(splitRows);
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     }
   }, []);
 
@@ -1640,9 +1663,14 @@ function EntriesView({
 
       {loading ? <Skeleton count={3} /> : null}
       <LoadErrorBanner
-        failed={error !== null}
+        failed={loadFailed}
         onRetry={() => void refreshDay(date)}
       />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="split-workspace-grid">
         <section
@@ -1656,7 +1684,7 @@ function EntriesView({
             </h3>
             <span className="badge">{entries.length}</span>
           </div>
-          {error !== null || loading ? null : entries.length === 0 ? (
+          {loadFailed || loading ? null : entries.length === 0 ? (
             <EmptyState>{t("budget.noTransactions")}</EmptyState>
           ) : (
             <ul className="budget-list">
@@ -2360,9 +2388,11 @@ function LimitsView() {
   const [drafts, setDrafts] = useState<Map<number, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const refresh = useCallback(
     async (ym: string, signal?: { cancelled: boolean }) => {
+      setLoadFailed(false);
       try {
         setLoading(true);
         // One grouped statement for every category, not 2N+1
@@ -2373,8 +2403,9 @@ function LimitsView() {
         if (signal?.cancelled) return;
         setRows(limitDisplayRows(cats, statuses));
         setError(null);
-      } catch (e) {
-        if (!signal?.cancelled) setError(errText(e));
+        setLoadFailed(false);
+      } catch {
+        if (!signal?.cancelled) setLoadFailed(true);
       } finally {
         if (!signal?.cancelled) setLoading(false);
       }
@@ -2436,12 +2467,19 @@ function LimitsView() {
 
       {loading ? <Skeleton count={3} /> : null}
       <LoadErrorBanner
-        failed={error !== null}
+        failed={loadFailed}
         onRetry={() => void refresh(yearMonth)}
       />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       {rows.length === 0 ? (
-        <p className="muted">{t("budget.limits.empty")}</p>
+        loadFailed || loading ? null : (
+          <p className="muted">{t("budget.limits.empty")}</p>
+        )
       ) : (
         <ul className="budget-list">
           {rows.map((r) => {
@@ -2556,6 +2594,7 @@ function RecurringView() {
   const [fallbackWalletId, setFallbackWalletId] = useState<number | "">("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   /**
    * `createRule` submit guard (review P2-4): the ref is authoritative and the
@@ -2577,6 +2616,7 @@ function RecurringView() {
 
   const refresh = useCallback(
     async (includeInactive: boolean, signal?: { cancelled: boolean }) => {
+      setLoadFailed(false);
       try {
         setLoading(true);
         const [rs, ec, ws] = await Promise.all([
@@ -2595,8 +2635,9 @@ function RecurringView() {
         // no click from anyone. A fallback that is filled in by default is not a
         // fallback; it is a guess that lands in the ledger.
         setError(null);
-      } catch (e) {
-        if (!signal?.cancelled) setError(errText(e));
+        setLoadFailed(false);
+      } catch {
+        if (!signal?.cancelled) setLoadFailed(true);
       } finally {
         if (!signal?.cancelled) setLoading(false);
       }
@@ -2749,9 +2790,14 @@ function RecurringView() {
     >
       {loading ? <Skeleton count={3} /> : null}
       <LoadErrorBanner
-        failed={error !== null}
+        failed={loadFailed}
         onRetry={() => void refresh(showInactive)}
       />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="inline-form">
         <label className="check-label">
@@ -2810,7 +2856,7 @@ function RecurringView() {
         </label>
       </div>
 
-      {error !== null || loading ? null : rules.length === 0 ? (
+      {loadFailed || loading ? null : rules.length === 0 ? (
         <EmptyState>{t("budget.recurring.empty")}</EmptyState>
       ) : (
         <ul className="budget-list">

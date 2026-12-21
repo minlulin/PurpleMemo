@@ -58,14 +58,17 @@ export default function TrashPage() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const busyRef = useRef(false);
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     try {
       setItems(await trashRepo.list(limit));
       setError(null);
-    } catch (cause) {
-      setError(errText(cause));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -175,13 +178,18 @@ export default function TrashPage() {
           </ConfirmButton>
         </div>
       ) : null}
-      {error && <LoadErrorBanner failed onRetry={() => void reload()} />}
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {loading ? (
         <div className="dashboard-grid">
           <Skeleton variant="card" />
           <Skeleton variant="card" />
         </div>
-      ) : items.length === 0 ? (
+      ) : loadFailed && items.length === 0 ? null : items.length === 0 ? (
         <section className="settings-section">
           <EmptyState>{t("trash.empty")}</EmptyState>
         </section>

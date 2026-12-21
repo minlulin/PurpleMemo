@@ -56,6 +56,7 @@ export default function LoansPage({
   const [loans, setLoans] = useState<LoanListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [repayFor, setRepayFor] = useState<number | null>(null);
   const [repayAmount, setRepayAmount] = useState("");
   /**
@@ -100,13 +101,15 @@ export default function LoansPage({
   const todayRef = useRef(todayLocal());
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     const today = todayLocal();
     todayRef.current = today;
     try {
       setLoans(await loansRepo.listLoansWithState(today));
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -261,17 +264,19 @@ export default function LoansPage({
 
       <section className="budget-manage" aria-label={t("loans.aria")}>
         {loading ? <Skeleton count={3} /> : null}
-        <LoadErrorBanner
-          failed={error !== null}
-          onRetry={() => void reload()}
-        />
+        <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+        {error !== null ? (
+          <p className="alert alert-error" role="alert">
+            {error}
+          </p>
+        ) : null}
 
         <div className="dash-card-head">
           <h3 className="side-heading">{t("loans.heading")}</h3>
-          <span className="badge">{loans.length}</span>
+          {loadFailed ? null : <span className="badge">{loans.length}</span>}
         </div>
 
-        {error !== null || loading ? null : loans.length === 0 ? (
+        {loadFailed || loading ? null : loans.length === 0 ? (
           <EmptyState>{t("loans.empty")}</EmptyState>
         ) : (
           <ul className="budget-list">

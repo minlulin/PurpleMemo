@@ -64,6 +64,7 @@ export default function HabitsPage() {
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [name, setName] = useState("");
   /** The schedule the add form will create: daily, certain days, or N a week. */
   const [scheduleKind, setScheduleKind] = useState<HabitScheduleKind>("daily");
@@ -100,6 +101,7 @@ export default function HabitsPage() {
     // The day THIS load is for, read when the load runs (C2).
     const day = todayLocal();
     const token = reloadGuard.begin();
+    setLoadFailed(false);
     try {
       // One two-query pass covers every habit: the old shape was
       // progress (2 queries) plus calendar dates (1 query) per habit — 3N IPC
@@ -132,8 +134,9 @@ export default function HabitsPage() {
       // The rows and the day they belong to land in the same batch.
       setToday(day);
       setError(null);
-    } catch (e) {
-      if (reloadGuard.isCurrent(token)) setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      if (reloadGuard.isCurrent(token)) setLoadFailed(true);
     } finally {
       if (reloadGuard.isCurrent(token)) setLoading(false);
     }
@@ -360,9 +363,14 @@ export default function HabitsPage() {
           ))}
         </div>
       ) : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
-      {error !== null || loading ? null : habits.length === 0 ? (
+      {loadFailed || loading ? null : habits.length === 0 ? (
         <section className="settings-section">
           <EmptyState>{t("habits.empty")}</EmptyState>
         </section>

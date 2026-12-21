@@ -1,7 +1,7 @@
 // The phone's Budget screen: wallets, actual in hand money, day browsing with
 // entry edit/delete, the month report, transfers, and the entry composer.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { budgetRepo } from "../../data/app.ts";
 import {
   type DayEntry,
@@ -15,6 +15,7 @@ import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
 import { errText } from "../../lib/errors.ts";
 import { formatDate } from "../../lib/format.ts";
 import { monthLabel } from "../../lib/journal.ts";
+import { createLoadGuard } from "../../lib/loads.ts";
 import { amountInputText, entryFormReady } from "../../lib/mobileBudget.ts";
 import { shiftISODate } from "../../lib/mobileHabits.ts";
 import { formatMMK, parseMMK } from "../../lib/money.ts";
@@ -93,13 +94,19 @@ export function BudgetScreen({
   const [manageOpen, setManageOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(() => todayLocal());
   const [dayEntries, setDayEntries] = useState<DayEntry[]>([]);
-  const [dayTotals, setDayTotals] = useState({
-    incomeCents: 0,
-    expenseCents: 0,
-  });
+  // Null until a day read lands: a header of 0 / 0 before that (or after a
+  // failed read) states a false zero for the day.
+  const [dayTotals, setDayTotals] = useState<{
+    incomeCents: number;
+    expenseCents: number;
+  } | null>(null);
   const [editingEntry, setEditingEntry] = useState<DayEntry | null>(null);
-  const [dayError, setDayError] = useState<string | null>(null);
+  const [dayFailed, setDayFailed] = useState(false);
+  /** A delete that failed — a write error, never the day load's banner. */
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
+  /** Only the newest day read may install its rows (date flips race). */
+  const dayGuard = useMemo(() => createLoadGuard(), []);
   const [monthFailed, setMonthFailed] = useState(false);
   const [entriesFailed, setEntriesFailed] = useState(false);
   const [entriesLoading, setEntriesLoading] = useState(false);
@@ -139,46 +146,47 @@ export function BudgetScreen({
     yearMonthOf(todayLocal()),
   );
 
-  const loadDay = useCallback(async (date: string) => {
-    const [rows, totals] = await Promise.all([
-      budgetRepo.listDayEntries(date),
-      budgetRepo.dayTotals(date),
-    ]);
-    setDayEntries(rows);
-    setDayTotals(totals);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    // A new day starts clean: yesterday's rows are never shown as this
-    // day's while the read is in flight.
-    setDayEntries([]);
-    setDayTotals({ incomeCents: 0, expenseCents: 0 });
-    setDayError(null);
-    setDayLoading(true);
-    budgetRepo
-      .listDayEntries(selectedDate)
-      .then(async (rows) => {
-        const totals = await budgetRepo.dayTotals(selectedDate);
-        if (cancelled) return;
+  /**
+   * The one day-read state machine. `reset` (a date switch, or Try again
+   * after a failure) starts clean: yesterday's rows and totals are never
+   * shown as this day's while the read is in flight. A same-day refresh
+   * keeps the rows and totals on screen until the read lands — success
+   * clears the failure, failure nulls the totals instead of stating 0 / 0.
+   * Never throws: every caller can simply `void` it.
+   */
+  const loadDay = useCallback(
+    async (date: string, reset = false) => {
+      const token = dayGuard.begin();
+      if (reset) {
+        setDayEntries([]);
+        setDayTotals(null);
+        setDayFailed(false);
+        setDayLoading(true);
+      }
+      try {
+        const [rows, totals] = await Promise.all([
+          budgetRepo.listDayEntries(date),
+          budgetRepo.dayTotals(date),
+        ]);
+        if (!dayGuard.isCurrent(token)) return;
         setDayEntries(rows);
         setDayTotals(totals);
-        setDayError(null);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setDayEntries([]);
-          setDayTotals({ incomeCents: 0, expenseCents: 0 });
-          setDayError(t("mobile.budget.dayFailed"));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setDayLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedDate, t]);
+        setDayFailed(false);
+      } catch {
+        if (!dayGuard.isCurrent(token)) return;
+        setDayEntries([]);
+        setDayTotals(null);
+        setDayFailed(true);
+      } finally {
+        if (dayGuard.isCurrent(token)) setDayLoading(false);
+      }
+    },
+    [dayGuard],
+  );
+
+  useEffect(() => {
+    void loadDay(selectedDate, true);
+  }, [selectedDate, loadDay]);
 
   useEffect(() => {
     void refreshVersion; // the counter is the reason this effect re-reads
@@ -240,7 +248,7 @@ export function BudgetScreen({
   const refreshAll = useCallback(async () => {
     setRefreshVersion((version) => version + 1);
     reload();
-    await loadDay(selectedDate).catch(() => undefined);
+    await loadDay(selectedDate);
   }, [loadDay, reload, selectedDate]);
 
   // Another surface can write money while this screen is mounted — for
@@ -253,7 +261,7 @@ export function BudgetScreen({
   }, [refreshAll]);
 
   const removeEntry = async (entry: DayEntry) => {
-    setDayError(null);
+    setDeleteError(null);
     try {
       if (entry.kind === "income") {
         await budgetRepo.deleteIncomeEntry(entry.id);
@@ -268,7 +276,7 @@ export function BudgetScreen({
         setEditingEntry(null);
       }
     } catch (error) {
-      setDayError(errText(error));
+      setDeleteError(errText(error));
     }
   };
 
@@ -447,23 +455,30 @@ export function BudgetScreen({
               date: formatDate(locale, selectedDate),
             })}
           </p>
-          <span className="mobile-wallet-line">
-            <span className="mobile-row-meta">{t("budget.income")}</span>
-            <span>{formatMMK(dayTotals.incomeCents, locale)}</span>
-          </span>
-          <span className="mobile-wallet-line">
-            <span className="mobile-row-meta">{t("budget.expense")}</span>
-            <span>{formatMMK(dayTotals.expenseCents, locale)}</span>
-          </span>
-          {dayError !== null ? (
+          {dayTotals !== null ? (
+            <>
+              <span className="mobile-wallet-line">
+                <span className="mobile-row-meta">{t("budget.income")}</span>
+                <span>{formatMMK(dayTotals.incomeCents, locale)}</span>
+              </span>
+              <span className="mobile-wallet-line">
+                <span className="mobile-row-meta">{t("budget.expense")}</span>
+                <span>{formatMMK(dayTotals.expenseCents, locale)}</span>
+              </span>
+            </>
+          ) : null}
+          {deleteError !== null ? (
+            <p className="mobile-error" role="alert">
+              {deleteError}
+            </p>
+          ) : null}
+          {dayFailed ? (
             <div className="mobile-error" role="alert">
-              <p>{dayError}</p>
+              <p>{t("mobile.budget.dayFailed")}</p>
               <button
                 type="button"
                 className="btn"
-                onClick={() =>
-                  void loadDay(selectedDate).catch(() => undefined)
-                }
+                onClick={() => void loadDay(selectedDate, true)}
               >
                 {t("common.tryAgain")}
               </button>

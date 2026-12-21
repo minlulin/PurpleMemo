@@ -138,6 +138,7 @@ function ShopsView() {
   const t = useT();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   /**
    * One shared submit guard for both shop forms (review P3-6): the ref is
    * authoritative, the state is what the buttons read — the pinned
@@ -162,6 +163,7 @@ function ShopsView() {
   const [rows, setRows] = useState<ReturnType<typeof shopReceivableRows>>([]);
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const [ws, totals] = await Promise.all([
         businessRepo.listShops(),
@@ -169,8 +171,9 @@ function ShopsView() {
       ]);
       setRows(shopReceivableRows(ws, totals));
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -249,7 +252,12 @@ function ShopsView() {
   return (
     <section className="budget-manage" aria-label={t("business.shops.aria")}>
       {loading ? <Skeleton count={3} /> : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="dash-card-head">
         <h3 className="side-heading">{t("business.shops.heading")}</h3>
@@ -257,7 +265,9 @@ function ShopsView() {
       </div>
 
       {rows.length === 0 ? (
-        <EmptyState>{t("business.shops.empty")}</EmptyState>
+        loadFailed || loading ? null : (
+          <EmptyState>{t("business.shops.empty")}</EmptyState>
+        )
       ) : (
         <ul className="budget-list">
           {rows.map((s) => (
@@ -440,6 +450,7 @@ function JobsView({
   const [wallets, setWallets] = useState<WalletRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [payFor, setPayFor] = useState<number | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payWallet, setPayWallet] = useState<number | "">("");
@@ -470,6 +481,7 @@ function JobsView({
   const [editing, setEditing] = useState<ReceivableJob | null>(null);
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const [js, ss, ws] = await Promise.all([
         businessRepo.listReceivable(),
@@ -480,8 +492,9 @@ function JobsView({
       setShops(ss);
       setWallets(ws);
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -613,7 +626,12 @@ function JobsView({
   return (
     <section className="budget-manage" aria-label={t("business.jobs.aria")}>
       {loading ? <Skeleton count={3} /> : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="dash-card-head">
         <h3 className="side-heading">{t("business.jobs.heading")}</h3>
@@ -621,7 +639,9 @@ function JobsView({
       </div>
 
       {jobs.length === 0 ? (
-        <EmptyState>{t("business.jobs.empty")}</EmptyState>
+        loadFailed || loading ? null : (
+          <EmptyState>{t("business.jobs.empty")}</EmptyState>
+        )
       ) : (
         <ul className="budget-list">
           {jobs.map((j) => (
@@ -1013,6 +1033,7 @@ function HistoryView({
   const [shops, setShops] = useState<ShopRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   /** The job whose description fields are open (review P2-9). */
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState({
@@ -1025,6 +1046,7 @@ function HistoryView({
   // A `reload` the edit and delete paths can call, rather than each repeating
   // the fetch — and so an out-of-order load cannot land over a fresh one.
   const load = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const [js, ss] = await Promise.all([
         businessRepo.listHistory(historyLimit),
@@ -1033,8 +1055,9 @@ function HistoryView({
       setJobs(js);
       setShops(ss);
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -1101,7 +1124,12 @@ function HistoryView({
   return (
     <section className="budget-manage" aria-label={t("business.history.aria")}>
       {loading ? <Skeleton count={3} /> : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void load()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void load()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="dash-card-head">
         <h3 className="side-heading">{t("business.history.heading")}</h3>
@@ -1109,7 +1137,9 @@ function HistoryView({
       </div>
 
       {jobs.length === 0 ? (
-        <EmptyState>{t("business.history.empty")}</EmptyState>
+        loadFailed || loading ? null : (
+          <EmptyState>{t("business.history.empty")}</EmptyState>
+        )
       ) : (
         <ul className="budget-list">
           {jobs.map((j) => (
@@ -1269,6 +1299,7 @@ function PayablesView({
   const [showPaid, setShowPaid] = useState(includePaid);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [payFor, setPayFor] = useState<number | null>(null);
   const [payWallet, setPayWallet] = useState<number | "">("");
   const [payCategory, setPayCategory] = useState<number | "">("");
@@ -1286,6 +1317,7 @@ function PayablesView({
   const [editing, setEditing] = useState<PayableRow | null>(null);
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const [ps, ss, ws, ec] = await Promise.all([
         businessRepo.listPayables(showPaid, limit),
@@ -1298,8 +1330,9 @@ function PayablesView({
       setWallets(ws);
       setExpenseCats(ec);
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -1424,7 +1457,12 @@ function PayablesView({
   return (
     <section className="budget-manage" aria-label={t("business.payables.aria")}>
       {loading ? <Skeleton count={3} /> : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="dash-card-head">
         <h3 className="side-heading">{t("business.payables.heading")}</h3>
@@ -1439,7 +1477,9 @@ function PayablesView({
       </div>
 
       {payables.length === 0 ? (
-        <EmptyState>{t("business.payables.empty")}</EmptyState>
+        loadFailed || loading ? null : (
+          <EmptyState>{t("business.payables.empty")}</EmptyState>
+        )
       ) : (
         <ul className="budget-list">
           {payables.map((p) => {

@@ -116,6 +116,8 @@ function MemoryForm(p: MemoryFormProps) {
 
 interface MemoryListProps {
   items: MemoryRow[];
+  /** A failed/pending primary load must not state a false empty list. */
+  suppressEmpty?: boolean;
   editingId: number | null;
   focusId: number | null;
   onEdit: (m: MemoryRow) => void;
@@ -126,7 +128,9 @@ function MemoryList(p: MemoryListProps) {
   const t = useT();
   const locale = useLocale();
   if (p.items.length === 0)
-    return <EmptyState>{t("memories.empty")}</EmptyState>;
+    return p.suppressEmpty ? null : (
+      <EmptyState>{t("memories.empty")}</EmptyState>
+    );
   return (
     <ul className="budget-list">
       {p.items.map((m) => (
@@ -205,6 +209,7 @@ export default function MemoriesPage({
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState({
     editingId: null as number | null,
     title: "",
@@ -221,6 +226,7 @@ export default function MemoriesPage({
   const todayRef = useRef(todayLocal());
 
   const reload = useCallback(async () => {
+    setLoadFailed(false);
     const today = todayLocal();
     todayRef.current = today;
     try {
@@ -237,8 +243,9 @@ export default function MemoriesPage({
       setUpcomingBirthdays(bdays);
       setTodaysBirthdays(bdaysToday);
       setError(null);
-    } catch (e) {
-      setError(errText(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -387,7 +394,12 @@ export default function MemoriesPage({
       </header>
 
       {loading ? <Skeleton count={3} /> : null}
-      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
+      <LoadErrorBanner failed={loadFailed} onRetry={() => void reload()} />
+      {error !== null ? (
+        <p className="alert alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <div className="split-workspace-grid">
         <div>
@@ -395,10 +407,13 @@ export default function MemoriesPage({
             <div className="budget-manage">
               <div className="dash-card-head">
                 <h3 className="side-heading">{t("memories.next14")}</h3>
-                <span className="badge">{upcoming.length}</span>
+                {loadFailed ? null : (
+                  <span className="badge">{upcoming.length}</span>
+                )}
               </div>
               <MemoryList
                 items={upcoming}
+                suppressEmpty={loadFailed || loading}
                 editingId={form.editingId}
                 focusId={null}
                 onEdit={startEdit}
@@ -414,7 +429,9 @@ export default function MemoriesPage({
                   </span>
                 </div>
                 {upcomingBirthdays.length === 0 ? (
-                  <p className="muted">{t("memories.noUpcomingBirthdays")}</p>
+                  loadFailed || loading ? null : (
+                    <p className="muted">{t("memories.noUpcomingBirthdays")}</p>
+                  )
                 ) : (
                   <ul className="budget-list">
                     {upcomingBirthdays.map((c) => (
@@ -435,10 +452,13 @@ export default function MemoriesPage({
             <div className="budget-manage">
               <div className="dash-card-head">
                 <h3 className="side-heading">{t("memories.onThisDay")}</h3>
-                <span className="badge">{onThisDay.length}</span>
+                {loadFailed ? null : (
+                  <span className="badge">{onThisDay.length}</span>
+                )}
               </div>
               <MemoryList
                 items={onThisDay}
+                suppressEmpty={loadFailed || loading}
                 editingId={form.editingId}
                 focusId={null}
                 onEdit={startEdit}
@@ -454,7 +474,9 @@ export default function MemoriesPage({
                   </span>
                 </div>
                 {todaysBirthdays.length === 0 ? (
-                  <p className="muted">{t("memories.noBirthdaysToday")}</p>
+                  loadFailed || loading ? null : (
+                    <p className="muted">{t("memories.noBirthdaysToday")}</p>
+                  )
                 ) : (
                   <ul className="budget-list">
                     {todaysBirthdays.map((c) => (
@@ -515,10 +537,13 @@ export default function MemoriesPage({
             <div className="budget-manage">
               <div className="dash-card-head">
                 <h3 className="side-heading">{t("memories.all")}</h3>
-                <span className="badge">{all.length}</span>
+                {loadFailed ? null : (
+                  <span className="badge">{all.length}</span>
+                )}
               </div>
               <MemoryList
                 items={all}
+                suppressEmpty={loadFailed || loading}
                 editingId={form.editingId}
                 focusId={focusId}
                 onEdit={startEdit}
