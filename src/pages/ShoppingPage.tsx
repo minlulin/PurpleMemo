@@ -10,6 +10,7 @@ import {
   ListDeleteConfirm,
   useListKeyboard,
 } from "../components/ListKeyboard.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useT } from "../components/useTranslation.ts";
 import { shoppingRepo } from "../data/app.ts";
@@ -309,11 +310,7 @@ export default function ShoppingPage({
       </header>
 
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
       {pendingDeleteItem !== null ? (
         <ListDeleteConfirm
           name={pendingDeleteItem.text}
@@ -326,7 +323,7 @@ export default function ShoppingPage({
         />
       ) : null}
 
-      {lists.length === 0 ? (
+      {error !== null || loading ? null : lists.length === 0 ? (
         <section className="settings-section">
           <EmptyState>{t("shopping.emptyLists")}</EmptyState>
         </section>

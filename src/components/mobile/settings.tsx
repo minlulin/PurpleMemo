@@ -64,7 +64,7 @@ import { MobilePairingCard } from "../MobilePairingCard.tsx";
 import { useToast } from "../Toast.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
 import { MobileBackupCard } from "./backup.tsx";
-
+import { LoadingMessage } from "./common.tsx";
 import { MobileScreen } from "./ui.tsx";
 
 type ExactState = "exact" | "inexact" | "unknown";
@@ -141,6 +141,8 @@ export function SettingsScreen({
   const t = useT();
   const locale = useLocale();
   const [facts, setFacts] = useState<SettingsFacts>(EMPTY_FACTS);
+  const [loaded, setLoaded] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [theme, setThemeState] = useState<Theme>("dark");
   const [diagnosticsFailed, setDiagnosticsFailed] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -235,8 +237,12 @@ export function SettingsScreen({
             ? { kind: "unreadable", reason: "corrupt" }
             : classifyPin(rawPin),
       });
+      setLoaded(true);
     })().catch(() => {
-      if (!cancelled) setDiagnosticsFailed(true);
+      if (!cancelled) {
+        setDiagnosticsFailed(true);
+        setLoaded(true);
+      }
     });
     return () => {
       cancelled = true;
@@ -259,12 +265,14 @@ export function SettingsScreen({
     setThemeState(next);
     document.documentElement.dataset.theme = next;
     applyThemeChrome(next);
+    setSaveFailed(false);
     try {
       await settingsRepo.setTheme(next);
     } catch {
       setThemeState(previous);
       document.documentElement.dataset.theme = previous;
       applyThemeChrome(previous);
+      setSaveFailed(true);
     }
   };
 
@@ -293,6 +301,7 @@ export function SettingsScreen({
 
   const askNotifications = async () => {
     setAsking(true);
+    setSaveFailed(false);
     try {
       const answer = await requestPermission();
       setFacts((current) => ({
@@ -301,6 +310,7 @@ export function SettingsScreen({
       }));
     } catch {
       setFacts((current) => ({ ...current, notifications: null }));
+      setSaveFailed(true);
     } finally {
       setAsking(false);
     }
@@ -308,10 +318,12 @@ export function SettingsScreen({
 
   const openExact = async () => {
     setOpening(true);
+    setSaveFailed(false);
     try {
       await invoke("reminder_open_exact_alarm_settings");
     } catch {
-      // The OS screen may refuse; the disclosure already told the truth.
+      // The OS screen may refuse; say so instead of pretending it opened.
+      setSaveFailed(true);
     } finally {
       setOpening(false);
     }
@@ -397,13 +409,15 @@ export function SettingsScreen({
       bioBusyRef.current = true;
       setBioBusy(true);
       try {
+        setSaveFailed(false);
         await settingsRepo.setBiometricUnlock(false);
         setBiometricOn(false);
         setBioConfirm(false);
         setBioPin("");
         setBioPinWrong(false);
       } catch {
-        // A failed write leaves the toggle where it was: the row is the truth.
+        // A failed write leaves the toggle where it was and says so.
+        setSaveFailed(true);
       } finally {
         bioBusyRef.current = false;
         setBioBusy(false);
@@ -420,12 +434,15 @@ export function SettingsScreen({
         setBioPinWrong(true);
         return;
       }
+      setSaveFailed(false);
       await settingsRepo.setBiometricUnlock(true);
       setBiometricOn(true);
       setBioConfirm(false);
       setBioPin("");
     } catch {
-      // Same rule as turning off: nothing changes unless the row was written.
+      // Same rule as turning off: nothing changes unless the row was written,
+      // and the screen says the save failed.
+      setSaveFailed(true);
     } finally {
       bioBusyRef.current = false;
       setBioBusy(false);
@@ -447,8 +464,23 @@ export function SettingsScreen({
           ? t("mobile.settings.pinAbsent")
           : t("mobile.settings.pinUnreadable");
 
+  // No control is drawn before the stored values arrive: a pre-load theme
+  // button or fact row would state a choice the phone has not read yet.
+  if (!loaded) {
+    return (
+      <MobileScreen>
+        <LoadingMessage loading />
+      </MobileScreen>
+    );
+  }
+
   return (
     <MobileScreen>
+      {saveFailed ? (
+        <p className="mobile-error" role="alert">
+          {t("mobile.settings.saveFailed")}
+        </p>
+      ) : null}
       <h2 className="mobile-section-title">
         {t("mobile.settings.appearanceHeading")}
       </h2>

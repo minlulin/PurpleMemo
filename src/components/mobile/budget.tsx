@@ -99,6 +99,10 @@ export function BudgetScreen({
   });
   const [editingEntry, setEditingEntry] = useState<DayEntry | null>(null);
   const [dayError, setDayError] = useState<string | null>(null);
+  const [dayLoading, setDayLoading] = useState(false);
+  const [monthFailed, setMonthFailed] = useState(false);
+  const [entriesFailed, setEntriesFailed] = useState(false);
+  const [entriesLoading, setEntriesLoading] = useState(false);
   const [displayMonth, setDisplayMonth] = useState(() =>
     yearMonthOf(todayLocal()),
   );
@@ -146,6 +150,12 @@ export function BudgetScreen({
 
   useEffect(() => {
     let cancelled = false;
+    // A new day starts clean: yesterday's rows are never shown as this
+    // day's while the read is in flight.
+    setDayEntries([]);
+    setDayTotals({ incomeCents: 0, expenseCents: 0 });
+    setDayError(null);
+    setDayLoading(true);
     budgetRepo
       .listDayEntries(selectedDate)
       .then(async (rows) => {
@@ -155,17 +165,25 @@ export function BudgetScreen({
         setDayTotals(totals);
         setDayError(null);
       })
-      .catch((error) => {
-        if (!cancelled) setDayError(errText(error));
+      .catch(() => {
+        if (!cancelled) {
+          setDayEntries([]);
+          setDayTotals({ incomeCents: 0, expenseCents: 0 });
+          setDayError(t("mobile.budget.dayFailed"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDayLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [selectedDate]);
+  }, [selectedDate, t]);
 
   useEffect(() => {
     void refreshVersion; // the counter is the reason this effect re-reads
     let cancelled = false;
+    setMonthFailed(false);
     Promise.all([
       budgetRepo.monthlySummary(displayMonth),
       budgetRepo.listIncomeCategories(),
@@ -176,11 +194,12 @@ export function BudgetScreen({
         setMonthDisplay(
           monthSummaryDisplay(summary, incomeCategories, expenseCategories),
         );
+        setMonthFailed(false);
       })
       .catch(() => {
         if (!cancelled) {
           setMonthDisplay(null);
-          setDayError(errText(new Error("month")));
+          setMonthFailed(true);
         }
       });
     return () => {
@@ -190,18 +209,28 @@ export function BudgetScreen({
 
   useEffect(() => {
     void refreshVersion; // the counter is the reason this effect re-reads
+    setEntriesFailed(false);
     if (selectedId === null) {
       setEntries([]);
+      setEntriesLoading(false);
       return;
     }
     let cancelled = false;
+    setEntries([]);
+    setEntriesLoading(true);
     budgetRepo
       .listWalletEntries(selectedId)
       .then((rows) => {
         if (!cancelled) setEntries(rows);
       })
-      .catch((error) => {
-        if (!cancelled) setDayError(errText(error));
+      .catch(() => {
+        if (!cancelled) {
+          setEntries([]);
+          setEntriesFailed(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setEntriesLoading(false);
       });
     return () => {
       cancelled = true;
@@ -317,6 +346,18 @@ export function BudgetScreen({
               {t("month.next")}
             </button>
           </div>
+          {monthFailed ? (
+            <div className="mobile-error" role="alert">
+              <p>{t("mobile.budget.monthFailed")}</p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setRefreshVersion((version) => version + 1)}
+              >
+                {t("common.tryAgain")}
+              </button>
+            </div>
+          ) : null}
           {monthDisplay !== null ? (
             <div className="mobile-card">
               <span className="mobile-wallet-line">
@@ -415,11 +456,23 @@ export function BudgetScreen({
             <span>{formatMMK(dayTotals.expenseCents, locale)}</span>
           </span>
           {dayError !== null ? (
-            <p className="mobile-error" role="alert">
-              {dayError}
+            <div className="mobile-error" role="alert">
+              <p>{dayError}</p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  void loadDay(selectedDate).catch(() => undefined)
+                }
+              >
+                {t("common.tryAgain")}
+              </button>
+            </div>
+          ) : dayLoading ? (
+            <p className="muted" role="status">
+              {t("common.loading")}
             </p>
-          ) : null}
-          {dayEntries.length === 0 ? (
+          ) : dayEntries.length === 0 ? (
             <p className="muted">{t("budget.noTransactions")}</p>
           ) : (
             <ul
@@ -561,7 +614,22 @@ export function BudgetScreen({
           <h2 className="mobile-section-title">
             {t("mobile.budget.entriesHeading")}
           </h2>
-          {entries.length === 0 ? (
+          {entriesFailed ? (
+            <div className="mobile-error" role="alert">
+              <p>{t("mobile.budget.entriesFailed")}</p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setRefreshVersion((version) => version + 1)}
+              >
+                {t("common.tryAgain")}
+              </button>
+            </div>
+          ) : entriesLoading ? (
+            <p className="muted" role="status">
+              {t("common.loading")}
+            </p>
+          ) : entries.length === 0 ? (
             <p className="muted">{t("mobile.budget.noEntries")}</p>
           ) : (
             <ul

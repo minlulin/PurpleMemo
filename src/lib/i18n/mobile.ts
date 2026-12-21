@@ -28,6 +28,10 @@ export const enMobile = {
     "Without a password, anyone who gets this backup file can read it.",
   "mobile.loadFailed": "Could not load this screen. Try again.",
   "mobile.saveFailed": "Could not save. Try again.",
+  "mobile.settings.saveFailed": "Could not save that setting. Try again.",
+  "mobile.budget.monthFailed": "Could not load the month report.",
+  "mobile.budget.dayFailed": "Could not load that day.",
+  "mobile.budget.entriesFailed": "Could not load this wallet's entries.",
   "mobile.water.saveFailed": "Could not save that setting. Try again.",
   "mobile.shoppingNoLists":
     "No lists yet — create one below to start your shopping list.",
@@ -359,6 +363,8 @@ export const enMobile = {
   "mobile.note.flagFailed": "Could not change the note. Try again.",
   "mobile.tasks.editTitle": "Edit task",
   "mobile.tasks.saveFailed": "Could not save the task. Try again.",
+  "mobile.tasks.savedNoReminder":
+    "Task saved, but the reminder could not be set.",
   "mobile.tasks.deleteFailed": "Could not delete the task. Try again.",
   "mobile.shopping.renameFailed": "Could not save that change. Try again.",
   "mobile.health.deleteEntryWhat": "health entry",

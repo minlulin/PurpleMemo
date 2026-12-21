@@ -13,6 +13,7 @@ import {
   IconChevronRight,
   IconWallet,
 } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { QuickAddChips, useQuickAdd } from "../components/QuickAddChips.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -626,11 +627,7 @@ function ManageView() {
   return (
     <section className="budget-manage" aria-label={t("budget.manage.title")}>
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void refresh()} />
 
       <section aria-label={t("budget.walletsHeading")} className="surface-card">
         <div className="dash-card-head">
@@ -1589,11 +1586,10 @@ function EntriesView({
       </div>
 
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner
+        failed={error !== null}
+        onRetry={() => void refreshDay(date)}
+      />
 
       <div className="split-workspace-grid">
         <section
@@ -1607,7 +1603,7 @@ function EntriesView({
             </h3>
             <span className="badge">{entries.length}</span>
           </div>
-          {entries.length === 0 ? (
+          {error !== null || loading ? null : entries.length === 0 ? (
             <EmptyState>{t("budget.noTransactions")}</EmptyState>
           ) : (
             <ul className="budget-list">
@@ -1948,8 +1944,10 @@ function MonthView() {
   > | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, retry] = useState(0);
 
   useEffect(() => {
+    void retryTick; // the counter is the reason this effect re-reads
     let cancelled = false;
     setLoading(true);
     // Cleared with the loading flag: the heading re-renders on the click, so
@@ -1974,7 +1972,7 @@ function MonthView() {
     return () => {
       cancelled = true;
     };
-  }, [yearMonth]);
+  }, [yearMonth, retryTick]);
 
   const label = monthLabel(yearMonth, t);
 
@@ -2010,11 +2008,10 @@ function MonthView() {
       </div>
 
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner
+        failed={error !== null}
+        onRetry={() => retry((value) => value + 1)}
+      />
 
       {display ? (
         <>
@@ -2159,8 +2156,10 @@ function YearView() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, retry] = useState(0);
 
   useEffect(() => {
+    void retryTick; // the counter is the reason this effect re-reads
     let cancelled = false;
     setLoading(true);
     (async () => {
@@ -2180,7 +2179,7 @@ function YearView() {
     return () => {
       cancelled = true;
     };
-  }, [year]);
+  }, [year, retryTick]);
 
   const currentYear = todayLocal().slice(0, 4);
   const shiftYear = (delta: number) => {
@@ -2220,11 +2219,10 @@ function YearView() {
       </div>
 
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner
+        failed={error !== null}
+        onRetry={() => retry((value) => value + 1)}
+      />
 
       {display ? (
         <>
@@ -2384,11 +2382,10 @@ function LimitsView() {
       </div>
 
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner
+        failed={error !== null}
+        onRetry={() => void refresh(yearMonth)}
+      />
 
       {rows.length === 0 ? (
         <p className="muted">{t("budget.limits.empty")}</p>
@@ -2698,11 +2695,10 @@ function RecurringView() {
       aria-label={t("budget.recurring.title")}
     >
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner
+        failed={error !== null}
+        onRetry={() => void refresh(showInactive)}
+      />
 
       <div className="inline-form">
         <label className="check-label">
@@ -2761,7 +2757,7 @@ function RecurringView() {
         </label>
       </div>
 
-      {rules.length === 0 ? (
+      {error !== null || loading ? null : rules.length === 0 ? (
         <EmptyState>{t("budget.recurring.empty")}</EmptyState>
       ) : (
         <ul className="budget-list">

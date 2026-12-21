@@ -15,6 +15,7 @@ import {
   ListDeleteConfirm,
   useListKeyboard,
 } from "../components/ListKeyboard.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { QuickAddChips, useQuickAdd } from "../components/QuickAddChips.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -259,6 +260,7 @@ export default function TasksPage({
       // Tasks have no clock of their own: a parsed time is a reminder at that
       // moment. The task is already saved, so a reminder failure is reported
       // without pretending the task was lost.
+      let reminderFailed = false;
       if (quick.time !== null) {
         const remindAt = quickAddReminderAt(
           { due: quick.due, time: quick.time },
@@ -267,8 +269,8 @@ export default function TasksPage({
         if (remindAt !== null) {
           try {
             await tasksRepo.createReminder({ title: finalTitle, remindAt });
-          } catch (e) {
-            setError(errText(e));
+          } catch {
+            reminderFailed = true;
           }
         }
       }
@@ -278,15 +280,19 @@ export default function TasksPage({
       setNote("");
       setRepeat("none");
       await reload();
-      toast.success(t("tasks.added"), {
-        label: t("common.undo"),
-        run: () => {
-          void tasksRepo
-            .deleteTask(id)
-            .then(() => reload())
-            .catch(() => undefined);
-        },
-      });
+      if (reminderFailed) {
+        toast.error(t("tasks.savedNoReminder"));
+      } else {
+        toast.success(t("tasks.added"), {
+          label: t("common.undo"),
+          run: () => {
+            void tasksRepo
+              .deleteTask(id)
+              .then(() => reload())
+              .catch(() => undefined);
+          },
+        });
+      }
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -399,11 +405,7 @@ export default function TasksPage({
       </header>
 
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
       {notifyNote ? (
         <p className="alert alert-note" role="status">
           {notifyNote}
@@ -442,7 +444,7 @@ export default function TasksPage({
             </label>
           </div>
 
-          {open.length === 0 ? (
+          {error !== null || loading ? null : open.length === 0 ? (
             <EmptyState>{t("tasks.empty")}</EmptyState>
           ) : (
             <ul className="budget-list">

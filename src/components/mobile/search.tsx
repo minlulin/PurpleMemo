@@ -61,15 +61,18 @@ export function MobileSearch({
   const [includeInactive, setIncludeInactive] = useState(false);
   const [groups, setGroups] = useState<SearchGroup[]>([]);
   const [savedFilters, setSavedFilters] = useState<SavedFilter[]>([]);
+  const [savedFiltersFailed, setSavedFiltersFailed] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const reloadSavedFilters = useCallback(async () => {
+    setSavedFiltersFailed(false);
     try {
       setSavedFilters(await savedFiltersRepo.list());
     } catch {
       setSavedFilters([]);
+      setSavedFiltersFailed(true);
     }
   }, []);
 
@@ -77,9 +80,11 @@ export function MobileSearch({
     void reloadSavedFilters();
   }, [reloadSavedFilters]);
 
+  const rangeReversed = since !== "" && until !== "" && since > until;
+
   useEffect(() => {
     const input = term.trim();
-    if (input === "") {
+    if (input === "" || rangeReversed) {
       setGroups([]);
       setSearching(false);
       setSearchFailed(false);
@@ -113,7 +118,7 @@ export function MobileSearch({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [term, type, since, until, includeInactive]);
+  }, [term, type, since, until, includeInactive, rangeReversed]);
 
   const terms = useMemo(
     () => parseSearchInput(term).text.split(/\s+/).filter(Boolean),
@@ -213,6 +218,8 @@ export function MobileSearch({
 
           <SavedFiltersBar
             filters={mobileFilters}
+            loadFailed={savedFiltersFailed}
+            onRetry={() => void reloadSavedFilters()}
             canSave={term.trim() !== ""}
             onApply={(filter) => {
               setTerm(filter.query);
@@ -247,7 +254,11 @@ export function MobileSearch({
         </MobileSheet>
       ) : null}
 
-      {term.trim() === "" ? null : searching ? (
+      {term.trim() === "" ? null : rangeReversed ? (
+        <p className="mobile-error" role="alert">
+          {t("search.rangeReversed")}
+        </p>
+      ) : searching ? (
         <p className="muted" role="status">
           {t("common.loading")}
         </p>

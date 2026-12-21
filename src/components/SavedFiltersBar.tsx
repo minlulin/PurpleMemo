@@ -22,6 +22,9 @@ interface SavedFiltersBarProps {
   onSave: (name: string) => Promise<void>;
   onRename: (uid: string, name: string) => Promise<void>;
   onDelete: (uid: string) => Promise<void>;
+  /** The read failed: say so in plain words instead of hiding the bar. */
+  loadFailed?: boolean;
+  onRetry?: () => void;
 }
 
 export function SavedFiltersBar({
@@ -31,6 +34,8 @@ export function SavedFiltersBar({
   onSave,
   onRename,
   onDelete,
+  loadFailed = false,
+  onRetry,
 }: SavedFiltersBarProps) {
   const t = useT();
   const [naming, setNaming] = useState(false);
@@ -40,7 +45,7 @@ export function SavedFiltersBar({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (filters.length === 0 && !canSave) return null;
+  if (filters.length === 0 && !canSave && !loadFailed) return null;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -195,6 +200,16 @@ export function SavedFiltersBar({
         </ul>
       ) : null}
 
+      {loadFailed ? (
+        <div className="alert alert-error" role="alert">
+          <span>{t("search.savedFiltersFailed")}</span>
+          {onRetry !== undefined ? (
+            <button type="button" className="btn" onClick={onRetry}>
+              {t("common.tryAgain")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {error ? (
         <p className="alert alert-error" role="alert">
           {t("search.saveFailed", { error })}

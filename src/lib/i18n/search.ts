@@ -13,6 +13,9 @@ export const enSearch = {
   "search.includeInactive": "Include inactive",
   "search.searching": "Searching…",
   "search.failed": "Search failed: {error}",
+  "search.rangeReversed":
+    "The From date is after the Through date. Pick dates in order.",
+  "search.savedFiltersFailed": "Could not load saved searches.",
   "search.resultsAria": "Search results",
   "search.moreAvailable": " · more available",
   "search.noMatches": "No matches.",

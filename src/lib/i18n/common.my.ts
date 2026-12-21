@@ -14,6 +14,7 @@ export const myCommon: Record<keyof typeof enCommon, string> = {
   "common.close": "ပိတ်မည်",
   "common.closeDialog": "ဒိုင်ယာလော့ဂ်ကို ပိတ်မည်",
   "common.tryAgain": "ထပ်စမ်းကြည့်မည်",
+  "common.loadFailed": "ဤအချက်အလက်ကို ရယူ၍မရပါ။ ထပ်ကြိုးစားပါ။",
   "common.retrying": "ပြန်စမ်းနေသည်…",
   "common.back": "နောက်သို့",
   "common.wait": "စောင့်ပါ…",

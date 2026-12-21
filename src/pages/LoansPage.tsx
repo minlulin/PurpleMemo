@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { IconCalendar, IconLoans } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
 import { loansRepo } from "../data/app.ts";
@@ -260,18 +261,17 @@ export default function LoansPage({
 
       <section className="budget-manage" aria-label={t("loans.aria")}>
         {loading ? <Skeleton count={3} /> : null}
-        {error ? (
-          <p className="alert alert-error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <LoadErrorBanner
+          failed={error !== null}
+          onRetry={() => void reload()}
+        />
 
         <div className="dash-card-head">
           <h3 className="side-heading">{t("loans.heading")}</h3>
           <span className="badge">{loans.length}</span>
         </div>
 
-        {loans.length === 0 ? (
+        {error !== null || loading ? null : loans.length === 0 ? (
           <EmptyState>{t("loans.empty")}</EmptyState>
         ) : (
           <ul className="budget-list">

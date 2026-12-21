@@ -13,6 +13,7 @@ import {
   IconHabits,
   IconPlus,
 } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useT } from "../components/useTranslation.ts";
 import { habitsRepo } from "../data/app.ts";
@@ -357,13 +358,9 @@ export default function HabitsPage() {
           ))}
         </div>
       ) : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
 
-      {habits.length === 0 ? (
+      {error !== null || loading ? null : habits.length === 0 ? (
         <section className="settings-section">
           <EmptyState>{t("habits.empty")}</EmptyState>
         </section>

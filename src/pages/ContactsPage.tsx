@@ -21,6 +21,7 @@ import {
   ListDeleteConfirm,
   useListKeyboard,
 } from "../components/ListKeyboard.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -751,11 +752,7 @@ export default function ContactsPage(p: ContactsPageProps) {
         </div>
       </header>
 
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
       {pendingDeleteContact !== null ? (
         <ListDeleteConfirm
           name={pendingDeleteContact.name}

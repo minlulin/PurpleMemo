@@ -15,6 +15,7 @@ import { Dialog } from "../components/Dialog.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconInbox, IconSpinner } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
@@ -436,13 +437,9 @@ export default function InboxPage(p: InboxPageProps) {
           ))}
         </div>
       ) : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
 
-      {items.length === 0 && !loading ? (
+      {error === null && items.length === 0 && !loading ? (
         <section className="settings-section">
           <EmptyState>{t("inbox.empty")}</EmptyState>
         </section>

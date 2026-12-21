@@ -26,6 +26,7 @@ export const myTasks: Record<keyof typeof enTasks, string> = {
   "tasks.notePlaceholder": "အသေးစိတ် သို့မဟုတ် အကြောင်းအရာ",
   "tasks.add": "လုပ်ငန်း ထည့်မည်",
   "tasks.added": "လုပ်ငန်း ထည့်ပြီးပါပြီ။",
+  "tasks.savedNoReminder": "လုပ်ငန်း သိမ်းပြီးပါပြီ၊ သို့သော် သတိပေးချက် မသတ်မှတ်နိုင်ပါ။",
   "tasks.importCsv": "CSV တင်သွင်းမည်",
   "tasks.importTitle": "CSV မှ လုပ်ငန်းများ တင်သွင်းမည်",
   "tasks.dueColumn": "ရက်ချိန်း",

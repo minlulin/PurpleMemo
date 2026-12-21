@@ -360,6 +360,7 @@ export function TaskCompose({ onDone }: { onDone: () => void }) {
         dueDate: quick.due ?? (dueDate === "" ? null : dueDate),
         repeat: quick.repeat ?? undefined,
       });
+      let reminderFailed = false;
       if (quick.time !== null) {
         const remindAt = quickAddReminderAt(
           { due: quick.due, time: quick.time },
@@ -370,18 +371,23 @@ export function TaskCompose({ onDone }: { onDone: () => void }) {
             await tasksRepo.createReminder({ title: finalTitle, remindAt });
           } catch {
             // The task is saved; a reminder that could not be armed is not a
-            // reason to claim the task failed.
+            // reason to claim the task failed, but the toast says so.
+            reminderFailed = true;
           }
         }
       }
-      toast.success(t("tasks.added"), {
-        label: t("common.undo"),
-        run: () => {
-          void tasksRepo
-            .deleteTask(id)
-            .catch(() => toast.error(t("common.somethingWentWrong")));
-        },
-      });
+      if (reminderFailed) {
+        toast.error(t("tasks.savedNoReminder"));
+      } else {
+        toast.success(t("tasks.added"), {
+          label: t("common.undo"),
+          run: () => {
+            void tasksRepo
+              .deleteTask(id)
+              .catch(() => toast.error(t("common.somethingWentWrong")));
+          },
+        });
+      }
       quick.reset();
       onDone();
     } catch {

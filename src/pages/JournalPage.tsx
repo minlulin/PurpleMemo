@@ -11,6 +11,7 @@ import {
   IconChevronRight,
   IconJournal,
 } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import {
   MarkdownDocument,
   markdownComponents,
@@ -700,11 +701,10 @@ export default function JournalPage({
           </ConfirmButton>
         </div>
 
-        {error !== null && (
-          <p className="alert alert-error" role="alert">
-            {error}
-          </p>
-        )}
+        <LoadErrorBanner
+          failed={error !== null}
+          onRetry={() => void refreshGrid()}
+        />
 
         {loading ? (
           <div className="editor-split journal-split">

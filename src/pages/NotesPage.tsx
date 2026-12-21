@@ -27,6 +27,7 @@ import {
   ListDeleteConfirm,
   useListKeyboard,
 } from "../components/ListKeyboard.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { LoadMore } from "../components/LoadMore.tsx";
 import {
   MarkdownDocument,
@@ -1358,11 +1359,10 @@ export default function NotesPage(p: NotesPageProps) {
             <IconPlus className="icon" /> {t("notes.newNote")}
           </button>
         </div>
-        {error !== null && (
-          <p className="alert alert-error" role="alert">
-            {error}
-          </p>
-        )}
+        <LoadErrorBanner
+          failed={error !== null}
+          onRetry={() => void refresh()}
+        />
         {pendingDeleteNote !== null && (
           <ListDeleteConfirm
             name={

@@ -21,6 +21,7 @@ import {
   IconPlus,
   IconTrash,
 } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useT } from "../components/useTranslation.ts";
@@ -440,11 +441,7 @@ export default function GalleryPage() {
         </div>
       </header>
 
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
 
       <section className="settings-section">
         <div className="dash-card-head">

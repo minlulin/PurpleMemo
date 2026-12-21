@@ -255,291 +255,302 @@ export function DashboardScreen({
       <SaveMessage failed={writeFailed} />
       <MobileSearch onOpenResult={onOpenResult} />
 
-      <div className="mobile-hero">
-        <p className="mobile-hero-date">{formatLongDate(locale, today)}</p>
-        {data !== null && balances.length === 0 ? (
-          <EmptyState>{t("mobile.dashboard.noWallets")}</EmptyState>
-        ) : (
-          <>
-            <span className="mobile-hero-label">
-              {t("mobile.dashboard.recordedBalance")}
-            </span>
-            <p className="mobile-balance">
-              {formatMMK(recordedBalanceCents(balances), locale)}
-            </p>
+      {/* The card stack waits for the load: before data lands, every card
+          would show a false zero, a false "nothing waiting" or a false
+          no-goal water card under the loading line. */}
+      {data !== null ? (
+        <>
+          <div className="mobile-hero">
+            <p className="mobile-hero-date">{formatLongDate(locale, today)}</p>
+            {balances.length === 0 ? (
+              <EmptyState>{t("mobile.dashboard.noWallets")}</EmptyState>
+            ) : (
+              <>
+                <span className="mobile-hero-label">
+                  {t("mobile.dashboard.recordedBalance")}
+                </span>
+                <p className="mobile-balance">
+                  {formatMMK(recordedBalanceCents(balances), locale)}
+                </p>
+                <ul
+                  className="mobile-list"
+                  aria-label={t("mobile.dashboard.walletsAria")}
+                >
+                  {balances.map((wallet) => (
+                    <li key={wallet.id} className="mobile-wallet-line">
+                      <span className="mobile-row-text">{wallet.name}</span>
+                      <span className="mobile-row-meta">
+                        {formatMMK(wallet.balanceCents, locale)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+
+          <MobileSection
+            title={t("dashboard.nowHeading")}
+            hint={t("dashboard.nowHint")}
+            badge={
+              <span className={waiting > 0 ? "badge badge-warn" : "badge"}>
+                {waiting}
+              </span>
+            }
+          >
+            {plan.empty ? (
+              <p className="muted">{t("dashboard.nowEmpty")}</p>
+            ) : (
+              <MobileStatGrid>
+                <MobileStat
+                  label={t("dashboard.nowTaskChip")}
+                  value={String(plan.tasks.length)}
+                />
+                <MobileStat
+                  label={t("dashboard.nowHabitChip")}
+                  value={String(plan.habits.length)}
+                />
+                <MobileStat
+                  label={t("dashboard.nowReminderChip")}
+                  value={String(plan.reminders.length)}
+                />
+                <MobileStat
+                  label={t("dashboard.nowWaterChip")}
+                  value={
+                    (data?.waterGoalMl ?? null) !== null
+                      ? t("dashboard.nowWaterValue", {
+                          total: data?.waterTotalMl ?? 0,
+                          goal: data?.waterGoalMl ?? 0,
+                        })
+                      : t("dashboard.nowWaterNoGoal", {
+                          total: data?.waterTotalMl ?? 0,
+                        })
+                  }
+                />
+                <MobileStat
+                  label={t("dashboard.nowOnThisDayChip")}
+                  value={String(data?.onThisDay.length ?? 0)}
+                />
+                <MobileStat
+                  wide
+                  label={t("dashboard.nowMoneyChip")}
+                  value={t("dashboard.nowMoneyValue", {
+                    income: formatMMK(data?.money.incomeCents ?? 0),
+                    expense: formatMMK(data?.money.expenseCents ?? 0),
+                  })}
+                />
+              </MobileStatGrid>
+            )}
+          </MobileSection>
+
+          <div className="mobile-quick">
+            <HealthCheckinCard date={today} compact onChanged={reload} />
+          </div>
+
+          <div className="mobile-quick">
+            <WaterCard
+              compact
+              totalMl={data?.waterTotalMl ?? 0}
+              goalMl={data?.waterGoalMl ?? null}
+              days={data?.waterDays ?? []}
+              cupSizeMl={data?.cupSizeMl ?? 250}
+              onLog={logWater}
+              onSetup={onOpenWater}
+            />
+          </div>
+
+          <MobileSection title={t("mobile.dashboard.tasksHeading")}>
+            {data !== null && tasks.length === 0 ? (
+              <EmptyState>{t("mobile.dashboard.noTasks")}</EmptyState>
+            ) : null}
             <ul
               className="mobile-list"
-              aria-label={t("mobile.dashboard.walletsAria")}
+              aria-label={t("mobile.dashboard.tasksAria")}
             >
-              {balances.map((wallet) => (
-                <li key={wallet.id} className="mobile-wallet-line">
-                  <span className="mobile-row-text">{wallet.name}</span>
-                  <span className="mobile-row-meta">
-                    {formatMMK(wallet.balanceCents, locale)}
-                  </span>
+              {tasks.map((task) => (
+                <li key={task.id}>
+                  <label className="mobile-row">
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      disabled={busyKey === `task:${task.id}`}
+                      aria-label={t("mobile.markDoneOf", { title: task.title })}
+                      onChange={() => void completeTask(task)}
+                    />
+                    <span className="mobile-row-text">
+                      {task.title}
+                      {task.due_date !== null ? (
+                        <span className="mobile-row-meta">
+                          {task.due_date < today
+                            ? t("tasks.overdue")
+                            : t("tasks.due", {
+                                date: formatDate(locale, task.due_date),
+                              })}
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
                 </li>
               ))}
             </ul>
-          </>
-        )}
-      </div>
+          </MobileSection>
 
-      <MobileSection
-        title={t("dashboard.nowHeading")}
-        hint={t("dashboard.nowHint")}
-        badge={
-          <span className={waiting > 0 ? "badge badge-warn" : "badge"}>
-            {waiting}
-          </span>
-        }
-      >
-        {plan.empty ? (
-          <p className="muted">{t("dashboard.nowEmpty")}</p>
-        ) : (
-          <MobileStatGrid>
-            <MobileStat
-              label={t("dashboard.nowTaskChip")}
-              value={String(plan.tasks.length)}
-            />
-            <MobileStat
-              label={t("dashboard.nowHabitChip")}
-              value={String(plan.habits.length)}
-            />
-            <MobileStat
-              label={t("dashboard.nowReminderChip")}
-              value={String(plan.reminders.length)}
-            />
-            <MobileStat
-              label={t("dashboard.nowWaterChip")}
-              value={
-                (data?.waterGoalMl ?? null) !== null
-                  ? t("dashboard.nowWaterValue", {
-                      total: data?.waterTotalMl ?? 0,
-                      goal: data?.waterGoalMl ?? 0,
-                    })
-                  : t("dashboard.nowWaterNoGoal", {
-                      total: data?.waterTotalMl ?? 0,
-                    })
-              }
-            />
-            <MobileStat
-              label={t("dashboard.nowOnThisDayChip")}
-              value={String(data?.onThisDay.length ?? 0)}
-            />
-            <MobileStat
-              wide
-              label={t("dashboard.nowMoneyChip")}
-              value={t("dashboard.nowMoneyValue", {
-                income: formatMMK(data?.money.incomeCents ?? 0),
-                expense: formatMMK(data?.money.expenseCents ?? 0),
-              })}
-            />
-          </MobileStatGrid>
-        )}
-      </MobileSection>
-
-      <div className="mobile-quick">
-        <HealthCheckinCard date={today} compact onChanged={reload} />
-      </div>
-
-      <div className="mobile-quick">
-        <WaterCard
-          compact
-          totalMl={data?.waterTotalMl ?? 0}
-          goalMl={data?.waterGoalMl ?? null}
-          days={data?.waterDays ?? []}
-          cupSizeMl={data?.cupSizeMl ?? 250}
-          onLog={logWater}
-          onSetup={onOpenWater}
-        />
-      </div>
-
-      <MobileSection title={t("mobile.dashboard.tasksHeading")}>
-        {data !== null && tasks.length === 0 ? (
-          <EmptyState>{t("mobile.dashboard.noTasks")}</EmptyState>
-        ) : null}
-        <ul
-          className="mobile-list"
-          aria-label={t("mobile.dashboard.tasksAria")}
-        >
-          {tasks.map((task) => (
-            <li key={task.id}>
-              <label className="mobile-row">
-                <input
-                  type="checkbox"
-                  checked={false}
-                  disabled={busyKey === `task:${task.id}`}
-                  aria-label={t("mobile.markDoneOf", { title: task.title })}
-                  onChange={() => void completeTask(task)}
-                />
-                <span className="mobile-row-text">
-                  {task.title}
-                  {task.due_date !== null ? (
-                    <span className="mobile-row-meta">
-                      {task.due_date < today
-                        ? t("tasks.overdue")
-                        : t("tasks.due", {
-                            date: formatDate(locale, task.due_date),
-                          })}
-                    </span>
-                  ) : null}
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      </MobileSection>
-
-      <MobileSection title={t("mobile.dashboard.pinnedHeading")}>
-        {data !== null && pinned.length === 0 ? (
-          <EmptyState>{t("mobile.dashboard.noPinned")}</EmptyState>
-        ) : null}
-        <ul
-          className="mobile-list"
-          aria-label={t("mobile.dashboard.pinnedAria")}
-        >
-          {pinned.map((note) => (
-            <li key={note.id}>
-              <button
-                type="button"
-                className="mobile-card mobile-card-btn"
-                onClick={() => onOpenNote(note.id)}
-              >
-                <span className="mobile-card-title">
-                  {note.title.trim() === "" ? t("notes.untitled") : note.title}
-                </span>
-                {note.content.trim() !== "" ? (
-                  <span className="mobile-card-body">{note.content}</span>
-                ) : null}
-                <span className="mobile-card-meta">
-                  {t("mobile.dashboard.openNote")}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </MobileSection>
-
-      {/* On This Day: nothing written on this day before means no card at
-          all. A journal entry has no per-entry reader route on the phone, so
-          it reads as plain text while a note opens in the reader, exactly as
-          the pinned cards do. */}
-      {data !== null && data.onThisDay.length > 0 ? (
-        <MobileSection
-          title={t("mobile.dashboard.onThisDayHeading")}
-          hint={t("mobile.dashboard.onThisDayHint")}
-        >
-          <ul
-            className="mobile-list"
-            aria-label={t("mobile.dashboard.onThisDayHeading")}
-          >
-            {data.onThisDay.map((item) =>
-              item.kind === "note" ? (
-                <li key={`on-this-day-note-${item.id}`}>
+          <MobileSection title={t("mobile.dashboard.pinnedHeading")}>
+            {data !== null && pinned.length === 0 ? (
+              <EmptyState>{t("mobile.dashboard.noPinned")}</EmptyState>
+            ) : null}
+            <ul
+              className="mobile-list"
+              aria-label={t("mobile.dashboard.pinnedAria")}
+            >
+              {pinned.map((note) => (
+                <li key={note.id}>
                   <button
                     type="button"
                     className="mobile-card mobile-card-btn"
-                    onClick={() => onOpenNote(item.id)}
+                    onClick={() => onOpenNote(note.id)}
                   >
                     <span className="mobile-card-title">
-                      {item.title.trim() === ""
+                      {note.title.trim() === ""
                         ? t("notes.untitled")
-                        : item.title}
+                        : note.title}
                     </span>
-                    {item.excerpt !== "" ? (
-                      <span className="mobile-card-body">{item.excerpt}</span>
+                    {note.content.trim() !== "" ? (
+                      <span className="mobile-card-body">{note.content}</span>
                     ) : null}
                     <span className="mobile-card-meta">
-                      {t("mobile.dashboard.onThisDayNote", {
-                        year: item.year,
-                      })}
+                      {t("mobile.dashboard.openNote")}
                     </span>
                   </button>
                 </li>
-              ) : (
-                <li key={`on-this-day-journal-${item.id}`}>
-                  <div className="mobile-row">
-                    <span className="mobile-row-text">
-                      {item.excerpt}
-                      <span className="mobile-row-meta">
-                        {t("mobile.dashboard.onThisDayJournal", {
-                          year: item.year,
-                        })}
-                      </span>
-                    </span>
-                  </div>
+              ))}
+            </ul>
+          </MobileSection>
+
+          {/* On This Day: nothing written on this day before means no card at
+          all. A journal entry has no per-entry reader route on the phone, so
+          it reads as plain text while a note opens in the reader, exactly as
+          the pinned cards do. */}
+          {data !== null && data.onThisDay.length > 0 ? (
+            <MobileSection
+              title={t("mobile.dashboard.onThisDayHeading")}
+              hint={t("mobile.dashboard.onThisDayHint")}
+            >
+              <ul
+                className="mobile-list"
+                aria-label={t("mobile.dashboard.onThisDayHeading")}
+              >
+                {data.onThisDay.map((item) =>
+                  item.kind === "note" ? (
+                    <li key={`on-this-day-note-${item.id}`}>
+                      <button
+                        type="button"
+                        className="mobile-card mobile-card-btn"
+                        onClick={() => onOpenNote(item.id)}
+                      >
+                        <span className="mobile-card-title">
+                          {item.title.trim() === ""
+                            ? t("notes.untitled")
+                            : item.title}
+                        </span>
+                        {item.excerpt !== "" ? (
+                          <span className="mobile-card-body">
+                            {item.excerpt}
+                          </span>
+                        ) : null}
+                        <span className="mobile-card-meta">
+                          {t("mobile.dashboard.onThisDayNote", {
+                            year: item.year,
+                          })}
+                        </span>
+                      </button>
+                    </li>
+                  ) : (
+                    <li key={`on-this-day-journal-${item.id}`}>
+                      <div className="mobile-row">
+                        <span className="mobile-row-text">
+                          {item.excerpt}
+                          <span className="mobile-row-meta">
+                            {t("mobile.dashboard.onThisDayJournal", {
+                              year: item.year,
+                            })}
+                          </span>
+                        </span>
+                      </div>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </MobileSection>
+          ) : null}
+
+          <MobileSection title={t("mobile.dashboard.habitsHeading")}>
+            {data !== null && habits.length === 0 ? (
+              <EmptyState>{t("mobile.dashboard.noHabits")}</EmptyState>
+            ) : null}
+            <ul
+              className="mobile-list"
+              aria-label={t("mobile.dashboard.habitsAria")}
+            >
+              {habits.map((progress) => (
+                <li key={progress.habit.id}>
+                  <HabitCheckinRow
+                    progress={progress}
+                    today={today}
+                    onChanged={reload}
+                    onFailed={() => setWriteFailed(true)}
+                  />
                 </li>
-              ),
-            )}
-          </ul>
-        </MobileSection>
-      ) : null}
+              ))}
+            </ul>
+          </MobileSection>
 
-      <MobileSection title={t("mobile.dashboard.habitsHeading")}>
-        {data !== null && habits.length === 0 ? (
-          <EmptyState>{t("mobile.dashboard.noHabits")}</EmptyState>
-        ) : null}
-        <ul
-          className="mobile-list"
-          aria-label={t("mobile.dashboard.habitsAria")}
-        >
-          {habits.map((progress) => (
-            <li key={progress.habit.id}>
-              <HabitCheckinRow
-                progress={progress}
-                today={today}
-                onChanged={reload}
-                onFailed={() => setWriteFailed(true)}
-              />
-            </li>
-          ))}
-        </ul>
-      </MobileSection>
-
-      <MobileSection
-        title={t("mobile.quickCapture")}
-        hint={t("mobile.quickCaptureHint")}
-      >
-        <input
-          id="mobile-quick-capture"
-          className="input"
-          type="text"
-          aria-label={t("mobile.quickCapture")}
-          value={text}
-          placeholder={t("mobile.quickCapturePlaceholder")}
-          onChange={(event) => {
-            setText(event.currentTarget.value);
-            setSaved(false);
-          }}
-          onFocus={(event) => {
-            const field = event.currentTarget;
-            requestAnimationFrame(() =>
-              field.scrollIntoView({ block: "center" }),
-            );
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              void capture();
-            }
-          }}
-        />
-        <div className="mobile-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={text.trim() === ""}
-            onClick={() => void capture()}
+          <MobileSection
+            title={t("mobile.quickCapture")}
+            hint={t("mobile.quickCaptureHint")}
           >
-            {t("notes.save")}
-          </button>
-        </div>
-        {saved ? (
-          <p className="mobile-saved" role="status">
-            {t("mobile.noteSaved")}
-          </p>
-        ) : null}
-      </MobileSection>
+            <input
+              id="mobile-quick-capture"
+              className="input"
+              type="text"
+              aria-label={t("mobile.quickCapture")}
+              value={text}
+              placeholder={t("mobile.quickCapturePlaceholder")}
+              onChange={(event) => {
+                setText(event.currentTarget.value);
+                setSaved(false);
+              }}
+              onFocus={(event) => {
+                const field = event.currentTarget;
+                requestAnimationFrame(() =>
+                  field.scrollIntoView({ block: "center" }),
+                );
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void capture();
+                }
+              }}
+            />
+            <div className="mobile-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={text.trim() === ""}
+                onClick={() => void capture()}
+              >
+                {t("notes.save")}
+              </button>
+            </div>
+            {saved ? (
+              <p className="mobile-saved" role="status">
+                {t("mobile.noteSaved")}
+              </p>
+            ) : null}
+          </MobileSection>
+        </>
+      ) : null}
     </MobileScreen>
   );
 }

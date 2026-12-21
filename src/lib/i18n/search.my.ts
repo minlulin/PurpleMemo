@@ -15,6 +15,8 @@ export const mySearch: Record<keyof typeof enSearch, string> = {
   "search.includeInactive": "မလှုပ်ရှားတော့သည်များ ပါဝင်စေမည်",
   "search.searching": "ရှာဖွေနေသည်…",
   "search.failed": "ရှာဖွေမှု မအောင်မြင်ပါ — {error}",
+  "search.rangeReversed": "မှ ရက်စွဲသည် အထိ ရက်စွဲထက် နောက်ကျနေသည်။ ရက်စွဲများကို အစဉ်လိုက် ရွေးပါ။",
+  "search.savedFiltersFailed": "သိမ်းထားသော ရှာဖွေမှုများကို ရယူ၍မရပါ။",
   "search.resultsAria": "ရှာဖွေမှု ရလဒ်များ",
   "search.moreAvailable": " · နောက်ထပ်ရှိသည်",
   "search.noMatches": "ကိုက်ညီမှု မရှိပါ။",

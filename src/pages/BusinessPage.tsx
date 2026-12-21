@@ -6,6 +6,7 @@ import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconBusiness, IconCalendar } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
@@ -248,11 +249,7 @@ function ShopsView() {
   return (
     <section className="budget-manage" aria-label={t("business.shops.aria")}>
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
 
       <div className="dash-card-head">
         <h3 className="side-heading">{t("business.shops.heading")}</h3>
@@ -616,11 +613,7 @@ function JobsView({
   return (
     <section className="budget-manage" aria-label={t("business.jobs.aria")}>
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
 
       <div className="dash-card-head">
         <h3 className="side-heading">{t("business.jobs.heading")}</h3>
@@ -945,18 +938,14 @@ function ReceivableView() {
       aria-label={t("business.receivable.aria")}
     >
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} />
       {voucherError ? (
         <p className="limit-warn" role="status">
           {t("business.receivable.copyError", { error: voucherError })}
         </p>
       ) : null}
 
-      {rows.length === 0 ? (
+      {error !== null || loading ? null : rows.length === 0 ? (
         <EmptyState>{t("business.receivable.empty")}</EmptyState>
       ) : (
         <>
@@ -1112,11 +1101,7 @@ function HistoryView({
   return (
     <section className="budget-manage" aria-label={t("business.history.aria")}>
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void load()} />
 
       <div className="dash-card-head">
         <h3 className="side-heading">{t("business.history.heading")}</h3>
@@ -1439,11 +1424,7 @@ function PayablesView({
   return (
     <section className="budget-manage" aria-label={t("business.payables.aria")}>
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
 
       <div className="dash-card-head">
         <h3 className="side-heading">{t("business.payables.heading")}</h3>

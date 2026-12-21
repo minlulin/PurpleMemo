@@ -161,7 +161,7 @@ export function HealthScreen() {
           className="btn btn-ghost"
           onClick={() => setDate(addDays(date, -1))}
         >
-          {t("month.previous")}
+          {t("health.previousDay")}
         </button>
         <span className="mobile-card-title">{formatDate(locale, date)}</span>
         <button
@@ -170,7 +170,7 @@ export function HealthScreen() {
           disabled={date >= today}
           onClick={() => setDate(addDays(date, 1))}
         >
-          {t("month.next")}
+          {t("health.nextDay")}
         </button>
       </div>
       <div className="mobile-quick">
@@ -278,7 +278,7 @@ export function HealthScreen() {
         </div>
 
         {data !== null && entries.length === 0 ? (
-          <EmptyState>{t("health.noEntries")}</EmptyState>
+          <EmptyState>{t("health.noEntriesDay")}</EmptyState>
         ) : null}
         <ul className="mobile-list">
           {entries.map((entry) => (

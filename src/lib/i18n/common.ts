@@ -12,6 +12,7 @@ export const enCommon = {
   "common.close": "Close",
   "common.closeDialog": "Close dialog",
   "common.tryAgain": "Try again",
+  "common.loadFailed": "Could not load this. Try again.",
   "common.retrying": "Retrying…",
   "common.back": "Back",
   "common.wait": "Wait…",

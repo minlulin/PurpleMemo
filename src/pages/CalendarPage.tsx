@@ -15,6 +15,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
 } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
 import { calendarMonthSource } from "../data/app.ts";
@@ -136,11 +137,13 @@ export default function CalendarPage() {
         </div>
       </header>
 
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner
+        failed={error !== null}
+        onRetry={() => {
+          setLoading(true);
+          void load(month);
+        }}
+      />
 
       <div className="feature-split">
         <aside className="feature-side" aria-label={t("calendar.gridAria")}>
@@ -346,7 +349,7 @@ export default function CalendarPage() {
             </div>
           </div>
 
-          {dayIsEmpty ? (
+          {error !== null ? null : dayIsEmpty ? (
             <EmptyState>{t("calendar.dayEmpty")}</EmptyState>
           ) : (
             <div className="cal-day">

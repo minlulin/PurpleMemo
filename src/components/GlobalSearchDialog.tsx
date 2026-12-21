@@ -68,6 +68,7 @@ export function GlobalSearchDialog({
   const [totalCapped, setTotalCapped] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [savedFilters, setSavedFilters] = useState<SavedFilter[]>([]);
+  const [savedFiltersFailed, setSavedFiltersFailed] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -76,11 +77,13 @@ export function GlobalSearchDialog({
   }, []);
 
   const reloadSavedFilters = useCallback(async () => {
+    setSavedFiltersFailed(false);
     try {
       setSavedFilters(await savedFiltersRepo.list());
     } catch {
-      // A failed read leaves the bar hidden rather than blocking the search.
+      // A failed read says so in plain words rather than blocking the search.
       setSavedFilters([]);
+      setSavedFiltersFailed(true);
     }
   }, []);
 
@@ -95,6 +98,7 @@ export function GlobalSearchDialog({
 
   const results = groups.flatMap((group) => group.results);
   const count = resultCount(groups);
+  const rangeReversed = since !== "" && until !== "" && since > until;
   // A non-blank query is a search the user ran, even when the contract refuses
   // it (punctuation only) and `globalSearch` answers without touching the DB.
   // That refusal is a zero-match result, not the idle box: the rows are gone
@@ -124,9 +128,8 @@ export function GlobalSearchDialog({
     setLoading(true);
     // A reversed From/Through range matches nothing by definition and used to
     // ship impossible bounds (`col >= since AND col <= until` with since after
-    // until) straight to SQL, reporting a silent "0 results" (G9). Treat it as
-    // an empty query instead of a search that was destined to fail, so the UI
-    // stays in its idle state rather than flashing a bogus "No matches."
+    // until) straight to SQL, reporting a silent "0 results" (G9). Say so in
+    // plain words instead of searching.
     if (since && until && since > until) {
       setLoading(false);
       return;
@@ -266,6 +269,8 @@ export function GlobalSearchDialog({
 
       <SavedFiltersBar
         filters={savedFilters}
+        loadFailed={savedFiltersFailed}
+        onRetry={() => void reloadSavedFilters()}
         canSave={query.trim() !== ""}
         onApply={applySaved}
         onSave={saveCurrent}
@@ -329,9 +334,11 @@ export function GlobalSearchDialog({
       <div className="global-search-status" aria-live="polite">
         {loading
           ? t("search.searching")
-          : attempted && !error
-            ? plural("search.results", count)
-            : ""}
+          : rangeReversed
+            ? t("search.rangeReversed")
+            : attempted && !error
+              ? plural("search.results", count)
+              : ""}
       </div>
       {error ? (
         <p className="alert alert-error" role="alert">

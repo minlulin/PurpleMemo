@@ -3,6 +3,7 @@ import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconSpinner, IconTrash } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { LoadMore } from "../components/LoadMore.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -124,11 +125,7 @@ export default function TrashPage() {
       </header>
 
       <p className="muted">{t("trash.notice")}</p>
-      {error && (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <LoadErrorBanner failed onRetry={() => void reload()} />}
       {loading ? (
         <div className="dashboard-grid">
           <Skeleton variant="card" />

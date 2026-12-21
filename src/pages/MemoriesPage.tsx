@@ -12,6 +12,7 @@ import {
   IconChevronRight,
   IconMemories,
 } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
 import { contactsRepo, memoriesRepo } from "../data/app.ts";
@@ -386,11 +387,7 @@ export default function MemoriesPage({
       </header>
 
       {loading ? <Skeleton count={3} /> : null}
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <LoadErrorBanner failed={error !== null} onRetry={() => void reload()} />
 
       <div className="split-workspace-grid">
         <div>

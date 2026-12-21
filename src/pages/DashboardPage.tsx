@@ -22,6 +22,7 @@ import {
   IconTrendDown,
   IconTrendUp,
 } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { OnboardingGuide } from "../components/OnboardingGuide.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -156,6 +157,7 @@ export default function DashboardPage(p: DashboardPageProps) {
    */
   const [today, setToday] = useState(() => todayLocal());
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [openTasks, setOpenTasks] = useState<TaskRow[]>([]);
   const [reminders, setReminders] = useState<ReminderRow[]>([]);
@@ -226,6 +228,7 @@ export default function DashboardPage(p: DashboardPageProps) {
     // that happened to be on screen (C2).
     const day = todayLocal();
     const window = weekReviewWindow(day);
+    setLoadFailed(false);
     try {
       const [
         tasks,
@@ -348,6 +351,7 @@ export default function DashboardPage(p: DashboardPageProps) {
         }
       })();
     } catch (e) {
+      setLoadFailed(true);
       setError(errText(e));
     } finally {
       setLoading(false);
@@ -602,6 +606,29 @@ export default function DashboardPage(p: DashboardPageProps) {
             <Skeleton key={`card-${i}`} variant="card" />
           ))}
         </div>
+      </div>
+    );
+  }
+
+  // A failed load shows the shared banner with Try again and no card stack:
+  // every card would otherwise state a false zero or "nothing waiting".
+  if (loadFailed) {
+    return (
+      <div className="budget-page">
+        <header className="page-header">
+          <div className="page-header-main">
+            <div className="page-title-row">
+              <span className="page-icon-badge">
+                <IconDashboard className="icon" />
+              </span>
+              <div>
+                <h2 className="editor-title">{t("dashboard.title")}</h2>
+                <p className="page-subtitle">{dateLabel}</p>
+              </div>
+            </div>
+          </div>
+        </header>
+        <LoadErrorBanner failed onRetry={() => void reload()} />
       </div>
     );
   }

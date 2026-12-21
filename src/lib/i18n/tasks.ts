@@ -24,6 +24,7 @@ export const enTasks = {
   "tasks.notePlaceholder": "Details or context",
   "tasks.add": "Add task",
   "tasks.added": "Task added.",
+  "tasks.savedNoReminder": "Task saved, but the reminder could not be set.",
   "tasks.importCsv": "Import CSV",
   "tasks.importTitle": "Import tasks from CSV",
   "tasks.dueColumn": "Due date",

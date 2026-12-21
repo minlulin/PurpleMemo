@@ -10,10 +10,12 @@ import { HealthCheckinCard } from "../components/HealthCheckinCard.tsx";
 import { HealthHeatmap } from "../components/HealthHeatmap.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { IconHabits, IconPlus } from "../components/icons.tsx";
+import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { MedicinesCard } from "../components/MedicinesCard.tsx";
+import { Skeleton } from "../components/Skeleton.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
 import { healthRepo, waterRepo } from "../data/app.ts";
-import { todayLocal } from "../lib/dates.ts";
+import { addDays, todayLocal } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
 import { formatDate } from "../lib/format.ts";
 import {
@@ -28,6 +30,7 @@ import {
 } from "../lib/health.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import type { HealthLogRow } from "../lib/types.ts";
+import { useDayRollover } from "../lib/useDayRollover.ts";
 
 /** How many weeks the heatmap shows. A quarter is enough to read a pattern. */
 export const HEATMAP_WEEKS = 12;
@@ -38,7 +41,10 @@ export const TREND_WEEKS = 4;
 export default function HealthPage() {
   const t = useT();
   const locale = useLocale();
-  const [today] = useState(() => todayLocal());
+  const [today, setToday] = useState(() => todayLocal());
+  const [date, setDate] = useState(today);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [rows, setRows] = useState<HeatmapCell[][]>([]);
   const [entries, setEntries] = useState<HealthLogRow[]>([]);
   const [kind, setKind] = useState<HealthKind>("symptom");
@@ -53,12 +59,25 @@ export default function HealthPage() {
   const load = useCallback(async () => {
     const [logs, dayEntries] = await Promise.all([
       healthRepo.recentCheckins(HEATMAP_WEEKS * 7, today),
-      healthRepo.healthEntriesForDay(today),
+      healthRepo.healthEntriesForDay(date),
     ]);
     setRows(buildMoodHeatmap(logs, HEATMAP_WEEKS, today));
     setTrend(moodSleepTrend(logs, TREND_WEEKS, today));
     setEntries(dayEntries);
-  }, [today]);
+  }, [today, date]);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      await load();
+    } catch (e) {
+      setLoadFailed(true);
+      setError(errText(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [load]);
 
   // The weight is asked once: the water goal already knows it, so its number
   // is what the health note starts from rather than a second question.
@@ -74,10 +93,17 @@ export default function HealthPage() {
       .catch(() => undefined);
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `reloadKey` is the deliberate trigger — `load` reads only `today`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `reloadKey` is the deliberate trigger
   useEffect(() => {
-    void load().catch((e) => setError(errText(e)));
-  }, [load, reloadKey]);
+    void reload();
+  }, [reload, reloadKey]);
+
+  // The page can stay mounted across midnight: move the day view along with
+  // the clock, but leave a day the user is explicitly reading alone.
+  useDayRollover((day) => {
+    setToday(day);
+    setDate((current) => (current === today ? day : current));
+  });
 
   const addEntry = async () => {
     if (busy) return;
@@ -85,7 +111,7 @@ export default function HealthPage() {
     setError(null);
     try {
       await healthRepo.addHealthEntry({
-        date: today,
+        date,
         kind,
         note,
         value: kind === "weight" ? Number(weight) : null,
@@ -129,16 +155,38 @@ export default function HealthPage() {
         </div>
       </header>
 
-      {error !== null ? (
+      {loadFailed ? (
+        <LoadErrorBanner failed onRetry={() => void reload()} />
+      ) : error !== null ? (
         <p className="alert alert-error" role="alert">
           {error}
         </p>
       ) : null}
+      {loading ? <Skeleton count={3} /> : null}
+
+      <div className="mobile-actions mobile-nav-row">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => setDate(addDays(date, -1))}
+        >
+          {t("health.previousDay")}
+        </button>
+        <span className="mobile-card-title">{formatDate(locale, date)}</span>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={date >= today}
+          onClick={() => setDate(addDays(date, 1))}
+        >
+          {t("health.nextDay")}
+        </button>
+      </div>
 
       <div className="health-grid">
         <section className="settings-section">
           <HealthCheckinCard
-            date={today}
+            date={date}
             onChanged={() => setReloadKey((key) => key + 1)}
           />
         </section>
@@ -157,7 +205,9 @@ export default function HealthPage() {
           <h2 className="settings-heading">{t("health.trendsHeading")}</h2>
           <HelpTip text={t("health.trendsHint")} />
         </div>
-        {trend.every((week) => week.days === 0) ? (
+        {loading || loadFailed ? null : trend.every(
+            (week) => week.days === 0,
+          ) ? (
           <EmptyState>{t("health.trendEmpty")}</EmptyState>
         ) : (
           <div className="health-trends">
@@ -209,7 +259,7 @@ export default function HealthPage() {
       </section>
 
       <MedicinesCard
-        date={today}
+        date={date}
         onChanged={() => setReloadKey((key) => key + 1)}
       />
 
@@ -276,8 +326,8 @@ export default function HealthPage() {
           </button>
         </div>
 
-        {entries.length === 0 ? (
-          <EmptyState>{t("health.noEntries")}</EmptyState>
+        {loading || loadFailed ? null : entries.length === 0 ? (
+          <EmptyState>{t("health.noEntriesDay")}</EmptyState>
         ) : (
           <ul className="budget-list">
             {entries.map((entry) => (
@@ -287,9 +337,14 @@ export default function HealthPage() {
                     <b>{t(`health.kind.${entry.kind}` as MessageKey)}</b>
                   </span>
                   <span className="row-sub">
-                    {entry.kind === "weight" && entry.value !== null
-                      ? `${entry.value} ${t("health.weightKg")}`
-                      : entry.note}
+                    {[
+                      entry.kind === "weight" && entry.value !== null
+                        ? `${entry.value} ${t("health.weightKg")}`
+                        : null,
+                      entry.note.trim() !== "" ? entry.note : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </div>
                 <span className="row-actions">
