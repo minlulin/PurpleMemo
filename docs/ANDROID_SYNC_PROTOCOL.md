@@ -131,8 +131,8 @@ decisions 3, 4 and the interaction-model refinement. Thirty-two tables:
 original seventeen, schema v15's `water_logs`, schema v18's `inbox_items`,
 schema v19's `saved_filters`, schema v20's `transfers`, schema v21's
 `schedules`/`schedule_drafts`, schema v22's `entry_rules`/`entry_splits`,
-schema v23's `category_targets` and schema v24's four health tables. The
-phone's authority only:
+schema v23's `category_targets`, schema v24's four health tables and schema
+v27's `job_payments`/`loan_repayments`. The phone's authority only:
 
 | Module | Tables | Phone may |
 |---|---|---|
@@ -252,18 +252,34 @@ there rather than reading a table it may not see.
 
 #### §2.2 Desktop-only rows never leave the desktop
 
-Hard boundary, not a convention. These never appear in an op, a batch, a
-snapshot, a tombstone or an ack: `expense_limits`, `recurring_payments`,
-`payables`, `settings`, `links`, `trash_items`, `photos`, `photo_refs`,
-`notes_fts`.
+Hard boundary, not a convention. These tables never appear in an op, a batch, a
+snapshot, a tombstone or an ack.
 
-So do the excluded modules' tables: `contacts`, `contact_channels`,
-`contact_tags`, `journal_entries`, `memories`. They are in the same database, so
-a leak is always one careless loop away — the harness injects a `contacts` row
-on purpose and the leak oracle must name it (§14.4, `desktop-only-leak`).
+**Desktop-only feature tables:** `expense_limits`, `recurring_payments`,
+`payables`, `settings`, `links`, `trash_items`, `photos`, `photo_refs` and the
+derived search index `notes_fts` (each peer rebuilds it locally and it is never
+replicated).
 
-`notes_fts` is derived: each peer rebuilds it locally and it is never
-replicated.
+**Excluded modules:** `contacts`, `contact_channels`, `contact_tags`,
+`journal_entries`, `memories`. They are in the same database, so a leak is
+always one careless loop away — the harness injects a `contacts` row on purpose
+and the leak oracle must name it (§14.4, `desktop-only-leak`).
+
+**Local-only note history:** `note_versions` (schema v26) is present on both
+devices but is never on the wire. Each device keeps the history of its own
+edits for restored notes; replicating it would replay one device's typing into
+the other's history.
+
+**Device-local sync bookkeeping (§10.3):** `sync_state`, `sync_outbox`,
+`sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`, `sync_peers`,
+`sync_row_stamps`, `sync_uid_aliases`, `sync_tombstone_gc_log`. These are the
+replication engine's own storage, never rows on the wire and never part of a
+backup.
+
+The schema has 56 tables in all: the 32 allowlisted tables, 8 desktop-only
+real tables, the local-only history table `note_versions`, 5 excluded-module
+tables and 9 sync-storage tables (55 real tables), plus the virtual `notes_fts`
+index.
 
 #### §2.3 Operation allowlist
 
@@ -391,9 +407,10 @@ a note's title and body respectively both keep their edit — the merge is
 per-field, decided by the same §4.2 order on each field's stamp. A field a peer
 did not change is not compared at all.
 
-On the phone the writable field set is one toggle (§2.1), so field versions exist
-mainly for desktop↔desktop and for later stages; they are specified now because
-adding them later would change the wire format, not just the engine.
+The phone's writable field set is the update matrix in §2.3 (protocol v2), so
+two devices can edit independent fields of the same row there too. Field
+versions are carried on every op; specifying them from the start avoids a wire
+format change later.
 
 #### §4.4 Aggregate-atomic tables
 
@@ -422,8 +439,8 @@ answer as one that can. This is what makes "apply the same batch again" and
   proximity into the tie-break: a peer whose clock is ahead wins ties for a
   reason that has nothing to do with causality, which is F1's failure with extra
   steps. It also makes deterministic tests depend on fake clocks, and it buys
-  nothing at this write matrix, where the phone does not edit existing rows
-  except single toggles.
+  nothing at this write matrix, where §2.3 already names the fields a phone
+  edit may carry, so the merge needs no clock to be deterministic.
 - **Rejected — vector clocks per record.** Correct, but costs per-peer state on
   every row of 32 tables, and its value (detecting concurrency) is exactly what
   this design does not need: conflicts are resolved deterministically with no
@@ -455,8 +472,9 @@ misses):
 
 - `shopping_lists` → `shopping_items` (`ON DELETE CASCADE` in the schema);
 - `jobs` → `job_payments` and `loans` → `loan_repayments` (`ON DELETE CASCADE`); each child row gets its own tombstone;
-- `habits` → `habit_logs` (`ON DELETE CASCADE`) — desktop-side in practice, the
-  phone never deletes a habit;
+- `habits` → `habit_logs` (`ON DELETE CASCADE`); each check-in gets its own
+  tombstone. Since protocol v2 the phone may delete a habit, so this cascade
+  applies on either side;
 - `collections` → `notes` is **not** a cascade: the schema declares
   `ON DELETE SET NULL`, so deleting a folder leaves its notes alive and
   unlinked. Nothing is tombstoned, and nothing should be.
@@ -654,10 +672,12 @@ pinned key (§11.2).
 
 #### §8.2 Version rule
 
-- The sync-rules version (`protocol_version` in hello; `SYNC_RULES_VERSION`, v2
-  in TypeScript) must match exactly (both apps ship together). A peer
-  that speaks another version is refused with an actionable message, never
-  silently down-merged.
+- The pairing wire version (`protocol_version` in sealed pairing messages;
+  `PAIRING_WIRE_VERSION = 1` in Rust) must match exactly; the listener refuses
+  any other number (`protocol-unsupported`). The sync-rules version
+  (`SYNC_RULES_VERSION = 2` in TypeScript) is checked by the TypeScript
+  handshake and is carried by the QR offer. Both refuse a mismatch with an
+  actionable message, never silently down-merged.
 - `schema_version` must match: the two builds hold the same 32 tables with the
   same columns.
 - `generation` must match, else re-pair (§10.2).
@@ -748,7 +768,7 @@ leaves the desktop.
    §11.6 and the phone's receipt cap are unchanged: the fix is to stop promising
    what the frame cannot carry, not to widen the frame.
 3. phone validates the batch (op count, plaintext budget, every `uid`
-   well-formed, every table in §2.1's 20, every stamp well-formed) and stages it
+   well-formed, every table in §2.1's 32, every stamp well-formed) and stages it
    **unapplied**.
 4. phone → sealed `{kind:"applied", pairingId, batch}`. The desktop records it;
    asking for the same batch again re-serves it, and acknowledging it twice in
@@ -766,7 +786,7 @@ leaves the desktop.
    `shops` before `jobs`, `shopping_lists` before `shopping_items`, `habits`
    before `habit_logs`), so one ordered pass suffices.
 7. refusals, named and effectless: `not-allowed` (a kind this route does not
-   serve, a table outside the 20), `pairing-mismatch`, `malformed`,
+   serve, a table outside the 32), `pairing-mismatch`, `malformed`,
    `needs-re-pair` (canonical, never `generation-mismatch`), `unauthenticated`,
    `schema-mismatch`, `replayed` (an envelope counter already accepted, a batch
    already acknowledged in this pull), `revoked`, `snapshot-busy` (a second
@@ -830,10 +850,13 @@ an already-adopted phone skips `alreadyKnown` UIDs and re-takes the snapshot.
 
 #### §9.5 Conflict losers during adoption
 
-Possible only where the phone may write at all: Notes/Tasks/Shopping (§13.2),
-plus `habit_logs` toggles, where the loser is simply not applied and leaves no
-copy (a check-in is not content worth archiving). Append-only and create-only
-records cannot conflict: the phone never changes an existing row there.
+Possible wherever both devices edit the same record: the phone may write on
+every two-way table in §2.3, and the desktop may write all 32. A losing version
+is archived to the losing device's local trash only for Notes/Tasks/Shopping
+(§13.2); on the other two-way tables (habit check-ins, money and definitions,
+health and saved searches) the losing write is simply not applied and leaves no
+copy. Append-only and create-only records cannot conflict on update; a create
+for a uid already held is a §7.2 no-op or a §4 merge.
 
 #### §9.6 The upload transport (built 2026-11-12)
 
@@ -1125,10 +1148,12 @@ under the pinned key are opened at all, and a replayed one is undecryptable or
 a no-op. No wire change is implied by this paragraph (decision D2).
 
 **Endpoints, kinds and refusals (as built).** `POST /pair/request` (plaintext,
-code-gated), `POST /pair/hello` (sealed, `hello`), and `POST /pair/snapshot`
-(sealed, `snapshot-request` / `applied` / `adopted`; §8.5 — Phase C Session 3).
-Each route has its own kind allowlist and all three share one admission path, so
-no route can lose a check the others have. The refusal codes are `revoked`,
+code-gated), `POST /pair/hello` (sealed, `hello`), `POST /pair/snapshot` (sealed,
+`snapshot-request` / `applied` / `adopted`; §8.5), `POST /pair/upload` (sealed,
+`upload` / `upload-commit` / `upload-status`; §9.6) and `POST /pair/sync`
+(sealed, `sync-push` / `sync-commit` / `sync-pull` / `sync-applied` /
+`sync-status`; §9.7). Each route has its own kind allowlist and all five share
+one admission path, so no route can lose a check the others have. The refusal codes are `revoked`,
 `unpaired`, `unauthenticated`, `wrong-sender`, `wrong-recipient`,
 `wrong-version`, `replayed`, `pairing-mismatch`, `protocol-unsupported`,
 `schema-mismatch`, `needs-re-pair`, `not-allowed`, `snapshot-busy`,
@@ -1217,8 +1242,12 @@ pairing id, whose payload is
 
 ```json
 {"kind":"paired","pairingId":"…","deviceId":"<desktop>","generation":1,
- "schemaVersion":8,"protocolVersion":2}
+ "schemaVersion":28,"protocolVersion":1}
 ```
+
+`protocolVersion` is the pairing wire version (`PAIRING_WIRE_VERSION = 1`) and
+`schemaVersion` is the shipped schema version (28), not the sync-rules version
+(§8.2).
 
 Those values are authoritative. Generation **Option A**, as decision D1 settles
 it: a request carries **no** generation — the desktop owns the number — and the
@@ -1241,10 +1270,11 @@ The envelope has both halves, proved against each other's bytes
 lives in the platform key store, never in the database or a backup
 (`pairing_key.rs`, `key_store/`); a key that is missing over an existing
 pairing fails closed, records `re_pair_required` and needs the person's
-confirmed re-pair (§11.2, §11.4). Not built yet, and tracked in
-`ANDROID_BUILD_TODO.md` under “Pairing & bootstrap”: the phone's sealed client,
-the snapshot and operation transport built on these envelopes, and the real
-two-device pairing proof (Session 7).
+confirmed re-pair (§11.2, §11.4). The phone's sealed client
+(`pairing_client.rs`), the snapshot, upload and sync routes
+(`pairing_listener/routes/`) and the desktop panel that applies their staged
+results are built and tested in the harness and Rust tests. A real two-device
+run remains a device-test step, not an unbuilt layer.
 
 ---
 
@@ -1477,8 +1507,8 @@ protocol bug even when the tests happen to pass.
 | 2 | 2026-12-17 | Mobile Parity Fix Wave, Session 1: the phone is a standalone editor. The mobile update matrix opens the fields phone editors actually emit on `notes`, `tasks`, `shopping_lists`, `shopping_items`, `reminders`, `inbox_items` (archive/convert) and `habit_logs`; `converted_id` is local and never crosses the wire. §2.1/§2.3 updated. |
 | 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 2 (same unreleased v2 wave): money and definitions become two-way — `income_entries`, `expense_entries`, `transfers`, `shops`, `jobs`, `loans`, `wallets`, `income_categories`, `expense_categories`, `habits`, `medications`. Aggregate guard on `jobs.paid_cents`/`loans.repaid_cents` (monotonic max) and derived `jobs.status`; split expenses refuse phone edits in plain words; schedules/drafts/rules/splits/targets stay desktop-owned. After a confirmed adoption upload the phone retires outbox rows for the uploaded records. §2.1/§2.3/§4.4/§9.7/§12.2 updated. |
 | 2 | 2026-12-18 | Additive payments (same unreleased v2 wave): add synced append-only `job_payments` and `loan_repayments` child rows; backfill existing `jobs.paid_cents` and `loans.repaid_cents` totals; derive parent totals and `jobs.status` from child sums with triggers; remove the monotonic aggregate guard. Allowlist grows to 32 tables; §1.4/§2.1/§2.3/§4.4/§5.2/§12.2 updated. |
-| 2 | 2026-12-21 | FixWave Session 8 (naming decision, no value change): the pairing-wire constant is `PAIRING_WIRE_VERSION = 1` in Rust and the sync-rules constant is `SYNC_RULES_VERSION = 2` in TypeScript. The header status is marked historical, table counts are 32 and schema examples are v27/v28 as shipped. |
 | 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 3 (same unreleased v2 wave): vault semantics. `vault_items` is excluded from the phone's adoption upload; a paired desktop's vault replaces the phone's vault wholesale on pairing and sync (generation or verifier mismatch wipes, same-vault phone-only rows are removed, no desktop vault leaves the phone vault alone); a paired phone refuses `changePassword` in plain words while a standalone phone keeps it; mobile vault warning copy EN+MY matches the behaviour. §2.1/§9.1/§12.3 updated. |
+| 2 | 2026-12-21 | FixWave Session 8 (naming decision, no value change): the pairing-wire constant is `PAIRING_WIRE_VERSION = 1` in Rust and the sync-rules constant is `SYNC_RULES_VERSION = 2` in TypeScript. The header status is marked historical, all five routes are listed as built, table counts are 32, the non-allowlisted tables are enumerated completely in §2.2, and wire examples use pairing wire v1 with schema v28. |
 
 #### §15.2 When to bump
 

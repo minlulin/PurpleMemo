@@ -110,6 +110,62 @@ test("every command the driver invokes is registered in Rust", () => {
   );
 });
 
+test("the Android IPC command matrix covers every handler command", () => {
+  // The doc is the platform matrix: every command the Tauri handler registers
+  // must appear in its table, and the table must not name a command the
+  // handler no longer registers. Reading both sides catches a new command
+  // that is registered but invisible to a phone reviewer, and a matrix row
+  // left behind after a rename or removal.
+  const doc = readFileSync(
+    new URL("../../docs/ANDROID_IPC_SURFACE.md", import.meta.url),
+    "utf8",
+  );
+  const handlerStart = libSrc.indexOf("generate_handler![");
+  assert.notEqual(handlerStart, -1, "lib.rs must register an invoke handler");
+  const handlerEnd = libSrc.indexOf("])", handlerStart);
+  assert.ok(handlerEnd > handlerStart, "the handler block must be closed");
+  const handler = [
+    ...libSrc
+      .slice(handlerStart, handlerEnd)
+      .matchAll(/\b([a-z_]+)::([a-z_]+),/g),
+  ].map((match) => match[2] ?? "");
+  assert.equal(
+    handler.length,
+    71,
+    "the handler registers the 71-command surface",
+  );
+  assert.equal(
+    new Set(handler).size,
+    handler.length,
+    "handler commands are unique",
+  );
+
+  const matrixStart = doc.indexOf("## Command matrix");
+  assert.notEqual(
+    matrixStart,
+    -1,
+    "the doc must have a Command matrix section",
+  );
+  const matrixEnd = doc.indexOf("\n## ", matrixStart + 1);
+  const matrix = doc.slice(
+    matrixStart,
+    matrixEnd === -1 ? undefined : matrixEnd,
+  );
+  const documented = [...matrix.matchAll(/^\| `([a-z_]+)` \|/gm)].map(
+    (match) => match[1] ?? "",
+  );
+  assert.equal(
+    documented.length,
+    new Set(documented).size,
+    "the command matrix lists each command once",
+  );
+  assert.deepEqual(
+    [...documented].sort(),
+    [...handler].sort(),
+    "the Android IPC command matrix and the lib.rs handler must list the same commands",
+  );
+});
+
 test("every refusal key Rust sends exists in both catalogues (D7)", () => {
   // Rust names a message; the catalogue says it. A key with no copy would put
   // `rust.error.…` in a user's banner — the English-only state D7 removed — so

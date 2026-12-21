@@ -36,13 +36,90 @@ surface now.
 Unknown commands behave as expected: `this_command_does_not_exist` →
 `Command … not found`, which is what makes the absences below meaningful.
 
-## Command matrix status (2026-12-21)
+## Command matrix
 
-Every command registered in `src-tauri/src/lib.rs` is listed above or in the
-desktop-only table below; `src/ipc.test.ts` checks the registered handler list
-against the renderer's command names so a command cannot be added without
-appearing here or in the handler. The probes recorded above were taken on the
-2026-11-18 APK; the matrix, not the probe dates, is the contract.
+Every command registered in `src-tauri/src/lib.rs` is listed here: 71 commands
+in two modules (`commands::…`, 53, and the remaining platform modules, 18).
+The platform columns describe the branch each command compiles to on Android
+and on desktop; the probe column says whether the command was actually invoked
+on the phone in the Session 5/6 probes or is covered by the handler and source
+branch only. `src/data/ipc.test.ts` reads the `generate_handler!` block in
+`lib.rs` and fails if a registered command is missing from this table, or if
+the table names one that is no longer registered.
+
+| Command | Android | Desktop | Probe |
+| --- | --- | --- | --- |
+| `db_query` | Reads the encrypted database. | Same. | Probed: `SELECT 1` |
+| `db_execute` | Writes through the lifecycle barrier. | Same. | Probed: wrong args registered |
+| `db_batch` | Batched writes through the barrier. | Same. | Probed: wrong args registered |
+| `db_begin` | Opens the manual transaction. | Same. | Probed: ran (`null`) |
+| `db_commit` | Commits the manual transaction. | Same. | Probed: ran (`null`) |
+| `db_rollback` | Rolls back the manual transaction. | Same. | Probed: reached command |
+| `db_reset_txn` | Clears the manual transaction state. | Same. | Probed: ran (`null`) |
+| `photo_save` | Writes raw photo bytes to the app photo tree. | Same. | Source |
+| `photo_read` | Returns raw photo bytes. | Same. | Probed: wrong args registered |
+| `photo_read_thumb` | Returns raw thumbnail bytes. | Same. | Source |
+| `photo_read_thumbs` | Returns a bounded batch of thumbnails. | Same. | Source |
+| `photo_save_thumb` | Writes raw thumbnail bytes. | Same. | Source |
+| `photo_delete` | Deletes a photo and its thumbnail. | Same. | Probed: wrong args registered |
+| `db_key_save` | Refused: `rust.error.desktopOnly`. | Writes the database key to a chosen file. | Probed: wrong args registered |
+| `backup_save_file` | Writes a backup archive to a chosen path. | Same. | Probed: reached header check |
+| `backup_snapshot_read` | Reads all requested tables and photo rows in one transaction. | Same. | Source |
+| `safety_copies_list` | Lists local safety copies. | Same. | Source |
+| `safety_copy_delete` | Deletes one local safety copy. | Same. | Source |
+| `backup_safety_copy` | Takes a safety copy and opens the import exclusion window. | Same. | Probed: wrong args registered |
+| `backup_import_begin` | Claims the import exclusion lease. | Same. | Probed: lease 1 |
+| `backup_import_end` | Releases the import lease and refreshes mirrors. | Same. | Probed: lease closed |
+| `key_loss_wipe` | Fail-closed wipe when boot detected an unrecoverable key loss; otherwise refused. | Same command and guard; desktop key loss is handled by the restore path. | Source |
+| `close_to_tray_set` | Publishes the in-memory toggle; Android has no tray effect. | Publishes it for the desktop close handler. | Source |
+| `paired_reachable_set` | Publishes the in-memory mirror; no effect without a desktop close handler. | Publishes it for the desktop close handler. | Source |
+| `ui_locale_set` | Records the `ui-locale` file for boot dialogs. | Records it and relabels the tray. | Source |
+| `boot_status` | Reports pending/ready/failed and the key-lost flag. | Same. | Source |
+| `boot_retry` | Re-runs boot from the error screen. | Same. | Source |
+| `export_save_file` | Writes an export archive to a chosen path. | Same. | Probed: reached header check |
+| `pairing_local` | Returns this device's pairing identity and data-line facts. | Same. | Source |
+| `pairing_open` | Refused: `rust.error.desktopOnly`. | Opens the LAN pairing listener window. | Source |
+| `pairing_close` | Refused: `rust.error.desktopOnly`. | Stops the pairing listener. | Source |
+| `pairing_close_for_lock` | Refused: `rust.error.desktopOnly`. | Stops the listener and raises the lock epoch. | Source |
+| `pairing_status` | Refused: `rust.error.desktopOnly`. | Reports the pairing listener state. | Source |
+| `pairing_identity_status` | Reports the stored pairing identity, including lost/missing. | Same. | Source |
+| `pairing_identity_replace` | Mints a new pairing identity after explicit confirmation. | Same. | Source |
+| `pairing_phone_pair` | Phone-side sealed pairing client against the scanned desktop. | Registered; the desktop UI pairs as the listener instead. | Source |
+| `pairing_snapshot_request` | Phone-side sealed snapshot pull: requests one batch. | Registered; phone-side client, not called by the desktop UI. | Source |
+| `pairing_snapshot_applied` | Phone-side sealed snapshot acknowledgement. | Registered; phone-side client. | Source |
+| `pairing_snapshot_adopted` | Phone-side sealed adoption receipt. | Registered; phone-side client. | Source |
+| `pairing_upload_batch` | Phone-side sealed adoption-upload batch. | Registered; phone-side client. | Source |
+| `pairing_upload_commit` | Phone-side sealed upload commit. | Registered; phone-side client. | Source |
+| `pairing_upload_status` | Phone-side sealed upload verdict poll. | Registered; phone-side client. | Source |
+| `pairing_upload_take` | Registered; no listener window on the phone, so returns `None`. | Desktop panel: takes the staged upload once. | Source |
+| `pairing_upload_outcome` | Registered; records an outcome in memory with no listener window to deliver it. | Desktop panel: reports the upload apply outcome. | Source |
+| `pairing_sync_push` | Phone-side sealed operation push. | Registered; phone-side client. | Source |
+| `pairing_sync_commit` | Phone-side sealed push commit. | Registered; phone-side client. | Source |
+| `pairing_sync_pull` | Phone-side sealed operation pull. | Registered; phone-side client. | Source |
+| `pairing_sync_applied` | Phone-side sealed apply acknowledgement. | Registered; phone-side client. | Source |
+| `pairing_sync_status` | Phone-side sealed sync verdict poll. | Registered; phone-side client. | Source |
+| `pairing_sync_take` | Refused: `rust.error.desktopOnly`. | Desktop panel: takes the staged sync push once. | Source |
+| `pairing_sync_outcome` | Refused: `rust.error.desktopOnly`. | Desktop panel: reports the sync apply outcome. | Source |
+| `factory_reset` | Confirmed destructive reset of all app data and Android-owned state. | Same reset engine. | Not probed (destructive) |
+| `app_restart` | Restarts the app process. | Same. | Not probed (destructive) |
+| `open_external_url` | Validates `http(s)`/`tel`/`mailto` and starts the matching Android intent. | Registered; refuses with `rust.error.browserStart` (desktop uses `plugin-opener`). | Source |
+| `reminder_sync` | Reconciles pending reminders with Android `AlarmManager`. | Refused: Android-only surface message. | Probed: `rows: []` and real rows |
+| `reminder_exact_state` | Returns `exact` / `inexact` / `unknown`. | Refused: Android-only surface message. | Probed: both states observed |
+| `reminder_open_exact_alarm_settings` | Opens the OS exact-alarm grant screen. | Refused: Android-only surface message. | Source |
+| `clipboard_copy_sensitive` | Copies a sensitive clip through the native bridge; returns the clear delay. | Refused: Android-only surface message. | Probed: returned `30000` |
+| `clipboard_probe_read` | Debug builds only: reads the clipboard; release builds refuse. | Refused in every build (debug Android only). | Probed on debug APK |
+| `keystore_backing` | Reports the Android Keystore backing of the database key. | Refused: Android-only surface message. | Source |
+| `system_bars_set_dark` | Sets status/navigation bar icon contrast from Kotlin `SystemBars`. | Refused: Android-only surface message. | Source |
+| `take_shared_text` | Takes and clears pending `ACTION_SEND` text from Kotlin `ShareIntake`. | Returns `None`. | Source |
+| `widget_publish` | Publishes the bounded day mirror to Android widgets. | No-op (`Ok`). | Source |
+| `widget_epoch` | Reads the widget workspace epoch. | Returns `""`. | Source |
+| `take_widget_action` | Takes and clears the pending widget action. | Returns `None`. | Source |
+| `biometric_status` | Reports strong-biometric availability. | Returns `"unavailable"`. | Source |
+| `biometric_authenticate` | Shows the Android biometric prompt. | Returns `"unavailable"`. | Source |
+| `mobile_backup_export_begin` | Starts a backup export into the app cache for the system save picker. | Refused: Android-only message. | Source |
+| `mobile_backup_export_chunk` | Appends one base64 chunk to the cache file. | Refused: Android-only message. | Source |
+| `mobile_backup_export_finish` | Hands the cache file to the Android save picker. | Returns `"unavailable"`. | Source |
+| `mobile_backup_export_cancel` | Deletes the cache file and releases the export gate. | No-op (`Ok`). | Source |
 
 ## Desktop-only, isolated by construction
 
