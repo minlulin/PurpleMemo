@@ -154,6 +154,10 @@ export function SettingsScreen({
   // confirmation that actually runs the engine. `idle` is the only state with
   // no dialog on screen.
   const [resetStage, setResetStage] = useState<ResetStage>("idle");
+  // One dialog for both steps (see the danger-zone comment): the heading id
+  // follows the stage so `aria-labelledby` always names what is on screen.
+  const resetTitleId =
+    resetStage === "erase" ? "mobile-reset-erase-title" : "mobile-reset-title";
   const [pinEntry, setPinEntry] = useState("");
   const [pinWrong, setPinWrong] = useState(false);
   const [checkingPin, setCheckingPin] = useState(false);
@@ -742,10 +746,15 @@ export function SettingsScreen({
         </dl>
       </details>
 
-      {/* F-1's phone-side act. Two dialogs on purpose: this button only opens
-          the disclosure (consequences + the app PIN when one is set), and the
-          engine stays unreachable until the SECOND dialog's own button — which
-          `src/reset-gate.test.ts` pins from the source. */}
+      {/* F-1's phone-side act. Two steps in ONE dialog on purpose: this
+          button only opens the disclosure (consequences + the app PIN when
+          one is set), and the engine stays unreachable until the second
+          step's own button — which `src/reset-gate.test.ts` pins from the
+          source. One dialog, not two: swapping dialogs raced the phone
+          history trap (the first dialog's cleanup `history.back()` is async
+          and popped the second dialog's entry, closing it instantly), so
+          the stage swaps content inside a single Dialog and its one history
+          entry. */}
       <h2 className="mobile-section-title">{t("mobile.reset.title")}</h2>
       <div className="mobile-card">
         <p className="mobile-row-text">{t("mobile.reset.lead")}</p>
@@ -766,132 +775,131 @@ export function SettingsScreen({
         </button>
       </div>
 
-      {resetStage === "confirm" ? (
+      {resetStage !== "idle" ? (
         <Dialog
           sheet
-          labelledBy="mobile-reset-title"
+          labelledBy={resetTitleId}
           onClose={closeResetDialog}
           locked={checkingPin || resetting}
         >
-          <h2 className="editor-title" id="mobile-reset-title">
-            {t("mobile.reset.dialogTitle")}
-          </h2>
-          <ul className="mobile-list">
-            <li className="mobile-row-text">
-              {t("mobile.reset.consequenceDatabase")}
-            </li>
-            <li className="mobile-row-text">
-              {t("mobile.reset.consequencePairing")}
-            </li>
-            <li className="mobile-row-text">
-              {t("mobile.reset.consequenceFirstRun")}
-            </li>
-            <li className="mobile-row-text">
-              {t("mobile.reset.consequenceDesktop")}
-            </li>
-            <li className="mobile-row-text">
-              {t("mobile.reset.consequenceLost")}
-            </li>
-          </ul>
-          {facts.pin?.kind === "unreadable" ? (
-            <p className="mobile-error" role="alert">
-              {t("mobile.reset.pinUnreadable")}
-            </p>
-          ) : null}
-          {facts.pin?.kind === "stored" ? (
-            <label>
-              {t("mobile.reset.pinLabel")}
-              <input
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                value={pinEntry}
-                disabled={checkingPin || resetting}
-                onChange={(event) => {
-                  setPinEntry(event.target.value);
-                  setPinWrong(false);
-                }}
-              />
-            </label>
-          ) : null}
-          {pinWrong ? (
-            <p className="mobile-error" role="alert">
-              {t("mobile.reset.pinWrong")}
-            </p>
-          ) : null}
-          <div className="row-actions">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={checkingPin || resetting}
-              onClick={closeResetDialog}
-            >
-              {t("common.cancel")}
-            </button>
-            {/* Continue is unreachable while the PIN state is unknown or
-                unreadable — both fail closed — and needs an entry to check. */}
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={
-                checkingPin ||
-                resetting ||
-                facts.pin === null ||
-                facts.pin.kind === "unreadable" ||
-                (facts.pin.kind === "stored" && pinEntry === "")
-              }
-              onClick={() => void advancePastPin()}
-            >
-              {checkingPin ? t("common.checking") : t("mobile.reset.continue")}
-            </button>
-          </div>
-        </Dialog>
-      ) : null}
-
-      {resetStage === "erase" ? (
-        <Dialog
-          sheet
-          labelledBy="mobile-reset-erase-title"
-          onClose={closeResetDialog}
-          locked={resetting}
-        >
-          <h2 className="editor-title" id="mobile-reset-erase-title">
-            {t("mobile.reset.confirmTitle")}
-          </h2>
-          <p className="muted">{t("mobile.reset.confirmBody")}</p>
-          <ul className="mobile-list">
-            <li className="mobile-row-text">
-              {t("mobile.reset.consequenceDesktop")}
-            </li>
-            <li className="mobile-row-text">
-              {t("mobile.reset.consequenceLost")}
-            </li>
-          </ul>
-          {resetting ? (
-            <p className="alert alert-warn" role="status">
-              {t("mobile.reset.running")}
-            </p>
-          ) : null}
-          <div className="row-actions">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={resetting}
-              onClick={closeResetDialog}
-            >
-              {t("common.cancel")}
-            </button>
-            {/* The one entry to the engine on this screen — and only while the
-                stage machine says the PIN gate above has already passed. */}
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={resetting}
-              onClick={() => void runPhoneReset()}
-            >
-              {t("mobile.reset.erase")}
-            </button>
-          </div>
+          {resetStage === "confirm" ? (
+            <>
+              <h2 className="editor-title" id={resetTitleId}>
+                {t("mobile.reset.dialogTitle")}
+              </h2>
+              <ul className="mobile-list">
+                <li className="mobile-row-text">
+                  {t("mobile.reset.consequenceDatabase")}
+                </li>
+                <li className="mobile-row-text">
+                  {t("mobile.reset.consequencePairing")}
+                </li>
+                <li className="mobile-row-text">
+                  {t("mobile.reset.consequenceFirstRun")}
+                </li>
+                <li className="mobile-row-text">
+                  {t("mobile.reset.consequenceDesktop")}
+                </li>
+                <li className="mobile-row-text">
+                  {t("mobile.reset.consequenceLost")}
+                </li>
+              </ul>
+              {facts.pin?.kind === "unreadable" ? (
+                <p className="mobile-error" role="alert">
+                  {t("mobile.reset.pinUnreadable")}
+                </p>
+              ) : null}
+              {facts.pin?.kind === "stored" ? (
+                <label>
+                  {t("mobile.reset.pinLabel")}
+                  <input
+                    className="input"
+                    type="password"
+                    autoComplete="current-password"
+                    value={pinEntry}
+                    disabled={checkingPin || resetting}
+                    onChange={(event) => {
+                      setPinEntry(event.target.value);
+                      setPinWrong(false);
+                    }}
+                  />
+                </label>
+              ) : null}
+              {pinWrong ? (
+                <p className="mobile-error" role="alert">
+                  {t("mobile.reset.pinWrong")}
+                </p>
+              ) : null}
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={checkingPin || resetting}
+                  onClick={closeResetDialog}
+                >
+                  {t("common.cancel")}
+                </button>
+                {/* Continue is unreachable while the PIN state is unknown or
+                  unreadable — both fail closed — and needs an entry to check. */}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={
+                    checkingPin ||
+                    resetting ||
+                    facts.pin === null ||
+                    facts.pin.kind === "unreadable" ||
+                    (facts.pin.kind === "stored" && pinEntry === "")
+                  }
+                  onClick={() => void advancePastPin()}
+                >
+                  {checkingPin
+                    ? t("common.checking")
+                    : t("mobile.reset.continue")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="editor-title" id={resetTitleId}>
+                {t("mobile.reset.confirmTitle")}
+              </h2>
+              <p className="muted">{t("mobile.reset.confirmBody")}</p>
+              <ul className="mobile-list">
+                <li className="mobile-row-text">
+                  {t("mobile.reset.consequenceDesktop")}
+                </li>
+                <li className="mobile-row-text">
+                  {t("mobile.reset.consequenceLost")}
+                </li>
+              </ul>
+              {resetting ? (
+                <p className="alert alert-warn" role="status">
+                  {t("mobile.reset.running")}
+                </p>
+              ) : null}
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={resetting}
+                  onClick={closeResetDialog}
+                >
+                  {t("common.cancel")}
+                </button>
+                {/* The one entry to the engine on this screen — and only while the
+                  stage machine says the PIN gate above has already passed. */}
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={resetting}
+                  onClick={() => void runPhoneReset()}
+                >
+                  {t("mobile.reset.erase")}
+                </button>
+              </div>
+            </>
+          )}
         </Dialog>
       ) : null}
     </MobileScreen>

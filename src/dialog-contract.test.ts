@@ -75,6 +75,24 @@ test("phone dialogs trap Android back, locked ones re-trap it", () => {
   );
 });
 
+test("a dialog-to-dialog swap does not close the new dialog", () => {
+  const source = read("components/Dialog.tsx");
+  // Closing dialog A by button while dialog B opens in the same commit
+  // (backup import's password → confirm) raced: A's cleanup history.back()
+  // is async, executed after B pushed its entry, and popped B's entry —
+  // B read the popstate as a back press and closed instantly. The guard:
+  // landing on a history id no mounted dialog owns is that stale pop, so
+  // B re-pushes its entry and stays; landing on a mounted dialog's id is
+  // the genuine stacked back and still closes.
+  assert.match(source, /const mountedDialogIds = new Set<number>\(\);/);
+  assert.match(source, /mountedDialogIds\.add\(id\);/);
+  assert.match(source, /mountedDialogIds\.delete\(id\);/);
+  assert.match(
+    source,
+    /typeof landed === "number" && !mountedDialogIds\.has\(landed\)/,
+  );
+});
+
 test("the FAB menu stacks above its scrim", () => {
   const css = read("styles/mobile.css");
   const zOf = (selector: string): number => {

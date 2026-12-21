@@ -171,16 +171,34 @@ test("the engine is reached only through the two-step ConfirmButton", () => {
 
 test("the phone's reset act runs the engine only behind its own two-step flow", () => {
   const mobile = read("components/mobile/settings.tsx");
-  // Two dialogs in order: the consequence disclosure (which also holds the
-  // PIN gate), then the explicit "Erase everything" confirmation. The stage
-  // machine is what separates them, so both are located by it.
-  const confirmAt = mobile.indexOf('resetStage === "confirm"');
-  const eraseAt = mobile.indexOf('resetStage === "erase"');
-  assert.ok(confirmAt !== -1, "the consequence dialog must exist");
-  assert.ok(eraseAt !== -1, "the erase dialog must exist");
+  // Two steps in ONE dialog, in order: the consequence disclosure (which
+  // also holds the PIN gate), then the explicit "Erase everything"
+  // confirmation. One dialog is load-bearing, not cosmetic: two dialogs
+  // raced the phone history trap — the first dialog's cleanup
+  // `history.back()` is async and popped the second dialog's entry, so the
+  // erase step closed the instant it opened and the reset did nothing.
+  // The stage machine separates the steps inside the single Dialog, so
+  // both are located by it, and exactly one Dialog may wrap them.
+  const dialogAt = mobile.indexOf('resetStage !== "idle"');
+  const confirmAt = mobile.indexOf('resetStage === "confirm"', dialogAt);
+  const eraseAt = mobile.indexOf('t("mobile.reset.confirmTitle")', dialogAt);
+  assert.ok(dialogAt !== -1, "the reset dialog must exist");
+  assert.ok(confirmAt !== -1, "the consequence step must exist");
+  assert.ok(eraseAt !== -1, "the erase step must exist");
   assert.ok(
     confirmAt < eraseAt,
     "the disclosure must come before the erase confirmation",
+  );
+  assert.equal(
+    (mobile.match(/<Dialog/g) ?? []).length,
+    1,
+    "both reset steps must live in a single Dialog (the history race)",
+  );
+  assert.ok(
+    mobile.indexOf("<Dialog", dialogAt) < confirmAt &&
+      eraseAt < mobile.indexOf("</Dialog>", eraseAt),
+    "both steps must render inside the one Dialog, so advancing the stage " +
+      "never unmounts it or its history entry",
   );
 
   // The PIN gate is the only thing that can advance the stage: exactly one
@@ -198,12 +216,9 @@ test("the phone's reset act runs the engine only behind its own two-step flow", 
     "no code other than the PIN gate may set the erase stage",
   );
 
-  // The disclosure dialog itself can never reach the engine: it only hands
-  // over to the erase dialog once the gate has passed.
-  const confirmDialog = mobile.slice(
-    confirmAt,
-    mobile.indexOf("</Dialog>", confirmAt),
-  );
+  // The disclosure step itself can never reach the engine: it only hands
+  // over to the erase step once the gate has passed.
+  const confirmDialog = mobile.slice(confirmAt, eraseAt);
   assert.doesNotMatch(
     confirmDialog,
     /factoryReset|runPhoneReset/,
@@ -238,7 +253,7 @@ test("the phone's reset act runs the engine only behind its own two-step flow", 
   assert.match(run, /onResetFinished\(resetAttemptFromError\(errText\(e\)\)\)/);
   assert.doesNotMatch(run, /throw\b/);
 
-  // Exactly one entry, and it sits inside the erase dialog — a bare onClick
+  // Exactly one entry, and it sits inside the erase step — a bare onClick
   // anywhere else would make the second confirmation cosmetic.
   const entries = [
     ...mobile.matchAll(/onClick=\{\(\) => void runPhoneReset\(\)\}/g),
@@ -251,7 +266,7 @@ test("the phone's reset act runs the engine only behind its own two-step flow", 
   const entryAt = entries[0]?.index ?? -1;
   assert.ok(
     entryAt > eraseAt && entryAt < mobile.indexOf("</Dialog>", eraseAt),
-    "the entry must live inside the erase dialog",
+    "the entry must live inside the erase step",
   );
 });
 

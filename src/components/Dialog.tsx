@@ -47,6 +47,18 @@ const dialogStack: object[] = [];
 /** Sequence for the history entries phone dialogs push (see below). */
 let dialogHistorySeq = 0;
 
+/**
+ * History-entry ids of the dialogs currently mounted. A popstate landing on
+ * an id that is NOT in here is the dialog-to-dialog race: dialog A closed by
+ * button while dialog B opened in the same commit (backup import's password
+ * → confirm), A's cleanup `history.back()` is async, so it executes AFTER B
+ * pushed its entry and pops B's entry instead — landing on A's stale entry.
+ * B must not read that as a back press aimed at it. Landing on a MOUNTED
+ * dialog's id is the genuine stacked case (back from an inner dialog to the
+ * outer one) and still closes.
+ */
+const mountedDialogIds = new Set<number>();
+
 export function Dialog({
   labelledBy,
   onClose,
@@ -113,6 +125,25 @@ export function Dialog({
     target?.focus();
   }, []);
 
+  // A dialog whose content swaps stages in place (the phone reset's
+  // confirm → erase) changes its heading id; the button that advanced the
+  // stage unmounts with the old content and focus falls to <body>, outside
+  // the trap. Follow the heading so keyboard/switch users land on the new
+  // step, not behind the scrim.
+  const firstLabelRef = useRef(true);
+  useEffect(() => {
+    if (firstLabelRef.current) {
+      firstLabelRef.current = false;
+      return;
+    }
+    document.getElementById(labelledBy)?.focus?.();
+    const dialog = contentRef.current;
+    if (dialog && !dialog.contains(document.activeElement)) {
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+      if (!dialog.contains(document.activeElement)) dialog.focus();
+    }
+  }, [labelledBy]);
+
   // Android back closes the top dialog first. The phone shell's history is
   // the back stack (MobileShell), and a dialog that pushes no entry is
   // invisible to it: back popped the screen under the sheet, losing edits,
@@ -128,6 +159,7 @@ export function Dialog({
     const state = history.state as Record<string, unknown> | null;
     if (state?.purpleMemoMobile !== true) return;
     const id = ++dialogHistorySeq;
+    mountedDialogIds.add(id);
     history.pushState({ ...state, purpleMemoDialog: id }, "");
     let consumed = false;
     const onPop = (event: PopStateEvent) => {
@@ -140,6 +172,14 @@ export function Dialog({
       // its entry), or our entry is still on top (a stray pop): not a back
       // press aimed at this dialog.
       if (landed === id) return;
+      if (typeof landed === "number" && !mountedDialogIds.has(landed)) {
+        // The dialog-to-dialog race (see mountedDialogIds): a previous
+        // dialog's async cleanup back popped THIS entry and landed on its
+        // stale one. Re-push ours and stay open — no back press happened.
+        const current = history.state as Record<string, unknown> | null;
+        history.pushState({ ...current, purpleMemoDialog: id }, "");
+        return;
+      }
       if (
         (history.state as Record<string, unknown> | null)?.purpleMemoDialog ===
         id
@@ -159,6 +199,7 @@ export function Dialog({
     };
     window.addEventListener("popstate", onPop);
     return () => {
+      mountedDialogIds.delete(id);
       window.removeEventListener("popstate", onPop);
       if (
         !consumed &&
