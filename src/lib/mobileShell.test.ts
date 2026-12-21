@@ -8,6 +8,7 @@ import {
   FAB_ACTIONS,
   historyStateFor,
   isLanding,
+  isMoreSheetOpen,
   MOBILE_LANDING,
   MOBILE_SECTIONS,
   MOBILE_TABS,
@@ -21,6 +22,7 @@ import {
   sectionLabel,
   shouldLockAfterBackground,
   tabForPage,
+  tabTapAction,
 } from "./mobileShell.ts";
 import type { PageKey } from "./navigation.ts";
 
@@ -131,6 +133,71 @@ test("a note reader route survives history and is never the landing state", () =
   assert.deepEqual(routeFromHistoryState({ noteId: 0 }), MOBILE_LANDING);
   assert.deepEqual(routeFromHistoryState({ noteId: 2.5 }), MOBILE_LANDING);
   assert.deepEqual(routeFromHistoryState({ noteId: "12" }), MOBILE_LANDING);
+});
+
+test("the More sheet opens only on the More tab's own screen", () => {
+  assert.equal(isMoreSheetOpen(routeForTab("more")), true);
+  // A section under More, a reader on More (converted inbox note), and a
+  // compose form on More are screens of their own — the sheet must not
+  // cover them (it stole focus and hid the reader behind the scrim).
+  assert.equal(isMoreSheetOpen(routeForPage("inbox")), false);
+  assert.equal(
+    isMoreSheetOpen({
+      tab: "more",
+      page: "inbox",
+      compose: null,
+      noteId: 7,
+      focusId: null,
+    }),
+    false,
+  );
+  assert.equal(isMoreSheetOpen(routeForNote(7, "more")), false);
+  assert.equal(isMoreSheetOpen(routeForCompose("shop")), false);
+  assert.equal(isMoreSheetOpen(routeForTab("dashboard")), false);
+  assert.equal(isMoreSheetOpen(MOBILE_LANDING), false);
+});
+
+test("tapping any tab from a compose form asks before discarding", () => {
+  const compose = routeForCompose("task"); // tab: tasks, page: tasks
+  // Its own tab included — that tap used to discard with no confirm.
+  assert.equal(tabTapAction(compose, "tasks"), "discard-confirm");
+  assert.equal(tabTapAction(compose, "dashboard"), "discard-confirm");
+  assert.equal(tabTapAction(compose, "more"), "discard-confirm");
+  const shop = routeForCompose("shop"); // tab: more
+  assert.equal(tabTapAction(shop, "more"), "discard-confirm");
+});
+
+test("tapping the current tab's own screen stays; anything else goes", () => {
+  assert.equal(tabTapAction(MOBILE_LANDING, "dashboard"), "stay");
+  assert.equal(tabTapAction(routeForTab("more"), "more"), "stay");
+  assert.equal(tabTapAction(MOBILE_LANDING, "tasks"), "go");
+  // On a section under More, tapping More goes to the sheet screen.
+  assert.equal(tabTapAction(routeForPage("notes"), "more"), "go");
+  assert.equal(tabTapAction(routeForPage("notes"), "tasks"), "go");
+});
+
+test("a converted inbox note route survives history round-trip", () => {
+  // openConverted's shape: reader on the Inbox page under More, so Back
+  // returns to the Inbox. The page branch used to drop noteId.
+  const route = {
+    tab: "more",
+    page: "inbox",
+    compose: null,
+    noteId: 7,
+    focusId: null,
+  } as const;
+  assert.deepEqual(routeFromHistoryState(historyStateFor(route)), route);
+  // A compose form never carries a reader through history.
+  assert.equal(
+    routeFromHistoryState({
+      tab: "more",
+      page: "business",
+      compose: "shop",
+      noteId: 7,
+      focusId: null,
+    }).noteId,
+    null,
+  );
 });
 
 test("the FAB creates seven things and never checks a habit in", () => {

@@ -774,6 +774,57 @@ test("retention removes expired entries and bounds the remaining Trash", async (
   );
 });
 
+test("count() states the whole Trash, past the list page cap", async () => {
+  const driver = sqliteDriver();
+  const { db } = driver;
+  const snapshot = JSON.stringify({
+    version: 1,
+    snapshotId: "count-fixture",
+    entity: {
+      id: 1,
+      title: "note",
+      content: "",
+      tags: "",
+      collection_id: null,
+      pinned: 0,
+      archived: 0,
+      created_at: "2026-01-01",
+      updated_at: "2026-01-01",
+    },
+    channels: [],
+    tags: [],
+    photoRefs: [],
+    links: [],
+    inboxRefs: [],
+  });
+  const insert = db.prepare(
+    "INSERT INTO trash_items (entity_type, entity_id, snapshot, deleted_at, created_at) VALUES ('note', 1, ?, '2026-01-01', '2026-01-01')",
+  );
+  for (let index = 0; index < 51; index += 1) insert.run(snapshot);
+  const trash = createTrashRepo(driver);
+  // The bulk confirmations state count(), not the page length: restore-all
+  // and empty-all act on all 51, while the screen shows a 50-row page.
+  assert.equal((await trash.list(50)).length, 50);
+  assert.equal(await trash.count(), 51);
+  await trash.emptyAll();
+  assert.equal(await trash.count(), 0);
+});
+
+test("both Trash screens confirm bulk actions with the total, not the page", () => {
+  // Source guard (house pattern): the confirm labels must pass the loaded
+  // total; a page-length count understates restore-all/empty-all.
+  for (const rel of [
+    "../components/mobile/trash.tsx",
+    "../pages/TrashPage.tsx",
+  ]) {
+    const source = readFileSync(new URL(rel, import.meta.url), "utf8");
+    assert.match(source, /trashRepo\.count\(\)/, rel);
+    assert.match(source, /trash\.restoreAllWhat", \{ count: total \}/, rel);
+    assert.match(source, /trash\.emptyTrashWhat", \{ count: total \}/, rel);
+    assert.doesNotMatch(source, /count: items\.length/, rel);
+  }
+});
+
 test("malformed imported Trash snapshots are rejected", () => {
   assert.throws(
     () =>

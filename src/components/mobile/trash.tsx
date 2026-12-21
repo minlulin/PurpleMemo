@@ -59,14 +59,23 @@ export function TrashScreen() {
   const locale = useLocale();
   const toast = useToast();
   const [limit, setLimit] = useState(LIST_PAGE_SIZE);
-  const load = useCallback(() => trashRepo.list(limit), [limit]);
+  // The total rides with the page: bulk restore/empty act on every row,
+  // so their confirmations state `total`, never the page length.
+  const load = useCallback(async () => {
+    const [items, total] = await Promise.all([
+      trashRepo.list(limit),
+      trashRepo.count(),
+    ]);
+    return { items, total };
+  }, [limit]);
   const { data, failed, loading, reload } = useLoad(load);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
 
-  const items = data ?? [];
+  const items = data?.items ?? [];
+  const total = data?.total ?? null;
 
   const run = async (
     id: number,
@@ -120,12 +129,12 @@ export function TrashScreen() {
         />
       </div>
       <p className="mobile-note">{t("mobile.trash.deviceOnly")}</p>
-      {data !== null && items.length > 0 ? (
+      {total !== null && total > 0 ? (
         <div className="mobile-action-stack">
           <ConfirmButton
             className="btn"
             what={t("trash.restoreAll")}
-            confirmLabel={t("trash.restoreAllWhat", { count: items.length })}
+            confirmLabel={t("trash.restoreAllWhat", { count: total })}
             disabled={busyId !== null || bulkBusy}
             onConfirm={() =>
               runBulk(() => trashRepo.restoreAll(), t("trash.restoredAll"))
@@ -136,7 +145,7 @@ export function TrashScreen() {
           <ConfirmButton
             className="btn btn-danger"
             what={t("trash.emptyTrash")}
-            confirmLabel={t("trash.emptyTrashWhat", { count: items.length })}
+            confirmLabel={t("trash.emptyTrashWhat", { count: total })}
             disabled={busyId !== null || bulkBusy}
             onConfirm={() =>
               runBulk(() => trashRepo.emptyAll(), t("trash.emptied"))

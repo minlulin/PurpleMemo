@@ -10,6 +10,8 @@
 // `ContactRow.birthday` is `yyyy-mm-dd` or yearless `mm-dd`. Domain objects
 // mirror rows — major units appear only at display/parse edges.
 
+import type { MessageKey } from "./i18n.ts";
+
 /**
  * Cross-device identity (docs/ANDROID_DESIGN.md, "Cross-device UID contract").
  * Every synced table has this column and every creation path mints one; it is
@@ -476,12 +478,23 @@ export interface LinkRow {
  */
 export interface RelatedItem {
   entity: LinkableEntity;
+  /**
+   * The row's own title/name. Empty when `labelKey` carries the fallback
+   * (untitled/unnamed) and when `gone` — no hardcoded English label ever
+   * reaches the UI.
+   */
   label: string;
-  /** "Archived", "Done", or null when the row is plainly live. */
-  detail: string | null;
+  /** Fallback label key for a row with no title/name, else null. */
+  labelKey: MessageKey | null;
+  /**
+   * State disambiguator key (`search.state.archived` / `search.state.done`),
+   * or null when the row is plainly live.
+   */
+  detailKey: MessageKey | null;
   /**
    * The other end no longer exists. The relationship stays — deleting a target
-   * must not silently retarget or invent one — and the UI says so.
+   * must not silently retarget or invent one — and the UI says so, rendering
+   * `links.unavailable` itself; the repo supplies no label for a gone row.
    */
   gone: boolean;
 }

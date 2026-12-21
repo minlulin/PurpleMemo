@@ -8,6 +8,9 @@ export const myLinks: Record<keyof typeof enLinks, string> = {
   "links.alreadyLinked": "ထို နှစ်ခု ချိတ်ဆက်ပြီးဖြစ်သည်။",
   "links.empty": "မည်သည့်အရာနှင့်မျှ မဆက်စပ်ရသေးပါ။",
   "links.unavailable": "{type} — မရနိုင်တော့ပါ (ဖျက်လိုက်ခြင်း)",
+  "links.untitledNote": "ခေါင်းစဉ်မဲ့ မှတ်စု",
+  "links.untitledTask": "ခေါင်းစဉ်မဲ့ လုပ်ငန်း",
+  "links.unnamedContact": "အမည်မဲ့ ဆက်သွယ်ရန်",
   "links.unlinkWhat": "ချိတ်ဆက်မှု",
   "links.unlink": "ချိတ်ဆက်မှု ဖြုတ်မည်",
 

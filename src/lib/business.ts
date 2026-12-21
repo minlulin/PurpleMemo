@@ -8,7 +8,7 @@ import { ledgerCreateEntry, ledgerInsertStatement } from "./budget.ts";
 import { notifyBudgetChanged } from "./budgetEvents.ts";
 import { addDays, todayLocal } from "./dates.ts";
 import { deleteLinkedEntity } from "./gallery.ts";
-import { getLocale, translate } from "./i18n.ts";
+import { getLocale, type MessageKey, translate } from "./i18n.ts";
 import {
   applyPayment,
   assertWholeCents,
@@ -70,6 +70,13 @@ export interface ReceivableJob extends JobRow {
 
 export interface ShopReceivableRow extends ShopRow {
   remaining_cents: number;
+  /**
+   * Set only on the two synthetic rows (jobs with no shop, a deleted shop's
+   * surviving total): the label is a translation key the UI renders, and
+   * `name` stays empty so no hardcoded English can leak into Burmese mode.
+   * A real shop carries its own name and `nameKey: null`.
+   */
+  nameKey: MessageKey | null;
 }
 
 /**
@@ -110,10 +117,10 @@ export function inWarranty(
 
 /**
  * Join shops with their per-customer receivable totals. A shop with
- * no open jobs shows 0; a total whose shop was deleted keeps its row under a
- * `Deleted shop #<id>` label rather than vanishing from the receivable
- * picture. Order: balances first (largest first), then no-balance shops
- * alphabetically.
+ * no open jobs shows 0; a total whose shop was deleted keeps its row under
+ * the `business.shops.deletedShop` label rather than vanishing from the
+ * receivable picture. Order: balances first (largest first), then
+ * no-balance shops alphabetically (synthetic rows sort by their key).
  */
 export function shopReceivableRows(
   shops: ShopRow[],
@@ -127,15 +134,17 @@ export function shopReceivableRows(
   const rows: ShopReceivableRow[] = shops.map((s) => ({
     ...s,
     remaining_cents: Math.max(0, byShop.get(s.id) ?? 0),
+    nameKey: null,
   }));
   // Jobs created without a shop (the shop field is optional) group
-  // under "No shop" — never an orphan label.
+  // under the no-shop label — never an orphan label.
   const loose = totals.find((t) => t.shop_id === null);
   if (loose !== undefined && loose.remaining_cents > 0) {
     rows.push({
       id: 0,
       uid: null,
-      name: "No shop",
+      name: "",
+      nameKey: "business.shops.noShop",
       phone: "",
       address: "",
       notes: "",
@@ -148,7 +157,8 @@ export function shopReceivableRows(
     rows.push({
       id: t.shop_id,
       uid: null,
-      name: "Deleted shop",
+      name: "",
+      nameKey: "business.shops.deletedShop",
       phone: "",
       address: "",
       notes: "",
@@ -160,7 +170,7 @@ export function shopReceivableRows(
     (a, b) =>
       (b.remaining_cents > 0 ? 1 : 0) - (a.remaining_cents > 0 ? 1 : 0) ||
       b.remaining_cents - a.remaining_cents ||
-      a.name.localeCompare(b.name),
+      (a.name || a.nameKey || "").localeCompare(b.name || b.nameKey || ""),
   );
 }
 

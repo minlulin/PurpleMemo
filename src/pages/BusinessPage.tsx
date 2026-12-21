@@ -136,6 +136,9 @@ export default function BusinessPage({
 /** Shops directory with per-customer receivable totals. */
 function ShopsView() {
   const t = useT();
+  // Synthetic rows (no shop / deleted shop) carry a label key, not a name.
+  const shopName = (s: ShopReceivableRow): string =>
+    s.nameKey !== null ? t(s.nameKey) : s.name;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -331,7 +334,7 @@ function ShopsView() {
                 <>
                   <div className="row-main">
                     <span className="row-title">
-                      <b>{s.name}</b>
+                      <b>{shopName(s)}</b>
                       {s.phone ? <span className="chip">{s.phone}</span> : null}
                     </span>
                     {s.address || s.notes ? (
@@ -363,7 +366,7 @@ function ShopsView() {
                           <ConfirmButton
                             className="btn btn-ghost"
                             what={t("business.shops.deleteWhat", {
-                              name: s.name,
+                              name: shopName(s),
                             })}
                             onConfirm={() => removeShop(s.id)}
                           >
@@ -906,6 +909,9 @@ function JobsView({
 /** Receivable grouped per customer with totals. */
 function ReceivableView() {
   const t = useT();
+  // Synthetic rows (no shop / deleted shop) carry a label key, not a name.
+  const shopName = (r: ShopReceivableRow): string =>
+    r.nameKey !== null ? t(r.nameKey) : r.name;
   const [rows, setRows] = useState<ShopReceivableRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -987,7 +993,7 @@ function ReceivableView() {
               <li key={r.id} className="budget-row">
                 <div className="row-main">
                   <span className="row-title">
-                    <b>{r.name}</b>
+                    <b>{shopName(r)}</b>
                   </span>
                 </div>
                 <div className="row-end">

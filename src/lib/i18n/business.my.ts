@@ -44,6 +44,8 @@ export const myBusiness: Record<keyof typeof enBusiness, string> = {
   "business.shops.notesField": "မှတ်စု (မဖြစ်မနေ မဟုတ်)",
   "business.shops.notesFieldPlaceholder": "ဖောက်သည် သို့မဟုတ် ပေးသွင်းသူ မှတ်စု",
   "business.shops.add": "ဆိုင် ထည့်မည်",
+  "business.shops.noShop": "ဆိုင် မရှိ",
+  "business.shops.deletedShop": "ဖျက်လိုက်သော ဆိုင်",
 
   "business.jobs.aria": "ဖွင့်ထားသော အလုပ်များ",
   "business.jobs.heading": "ဖွင့်ထားသော အလုပ်နှင့် ပြုပြင်မှု အမိန့်စာများ",

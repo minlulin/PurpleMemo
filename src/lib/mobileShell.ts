@@ -172,6 +172,40 @@ export function routeForTab(tab: MobileTabKey): MobileRoute {
   return { tab, page: null, compose: null, noteId: null, focusId: null };
 }
 
+/**
+ * The More sheet is open only on the More tab's own screen. A reader or a
+ * compose form sitting on that tab (a converted inbox note opens exactly
+ * there) is a screen of its own — the sheet must not cover it, steal its
+ * focus, or hide the FAB rule behind it.
+ */
+export function isMoreSheetOpen(route: MobileRoute): boolean {
+  return (
+    route.tab === "more" &&
+    route.page === null &&
+    route.noteId === null &&
+    route.compose === null
+  );
+}
+
+/** What tapping a bottom tab means from the current route. */
+export type TabTapAction = "stay" | "go" | "discard-confirm";
+
+/**
+ * A compose draft is unsaved whichever tab is tapped — including its own.
+ * Tapping the owning tab used to fall through to `routeForTab` and discard
+ * the draft with no confirm, while every other tab asked first. Outside a
+ * compose form, tapping the current tab's own screen stays put (no history
+ * entry); anything else goes to that tab's screen.
+ */
+export function tabTapAction(
+  route: MobileRoute,
+  tapped: MobileTabKey,
+): TabTapAction {
+  if (route.compose !== null) return "discard-confirm";
+  if (tapped === route.tab && route.page === null) return "stay";
+  return "go";
+}
+
 /** Opening a section keeps the tab that owns it, so the tab bar stays truthful. */
 export function routeForPage(
   page: PageKey,
@@ -342,6 +376,16 @@ export function routeFromHistoryState(state: unknown): MobileRoute {
   // A compose route without a page cannot be shown; a page that belongs to a
   // different tab would make the tab bar lie, so the tab is derived from it.
   if (compose !== null && page === null) return MOBILE_LANDING;
+  // The reader can sit ON a page: a converted inbox note opens as
+  // { tab: "more", page: "inbox", noteId } so Back returns to the Inbox.
+  // Parse noteId before the page branch or that route loses the reader on
+  // every history restore. A compose form never carries a reader.
+  const noteId =
+    typeof raw.noteId === "number" &&
+    Number.isInteger(raw.noteId) &&
+    raw.noteId > 0
+      ? raw.noteId
+      : null;
   if (page !== null) {
     const focusId =
       typeof raw.focusId === "number" &&
@@ -349,18 +393,16 @@ export function routeFromHistoryState(state: unknown): MobileRoute {
       raw.focusId > 0
         ? raw.focusId
         : null;
-    return { tab: tabForPage(page), page, compose, noteId: null, focusId };
+    return {
+      tab: tabForPage(page),
+      page,
+      compose,
+      noteId: compose === null ? noteId : null,
+      focusId,
+    };
   }
-  const noteId =
-    typeof raw.noteId === "number" &&
-    Number.isInteger(raw.noteId) &&
-    raw.noteId > 0
-      ? raw.noteId
-      : null;
   if (noteId !== null) {
-    return page === null && compose === null
-      ? routeForNote(noteId, tab)
-      : { tab, page, compose, noteId, focusId: null };
+    return routeForNote(noteId, tab);
   }
   return { tab, page: null, compose: null, noteId: null, focusId: null };
 }

@@ -396,11 +396,18 @@ test("shopReceivableRows joins totals onto shops; deleted shop's total survives 
   const beta = rows.find((r) => r.name === "Beta");
   assert.equal(beta?.remaining_cents, 0, "shop without totals is 0");
   const orphan = rows.find((r) => r.remaining_cents === 900);
-  assert.equal(orphan?.name, "Deleted shop", "orphaned total keeps a label");
+  // Synthetic row: no hardcoded English name — the UI renders the key.
+  assert.equal(orphan?.name, "", "orphaned total carries no English name");
+  assert.equal(orphan?.nameKey, "business.shops.deletedShop");
+  assert.equal(alpha?.nameKey, null, "a real shop carries its own name");
   // Deterministic order: with a balance first (largest first), then no-balance alphabetically.
   assert.deepEqual(
     rows.map((r) => r.name),
-    ["Alpha", "Deleted shop", "Beta"],
+    ["Alpha", "", "Beta"],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.nameKey),
+    [null, "business.shops.deletedShop", null],
   );
 });
 
@@ -461,12 +468,13 @@ test("shopReceivableRows: jobs without a shop group under 'No shop', not an orph
     { shop_id: 1, remaining_cents: 100 },
   ]);
   assert.equal(rows.length, 2);
-  const loose = rows.find((r) => r.name === "No shop");
+  const loose = rows.find((r) => r.nameKey === "business.shops.noShop");
   assert.equal(loose?.remaining_cents, 700, "shopless jobs get a sane label");
+  assert.equal(loose?.name, "", "synthetic row carries no English name");
   assert.equal(
-    rows.find((r) => r.name.startsWith("Deleted")),
+    rows.find((r) => r.nameKey === "business.shops.deletedShop"),
     undefined,
-    "null shop_id must never become 'Deleted shop #null'",
+    "null shop_id must never become a deleted-shop row",
   );
 });
 

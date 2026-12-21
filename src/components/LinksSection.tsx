@@ -160,12 +160,13 @@ export function LinksSection(p: LinksSectionProps) {
                       className="btn btn-ghost"
                       onClick={() => p.onOpenEntity(item.entity)}
                     >
-                      {t(TYPE_LABELS[item.entity.type])} · {item.label}
+                      {t(TYPE_LABELS[item.entity.type])} ·{" "}
+                      {item.labelKey !== null ? t(item.labelKey) : item.label}
                     </button>
                   )}
                 </span>
-                {item.detail === null ? null : (
-                  <span className="row-sub">{item.detail}</span>
+                {item.detailKey === null ? null : (
+                  <span className="row-sub">{t(item.detailKey)}</span>
                 )}
               </div>
               <span className="row-actions">

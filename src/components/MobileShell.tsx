@@ -13,6 +13,7 @@ import {
   FAB_ACTIONS,
   type FabActionId,
   historyStateFor,
+  isMoreSheetOpen,
   MOBILE_LANDING,
   MOBILE_TABS,
   MORE_SHEET_ITEMS,
@@ -26,6 +27,7 @@ import {
   routeFromHistoryState,
   sectionLabel,
   shouldLockAfterBackground,
+  tabTapAction,
 } from "../lib/mobileShell.ts";
 import type { PageKey } from "../lib/navigation.ts";
 import type { ResetAttempt } from "../lib/reset.ts";
@@ -301,7 +303,7 @@ export function MobileShell({
     };
   }, []);
 
-  const sheetOpen = route.tab === "more" && route.page === null;
+  const sheetOpen = isMoreSheetOpen(route);
   useEffect(() => {
     if (!sheetOpen) return;
     sheetCloseRef.current?.focus();
@@ -534,12 +536,12 @@ export function MobileShell({
               className={active ? "mobile-tab is-active" : "mobile-tab"}
               aria-current={active ? "page" : undefined}
               onClick={() => {
-                if (active && route.page === null && route.compose === null) {
-                  return;
-                }
-                // Leaving a compose form for another tab asks first: the
-                // draft is unsaved, and the tab bar is one tap away.
-                if (route.compose !== null && route.tab !== tab.key) {
+                // Leaving a compose form asks first whichever tab is
+                // tapped — its own included: the draft is unsaved, and
+                // the tab bar is one tap away (see `tabTapAction`).
+                const action = tabTapAction(route, tab.key);
+                if (action === "stay") return;
+                if (action === "discard-confirm") {
                   setPendingTab(tab.key);
                   return;
                 }

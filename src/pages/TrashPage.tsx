@@ -51,6 +51,10 @@ export default function TrashPage() {
   const t = useT();
   const locale = useLocale();
   const [items, setItems] = useState<TrashListItem[]>([]);
+  // Total rows in Trash, loaded with the page: bulk restore/empty act on
+  // every row, so their confirmations state this, never the page length.
+  // Null until a load lands — bulk actions wait for a known total.
+  const [total, setTotal] = useState<number | null>(null);
   // Bounded browse read (audit M8): the page grows the cap, it never hides a
   // row behind it.
   const [limit, setLimit] = useState(LIST_PAGE_SIZE);
@@ -64,11 +68,17 @@ export default function TrashPage() {
   const reload = useCallback(async () => {
     setLoadFailed(false);
     try {
-      setItems(await trashRepo.list(limit));
+      const [page, count] = await Promise.all([
+        trashRepo.list(limit),
+        trashRepo.count(),
+      ]);
+      setItems(page);
+      setTotal(count);
       setError(null);
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);
+      setTotal(null);
     } finally {
       setLoading(false);
     }
@@ -152,12 +162,12 @@ export default function TrashPage() {
       </header>
 
       <p className="muted">{t("trash.notice")}</p>
-      {!loading && items.length > 0 ? (
+      {!loading && total !== null && total > 0 ? (
         <div className="editor-row">
           <ConfirmButton
             className="btn"
             what={t("trash.restoreAll")}
-            confirmLabel={t("trash.restoreAllWhat", { count: items.length })}
+            confirmLabel={t("trash.restoreAllWhat", { count: total })}
             disabled={busyId !== null || bulkBusy}
             onConfirm={() =>
               runBulk(() => trashRepo.restoreAll(), t("trash.restoredAll"))
@@ -168,7 +178,7 @@ export default function TrashPage() {
           <ConfirmButton
             className="btn btn-danger"
             what={t("trash.emptyTrash")}
-            confirmLabel={t("trash.emptyTrashWhat", { count: items.length })}
+            confirmLabel={t("trash.emptyTrashWhat", { count: total })}
             disabled={busyId !== null || bulkBusy}
             onConfirm={() =>
               runBulk(() => trashRepo.emptyAll(), t("trash.emptied"))

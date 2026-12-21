@@ -338,26 +338,49 @@ test("related items are labelled and disambiguated", async () => {
   const driver = sqliteDriver();
   seed(driver.db);
   const repo = createEntityLinksRepo(driver);
+  // Untitled/unnamed ends, for the fallback label keys.
+  driver.db
+    .prepare(
+      "INSERT INTO tasks (id, title, due_date, done, repeat, note, created_at) VALUES (3, '', NULL, 0, 'none', '', 'x')",
+    )
+    .run();
+  driver.db
+    .prepare(
+      "INSERT INTO contacts (id, name, address, birthday, notes, created_at) VALUES (3, '', '', NULL, '', 'x')",
+    )
+    .run();
   await repo.createLink(note(1), note(2));
   await repo.createLink(note(1), note(3));
   await repo.createLink(note(1), task(2));
+  await repo.createLink(note(1), task(3));
   await repo.createLink(note(1), contact(2));
+  await repo.createLink(note(1), contact(3));
   const related = await repo.listRelated(note(1));
   const byId = new Map(
     related.map((r) => [`${r.entity.type}:${r.entity.id}`, r]),
   );
-  // An archived note and a done task say so; that is what separates two rows
+  // An archived note and a done task say so — as keys the UI renders in the
+  // active locale, never hardcoded English. That is what separates two rows
   // that share a title.
-  assert.equal(byId.get("note:2")?.detail, "Archived");
+  assert.equal(byId.get("note:2")?.detailKey, "search.state.archived");
+  assert.equal(byId.get("note:2")?.label, "", "no English fallback label");
   assert.equal(
-    byId.get("note:2")?.label,
-    "Untitled note",
-    "an empty title still labels",
+    byId.get("note:2")?.labelKey,
+    "links.untitledNote",
+    "an empty title still labels, via its key",
   );
-  assert.equal(byId.get("note:3")?.detail, null);
-  assert.equal(byId.get("task:2")?.detail, "Done");
+  assert.equal(byId.get("note:3")?.detailKey, null);
+  assert.equal(byId.get("note:3")?.label, "Same name");
+  assert.equal(byId.get("note:3")?.labelKey, null);
+  assert.equal(byId.get("task:2")?.detailKey, "search.state.done");
+  assert.equal(byId.get("task:3")?.label, "");
+  assert.equal(byId.get("task:3")?.labelKey, "links.untitledTask");
+  assert.equal(byId.get("task:3")?.detailKey, null);
   assert.equal(byId.get("contact:2")?.label, "Same name");
-  assert.equal(byId.get("contact:2")?.detail, null);
+  assert.equal(byId.get("contact:2")?.labelKey, null);
+  assert.equal(byId.get("contact:2")?.detailKey, null);
+  assert.equal(byId.get("contact:3")?.label, "");
+  assert.equal(byId.get("contact:3")?.labelKey, "links.unnamedContact");
 });
 
 test("a relationship to a row that is gone is shown, not hidden", async () => {
@@ -372,7 +395,11 @@ test("a relationship to a row that is gone is shown, not hidden", async () => {
   const related = await repo.listRelated(note(1));
   assert.equal(related.length, 1);
   assert.equal(related[0]?.gone, true);
-  assert.equal(related[0]?.label, "Unavailable");
+  // The repo supplies no label for a gone row — the UI renders
+  // `links.unavailable` itself, in the active locale.
+  assert.equal(related[0]?.label, "");
+  assert.equal(related[0]?.labelKey, null);
+  assert.equal(related[0]?.detailKey, null);
   // Asking from the deleted end still finds the stored relationship, and the
   // OTHER end is live — so it is reported normally. `gone` is a property of an
   // item, not of the entity you asked about.

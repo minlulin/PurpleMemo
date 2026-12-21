@@ -201,24 +201,34 @@ function displayFor(
   row: Record<string, unknown>,
 ): {
   label: string;
-  detail: string | null;
+  labelKey: MessageKey | null;
+  detailKey: MessageKey | null;
 } {
+  // Fallbacks and state words are keys, never hardcoded English: the UI
+  // renders them in the active locale (LinksSection), so Burmese mode does
+  // not leak "Untitled note" / "Archived" / "Done".
   if (type === "note") {
     const title = typeof row.title === "string" ? row.title.trim() : "";
     return {
-      label: title.length > 0 ? title : "Untitled note",
-      detail: Number(row.archived) === 1 ? "Archived" : null,
+      label: title,
+      labelKey: title.length > 0 ? null : "links.untitledNote",
+      detailKey: Number(row.archived) === 1 ? "search.state.archived" : null,
     };
   }
   if (type === "task") {
     const title = typeof row.title === "string" ? row.title.trim() : "";
     return {
-      label: title.length > 0 ? title : "Untitled task",
-      detail: Number(row.done) === 1 ? "Done" : null,
+      label: title,
+      labelKey: title.length > 0 ? null : "links.untitledTask",
+      detailKey: Number(row.done) === 1 ? "search.state.done" : null,
     };
   }
   const name = typeof row.name === "string" ? row.name.trim() : "";
-  return { label: name.length > 0 ? name : "Unnamed contact", detail: null };
+  return {
+    label: name,
+    labelKey: name.length > 0 ? null : "links.unnamedContact",
+    detailKey: null,
+  };
 }
 
 export function createEntityLinksRepo(driver: DataDriver) {
@@ -296,16 +306,25 @@ export function createEntityLinksRepo(driver: DataDriver) {
       for (const id of ids) {
         const row = byId.get(id);
         if (!row) {
+          // No label from the repo: the UI owns the gone wording
+          // (`links.unavailable`, with the type name) in the active locale.
           items.push({
             entity: { type, id },
-            label: "Unavailable",
-            detail: null,
+            label: "",
+            labelKey: null,
+            detailKey: null,
             gone: true,
           });
           continue;
         }
-        const { label, detail } = displayFor(type, row);
-        items.push({ entity: { type, id }, label, detail, gone: false });
+        const { label, labelKey, detailKey } = displayFor(type, row);
+        items.push({
+          entity: { type, id },
+          label,
+          labelKey,
+          detailKey,
+          gone: false,
+        });
       }
     }
     return items;

@@ -884,6 +884,19 @@ export function createTrashRepo(
    * the cap from "Show more"; unset answers the whole list, which is what the
    * tests and the export paths ask for.
    */
+  /**
+   * How many items the Trash holds in total — the number the bulk
+   * restore/empty confirmations must state. `list(limit)` is a page; a
+   * confirm built from its length understates what restore-all/empty-all
+   * (which act on every row) will touch once the page cap bites.
+   */
+  async function count(): Promise<number> {
+    const rows = await driver.query<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM trash_items",
+    );
+    return rows[0]?.n ?? 0;
+  }
+
   async function list(limit?: number): Promise<TrashListItem[]> {
     const rows = await driver.query<TrashItemRow>(
       `SELECT * FROM trash_items ORDER BY deleted_at DESC, id DESC${limit !== undefined ? " LIMIT ?" : ""}`,
@@ -1563,6 +1576,7 @@ export function createTrashRepo(
         trashEntityUnlocked(type, id, extraStatements),
       ),
     list,
+    count,
     restore: (trashId: number) =>
       mutex.withLock("trash", () => restoreUnlocked(trashId)),
     restoreAll: () =>

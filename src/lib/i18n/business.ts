@@ -45,6 +45,10 @@ export const enBusiness = {
   "business.shops.notesField": "Notes (optional)",
   "business.shops.notesFieldPlaceholder": "Customer or supplier note",
   "business.shops.add": "Add shop",
+  // Synthetic receivable rows: jobs with no shop, and a deleted shop's
+  // surviving total. The row carries the key; the page renders it.
+  "business.shops.noShop": "No shop",
+  "business.shops.deletedShop": "Deleted shop",
 
   "business.jobs.aria": "Open jobs",
   "business.jobs.heading": "Open Jobs & Work Orders",
