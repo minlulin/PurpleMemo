@@ -41,7 +41,8 @@ import {
   type MessageKey,
   setLocale,
 } from "../lib/i18n.ts";
-import { SETTING_KEYS } from "../lib/settings.ts";
+import { SETTING_KEYS, THEMES, type Theme } from "../lib/settings.ts";
+import { applyThemeChrome } from "../lib/themeChrome.ts";
 import { HelpTip } from "./HelpTip.tsx";
 import { type Translate, useLocale, useT } from "./useTranslation.ts";
 
@@ -121,7 +122,9 @@ function PinDots({ length }: { length: number }) {
 /** First-run flow: PIN + security question, both required. */
 export function SetupScreen({
   onDone,
+  initialTheme = "dark",
 }: {
+  initialTheme?: Theme;
   /** Entering the workspace is async (the shell re-reads its security state
    *  first); `submit` awaits it so a rejected entry surfaces here instead of
    *  as a floating rejection (G4). */
@@ -141,6 +144,19 @@ export function SetupScreen({
   // before React re-renders would race the first write, and the screen that
   // follows unmounts this form anyway.
   const submittingRef = useRef(false);
+  // Desktop first run: language + theme BEFORE the PIN, so the PIN form is
+  // read in the chosen language and look. The phone keeps its existing
+  // single screen (its lock language picker is already there).
+  const [step, setStep] = useState<"welcome" | "pin">(
+    isAndroidPlatform() ? "pin" : "welcome",
+  );
+  const [theme, setThemeChoice] = useState<Theme>(initialTheme);
+  const chooseTheme = async (next: Theme) => {
+    setThemeChoice(next);
+    document.documentElement.dataset.theme = next;
+    applyThemeChrome(next);
+    await settingsRepo.setTheme(next).catch(() => undefined);
+  };
 
   const submit = async () => {
     if (submittingRef.current) return;
@@ -186,6 +202,48 @@ export function SetupScreen({
       submittingRef.current = false;
     }
   };
+
+  if (step === "welcome") {
+    return (
+      <div className="lock-wrap">
+        <div className="entry-form vault-narrow">
+          <div className="lock-brand-head">
+            <img
+              className="lock-brand-mark"
+              src="/brand/purple-memo-mark.png"
+              alt=""
+            />
+            <h2 className="editor-title">{t("lock.setup.title")}</h2>
+            <p className="page-subtitle">{t("lock.setup.appearance")}</p>
+          </div>
+          <LockLanguage />
+          <fieldset className="theme-segmented">
+            <legend className="visually-hidden">{t("settings.theme")}</legend>
+            {THEMES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={theme === option.value ? "btn is-on" : "btn"}
+                aria-pressed={theme === option.value}
+                onClick={() => void chooseTheme(option.value)}
+              >
+                {t(`settings.${option.key}` as MessageKey)}
+              </button>
+            ))}
+          </fieldset>
+          <div className="editor-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setStep("pin")}
+            >
+              {t("lock.setup.continue")}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="lock-wrap">

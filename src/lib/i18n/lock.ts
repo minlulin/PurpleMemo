@@ -2,6 +2,8 @@ export const enLock = {
   "lock.setup.title": "Welcome to Purple Memo",
   "lock.setup.intro":
     "Set a local PIN to protect your workspace. The PIN is required — there is no online recovery. Your security question below is the only way back in if you forget your PIN, and anyone who knows its answer can set a new PIN with it — so choose something only you know.",
+  "lock.setup.appearance": "Choose your language and theme first.",
+  "lock.setup.continue": "Continue",
   "lock.setup.choosePin": "Choose a PIN",
   "lock.setup.pinNote":
     "At least {count} characters. The PIN itself is never stored.",

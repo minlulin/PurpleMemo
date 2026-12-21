@@ -1953,7 +1953,7 @@ function AppShell() {
       // Passed directly, not wrapped in `void` (G4): the screen awaits the
       // returned promise so a failed entry surfaces as an error on the form
       // instead of a dropped promise.
-      return <SetupScreen onDone={enterWorkspace} />;
+      return <SetupScreen onDone={enterWorkspace} initialTheme={boot.theme} />;
     }
     if (stage === "locked" && boot.pin.kind === "unreadable") {
       return <LockedScreen reason={boot.pin.reason} />;
