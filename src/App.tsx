@@ -27,6 +27,7 @@ import {
   IconMore,
   IconNotes,
   IconSearch,
+  IconSettings,
   IconShopping,
   IconTasks,
 } from "./components/icons.tsx";
@@ -212,6 +213,7 @@ const NAV_ITEMS: readonly NavItem[] = [
  * nothing selected and no answer to "where am I".
  */
 function activeNavKey(page: PageKey): PageKey {
+  if (page === "settings") return "settings";
   return NAV_ITEMS.some((item) => item.key === page) ? page : "more";
 }
 
@@ -2040,6 +2042,21 @@ function AppShell() {
         <div className="sidebar-foot">
           <button
             type="button"
+            className={
+              activeNavKey(page) === "settings"
+                ? "nav-item is-active"
+                : "nav-item"
+            }
+            aria-current={page === "settings" ? "page" : undefined}
+            title={t("nav.settings")}
+            data-shortcut="Ctrl+,"
+            onClick={() => navigate("settings")}
+          >
+            <IconSettings className="icon" />
+            <span className="nav-label">{t("nav.settings")}</span>
+          </button>
+          <button
+            type="button"
             className="nav-item"
             title={t("shell.searchTitle")}
             data-shortcut="Ctrl+K"
@@ -2111,7 +2128,6 @@ function AppShell() {
             exist without appearing there. Hidden from sight and from
             assistive tech; the dialog is the listing. */}
         <div className="visually-hidden" aria-hidden="true">
-          <span data-shortcut="Ctrl+,">{t("nav.settings")}</span>
           <span data-shortcut="Ctrl+[">{t("shortcuts.back")}</span>
           <span data-shortcut="Ctrl+]">{t("shortcuts.forward")}</span>
           <span data-shortcut="Ctrl+N">{t("notes.newNote")}</span>
@@ -2176,7 +2192,12 @@ function AppShell() {
           }
         >
           {page === "dashboard" ? (
-            <DashboardPage onNavigate={navigate} notifyNote={notifyNote} />
+            <DashboardPage
+              onNavigate={navigate}
+              notifyNote={notifyNote}
+              theme={boot.theme}
+              onAppearanceChanged={() => void loadSecurity()}
+            />
           ) : page === "inbox" ? (
             <InboxPage
               capturesMade={capturesMade}

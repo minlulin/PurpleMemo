@@ -17,7 +17,6 @@ import {
   IconHabits,
   IconJournal,
   IconMemories,
-  IconNotes,
   IconTasks,
   IconTrendDown,
   IconTrendUp,
@@ -37,6 +36,7 @@ import {
   journalRepo,
   memoriesRepo,
   notesRepo,
+  publishUiLocale,
   settingsRepo,
   tasksRepo,
   waterRepo,
@@ -64,8 +64,19 @@ import {
   formatLongDate,
   weekdayNarrow,
 } from "../lib/format.ts";
+import {
+  isLocale,
+  LOCALE_LABELS,
+  LOCALES,
+  type Locale,
+  loadLocaleCatalogue,
+  type MessageKey,
+  setLocale,
+} from "../lib/i18n.ts";
 import { formatMMK } from "../lib/money.ts";
 import type { PageKey } from "../lib/navigation.ts";
+import { THEMES, type Theme } from "../lib/settings.ts";
+import { applyThemeChrome } from "../lib/themeChrome.ts";
 import { buildTodayPlan } from "../lib/today.ts";
 import type {
   ContactRow,
@@ -88,6 +99,9 @@ import {
 interface DashboardPageProps {
   notifyNote: string | null;
   onNavigate: (key: PageKey) => void;
+  theme: Theme;
+  /** Reload boot state (theme) after an appearance write, as Settings does. */
+  onAppearanceChanged: () => void;
 }
 
 /**
@@ -146,6 +160,31 @@ export default function DashboardPage(p: DashboardPageProps) {
   const t = useT();
   const plural = usePlural();
   const locale = useLocale();
+  // Appearance, changed right here instead of a trip into Settings. The
+  // writes are the Settings page's own: theme persists then repaints the
+  // chrome and reloads boot state; language switches first (presentation),
+  // tells the tray/boot dialogs, then persists.
+  const changeTheme = async (theme: Theme) => {
+    try {
+      await settingsRepo.setTheme(theme);
+      document.documentElement.dataset.theme = theme;
+      applyThemeChrome(theme);
+      p.onAppearanceChanged();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+  const changeLocale = async (next: Locale) => {
+    if (!isLocale(next)) return;
+    await loadLocaleCatalogue(next);
+    setLocale(next);
+    publishUiLocale(next);
+    try {
+      await settingsRepo.setLocale(next);
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
   /**
    * The day every card here is read against (C2 — the TasksPage B8 shape):
    * state rather than a value read in the render, so the badges and the rows
@@ -670,20 +709,36 @@ export default function DashboardPage(p: DashboardPageProps) {
           </div>
         </div>
         <div className="page-actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => p.onNavigate("notes")}
-          >
-            <IconNotes className="icon" /> {t("dashboard.notesAction")}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => p.onNavigate("journal")}
-          >
-            <IconJournal className="icon" /> {t("dashboard.journalAction")}
-          </button>
+          <label className="dashboard-appearance">
+            <span className="visually-hidden">{t("settings.theme")}</span>
+            <select
+              className="select"
+              aria-label={t("settings.theme")}
+              value={p.theme}
+              onChange={(e) => void changeTheme(e.target.value as Theme)}
+            >
+              {THEMES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {t(`settings.${option.key}` as MessageKey)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="dashboard-appearance">
+            <span className="visually-hidden">{t("settings.language")}</span>
+            <select
+              className="select"
+              aria-label={t("settings.language")}
+              value={locale}
+              onChange={(e) => void changeLocale(e.target.value as Locale)}
+            >
+              {LOCALES.map((code) => (
+                <option key={code} value={code}>
+                  {LOCALE_LABELS[code]}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             className="btn btn-primary"

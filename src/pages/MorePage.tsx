@@ -14,7 +14,6 @@ import {
   IconLoans,
   IconMemories,
   IconMore,
-  IconSettings,
   IconTrash,
   IconVault,
 } from "../components/icons.tsx";
@@ -39,7 +38,6 @@ const SECONDARY_PAGES: {
   { key: "vault", label: "nav.vault", blurb: "nav.blurb.vault" },
   { key: "trash", label: "nav.trash", blurb: "nav.blurb.trash" },
   { key: "exports", label: "nav.exports", blurb: "nav.blurb.exports" },
-  { key: "settings", label: "nav.settings", blurb: "nav.blurb.settings" },
 ];
 
 const PAGE_ICONS: Partial<Record<PageKey, typeof IconHabits>> = {
@@ -55,7 +53,6 @@ const PAGE_ICONS: Partial<Record<PageKey, typeof IconHabits>> = {
   vault: IconVault,
   trash: IconTrash,
   exports: IconDownload,
-  settings: IconSettings,
 };
 
 export default function MorePage({

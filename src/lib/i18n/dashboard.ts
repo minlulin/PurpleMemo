@@ -12,8 +12,6 @@ export const enDashboard = {
   "dashboard.actionItems": "Action Items",
   "dashboard.habitsLogged": "{done}/{total} habits logged today",
   "dashboard.queue": "Tasks & reminders queue",
-  "dashboard.notesAction": "Notes",
-  "dashboard.journalAction": "Journal",
   "dashboard.logTransaction": "Log Transaction",
   "dashboard.todayHeading": "Today",
   "dashboard.tasksRemindersHeading": "Tasks & reminders",

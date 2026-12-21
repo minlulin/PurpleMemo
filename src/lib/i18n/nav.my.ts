@@ -33,5 +33,4 @@ export const myNav: Record<keyof typeof enNav, string> = {
   "nav.blurb.vault": "စကားဝှက် ကာကွယ်ထားသော လျှို့ဝှက်ချက်များ",
   "nav.blurb.trash": "ပြန်ယူနိုင်သော ဖျက်ထားသည့် အရာများ",
   "nav.blurb.exports": "တခြားနေရာတွင် ဖွင့်နိုင်သော ဖိုင်များ",
-  "nav.blurb.settings": "ပုံစံ၊ PIN နှင့် အရန်သိမ်းဆည်းမှု",
 };

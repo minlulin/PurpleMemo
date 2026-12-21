@@ -33,5 +33,4 @@ export const enNav = {
   "nav.blurb.vault": "Password-protected secrets",
   "nav.blurb.trash": "Deleted items you can restore",
   "nav.blurb.exports": "Files you can open elsewhere",
-  "nav.blurb.settings": "Look, PIN, and backup",
 } as const;

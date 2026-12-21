@@ -14,8 +14,6 @@ export const myDashboard: Record<keyof typeof enDashboard, string> = {
   "dashboard.actionItems": "လုပ်ဆောင်ရန် ခေါင်းစဉ်များ",
   "dashboard.habitsLogged": "ယနေ့ အလေ့အထ {done}/{total} ခု မှတ်တမ်းတင်ပြီး",
   "dashboard.queue": "လုပ်ငန်းနှင့် သတိပေးချက် တန်းစီမှု",
-  "dashboard.notesAction": "မှတ်စုများ",
-  "dashboard.journalAction": "ဒိုင်ယာရီ",
   "dashboard.logTransaction": "ငွေလွှဲမှု မှတ်တမ်းတင်မည်",
   "dashboard.todayHeading": "ယနေ့",
   "dashboard.tasksRemindersHeading": "လုပ်ငန်းများနှင့် သတိပေးချက်များ",
