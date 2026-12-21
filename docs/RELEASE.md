@@ -224,8 +224,8 @@ The position, decided by the owner on 2026-11-16:
 
    ```bash
    node scripts/make-latest-json.mjs \
-     --version 0.9.0 \
-     --asset "src-tauri/target/release/bundle/nsis/Purple Memo_0.9.0_x64-setup.exe" \
+     --version <version> \
+     --asset "src-tauri/target/release/bundle/nsis/Purple Memo_<version>_x64-setup.exe" \
      --notes-file RELEASE_NOTES.md
    ```
 
@@ -264,11 +264,11 @@ The position, decided by the owner on 2026-11-16:
 9. **Publish** — with the GitHub CLI, or the web UI:
 
    ```bash
-   gh release create v0.9.0 \
-     --title "Purple Memo 0.9.0" \
+   gh release create v<version> \
+     --title "Purple Memo <version>" \
      --notes-file RELEASE_NOTES.md \
-     "src-tauri/target/release/bundle/nsis/Purple Memo_0.9.0_x64-setup.exe" \
-     "src-tauri/target/release/bundle/nsis/Purple Memo_0.9.0_x64-setup.exe.sig" \
+     "src-tauri/target/release/bundle/nsis/Purple Memo_<version>_x64-setup.exe" \
+     "src-tauri/target/release/bundle/nsis/Purple Memo_<version>_x64-setup.exe.sig" \
      "src-tauri/target/release/bundle/nsis/latest.json" \
      "src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
    ```
@@ -357,7 +357,7 @@ is:
 - **It crashes on open, or cannot open the database.** The database may already
   have been migrated, so keep the data folder untouched and wait for 1.0.1. If
   1.0.1 still cannot open it, restore a backup taken before the update. Reinstalling
-  0.9.0 does **not** roll the data back: an older build refuses a v26 database.
+  0.9.0 does **not** roll the data back: an older build refuses a v28 database.
 - **The phone app.** It has no updater, so the fix is a new APK installed by hand
   over the old one — same signing key, higher `versionCode`, so the data stays. The
   old APK must not be uninstalled first, because that deletes the phone's local
@@ -427,10 +427,10 @@ paragraph ends with the check that now covers it — or a new entry in
 - The `pubkey` in `tauri.conf.json` is the public half only; there is no
   signing secret in this repository and no hosted secret store.
 - **Schema migrations are forward-only, and downgrading is unsupported.** The
-  current schema is **v26**: 53 regular tables plus the `notes_fts` FTS5 table
+  current schema is **v28**: 55 regular tables plus the `notes_fts` FTS5 table
   (its `_data`/`_idx`/`_docsize`/`_config` shadow tables are FTS internals and
   do not count), as `schema.rs`'s module header and `BASELINE_SQL` state. Of
-  the 53, 44 are carried in a backup and nine are device-local sync storage —
+  the 55, 46 are carried in a backup and nine are device-local sync storage —
   `sync_state`, `sync_outbox`,
   `sync_outbox_delivery`, `sync_tombstones`, `sync_tombstone_acks`,
   `sync_peers`, `sync_row_stamps`, `sync_uid_aliases`,
@@ -485,7 +485,11 @@ paragraph ends with the check that now covers it — or a new entry in
   save-by date and its amount, with rollover — additive so no row is
   rewritten (`MIGRATION_22_23`). v18 adds no
   table, v19 and v20 add one each, v21 and v22 add two each and v23 adds
-  one, so the count is 48.
+  one; v24 adds the health module's four tables, v25 adds the note-page
+  text column and its index (no table), v26 adds `note_versions`, v27 adds
+  the additive `job_payments`/`loan_repayments` child tables, and v28
+  rebuilds `trash_items` to admit the money types (no table), so the count
+  is 55.
   Earlier steps:
   v8 the six original `sync_*` tables of docs/ANDROID_SYNC_PROTOCOL.md —
   outbox, tombstones, peers, cursors/device identity — plus a nullable
@@ -494,8 +498,9 @@ paragraph ends with the check that now covers it — or a new entry in
   `inbox_items`, `links`, `trash_items`. An older binary opens a migrated
   database only to refuse it, by design. Every table added after v8 is one of
   the nine `sync_*` tables except v15's `water_logs`, v19's `saved_filters`,
-  v20's `transfers`, v21's schedule pair, v22's rule and split tables and
-  v23's `category_targets`;
+  v20's `transfers`, v21's schedule pair, v22's rule and split tables,
+  v23's `category_targets`, v24's health tables, v26's `note_versions` and
+  v27's payment child tables;
   those, and every non-sync table
   before them, are why the backup payload is **v5** and not v4. The v16 contact
   columns, v17's habit columns and v18's rebuilt inbox changed no payload: the
@@ -518,13 +523,15 @@ paragraph ends with the check that now covers it — or a new entry in
   same change in `BASELINE_SQL`, since a fresh install lands on the current
   version in one step), then map it in `migration_step`. The step list is
   asserted to cover every gap, so a forgotten entry fails `cargo test`.
-- **A new backed-up table is also a backup payload bump.** The current payload
-  is v5; `BACKUP_FORMAT_VERSION` and `BACKUP_TABLES` in `src/lib/backup.ts` move
-  together, and older formats normalize later tables to empty arrays. A v1–v3
-  archive imported by v5 gains `trash_items: []`, `water_logs: []`,
-  `saved_filters: []`, `transfers: []`, `schedules: []`,
-  `schedule_drafts: []`, `entry_rules: []` and `entry_splits: []` where they
-  did not exist.
+- **An additive backed-up table keeps the payload version.** The current
+  payload is v5. A new table whose absence in an older archive simply means
+  "no rows yet" is listed in `ADDITIVE_TABLES` and filled with `[]` by
+  `upgradeBackupData` in `src/lib/backup.ts` — that is how `saved_filters`,
+  `transfers`, the schedule pair, the rule/split pair, `category_targets`,
+  the health tables, `note_versions`, `job_payments` and `loan_repayments`
+  arrived without moving `BACKUP_FORMAT_VERSION`. Only a breaking shape
+  change or a removal bumps the payload version. A v1–v3 archive imported
+  by v5 gains every later table as an empty list where it did not exist.
   Encryption is *not* a payload bump: that is the container version.
 - **Trash is recoverable deletion, not forensic erasure.** Notes, tasks,
   contacts, memories, and journal entries move to Trash. Permanent deletion
@@ -633,7 +640,15 @@ re-checks rather than on the dialog:
 
 - The renderer is this repository's own bundle, served from `tauri://localhost`,
   under the CSP in `tauri.conf.json` (`script-src 'self'`, `object-src 'none'`,
-  no remote script origin).
+  no remote script origin). The two residuals are deliberate:
+  `style-src 'unsafe-inline'` because React writes inline styles, and
+  `worker-src blob:` because the bundled workers are created from blob URLs;
+  tightening either means changing how the UI is built, not just the policy.
+  The `additionalBrowserArgs` flags are likewise deliberate: the
+  `msWebOOUI,msPdfOOUI,msSmartScreenProtection` disables are wry's defaults
+  (kept, since setting the option replaces them), and the three
+  background-throttling disables keep reminder timers firing while the
+  window is hidden in the tray.
 - The UI loads no remote content. Markdown renders to React elements, not HTML;
   `dangerouslySetInnerHTML` and `eval` do not appear in `src/`.
 - The opener capability is scoped to `mailto`/`tel`/`http`/`https`.

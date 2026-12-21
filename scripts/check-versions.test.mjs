@@ -16,6 +16,7 @@ import { test } from "node:test";
 import {
   cargoLockVersions,
   parseVersion,
+  releaseDocProblems,
   TAURI_PARITY_PAIRS,
   tauriParityProblems,
 } from "./check-versions.mjs";
@@ -147,4 +148,30 @@ test("resolved crate versions come from every Cargo.lock package block", () => {
   assert.equal(versions.tauri, "2.12.7");
   assert.equal(versions["tauri-plugin-updater"], "2.13.3");
   assert.equal("version" in versions, false);
+});
+
+test("releaseDocProblems pins the runbook counts and payload rule to the code", () => {
+  const schemaText =
+    "pub const SCHEMA_VERSION: i64 = 28;\n" +
+    'pub const BASELINE_SQL: &str = r#"CREATE TABLE a (); CREATE TABLE b ();";';
+  const backupText =
+    'export const BACKUP_TABLES = [\n  "a",\n  // comment\n  "b",\n];';
+  const good =
+    "current schema is **v28**: 2 regular tables plus notes_fts. " +
+    "Of the 2, 2 are carried in a backup. " +
+    "An additive backed-up table keeps the payload version.";
+  assert.deepEqual(
+    releaseDocProblems({ schemaText, backupText, releaseText: good }),
+    [],
+  );
+  const stale = good.replace("v28", "v26").replace("2 regular", "53 regular");
+  assert.equal(
+    releaseDocProblems({ schemaText, backupText, releaseText: stale }).length,
+    1,
+  );
+  assert.equal(
+    releaseDocProblems({ schemaText: "", backupText, releaseText: good })
+      .length,
+    1,
+  );
 });

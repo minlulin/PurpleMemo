@@ -127,6 +127,61 @@ export function tauriParityProblems(pairs, npmVersions, crateVersions) {
   return problems;
 }
 
+// --- Release-runbook counts ---------------------------------------------------
+// docs/RELEASE.md is what an operator reads while deciding whether a schema
+// bump needs a backup-format bump or what a downgrade does. It drifted once:
+// the runbook still described schema v26 / 53 regular / 44 backed-up tables
+// while the code was at v28 / 55 / 46, and stated a payload rule the code
+// had not followed since v19. The counts are therefore derived from the
+// code (SCHEMA_VERSION, the CREATE TABLEs in BASELINE_SQL, BACKUP_TABLES)
+// and the runbook must state the same numbers and the additive rule.
+export function releaseDocProblems({ schemaText, backupText, releaseText }) {
+  const problems = [];
+  const schemaVersion = /pub const SCHEMA_VERSION: i64 = (\d+);/.exec(
+    schemaText ?? "",
+  )?.[1];
+  const baseline = (schemaText ?? "").split("pub const BASELINE_SQL")[1] ?? "";
+  const regularTables = (baseline.match(/CREATE TABLE /g) ?? []).length;
+  const backupBlock =
+    /export const BACKUP_TABLES = \[([\s\S]*?)\n\];/.exec(
+      backupText ?? "",
+    )?.[1] ?? "";
+  const backupTables = (backupBlock.match(/^ {2}"/gm) ?? []).length;
+  if (
+    schemaVersion === undefined ||
+    regularTables === 0 ||
+    backupTables === 0
+  ) {
+    problems.push(
+      "cannot derive schema version / table counts from schema.rs and backup.ts; a rename must update this check too",
+    );
+    return problems;
+  }
+  const doc = (releaseText ?? "").replace(/\s+/g, " ");
+  const stated = new RegExp(
+    `current schema is \\*\\*v${schemaVersion}\\*\\*: ${regularTables} regular tables`,
+  );
+  if (!stated.test(doc)) {
+    problems.push(
+      `docs/RELEASE.md does not state "current schema is **v${schemaVersion}**: ${regularTables} regular tables"`,
+    );
+  }
+  const carried = new RegExp(
+    `Of the ${regularTables}, ${backupTables} are carried in a backup`,
+  );
+  if (!carried.test(doc)) {
+    problems.push(
+      `docs/RELEASE.md does not state "Of the ${regularTables}, ${backupTables} are carried in a backup"`,
+    );
+  }
+  if (!doc.includes("An additive backed-up table keeps the payload version")) {
+    problems.push(
+      "docs/RELEASE.md does not state the additive-table payload rule the code follows",
+    );
+  }
+  return problems;
+}
+
 function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
@@ -365,6 +420,20 @@ function main() {
         `  package.json: ${pkg}\n` +
         `  RELEASE_NOTES.md heading: ${notesHeading || "(empty)"}\n` +
         "  The heading must name the version being released.",
+    );
+    process.exit(1);
+  }
+
+  const docProblems = releaseDocProblems({
+    schemaText: readText("src-tauri/src/schema.rs"),
+    backupText: readText("src/lib/backup.ts"),
+    releaseText: readText("docs/RELEASE.md"),
+  });
+  if (docProblems.length > 0) {
+    console.error(
+      "check-versions: FAILED — docs/RELEASE.md and the code disagree:\n" +
+        docProblems.map((problem) => `  ${problem}`).join("\n") +
+        "\n  Update the runbook counts/rule to match schema.rs and backup.ts.",
     );
     process.exit(1);
   }

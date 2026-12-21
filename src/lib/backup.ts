@@ -911,11 +911,11 @@ function validateVaultVerifier(payload: BackupPayload): void {
 
 /**
  * The tables whose absence a current-format archive may not be refused for
- * (schema v19–v24, format still v5). The upgrade fills each one in.
+ * (schema v19–v27, format still v5). The upgrade fills each one in.
  *
  * A genuine archive written before the table existed and a truncated current
  * one look identical, so refusing on these keys would lock out every older
- * backup; each arrives empty rather than wiping anything. The other 32 tables
+ * backup; each arrives empty rather than wiping anything. The other tables
  * stay strict, so a truncated file is still refused.
  */
 const ADDITIVE_TABLES = new Set([
@@ -1105,7 +1105,7 @@ function parseBackupJson(text: string): BackupPayload {
       // `saved_filters` (schema v19) and `transfers` (schema v20) are the
       // exceptions (format still v5): the format number did not move, so a
       // genuine older v5 archive and a truncated current one look the same.
-      // Each arrives empty rather than wiping anything — the other 32 tables
+      // Each arrives empty rather than wiping anything — the other tables
       // stay strict, so a truncated file is still refused.
       if (
         obj.version === BACKUP_FORMAT_VERSION &&
@@ -1117,6 +1117,24 @@ function parseBackupJson(text: string): BackupPayload {
     }
     if (!Array.isArray(rows)) {
       throw new RefusalError("refusal.backupCorruptTable", { table });
+    }
+    // A row is a flat SQLite record: an object whose values are text,
+    // numbers or null. Anything else (a scalar row, a nested object, a
+    // boolean) is a file this app did not write, and binding it into SQL
+    // later would fail mid-restore instead of refusing here, untouched.
+    for (const row of rows) {
+      if (typeof row !== "object" || row === null || Array.isArray(row)) {
+        throw new RefusalError("refusal.backupCorruptTable", { table });
+      }
+      for (const value of Object.values(row)) {
+        if (
+          value !== null &&
+          typeof value !== "string" &&
+          typeof value !== "number"
+        ) {
+          throw new RefusalError("refusal.backupCorruptTable", { table });
+        }
+      }
     }
     totalRows += rows.length;
     if (totalRows > MAX_BACKUP_ROWS) {

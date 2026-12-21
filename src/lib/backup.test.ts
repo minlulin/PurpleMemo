@@ -530,13 +530,18 @@ test("a backup carrying a malformed vault verifier is refused (settings travels)
     "not json",
     '{"salt":"!!!","iv":"aXYtYnl0ZXMh","ciphertext":"Y2lwaGVydGV4dA=="}',
     '{"salt":"c2FsdA==","iv":"aXYtYnl0ZXMh","ciphertext":"Y2lwaGVydGV4dA=="}',
-    { salt: 42 },
   ]) {
     refuses(
       () => parseBackupZip(withVerifier(value)),
       "refusal.backupVaultVerifier",
     );
   }
+  // A non-text value is not even a flat row: refused earlier, same outcome.
+  refuses(
+    () => parseBackupZip(withVerifier({ salt: 42 })),
+    "refusal.backupCorruptTable",
+    { table: "settings" },
+  );
   // A real-shaped verifier still imports: the check is on the stored rules,
   // not on the presence of the row.
   const valid = JSON.stringify({
@@ -829,6 +834,31 @@ test("parseBackupZip rejects payloads whose data is not a table map", () => {
   refuses(() => parseBackupZip(tableZip), "refusal.backupCorruptTable", {
     table: "notes",
   });
+});
+
+test("every table refuses a row that is not a flat SQLite record (audit L4)", () => {
+  // Mutation sweep: a scalar row, a nested value or a boolean in ANY table
+  // is refused at parse, naming the table — never bound into SQL mid-restore.
+  for (const table of BACKUP_TABLES) {
+    for (const badRow of [
+      42,
+      "row",
+      null,
+      [],
+      { id: { nested: 1 } },
+      { id: true },
+    ]) {
+      const data = {
+        ...emptyTables(),
+        [table]: [badRow],
+      } as unknown as BackupPayload["data"];
+      refuses(
+        () => parseBackupZip(zipWithPayload({ ...samplePayload(), data })),
+        "refusal.backupCorruptTable",
+        { table },
+      );
+    }
+  }
 });
 
 test("a current-format manifest must name every table (D1)", () => {
