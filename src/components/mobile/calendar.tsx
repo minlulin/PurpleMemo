@@ -19,7 +19,12 @@ import {
   calendarMonthMarks,
   EMPTY_CALENDAR_SOURCE,
 } from "../../lib/calendar.ts";
-import { shiftYearMonth, todayLocal, yearMonthOf } from "../../lib/dates.ts";
+import {
+  addDays,
+  shiftYearMonth,
+  todayLocal,
+  yearMonthOf,
+} from "../../lib/dates.ts";
 import { formatDate, formatLongDate } from "../../lib/format.ts";
 import { DAY_LABEL_KEYS, monthLabel } from "../../lib/journal.ts";
 import { formatMMK } from "../../lib/money.ts";
@@ -28,7 +33,7 @@ import { EmptyState } from "../EmptyState.tsx";
 import { HelpTip } from "../HelpTip.tsx";
 import { IconCalendar, IconChevronLeft, IconChevronRight } from "../icons.tsx";
 import { useLocale, useT } from "../useTranslation.ts";
-import { LoadMessage } from "./common.tsx";
+import { LoadingMessage, LoadMessage } from "./common.tsx";
 
 import { MobileScreen } from "./ui.tsx";
 export function CalendarScreen() {
@@ -41,10 +46,12 @@ export function CalendarScreen() {
   const [today, setToday] = useState(() => todayLocal());
   const [source, setSource] = useState<CalendarSource>(EMPTY_CALENDAR_SOURCE);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   const loadSeq = useRef(0);
 
   const load = useCallback(async (yearMonth: string) => {
     const seq = ++loadSeq.current;
+    setLoading(true);
     try {
       const month = await calendarMonthSource(yearMonth);
       if (seq !== loadSeq.current) return;
@@ -52,6 +59,8 @@ export function CalendarScreen() {
       setFailed(false);
     } catch {
       if (seq === loadSeq.current) setFailed(true);
+    } finally {
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, []);
 
@@ -89,8 +98,35 @@ export function CalendarScreen() {
         <HelpTip text={t("calendar.hint")} />
       </div>
       <LoadMessage failed={failed} onRetry={() => void load(month)} />
+      <LoadingMessage loading={loading} />
 
       <div className="mobile-quick">
+        <div className="mobile-day-nav">
+          <button
+            type="button"
+            className="btn"
+            aria-label={t("health.previousDay")}
+            onClick={() => {
+              const next = addDays(activeDate, -1);
+              setActiveDate(next);
+              setMonth(yearMonthOf(next));
+            }}
+          >
+            <IconChevronLeft className="icon" /> {t("health.previousDay")}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label={t("health.nextDay")}
+            onClick={() => {
+              const next = addDays(activeDate, 1);
+              setActiveDate(next);
+              setMonth(yearMonthOf(next));
+            }}
+          >
+            {t("health.nextDay")} <IconChevronRight className="icon" />
+          </button>
+        </div>
         <div className="month-nav">
           <button
             type="button"

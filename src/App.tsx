@@ -1724,21 +1724,30 @@ function AppShell() {
         }
         return;
       }
+      // App-wide modifier chords still work while typing: Ctrl+K, Ctrl+L
+      // and Ctrl+Shift+M take no printable text, so a focused field has no
+      // claim on them. Every other shortcut stays out of the user's typing.
+      if (!dialogOpen && mod && !e.shiftKey && key === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (!dialogOpen && mod && !e.shiftKey && key === "l") {
+        e.preventDefault();
+        lockNow();
+        return;
+      }
+      if (!dialogOpen && mod && e.shiftKey && key === "m") {
+        e.preventDefault();
+        openCapture();
+        return;
+      }
       if (typing) return;
       // Don't stack a second dialog on top of an open one, or act behind it.
       if (dialogOpen) return;
       if (e.key === "?") {
         e.preventDefault();
         setShortcutsOpen(true);
-      } else if (mod && !e.shiftKey && key === "l") {
-        e.preventDefault();
-        lockNow();
-      } else if (mod && !e.shiftKey && key === "k") {
-        e.preventDefault();
-        setSearchOpen(true);
-      } else if (mod && e.shiftKey && key === "m") {
-        e.preventDefault();
-        openCapture();
       } else if (isAndroidPlatform()) {
         // Everything below is the desktop shell's: the phone has its tabs
         // and FAB, and its page state is not this shell's to move.
@@ -1994,12 +2003,12 @@ function AppShell() {
       </a>
       <aside
         className={`app-sidebar${sidebarCollapsed ? " is-collapsed" : ""}`}
+        aria-label={t("shell.sidebar")}
       >
         <div className="app-brand">
           <img className="app-mark" src="/brand/purple-memo-mark.png" alt="" />
           <div className="app-brand-text">
             <span className="app-name">Purple Memo</span>
-            <span className="app-tagline">{t("shell.brandTagline")}</span>
           </div>
         </div>
         <nav className="app-nav" aria-label={t("shell.sections")}>
@@ -2011,6 +2020,7 @@ function AppShell() {
                 type="button"
                 className={active ? "nav-item is-active" : "nav-item"}
                 aria-current={active ? "page" : undefined}
+                title={t(tab.label)}
                 data-shortcut={`Ctrl+${index + 1}`}
                 onClick={() => navigate(tab.key)}
               >
@@ -2164,7 +2174,15 @@ function AppShell() {
           {page === "dashboard" ? (
             <DashboardPage onNavigate={navigate} notifyNote={notifyNote} />
           ) : page === "inbox" ? (
-            <InboxPage capturesMade={capturesMade} />
+            <InboxPage
+              capturesMade={capturesMade}
+              onOpenConverted={(type, id) => {
+                if (type === "note") openEntity({ type: "note", id });
+                else if (type === "task") openEntity({ type: "task", id });
+                else if (type === "journal") navigate("journal");
+                else navigate("budget");
+              }}
+            />
           ) : page === "notes" ? (
             <NotesPage
               focusToken={focusToken}
@@ -2327,11 +2345,8 @@ function AppShell() {
               <dt>Tab</dt>
               <dd>{t("shortcuts.tab")}</dd>
             </div>
-            <div className="shortcut-row">
-              <dt>Tab</dt>
-              <dd>{t("shortcuts.tabFirst")}</dd>
-            </div>
           </dl>
+          <p className="muted">{t("shortcuts.scopeNote")}</p>
         </Dialog>
       )}
     </div>

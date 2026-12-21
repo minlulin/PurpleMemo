@@ -97,6 +97,11 @@ test("both toast timers are tracked, and unmount still clears them (L5)", () => 
     push.includes("schedule(() => dismiss(id), TOAST_MS)"),
     "Toast: the auto-dismiss timer must go through schedule",
   );
+  // A toast lives long enough to read and to reach its action, and hovering
+  // or focusing it pauses the countdown.
+  assert.match(src, /const TOAST_MS = 10000;/);
+  assert.ok(src.includes("onMouseEnter={() => pause(item.id)}"));
+  assert.ok(src.includes("onFocus={() => pause(item.id)}"));
   assert.ok(
     !dismiss.includes("window.setTimeout") &&
       !push.includes("window.setTimeout"),

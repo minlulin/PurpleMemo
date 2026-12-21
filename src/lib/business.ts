@@ -148,7 +148,7 @@ export function shopReceivableRows(
     rows.push({
       id: t.shop_id,
       uid: null,
-      name: `Deleted shop #${t.shop_id}`,
+      name: "Deleted shop",
       phone: "",
       address: "",
       notes: "",

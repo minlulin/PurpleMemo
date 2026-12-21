@@ -246,9 +246,6 @@ function NoteEditor(p: EditorProps) {
         }
       >
         <div className="editor-pane-box">
-          <span className="editor-pane-label">
-            <IconMarkdown className="icon" /> {t("notes.markdown")}
-          </span>
           <PromptPicker
             kind="note"
             prompts={p.prompts}

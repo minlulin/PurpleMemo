@@ -396,11 +396,11 @@ test("shopReceivableRows joins totals onto shops; deleted shop's total survives 
   const beta = rows.find((r) => r.name === "Beta");
   assert.equal(beta?.remaining_cents, 0, "shop without totals is 0");
   const orphan = rows.find((r) => r.remaining_cents === 900);
-  assert.equal(orphan?.name, "Deleted shop #3", "orphaned total keeps a label");
+  assert.equal(orphan?.name, "Deleted shop", "orphaned total keeps a label");
   // Deterministic order: with a balance first (largest first), then no-balance alphabetically.
   assert.deepEqual(
     rows.map((r) => r.name),
-    ["Alpha", "Deleted shop #3", "Beta"],
+    ["Alpha", "Deleted shop", "Beta"],
   );
 });
 

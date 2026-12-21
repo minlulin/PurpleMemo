@@ -18,6 +18,7 @@ import {
   type SearchEntitySpec,
 } from "../lib/searchContract.ts";
 import { parseSearchInput } from "../lib/searchOperators.ts";
+import { searchStateKey } from "../lib/searchState.ts";
 import { Dialog } from "./Dialog.tsx";
 import { HelpTip } from "./HelpTip.tsx";
 import { HighlightedText } from "./HighlightedText.tsx";
@@ -387,7 +388,14 @@ export function GlobalSearchDialog({
                       : result.type === "contact"
                         ? formatBirthday(locale, result.date)
                         : formatDate(locale, result.date);
-                  const details = [result.state, shownDate]
+                  const stateKey = searchStateKey(result.state);
+                  const stateText =
+                    result.state === null
+                      ? null
+                      : stateKey === null
+                        ? result.state
+                        : t(stateKey);
+                  const details = [stateText, shownDate]
                     .filter(Boolean)
                     .join(" · ");
                   return (

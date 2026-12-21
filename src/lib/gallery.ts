@@ -74,7 +74,7 @@ export class PhotoCleanupPendingError extends Error {
   constructor(photoId: number, relPath: string, cause: unknown) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     super(
-      `Photo #${photoId} is already gone from Gallery, but its file (${relPath}) is still on disk — cleanup pending: ${reason}. Deleting it again finishes the job.`,
+      `This photo is already gone from Gallery, but its file (${relPath}) is still on disk — cleanup pending: ${reason}. Deleting it again finishes the job.`,
       { cause },
     );
     this.name = "PhotoCleanupPendingError";

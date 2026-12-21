@@ -101,6 +101,18 @@ export function Dialog({
     };
   }, []);
 
+  // Move focus into the dialog when it opens, so a keyboard or switch user
+  // starts on the first field or action instead of the page behind the scrim.
+  useEffect(() => {
+    const dialog = contentRef.current;
+    if (!dialog) return;
+    if (dialog.contains(document.activeElement)) return;
+    const target =
+      dialog.querySelector<HTMLElement>("[data-autofocus]") ??
+      dialog.querySelector<HTMLElement>(FOCUSABLE);
+    target?.focus();
+  }, []);
+
   // Android back closes the top dialog first. The phone shell's history is
   // the back stack (MobileShell), and a dialog that pushes no entry is
   // invisible to it: back popped the screen under the sheet, losing edits,

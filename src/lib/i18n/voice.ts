@@ -22,7 +22,6 @@ export const enVoice = {
   "voice.micRefused":
     "This device did not give the microphone to the app, so nothing was recorded.",
   "voice.recordFailed": "The recorder stopped — {detail}",
-  "voice.saved": "Voice note saved.",
   "voice.deleteFailed": "That clip could not be deleted — {detail}",
   "voice.playFailed": "That clip could not be played — {detail}",
   "voice.loading": "Loading…",

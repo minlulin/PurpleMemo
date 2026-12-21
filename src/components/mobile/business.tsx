@@ -40,13 +40,14 @@ export function BusinessScreen({
   const t = useT();
   const locale = useLocale();
   const load = useCallback(async () => {
-    const [jobs, total, shops, wallets] = await Promise.all([
+    const [jobs, total, shops, wallets, history] = await Promise.all([
       businessRepo.listReceivable(),
       businessRepo.receivableTotal(),
       businessRepo.listShops(),
       budgetRepo.listWallets(),
+      businessRepo.listHistory(),
     ]);
-    return { jobs, total, shops, wallets };
+    return { jobs, total, shops, wallets, history };
   }, []);
   const { data, failed, loading, reload } = useLoad(load);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +62,7 @@ export function BusinessScreen({
   const jobs = data?.jobs ?? [];
   const shops = data?.shops ?? [];
   const wallets = data?.wallets ?? [];
+  const history = data?.history ?? [];
   const shopNames = new Map(shops.map((shop) => [shop.id, shop.name]));
   const focusedRef = useRef<number | null>(null);
 
@@ -303,45 +305,81 @@ export function BusinessScreen({
           </li>
         ))}
       </ul>
-      <div className="mobile-section-head">
-        <h2 className="mobile-section-title">{t("business.shops.aria")}</h2>
-      </div>
-      <ul className="mobile-list" aria-label={t("business.shops.aria")}>
-        {shops.map((shop) => (
-          <li key={shop.id} className="mobile-card">
-            <span className="mobile-wallet-line">
-              <span className="mobile-card-title">{shop.name}</span>
-              {shop.phone !== "" ? (
-                <a className="mobile-card-meta" href={`tel:${shop.phone}`}>
-                  {shop.phone}
-                </a>
-              ) : null}
-            </span>
-            {shop.address.trim() !== "" ? (
-              <span className="mobile-card-meta">{shop.address}</span>
-            ) : null}
-            {shop.notes.trim() !== "" ? (
-              <span className="mobile-card-meta">{shop.notes}</span>
-            ) : null}
-            <span className="row-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setEditingShop(shop)}
-              >
-                {t("common.edit")}
-              </button>
-              <ConfirmButton
-                className="btn btn-ghost"
-                what={t("business.shops.deleteWhat", { name: shop.name })}
-                onConfirm={() => removeShop(shop.id)}
-              >
-                {t("common.delete")}
-              </ConfirmButton>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {history.length > 0 ? (
+        <>
+          <div className="mobile-section-head">
+            <h2 className="mobile-section-title">
+              {t("mobile.business.paidHistory")}
+            </h2>
+          </div>
+          <ul
+            className="mobile-list"
+            aria-label={t("mobile.business.paidHistory")}
+          >
+            {history.map((job) => (
+              <li key={`paid-${job.id}`} className="mobile-card">
+                <span className="mobile-row-text">{job.title}</span>
+                <span className="mobile-card-meta">
+                  {[
+                    formatMMK(job.total_cents, locale),
+                    formatDate(locale, job.job_date),
+                    job.shop_id === null
+                      ? t("mobile.job.noShop")
+                      : (shopNames.get(job.shop_id) ??
+                        t("mobile.job.deletedShop")),
+                  ].join(" · ")}
+                </span>
+                {job.note.trim() !== "" ? (
+                  <span className="mobile-card-meta">{job.note}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {shops.length > 0 ? (
+        <>
+          <div className="mobile-section-head">
+            <h2 className="mobile-section-title">{t("business.shops.aria")}</h2>
+          </div>
+          <ul className="mobile-list" aria-label={t("business.shops.aria")}>
+            {shops.map((shop) => (
+              <li key={shop.id} className="mobile-card">
+                <span className="mobile-wallet-line">
+                  <span className="mobile-card-title">{shop.name}</span>
+                  {shop.phone !== "" ? (
+                    <a className="mobile-card-meta" href={`tel:${shop.phone}`}>
+                      {shop.phone}
+                    </a>
+                  ) : null}
+                </span>
+                {shop.address.trim() !== "" ? (
+                  <span className="mobile-card-meta">{shop.address}</span>
+                ) : null}
+                {shop.notes.trim() !== "" ? (
+                  <span className="mobile-card-meta">{shop.notes}</span>
+                ) : null}
+                <span className="row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setEditingShop(shop)}
+                  >
+                    {t("common.edit")}
+                  </button>
+                  <ConfirmButton
+                    className="btn btn-ghost"
+                    what={t("business.shops.deleteWhat", { name: shop.name })}
+                    onConfirm={() => removeShop(shop.id)}
+                  >
+                    {t("common.delete")}
+                  </ConfirmButton>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       <button
         type="button"
         className="mobile-link-btn"

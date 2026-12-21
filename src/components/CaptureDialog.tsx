@@ -48,8 +48,6 @@ export function CaptureDialog({
           className="btn btn-icon"
           aria-label={t("capture.close")}
           title={t("common.close")}
-          // biome-ignore lint/a11y/noAutofocus: the dialog's first stop
-          autoFocus
           onClick={onClose}
         >
           <IconClose className="icon" />
@@ -67,6 +65,8 @@ export function CaptureDialog({
           <textarea
             className="input"
             rows={4}
+            autoFocus
+            data-autofocus
             aria-label={t("capture.aria")}
             placeholder={t("capture.placeholder")}
             value={text}

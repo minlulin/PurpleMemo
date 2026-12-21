@@ -25,7 +25,7 @@ export const myInbox: Record<keyof typeof enInbox, string> = {
   "capture.shareTruncated":
     "မျှဝေထားသော စာသား ရှည်လွန်းသဖြင့် ဤဖမ်းယူမှုတွင် ၎င်း၏ အစပိုင်းကိုသာ သိမ်းထားပါသည်။",
   "inbox.saveExpense": "အသုံးစရိတ် သိမ်းမည်",
-  "inbox.convertedToast": "{target} #{id} သို့ ပြောင်းလဲပြီးပါပြီ။",
+  "inbox.convertedToast": "{target} အဖြစ် သိမ်းထားပြီးပါပြီ။",
   "inbox.earlier": "ယခင်က",
   "inbox.earlierBadge": "ပြောင်းလဲပြီး စုစည်းထားသည်",
   "inbox.earlierNote":
@@ -33,8 +33,8 @@ export const myInbox: Record<keyof typeof enInbox, string> = {
   "inbox.show": "ပြမည်",
   "inbox.hide": "ဖျောက်မည်",
   "inbox.nothingEarlier": "ပြောင်းလဲထားသည် သို့မဟုတ် စုစည်းထားသည် မရှိသေးပါ။",
-  "inbox.convertedTo": "{target} #{id} သို့ ပြောင်းလဲထားသည်",
-  "inbox.convertedGone": "{target} #{id} သို့ ပြောင်းလဲထားသည်၊ သို့သော် ၎င်းမရှိတော့ပါ",
+  "inbox.convertedTo": "{target} အဖြစ် သိမ်းထားသည် — ဖွင့်မည်",
+  "inbox.convertedGone": "{target} အဖြစ် သိမ်းထားသည်၊ သို့သော် နောက်ပိုင်းတွင် ဖျက်လိုက်ပါသည်",
   "inbox.convertedOnly": "ပြောင်းလဲထားသည်",
   "inbox.archivedAt": "{date} တွင် စုစည်းသိမ်းထားသည်",
   "inbox.target.note": "မှတ်စု",

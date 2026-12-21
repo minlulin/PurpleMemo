@@ -44,6 +44,17 @@ export function VaultScreen() {
   const [error, setError] = useState<string | null>(null);
   const [revealedId, setRevealedId] = useState<number | null>(null);
   const [revealedValue, setRevealedValue] = useState<string | null>(null);
+  // A revealed secret hides itself after a minute, on its own, so it does not
+  // stay readable on an unattended screen.
+  useEffect(() => {
+    if (revealedId === null) return;
+    const timer = window.setTimeout(() => {
+      setRevealedId(null);
+      setRevealedValue(null);
+      setCopyNotice(null);
+    }, 60000);
+    return () => window.clearTimeout(timer);
+  }, [revealedId]);
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [addOpen, setAddOpen] = useState(false);

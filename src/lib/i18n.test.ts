@@ -4,6 +4,8 @@
 // development while an installed build keeps working.
 
 import { strict as assert } from "node:assert";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
 import { test } from "node:test";
 
 import {
@@ -499,6 +501,46 @@ test("a scoped Latin word is allowed only in its own keys", () => {
   assert.equal(latinAllowed("exports.mapping.loans", "amount"), true);
   assert.equal(latinAllowed("notes.body", "amount"), false);
   assert.equal(latinAllowed("refusal.backupCorruptTable", "table"), false);
+});
+
+test("every catalogue key is reached by the app or a known dynamic family", () => {
+  // Dead keys drift: a screen changes its wording or drops a control and the
+  // old string sits in both catalogues forever. Every key must appear as a
+  // literal in app source, or belong to a family the app builds at runtime.
+  // The dynamic families are named here so a new one is a deliberate choice.
+  const dynamicFamilies = [
+    "rust.error.",
+    "shell.navGroup.",
+    "settings.theme",
+    "settings.biometric.",
+    "mobile.settings.theme",
+    "health.activity.",
+    "health.mood.",
+    "health.kind.",
+  ];
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      const normalized = path.split(sep).join("/");
+      if (statSync(path).isDirectory()) walk(path);
+      else if (
+        /\.(ts|tsx)$/.test(name) &&
+        !normalized.includes("/lib/i18n/") &&
+        !normalized.endsWith("/lib/i18n.ts") &&
+        !/\.test\.tsx?$/.test(name)
+      ) {
+        files.push(path);
+      }
+    }
+  };
+  walk("src");
+  const source = files.map((path) => readFileSync(path, "utf8")).join("\n");
+  const unused = (Object.keys(en) as MessageKey[]).filter((key) => {
+    if (dynamicFamilies.some((prefix) => key.startsWith(prefix))) return false;
+    return !source.includes(`"${key}"`) && !source.includes(`'${key}'`);
+  });
+  assert.deepEqual(unused, [], "catalogue keys no app code reaches");
 });
 
 test("a key-carrying error is recognized and a plain Error is not", () => {

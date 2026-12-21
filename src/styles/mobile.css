@@ -381,11 +381,20 @@
   -webkit-line-clamp: 2;
 }
 
+.mobile-day-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.mobile-day-nav .btn {
+  width: 100%;
+}
+
 .mobile-card-meta {
   margin: 0;
   color: var(--color-text-muted, var(--color-text));
   font-size: var(--text-xs);
-  opacity: 0.75;
 }
 
 /* A flat row: 56 dp on one line, 72 dp when it carries a second line (:has),
@@ -442,7 +451,6 @@
 /* A habit the schedule does not ask for today: it reads, it does not invite. */
 .mobile-row.is-rest {
   cursor: default;
-  opacity: 0.85;
 }
 
 /* The measurable check-in's inline amount field, under its own row. */

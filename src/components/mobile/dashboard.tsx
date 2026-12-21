@@ -114,6 +114,7 @@ export function DashboardScreen({
   const [writeFailed, setWriteFailed] = useState(false);
   const [text, setText] = useState("");
   const [saved, setSaved] = useState(false);
+  const [capturing, setCapturing] = useState(false);
 
   const completeTask = async (task: TaskRow) => {
     setBusyKey(`task:${task.id}`);
@@ -236,7 +237,8 @@ export function DashboardScreen({
 
   const capture = async () => {
     const body = text.trim();
-    if (body === "") return;
+    if (body === "" || capturing) return;
+    setCapturing(true);
     try {
       await notesRepo.createNote({ title: "", content: body });
       setText("");
@@ -245,6 +247,8 @@ export function DashboardScreen({
     } catch {
       setSaved(false);
       setWriteFailed(true);
+    } finally {
+      setCapturing(false);
     }
   };
 
@@ -537,7 +541,7 @@ export function DashboardScreen({
               <button
                 type="button"
                 className="btn"
-                disabled={text.trim() === ""}
+                disabled={text.trim() === "" || capturing}
                 onClick={() => void capture()}
               >
                 {t("notes.save")}

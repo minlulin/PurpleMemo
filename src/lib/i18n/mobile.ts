@@ -12,9 +12,6 @@ export const enMobile = {
   "mobile.quickCapture": "Quick capture",
   "mobile.quickCapturePlaceholder": "Jot something down…",
   "mobile.quickCaptureHint": "Saved straight to Notes — no title needed.",
-  "mobile.placeholder.empty":
-    "Nothing to show in {section} yet — its data screens arrive in the next build stage.",
-  "mobile.compose.body": "The {what} form is not part of this build stage yet.",
   "mobile.addItem": "Add item",
   "mobile.markDoneOf": "Mark done: {title}",
   "mobile.markNotDoneOf": "Mark not done: {title}",
@@ -103,14 +100,8 @@ export const enMobile = {
   "mobile.fab.job": "New job",
   "mobile.fab.loan": "New loan",
   "mobile.job.new": "New job",
-  "mobile.job.listAria": "Jobs",
-  "mobile.job.empty":
-    "No jobs yet. Add one here, or record it on the desktop — nothing is invented here.",
   "mobile.job.noShop": "No shop",
   "mobile.job.deletedShop": "Deleted shop",
-  "mobile.job.statusOpen": "Open",
-  "mobile.job.statusPaid": "Paid",
-  "mobile.job.outstanding": "{amount} outstanding",
   "mobile.job.noPayment":
     "Add, edit or delete jobs and record a payment here. A full payment marks the job paid and records the income in the wallet you choose. Changes sync with your paired desktop.",
   "mobile.job.titleLabel": "Job",
@@ -159,13 +150,9 @@ export const enMobile = {
   "mobile.habits.best": "Best (days): {count}",
   "mobile.habits.notDue": "Not due today",
   "mobile.vault.listAria": "Vault items",
-  "mobile.vault.notSetUp":
-    "There is no vault on this phone yet. Set up the vault password here to start.",
   "mobile.vault.lockedNote": "Enter the vault password to look up a secret.",
   "mobile.vault.noCreate":
     "Secrets stay encrypted on this phone. Add, edit or delete them here.",
-  "mobile.vault.empty": "The vault is empty — add a secret.",
-  "mobile.vault.revealHint": "Tap a secret to reveal it.",
   "mobile.vault.copy": "Copy",
   "mobile.vault.copyDisclosure":
     "Copying clears the clipboard after about {seconds} seconds — best effort. If the app is closed first, the value stays.",
@@ -363,8 +350,6 @@ export const enMobile = {
   "mobile.note.flagFailed": "Could not change the note. Try again.",
   "mobile.tasks.editTitle": "Edit task",
   "mobile.tasks.saveFailed": "Could not save the task. Try again.",
-  "mobile.tasks.savedNoReminder":
-    "Task saved, but the reminder could not be set.",
   "mobile.tasks.deleteFailed": "Could not delete the task. Try again.",
   "mobile.shopping.renameFailed": "Could not save that change. Try again.",
   "mobile.health.deleteEntryWhat": "health entry",
@@ -378,9 +363,6 @@ export const enMobile = {
   "mobile.reminders.deleteFailed": "Could not delete the reminder.",
   "mobile.trash.deviceOnly":
     "This Trash shows only items deleted on this phone.",
-  "mobile.trash.cannotUndo": "Permanent delete cannot be undone.",
-  "mobile.journal.localNote":
-    "Journal entries stay on this phone. A backup saves them.",
   "mobile.journal.localHint":
     "Journal does not sync between this phone and the desktop. A backup keeps a copy of what you write here.",
   "mobile.journal.unsavedSwitch": "You have unsaved changes on this day.",
@@ -402,13 +384,16 @@ export const enMobile = {
     "Change the vault password on the paired computer.",
   "mobile.vault.saved": "Saved.",
   "mobile.vault.deleteWhat": "secret — this cannot be undone",
-  "mobile.memories.localNote":
-    "Memories stay on this phone. A backup saves them.",
   "mobile.memories.localHint":
     "Memories do not sync between this phone and the desktop. A backup keeps a copy of what you write here. Contact birthdays stay on the desktop.",
   "mobile.loan.appliedCapped":
     "Applied {amount} — a repayment never pays more than what is left.",
   "mobile.business.paymentSaved": "Payment recorded.",
+  "mobile.business.paidHistory": "Paid jobs",
+  "mobile.discardTitle": "Discard this draft?",
+  "mobile.discardBody":
+    "What you typed has not been saved. Leave it and discard the draft?",
+  "mobile.discardAction": "Discard draft",
   "mobile.business.paymentCapped":
     "Applied {amount} — a payment never pays more than what is left.",
   "mobile.shop.editTitle": "Edit shop",

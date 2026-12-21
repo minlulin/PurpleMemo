@@ -45,7 +45,14 @@ function isTargetLive(live: Map<string, boolean>, row: InboxRow): boolean {
   return live.get(targetKey(row.converted_type, row.converted_id)) ?? false;
 }
 
-export function InboxScreen() {
+export function InboxScreen({
+  onOpenConverted,
+}: {
+  onOpenConverted: (
+    type: "note" | "task" | "journal" | "expense",
+    id: number,
+  ) => void;
+}) {
   const t = useT();
   const locale = useLocale();
   const toast = useToast();
@@ -89,7 +96,6 @@ export function InboxScreen() {
       toast.success(
         t("inbox.convertedToast", {
           target: t(TARGET_LABELS[result.type]),
-          id: result.id,
         }),
       );
       reload();
@@ -150,7 +156,7 @@ export function InboxScreen() {
     setExpenseSaving(true);
     setExpenseError(null);
     try {
-      const result = await inboxRepo.convertExpense(expenseRow.id, {
+      await inboxRepo.convertExpense(expenseRow.id, {
         amountCents: cents,
         categoryId,
         walletId,
@@ -160,7 +166,6 @@ export function InboxScreen() {
       toast.success(
         t("inbox.convertedToast", {
           target: t(TARGET_LABELS.expense),
-          id: result.id,
         }),
       );
       setExpenseRow(null);
@@ -248,21 +253,40 @@ export function InboxScreen() {
               {converted.map((row) => (
                 <li key={`converted-${row.id}`} className="mobile-card">
                   <p className="mobile-row-text">{row.body}</p>
-                  <span className="mobile-card-meta">
-                    {row.converted_type !== null &&
-                    row.converted_id !== null &&
-                    row.converted_id > 0
-                      ? isTargetLive(live, row)
-                        ? t("inbox.convertedTo", {
-                            target: t(TARGET_LABELS[row.converted_type]),
-                            id: row.converted_id,
-                          })
-                        : t("inbox.convertedGone", {
-                            target: t(TARGET_LABELS[row.converted_type]),
-                            id: row.converted_id,
-                          })
-                      : t("inbox.convertedOnly")}
-                  </span>
+                  {row.converted_type !== null &&
+                  row.converted_id !== null &&
+                  row.converted_id > 0 ? (
+                    isTargetLive(live, row) ? (
+                      <button
+                        type="button"
+                        className="mobile-link-btn"
+                        onClick={() =>
+                          onOpenConverted(
+                            row.converted_type as
+                              | "note"
+                              | "task"
+                              | "journal"
+                              | "expense",
+                            row.converted_id as number,
+                          )
+                        }
+                      >
+                        {t("inbox.convertedTo", {
+                          target: t(TARGET_LABELS[row.converted_type]),
+                        })}
+                      </button>
+                    ) : (
+                      <span className="mobile-card-meta">
+                        {t("inbox.convertedGone", {
+                          target: t(TARGET_LABELS[row.converted_type]),
+                        })}
+                      </span>
+                    )
+                  ) : (
+                    <span className="mobile-card-meta">
+                      {t("inbox.convertedOnly")}
+                    </span>
+                  )}
                   <ConfirmButton
                     className="btn btn-ghost"
                     what={t("mobile.inbox.deleteWhat")}

@@ -27,7 +27,7 @@ export const enInbox = {
   "capture.shareTruncated":
     "The shared text was too long to keep whole, so only its beginning is in this capture.",
   "inbox.saveExpense": "Save expense",
-  "inbox.convertedToast": "Converted to {target} #{id}.",
+  "inbox.convertedToast": "Saved as a {target}.",
   "inbox.earlier": "Earlier",
   "inbox.earlierBadge": "converted & archived",
   "inbox.earlierNote":
@@ -35,8 +35,8 @@ export const enInbox = {
   "inbox.show": "Show",
   "inbox.hide": "Hide",
   "inbox.nothingEarlier": "Nothing converted or archived yet.",
-  "inbox.convertedTo": "converted to {target} #{id}",
-  "inbox.convertedGone": "converted to {target} #{id}, which no longer exists",
+  "inbox.convertedTo": "Saved as a {target} — open it",
+  "inbox.convertedGone": "Saved as a {target}, which was later deleted",
   "inbox.convertedOnly": "converted",
   "inbox.archivedAt": "archived {date}",
   "inbox.target.note": "note",

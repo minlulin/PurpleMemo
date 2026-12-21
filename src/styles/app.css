@@ -580,6 +580,7 @@
 .nav-item:focus-visible,
 .nav-tab:focus-visible,
 .btn:focus-visible,
+.btn:focus-within,
 .chip:focus-visible,
 .photo-thumb:focus-visible,
 .more-card:focus-visible,

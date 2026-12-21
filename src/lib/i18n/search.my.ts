@@ -46,4 +46,6 @@ export const mySearch: Record<keyof typeof enSearch, string> = {
   "search.savedFilter": "{name} ကို ရှာမည်",
   "search.state.archived": "မော်ကွန်းတင်ထားသည်",
   "search.state.done": "ပြီးစီးပြီ",
+  "search.state.paid": "ပေးချေပြီး",
+  "search.state.closed": "ပိတ်ပြီး",
 };

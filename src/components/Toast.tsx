@@ -44,7 +44,7 @@ interface ToastApi {
 }
 
 /** Visible time before a toast starts leaving. */
-const TOAST_MS = 4000;
+const TOAST_MS = 10000;
 /** Leave animation length; the row is unmounted after it. */
 const TOAST_EXIT_MS = 200;
 /** Never let transient messages stack into a wall. */
@@ -57,6 +57,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
   const timers = useRef<number[]>([]);
+  const toastTimers = useRef(new Map<number, number>());
 
   const remove = useCallback((id: number) => {
     setToasts((list) => list.filter((t) => t.id !== id));
@@ -77,6 +78,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       run();
     }, ms);
     timers.current.push(timer);
+    return timer;
   }, []);
 
   const dismiss = useCallback(
@@ -91,6 +93,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [remove, schedule],
   );
 
+  const pause = useCallback((id: number) => {
+    const timer = toastTimers.current.get(id);
+    if (timer === undefined) return;
+    window.clearTimeout(timer);
+    timers.current = timers.current.filter((pending) => pending !== timer);
+    toastTimers.current.delete(id);
+  }, []);
+
+  const resume = useCallback(
+    (id: number) => {
+      if (toastTimers.current.has(id)) return;
+      const timer = schedule(() => dismiss(id), TOAST_MS);
+      toastTimers.current.set(id, timer);
+    },
+    [dismiss, schedule],
+  );
+
   const push = useCallback(
     (tone: ToastTone, message: string, action?: ToastAction) => {
       const id = nextId.current;
@@ -101,7 +120,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           { id, tone, message, ...(action ? { action } : {}), leaving: false },
         ].slice(-MAX_TOASTS),
       );
-      schedule(() => dismiss(id), TOAST_MS);
+      const timer = schedule(() => dismiss(id), TOAST_MS);
+      toastTimers.current.set(id, timer);
     },
     [dismiss, schedule],
   );
@@ -130,9 +150,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-stack" role="status" aria-live="polite">
         {toasts.map((item) => (
+          // biome-ignore lint/a11y/noStaticElementInteractions: hover and focus pause the countdown
           <div
             key={item.id}
             className={`toast toast-${item.tone}${item.leaving ? " is-leaving" : ""}`}
+            onMouseEnter={() => pause(item.id)}
+            onMouseLeave={() => resume(item.id)}
+            onFocus={() => pause(item.id)}
+            onBlur={() => resume(item.id)}
           >
             {item.tone === "success" ? (
               <IconCheck className="icon" />

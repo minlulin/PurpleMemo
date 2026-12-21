@@ -29,6 +29,7 @@ import {
 } from "../lib/mobileShell.ts";
 import type { PageKey } from "../lib/navigation.ts";
 import type { ResetAttempt } from "../lib/reset.ts";
+import { Dialog } from "./Dialog.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import {
   IconBudget,
@@ -133,6 +134,8 @@ export function MobileShell({
   const t = useT();
   const [route, setRoute] = useState<MobileRoute>(MOBILE_LANDING);
   const [fabOpen, setFabOpen] = useState(false);
+  const [pendingTab, setPendingTab] = useState<MobileTabKey | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const fabOpenRef = useRef(false);
   const sheetCloseRef = useRef<HTMLButtonElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -175,6 +178,17 @@ export function MobileShell({
     setRoute(next);
   }, []);
 
+  // Choosing a FAB action replaces the open menu's history entry instead of
+  // stacking above it: Back from the compose form would otherwise land on the
+  // closed menu (a dead press) before reaching the screen it came from.
+  const goFromFab = useCallback((next: MobileRoute) => {
+    fabOpenRef.current = false;
+    setFabOpen(false);
+    direction.current = 1;
+    history.replaceState(historyStateFor(next), "");
+    setRoute(next);
+  }, []);
+
   const goBack = useCallback(() => {
     history.back();
   }, []);
@@ -187,6 +201,26 @@ export function MobileShell({
     (result: SearchResult) => {
       const next = routeForSearchResult(result);
       if (next !== null) go(next);
+    },
+    [go],
+  );
+
+  // A converted inbox item opens its live target. Notes open in the reader
+  // on the Inbox tab so Back returns there; tasks open on Tasks with focus;
+  // journal and expense open their own section.
+  const openConverted = useCallback(
+    (type: "note" | "task" | "journal" | "expense", id: number) => {
+      if (type === "note")
+        go({
+          tab: "more",
+          page: "inbox",
+          compose: null,
+          noteId: id,
+          focusId: null,
+        });
+      else if (type === "task") go(routeForPage("tasks", id));
+      else if (type === "journal") go(routeForPage("journal"));
+      else go(routeForPage("budget", id));
     },
     [go],
   );
@@ -269,7 +303,36 @@ export function MobileShell({
 
   const sheetOpen = route.tab === "more" && route.page === null;
   useEffect(() => {
-    if (sheetOpen) sheetCloseRef.current?.focus();
+    if (!sheetOpen) return;
+    sheetCloseRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        history.back();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const sheet = sheetRef.current;
+      if (sheet === null) return;
+      const focusable = [
+        ...sheet.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ];
+      if (focusable.length === 0) return;
+      const first = focusable[0] as HTMLElement;
+      const last = focusable[focusable.length - 1] as HTMLElement;
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !sheet.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [sheetOpen]);
 
   const composeAction = composeActionFor(route.compose);
@@ -326,7 +389,7 @@ export function MobileShell({
         {route.noteId !== null ? (
           <NoteReaderScreen
             noteId={route.noteId}
-            onOpenNote={(id) => go(routeForNote(id))}
+            onOpenNote={(id) => go(routeForNote(id, route.tab))}
             onDeleted={goBack}
           />
         ) : composeAction !== null ? (
@@ -340,8 +403,9 @@ export function MobileShell({
             page={route.page}
             focusId={route.focusId}
             onCompose={(id) => go(routeForCompose(id))}
-            onOpenNote={(id) => go(routeForNote(id))}
+            onOpenNote={(id) => go(routeForNote(id, route.tab))}
             onOpenResult={openSearchResult}
+            onOpenConverted={openConverted}
             onOpenWater={() => go(routeForPage("water"))}
             onResetFinished={onResetFinished}
             onSecurityChanged={onSecurityChanged}
@@ -353,8 +417,9 @@ export function MobileShell({
             page={route.tab}
             focusId={route.focusId}
             onCompose={(id) => go(routeForCompose(id))}
-            onOpenNote={(id) => go(routeForNote(id))}
+            onOpenNote={(id) => go(routeForNote(id, route.tab))}
             onOpenResult={openSearchResult}
+            onOpenConverted={openConverted}
             onOpenWater={() => go(routeForPage("water"))}
             onResetFinished={onResetFinished}
             onSecurityChanged={onSecurityChanged}
@@ -371,6 +436,7 @@ export function MobileShell({
             onClick={goBack}
           />
           <div
+            ref={sheetRef}
             className="mobile-sheet"
             role="dialog"
             aria-modal="true"
@@ -419,18 +485,13 @@ export function MobileShell({
         />
       ) : null}
       {showFab && fabOpen ? (
-        <div
-          className="mobile-fab-list"
-          role="menu"
-          aria-label={t("mobile.fab.open")}
-        >
+        <div className="mobile-fab-list">
           {FAB_ACTIONS.map((action) => (
             <button
               key={action.id}
               type="button"
-              role="menuitem"
               className="mobile-fab-action"
-              onClick={() => go(routeForCompose(action.id))}
+              onClick={() => goFromFab(routeForCompose(action.id))}
             >
               {t(action.label)}
             </button>
@@ -476,6 +537,12 @@ export function MobileShell({
                 if (active && route.page === null && route.compose === null) {
                   return;
                 }
+                // Leaving a compose form for another tab asks first: the
+                // draft is unsaved, and the tab bar is one tap away.
+                if (route.compose !== null && route.tab !== tab.key) {
+                  setPendingTab(tab.key);
+                  return;
+                }
                 go(routeForTab(tab.key));
               }}
             >
@@ -487,6 +554,38 @@ export function MobileShell({
           );
         })}
       </nav>
+      {pendingTab !== null ? (
+        <Dialog
+          sheet
+          labelledBy="mobile-discard-title"
+          onClose={() => setPendingTab(null)}
+        >
+          <h2 className="editor-title" id="mobile-discard-title">
+            {t("mobile.discardTitle")}
+          </h2>
+          <p className="muted">{t("mobile.discardBody")}</p>
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setPendingTab(null)}
+            >
+              {t("common.cancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                const next = pendingTab;
+                setPendingTab(null);
+                go(routeForTab(next));
+              }}
+            >
+              {t("mobile.discardAction")}
+            </button>
+          </div>
+        </Dialog>
+      ) : null}
     </div>
   );
 }
@@ -502,6 +601,7 @@ function SectionBody({
   onCompose,
   onOpenNote,
   onOpenResult,
+  onOpenConverted,
   onOpenWater,
   onResetFinished,
   onSecurityChanged,
@@ -513,6 +613,10 @@ function SectionBody({
   onOpenNote: (id: number) => void;
   /** A search result opens its mobile screen. */
   onOpenResult: (result: SearchResult) => void;
+  onOpenConverted: (
+    type: "note" | "task" | "journal" | "expense",
+    id: number,
+  ) => void;
   /**
    * The phone's own water setup page. Settings opens it from its Water entry,
    * and the Dashboard card's setup invitation opens it when no goal is set —
@@ -546,7 +650,8 @@ function SectionBody({
   if (page === "habits") return <HabitsScreen />;
   if (page === "health") return <HealthScreen />;
   if (page === "journal") return <JournalScreen />;
-  if (page === "inbox") return <InboxScreen />;
+  if (page === "inbox")
+    return <InboxScreen onOpenConverted={onOpenConverted} />;
   if (page === "memories") return <MemoriesScreen />;
   if (page === "calendar") return <CalendarScreen />;
   if (page === "vault") return <VaultScreen />;

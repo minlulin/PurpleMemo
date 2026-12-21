@@ -44,6 +44,11 @@ import type { InboxRow, InboxTarget } from "../lib/types.ts";
 interface InboxPageProps {
   /** Bumped by the shell whenever it captured something from anywhere. */
   capturesMade: number;
+  /** Opens the saved target of a converted capture. */
+  onOpenConverted: (
+    type: "note" | "task" | "journal" | "expense",
+    id: number,
+  ) => void;
 }
 
 const TARGET_LABELS: Record<InboxTarget, MessageKey> = {
@@ -288,7 +293,6 @@ export default function InboxPage(p: InboxPageProps) {
       toast.success(
         t("inbox.convertedToast", {
           target: t(TARGET_LABELS[result.type]),
-          id: result.id,
         }),
       );
       setExpenseDraft(null);
@@ -336,7 +340,6 @@ export default function InboxPage(p: InboxPageProps) {
       toast.success(
         t("inbox.convertedToast", {
           target: t(TARGET_LABELS[result.type]),
-          id: result.id,
         }),
       );
       await reload();
@@ -520,17 +523,34 @@ export default function InboxPage(p: InboxPageProps) {
                   <span className="row-sub">
                     {row.converted_type !== null &&
                     row.converted_id !== null &&
-                    row.converted_id > 0
-                      ? isTargetLive(live, row)
-                        ? t("inbox.convertedTo", {
+                    row.converted_id > 0 ? (
+                      isTargetLive(live, row) ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          onClick={() =>
+                            p.onOpenConverted(
+                              row.converted_type as
+                                | "note"
+                                | "task"
+                                | "journal"
+                                | "expense",
+                              row.converted_id as number,
+                            )
+                          }
+                        >
+                          {t("inbox.convertedTo", {
                             target: t(TARGET_LABELS[row.converted_type]),
-                            id: row.converted_id,
-                          })
-                        : t("inbox.convertedGone", {
-                            target: t(TARGET_LABELS[row.converted_type]),
-                            id: row.converted_id,
-                          })
-                      : t("inbox.convertedOnly")}
+                          })}
+                        </button>
+                      ) : (
+                        t("inbox.convertedGone", {
+                          target: t(TARGET_LABELS[row.converted_type]),
+                        })
+                      )
+                    ) : (
+                      t("inbox.convertedOnly")
+                    )}
                   </span>
                 </div>
                 <ConfirmButton

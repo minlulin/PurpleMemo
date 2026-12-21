@@ -32,7 +32,6 @@ export const myWater: Record<keyof typeof enWater, string> = {
   "settings.waterOverride": "ကိုယ်တိုင် သတ်မှတ် ပန်းတိုင် (မီလီလီတာ)",
   "settings.waterOverrideHint": "ကိုယ်အလေးချိန်ကို အသုံးပြုရန် အလွတ်ထားပါ။",
   "settings.waterCup": "ခွက်အရွယ် (မီလီလီတာ)",
-  "settings.waterWake": "နိုးနေချိန်",
   "settings.waterStart": "မှ",
   "settings.waterEnd": "အထိ",
   "settings.waterWakeOrder": "နိုးနေချိန်၏ အဆုံးသည် အစထက် နောက်ကျရပါမည်။",

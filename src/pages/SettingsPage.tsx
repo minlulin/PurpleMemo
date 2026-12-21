@@ -1071,7 +1071,6 @@ export default function SettingsPage(p: SettingsPageProps) {
       >
         <div className="dash-card-head">
           <h3 className="settings-heading">{t("settings.section.lock")}</h3>
-          <span className="badge">PBKDF2-SHA256</span>
         </div>
         <div className="side-form">
           <label>
@@ -1198,7 +1197,6 @@ export default function SettingsPage(p: SettingsPageProps) {
       >
         <div className="dash-card-head">
           <h3 className="settings-heading">{t("settings.section.vault")}</h3>
-          <span className="badge badge-accent">AES-256-GCM</span>
         </div>
         <div className="editor-row">
           <button

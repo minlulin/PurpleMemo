@@ -1,7 +1,7 @@
 export const enShell = {
   "shell.skipToContent": "Skip to content",
   "shell.sections": "Sections",
-  "shell.brandTagline": "Offline Workspace",
+  "shell.sidebar": "Sidebar",
   "shell.search": "Search",
   "shell.searchTitle": "Search the workspace",
   "shell.searchAria": "Search workspace",
@@ -33,7 +33,7 @@ export const enShell = {
 
   "shortcuts.esc": "Close a dialog",
   "shortcuts.tab": "Move inside a dialog, never behind it",
-  "shortcuts.tabFirst": "First stop skips straight to the content",
+  "shortcuts.scopeNote": "These work only while that list or editor has focus.",
   "shortcuts.newExpense": "New expense",
   "shortcuts.journalToday": "Today's journal",
   "shortcuts.syncNow": "Sync now",

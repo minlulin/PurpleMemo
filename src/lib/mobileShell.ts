@@ -194,9 +194,12 @@ export function routeForPage(
  * Opening a note in the reader. Pinned notes are previewed on the Dashboard,
  * so the reader sits on that tab and back returns to it.
  */
-export function routeForNote(id: number): MobileRoute {
+export function routeForNote(
+  id: number,
+  originTab: MobileTabKey = "dashboard",
+): MobileRoute {
   return {
-    tab: "dashboard",
+    tab: originTab,
     page: null,
     compose: null,
     noteId: id,
@@ -356,7 +359,7 @@ export function routeFromHistoryState(state: unknown): MobileRoute {
       : null;
   if (noteId !== null) {
     return page === null && compose === null
-      ? routeForNote(noteId)
+      ? routeForNote(noteId, tab)
       : { tab, page, compose, noteId, focusId: null };
   }
   return { tab, page: null, compose: null, noteId: null, focusId: null };

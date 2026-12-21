@@ -19,7 +19,6 @@ export const myVoice: Record<keyof typeof enVoice, string> = {
     "ထို အသံသည် {size} ဖြစ်ပြီး တစ်ခုလျှင် အများဆုံး {limit} သာ ရပါသည်။ ပိုတိုအောင် သွင်းပါ။",
   "voice.micRefused": "ဤစက်က အက်ပ်အား မိုက်ခရိုဖုန်း ခွင့်မပြုသဖြင့် မည်သည့်အသံမျှ မသွင်းရပါ။",
   "voice.recordFailed": "အသံသွင်းကိရိယာ ရပ်သွားပါသည် — {detail}",
-  "voice.saved": "အသံမှတ်စု သိမ်းပြီးပါပြီ။",
   "voice.deleteFailed": "ထို အသံကို မဖျက်နိုင်ပါ — {detail}",
   "voice.playFailed": "ထို အသံကို မဖွင့်နိုင်ပါ — {detail}",
   "voice.loading": "ဖွင့်နေသည်…",

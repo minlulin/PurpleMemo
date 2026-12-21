@@ -1,5 +1,4 @@
 export const enLock = {
-  "lock.setup.badge": "Offline Encrypted Workspace",
   "lock.setup.title": "Welcome to Purple Memo",
   "lock.setup.intro":
     "Set a local PIN to protect your workspace. The PIN is required — there is no online recovery. Your security question below is the only way back in if you forget your PIN, and anyone who knows its answer can set a new PIN with it — so choose something only you know.",
@@ -23,7 +22,6 @@ export const enLock = {
     "A security question is required — it is your only recovery.",
   "lock.error.answerRequired": "The security answer is required.",
 
-  "lock.badge": "Session Locked",
   "lock.title": "Purple Memo is locked",
   "lock.intro":
     "Enter your PIN to unlock your encrypted notebook and finance ledger.",

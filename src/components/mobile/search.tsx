@@ -9,6 +9,7 @@ import {
   type SearchEntitySpec,
 } from "../../lib/searchContract.ts";
 import { parseSearchInput } from "../../lib/searchOperators.ts";
+import { searchStateKey } from "../../lib/searchState.ts";
 import { HelpTip } from "../HelpTip.tsx";
 import { HighlightedText } from "../HighlightedText.tsx";
 import { IconFilter, IconSearch } from "../icons.tsx";
@@ -272,6 +273,10 @@ export function MobileSearch({
         <ul className="mobile-list" aria-label={t("mobile.searchResultsAria")}>
           {results.map((result) => {
             const meta = [t(TYPE_LABELS[result.type])];
+            const stateKey = searchStateKey(result.state);
+            if (result.state !== null) {
+              meta.push(stateKey === null ? result.state : t(stateKey));
+            }
             return (
               <li key={`${result.type}-${result.id ?? result.dateKey}`}>
                 <button

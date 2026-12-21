@@ -633,7 +633,7 @@ export default function GalleryPage() {
                 <option value="">{t("gallery.choose")}</option>
                 {pickerRows()[linkDraft.type].map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.title || `#${r.id}`}
+                    {r.title || t("gallery.photoNumber", { id: r.id })}
                   </option>
                 ))}
               </select>

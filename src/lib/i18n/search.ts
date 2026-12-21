@@ -47,4 +47,6 @@ export const enSearch = {
 
   "search.state.archived": "Archived",
   "search.state.done": "Done",
+  "search.state.paid": "Paid",
+  "search.state.closed": "Closed",
 } as const;

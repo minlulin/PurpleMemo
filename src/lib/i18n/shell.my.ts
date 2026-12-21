@@ -3,7 +3,7 @@ import type { enShell } from "./shell.ts";
 export const myShell: Record<keyof typeof enShell, string> = {
   "shell.skipToContent": "အကြောင်းအရာသို့ ကျော်သွားမည်",
   "shell.sections": "ကဏ္ဍများ",
-  "shell.brandTagline": "အော့ဖ်လိုင်း လုပ်ငန်းခွင်",
+  "shell.sidebar": "ဘေးဘား",
   "shell.search": "ရှာဖွေမည်",
   "shell.searchTitle": "လုပ်ငန်းခွင်ကို ရှာဖွေမည်",
   "shell.searchAria": "လုပ်ငန်းခွင်ကို ရှာဖွေမည်",
@@ -34,7 +34,7 @@ export const myShell: Record<keyof typeof enShell, string> = {
 
   "shortcuts.esc": "ဒိုင်ယာလော့ဂ်တစ်ခုကို ပိတ်မည်",
   "shortcuts.tab": "ဒိုင်ယာလော့ဂ်အတွင်း ရွေ့သွားမည်၊ နောက်ဘက်သို့ ဘယ်တော့မှ မရောက်ပါ",
-  "shortcuts.tabFirst": "ပထမဆုံး ရပ်နားရာက အကြောင်းအရာသို့ တိုက်ရိုက် ကျော်သွားသည်",
+  "shortcuts.scopeNote": "ထို စာရင်း သို့မဟုတ် အယ်ဒီတာတွင် အာရုံစိုက်ထားစဉ်သာ အလုပ်လုပ်ပါသည်။",
   "shortcuts.newExpense": "အသုံးစရိတ် အသစ်",
   "shortcuts.journalToday": "ယနေ့ ဒိုင်ယာရီ",
   "shortcuts.syncNow": "ယခု ထပ်တူပြုရန်",

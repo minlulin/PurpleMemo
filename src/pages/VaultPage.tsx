@@ -85,6 +85,13 @@ export default function VaultPage() {
       mountedRef.current = false;
     };
   }, []);
+  // A revealed secret hides itself after a minute, on its own, so it does not
+  // stay readable on an unattended screen.
+  useEffect(() => {
+    if (revealed.size === 0) return;
+    const timer = window.setTimeout(() => setRevealed(new Map()), 60000);
+    return () => window.clearTimeout(timer);
+  }, [revealed]);
 
   /**
    * Read whether the vault exists yet — the one call that decides between the

@@ -15,7 +15,7 @@ export const enNav = {
   "nav.gallery": "Gallery",
   "nav.trash": "Trash",
   "nav.vault": "Vault",
-  "nav.more": "All tools",
+  "nav.more": "More tools",
   "nav.exports": "Exports",
   "nav.settings": "Settings",
 

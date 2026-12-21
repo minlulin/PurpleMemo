@@ -36,7 +36,6 @@ export const enWater = {
   "settings.waterOverride": "Manual goal (ml)",
   "settings.waterOverrideHint": "Leave empty to use your weight.",
   "settings.waterCup": "Cup size (ml)",
-  "settings.waterWake": "Wake window",
   "settings.waterStart": "From",
   "settings.waterEnd": "To",
   "settings.waterWakeOrder":

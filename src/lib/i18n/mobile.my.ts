@@ -14,9 +14,6 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.quickCapture": "အမြန်မှတ်တမ်း",
   "mobile.quickCapturePlaceholder": "တစ်ခုခု ချရေးပါ…",
   "mobile.quickCaptureHint": "မှတ်စုများထဲသို့ တိုက်ရိုက် သိမ်းဆည်းသည် — ခေါင်းစဉ် မလိုအပ်ပါ။",
-  "mobile.placeholder.empty":
-    "{section} တွင် ပြသရန် မရှိသေးပါ — ၎င်း၏ ဒေတာစာမျက်နှာများ နောက်အဆင့်တွင် လာမည်။",
-  "mobile.compose.body": "{what} ဖောင်သည် ဤအဆင့်တွင် မပါဝင်သေးပါ။",
   "mobile.addItem": "ပစ္စည်းထည့်ရန်",
   "mobile.markDoneOf": "{title} — ပြီးစီးအဖြစ် မှတ်ရန်",
   "mobile.markNotDoneOf": "{title} — မပြီးစီးအဖြစ် ပြန်ထားရန်",
@@ -104,14 +101,8 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.fab.job": "အလုပ်အသစ်",
   "mobile.fab.loan": "ချေးငွေအသစ်",
   "mobile.job.new": "အလုပ်အသစ်",
-  "mobile.job.listAria": "အလုပ်များ",
-  "mobile.job.empty":
-    "အလုပ် မရှိသေးပါ။ ဤနေရာတွင် ထည့်နိုင်သည် သို့မဟုတ် ကွန်ပျူတာပေါ်တွင် မှတ်တမ်းတင်နိုင်သည် — ဤနေရာတွင် ဘာမှ ဖန်တီးမပေးပါ။",
   "mobile.job.noShop": "ဆိုင်မရှိ",
   "mobile.job.deletedShop": "ဖျက်လိုက်သော ဆိုင်",
-  "mobile.job.statusOpen": "ပွင့်နေသည်",
-  "mobile.job.statusPaid": "ပေးချေပြီး",
-  "mobile.job.outstanding": "ကျန်ငွေ {amount}",
   "mobile.job.noPayment":
     "ဤနေရာတွင် အလုပ်များ ထည့်ခြင်း၊ တည်းဖြတ်ခြင်း၊ ဖျက်ခြင်းနှင့် ငွေပေးချေမှု မှတ်တမ်းတင်ခြင်း ပြုလုပ်နိုင်သည်။ အပြည့်အဝ ပေးချေလျှင် အလုပ်ကို ပေးပြီးဟု မှတ်မည်ဖြစ်ပြီး ဝင်ငွေကို ရွေးထားသော ပိုက်ဆံအိတ်တွင် မှတ်တမ်းတင်မည်။ ပြောင်းလဲမှုများသည် တွဲချိတ်ထားသော ကွန်ပျူတာနှင့် မျှဝေသည်။",
   "mobile.job.titleLabel": "အလုပ်",
@@ -160,13 +151,9 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.habits.best": "အကောင်းဆုံး: {count} ရက်",
   "mobile.habits.notDue": "ယနေ့ မလုပ်ရန် မဟုတ်ပါ",
   "mobile.vault.listAria": "လျှို့ဝှက်သေတ္တာ အရာများ",
-  "mobile.vault.notSetUp":
-    "ဤဖုန်းတွင် လျှို့ဝှက်သေတ္တာ မရှိသေးပါ။ စတင်ရန် ဤနေရာတွင် လျှို့ဝှက်သေတ္တာ စကားဝှက် သတ်မှတ်ပါ။",
   "mobile.vault.lockedNote": "လျှို့ဝှက်ချက် ကြည့်ရန် လျှို့ဝှက်သေတ္တာ စကားဝှက် ထည့်ပါ။",
   "mobile.vault.noCreate":
     "လျှို့ဝှက်ချက်များကို ဤဖုန်းပေါ်တွင် စာဝှက်ထားသည်။ ဤနေရာတွင် ထည့်ခြင်း၊ တည်းဖြတ်ခြင်း၊ ဖျက်ခြင်း ပြုလုပ်နိုင်သည်။",
-  "mobile.vault.empty": "လျှို့ဝှက်သေတ္တာ လွတ်နေသည် — လျှို့ဝှက်ချက် ထည့်ပါ။",
-  "mobile.vault.revealHint": "လျှို့ဝှက်ချက်ကို ကြည့်ရန် နှိပ်ပါ။",
   "mobile.vault.copy": "ကူးယူမည်",
   "mobile.vault.copyDisclosure":
     "ကူးယူပြီးနောက် ခန့်မှန်းခြေ {seconds} စက္ကန့်အကြာ ကလစ်ဘုတ်မှ ရှင်းပါမည် — အတတ်နိုင်ဆုံးသာ။ အက်ပ်ကို အရင်ပိတ်လိုက်ပါက တန်ဖိုးသည် ကျန်နေနိုင်သည်။",
@@ -356,7 +343,6 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.note.flagFailed": "မှတ်စုကို မပြောင်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.tasks.editTitle": "လုပ်ငန်းကို တည်းဖြတ်ရန်",
   "mobile.tasks.saveFailed": "လုပ်ငန်းကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
-  "mobile.tasks.savedNoReminder": "လုပ်ငန်း သိမ်းပြီးပါပြီ၊ သို့သော် သတိပေးချက် မသတ်မှတ်နိုင်ပါ။",
   "mobile.tasks.deleteFailed": "လုပ်ငန်းကို မဖျက်နိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.shopping.renameFailed": "ထိုပြောင်းလဲမှုကို မသိမ်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။",
   "mobile.health.deleteEntryWhat": "ကျန်းမာရေး မှတ်တမ်း",
@@ -369,9 +355,6 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.reminders.saveFailed": "သတိပေးချက်ကို မသိမ်းနိုင်ပါ။",
   "mobile.reminders.deleteFailed": "သတိပေးချက်ကို မဖျက်နိုင်ပါ။",
   "mobile.trash.deviceOnly": "ဤအမှိုက်ပုံးတွင် ဤဖုန်းပေါ်၌ ဖျက်ထားသော အရာများကိုသာ ပြသည်။",
-  "mobile.trash.cannotUndo": "အပြီးအပိုင် ဖျက်ခြင်းကို ပြန်ပယ်ဖျက်၍ မရပါ။",
-  "mobile.journal.localNote":
-    "ဂျာနယ် မှတ်တမ်းများသည် ဤဖုန်းပေါ်တွင်သာ ရှိသည်။ အရန် မိတ္တူက ၎င်းတို့ကို သိမ်းဆည်းပေးသည်။",
   "mobile.journal.localHint":
     "ဂျာနယ်သည် ဤဖုန်းနှင့် ကွန်ပျူတာကြား မမျှဝေပါ။ ဤနေရာတွင် ရေးသားသည်များကို အရန် မိတ္တူက သိမ်းဆည်းပေးသည်။",
   "mobile.journal.unsavedSwitch": "ဤနေ့တွင် မသိမ်းရသေးသော ပြောင်းလဲမှုများ ရှိသည်။",
@@ -393,13 +376,15 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "တွဲချိတ်ထားသော ကွန်ပျူတာတွင် လျှို့ဝှက်သေတ္တာ စကားဝှက်ကို ပြောင်းပါ။",
   "mobile.vault.saved": "သိမ်းပြီးပါပြီ။",
   "mobile.vault.deleteWhat": "လျှို့ဝှက်ချက် — ပြန်လည်ရယူ၍ မရပါ",
-  "mobile.memories.localNote":
-    "အမှတ်တရများသည် ဤဖုန်းပေါ်တွင်သာ ရှိသည်။ အရန် မိတ္တူက ၎င်းတို့ကို သိမ်းဆည်းပေးသည်။",
   "mobile.memories.localHint":
     "အမှတ်တရများသည် ဤဖုန်းနှင့် ကွန်ပျူတာကြား မမျှဝေပါ။ ဤနေရာတွင် ရေးသားသည်များကို အရန် မိတ္တူက သိမ်းဆည်းပေးသည်။ ဆက်သွယ်ရန် မွေးနေ့များကို ကွန်ပျူတာပေါ်တွင်သာ ပြသည်။",
   "mobile.loan.appliedCapped":
     "သွင်းယူသည့် ပမာဏ — {amount}။ ကျန်ရှိသော ငွေထက် ပို၍ ပြန်မဆပ်နိုင်ပါ။",
   "mobile.business.paymentSaved": "ငွေပေးချေမှုကို မှတ်တမ်းတင်ပြီးပါပြီ။",
+  "mobile.business.paidHistory": "ပေးချေပြီး အလုပ်များ",
+  "mobile.discardTitle": "ဤမူကြမ်းကို ပစ်ပယ်မည်လား။",
+  "mobile.discardBody": "သင်ရိုက်ထည့်ထားသည်ကို မသိမ်းရသေးပါ။ ထွက်ပြီး မူကြမ်းကို ပစ်ပယ်မည်လား။",
+  "mobile.discardAction": "မူကြမ်း ပစ်ပယ်မည်",
   "mobile.business.paymentCapped":
     "သွင်းယူသည့် ပမာဏ — {amount}။ ကျန်ရှိသော ငွေထက် ပို၍ ပေးမရပါ။",
   "mobile.shop.editTitle": "ဆိုင်ကို တည်းဖြတ်ရန်",
