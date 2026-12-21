@@ -7,8 +7,8 @@
  * loop offering an update the user already has, so this runs in `verify`
  * (like `check-hooks.mjs`) and fails loudly.
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // --- Tauri npm/crate parity ------------------------------------------------
@@ -326,9 +326,15 @@ function main() {
   const schemaVersion = /pub const SCHEMA_VERSION: i64 = (\d+);/.exec(
     readText("src-tauri/src/schema.rs"),
   )?.[1];
-  const namedSchema = [
-    ...readText("RELEASE_NOTES.md").matchAll(/schema v(\d+)/gi),
-  ].map((match) => match[1]);
+  // Only the top section (the release being cut) is pinned to SCHEMA_VERSION;
+  // older sections name the schema they shipped with and are history.
+  const notes = readText("RELEASE_NOTES.md");
+  const firstSectionEnd = notes.indexOf("\n## ");
+  const topSection =
+    firstSectionEnd === -1 ? notes : notes.slice(0, firstSectionEnd);
+  const namedSchema = [...topSection.matchAll(/schema v(\d+)/gi)].map(
+    (match) => match[1],
+  );
   if (
     schemaVersion === undefined ||
     namedSchema.length === 0 ||
@@ -359,6 +365,26 @@ function main() {
         `  package.json: ${pkg}\n` +
         `  RELEASE_NOTES.md heading: ${notesHeading || "(empty)"}\n` +
         "  The heading must name the version being released.",
+    );
+    process.exit(1);
+  }
+
+  // No jsdom and no rendered-component tests before 1.0: a `*.test.tsx` in
+  // the tree would be invisible to `node --test` and silently unrun.
+  const componentTests = [];
+  const scanTests = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) scanTests(path);
+      else if (entry.name.endsWith(".test.tsx")) componentTests.push(path);
+    }
+  };
+  scanTests("src");
+  if (componentTests.length > 0) {
+    console.error(
+      "check-versions: FAILED — rendered-component test(s) exist but no runner runs them: " +
+        componentTests.join(", "),
     );
     process.exit(1);
   }

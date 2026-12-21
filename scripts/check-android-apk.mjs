@@ -50,6 +50,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -525,6 +526,28 @@ function main() {
         'Build one with "npx tauri android build --apk --target aarch64".',
     );
   }
+  if (required) {
+    const newestSource = (dir) => {
+      let newest = 0;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) newest = Math.max(newest, newestSource(path));
+        else newest = Math.max(newest, statSync(path).mtimeMs);
+      }
+      return newest;
+    };
+    const sourceMtime = Math.max(
+      newestSource("src"),
+      newestSource("src-tauri/src"),
+      newestSource("src-tauri/gen/android/app/src"),
+    );
+    if (statSync(apkPath).mtimeMs < sourceMtime) {
+      fail(
+        `the release APK is older than the newest source file, so it was not built from this tree.`,
+        BUILD_REMEDY,
+      );
+    }
+  }
   const bytes = readFileSync(apkPath);
   const expected = expectedVersion();
 
@@ -588,16 +611,21 @@ function main() {
   if (observed.error) {
     fail(observed.error, SDK_REMEDY);
   }
-  if (String(observed.code) !== String(expected.code)) {
+  if (
+    String(observed.code) !== String(expected.code) ||
+    observed.name !== expected.name
+  ) {
+    if (!required) {
+      skip(
+        `the APK declares versionCode ${observed.code}, versionName ${observed.name}, ` +
+          `but this tree is ${expected.name} (${expected.code}) — plain verify skips ` +
+          "a stale artefact; the release gate requires a fresh build.",
+      );
+    }
     fail(
-      `the APK declares versionCode ${observed.code}, but this release's version ` +
-        `(${expected.name}) carries ${expected.code} — this is a stale or foreign artefact.`,
-      BUILD_REMEDY,
-    );
-  }
-  if (observed.name !== expected.name) {
-    fail(
-      `the APK declares versionName "${observed.name}", but the release is ${expected.name}.`,
+      `the APK declares versionCode ${observed.code}, versionName "${observed.name}", ` +
+        `but this release's version (${expected.name}) carries ${expected.code} — ` +
+        "this is a stale or foreign artefact.",
       BUILD_REMEDY,
     );
   }

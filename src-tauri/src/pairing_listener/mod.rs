@@ -112,8 +112,11 @@ use self::http::serve;
 use self::net::lan_ip;
 use self::routes::common::normalize_code;
 
-/// The protocol this build speaks (protocol v1, `docs/ANDROID_SYNC_PROTOCOL.md`).
-pub const PROTOCOL_VERSION: u64 = 1;
+/// The pairing-wire version this build speaks (wire v1,
+/// `docs/ANDROID_SYNC_PROTOCOL.md`). This versions the pairing transport
+/// only; the sync-rules version (v2 in TypeScript) is a separate number, so a
+/// sync-rules change does not force a wire break.
+pub const PAIRING_WIRE_VERSION: u64 = 1;
 
 /// §11.1: five wrong guesses burn the code; the sixth attempt is a lockout.
 pub const PAIRING_MAX_ATTEMPTS: u32 = 5;

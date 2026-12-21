@@ -73,6 +73,7 @@ const ACCEPTED = [
       "itself — the updater only extracts an archive it fetched over TLS from " +
       "the update endpoint, and a tampered archive is caught by the signature " +
       "check before extraction. Revisit when tauri-plugin-updater 3.0 is stable.",
+    expires: "2027-06-30",
   },
   {
     crate: "glib",
@@ -83,6 +84,7 @@ const ACCEPTED = [
       "the Windows or Android builds. The flaw is in an iterator over " +
       "`glib::VariantStrIter`, which this app does not use. Revisit when the " +
       "next Tauri release moves glib to 0.20.",
+    expires: "2027-06-30",
   },
 ];
 
@@ -108,7 +110,20 @@ export function acceptedEntryProblems(entry) {
   if (typeof entry.reason !== "string" || entry.reason.trim() === "") {
     problems.push("has no written reason");
   }
+  if (
+    typeof entry.expires !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(entry.expires) ||
+    Number.isNaN(Date.parse(entry.expires))
+  ) {
+    problems.push("has no valid expires date (YYYY-MM-DD)");
+  }
   return problems;
+}
+
+/** An accepted advisory past its expiry is a finding again. */
+export function isExpired(entry, today = new Date()) {
+  if (typeof entry?.expires !== "string") return true;
+  return entry.expires < today.toISOString().slice(0, 10);
 }
 
 /**
@@ -255,6 +270,23 @@ function main() {
     } else {
       console.log("check-advisories: npm audit OK");
     }
+    // Dev dependencies are audited too: a compromised build tool runs on the
+    // release machine with the signing key in reach.
+    const devResult = run("npm audit --audit-level=high", REPO);
+    const devText = output(devResult);
+    if (devText !== "") console.log(devText);
+    if (!/found \d+ vulnerabilit/.test(devText)) {
+      incomplete(
+        "npm audit (dev dependencies)",
+        "Check that the registry is reachable, then run the gate again",
+      );
+    } else if (devResult.status !== 0) {
+      failFinding(
+        "npm audit (dev dependencies)",
+        "a high or critical advisory (listed above); update the pinned version or " +
+          "record why the advisory does not apply",
+      );
+    }
   }
 
   // 2. cargo — `cargo audit` is a separate install. A missing one is a skip with
@@ -288,6 +320,12 @@ function main() {
         if (shapeProblems.length > 0) {
           failEntry(
             `the ${entry.crate ?? "unknown"} ACCEPTED entry ${shapeProblems.join(", ")}`,
+          );
+          continue;
+        }
+        if (isExpired(entry)) {
+          failEntry(
+            `the ${entry.crate} ACCEPTED entry expired on ${entry.expires}: re-check the advisory and renew or remove the entry in ${fileURLToPath(import.meta.url)}`,
           );
           continue;
         }

@@ -1,16 +1,30 @@
-# Purple Memo — Android sync protocol, version 2
+# Purple Memo — Android sync protocol, sync rules v2 (pairing wire v1)
 
-**Status:** written, **awaiting MinLulin's approval** (Phase C Session 1,
-2026-11-08). Nothing in this document is implemented: Phase C Session 1
-produces the specification, the failure-injection harness
+**Status (current, 2026-12-21):** implemented and shipped. The pre-implementation
+status paragraph below ("awaiting approval", "nothing implemented") is kept as
+history only: the sync engine, pairing, snapshot, upload and sync routes exist in
+`src/lib/sync/` and `src-tauri/src/pairing_listener/`, tested by the harness and
+the Rust tests. The allowlist is **32 tables** and the database is schema **v28**.
+
+**Two version numbers, on purpose.** The pairing wire carries
+`PAIRING_WIRE_VERSION = 1` in Rust (`pairing_listener/mod.rs`): it versions the
+pairing transport and handshake framing, and the listener refuses any other
+number. The sync-rules matrix carries `SYNC_RULES_VERSION = 2` in TypeScript
+(`src/lib/sync/protocol.ts`): it versions the update matrix and merge rules, and
+the TypeScript handshake refuses any other number. They are separate so a
+sync-rules change does not force a wire break. `src/lib/sync/protocol-version.test.ts`
+pins both from source.
+
+**Historical status (2026-11-08, Phase C Session 1):** written, awaiting
+MinLulin's approval; nothing in this document was implemented at that time.
+Phase C Session 1 produced the specification, the failure-injection harness
 (`src/lib/sync/harness.ts`) and the rules module (`src/lib/sync/protocol.ts`)
-that judge it. No sync engine, no pairing-key exchange and no network call
-exists yet, and none was added in this session.
+that judge it.
 
 **Authority.** This document, together with the F1/F3 findings of the Android
 design review (archived outside the repo; the fixes live in this document and
 in the code), is the contract every later Phase C session is measured against.
-It is versioned as a whole: protocol version `2`.
+It is versioned by layer: pairing wire v1, sync rules v2.
 
 ---
 
@@ -293,7 +307,7 @@ Everything else a phone's `update` names is refused by name (§7.7).
 The desktop is the authority for every table (`§2.1` read-only rows); the phone
 is the authority only for the rows it created, until the desktop edits them, at
 which point §4 decides. "Both devices hold identical data" was true of the
-Oct 26 design; with a subset app it means **identical over the 26 tables**, and
+Oct 26 design; with a subset app it means **identical over the 32 tables**, and
 nothing else.
 
 ---
@@ -411,7 +425,7 @@ answer as one that can. This is what makes "apply the same batch again" and
   nothing at this write matrix, where the phone does not edit existing rows
   except single toggles.
 - **Rejected — vector clocks per record.** Correct, but costs per-peer state on
-  every row of 26 tables, and its value (detecting concurrency) is exactly what
+  every row of 32 tables, and its value (detecting concurrency) is exactly what
   this design does not need: conflicts are resolved deterministically with no
   prompt, so concurrency only has to be *ordered*, not *detected*.
 - **Rejected — a timestamp column** (design §5). See §4.1.
@@ -640,10 +654,11 @@ pinned key (§11.2).
 
 #### §8.2 Version rule
 
-- `protocol_version` must match exactly in v1 (both apps ship together). A peer
+- The sync-rules version (`protocol_version` in hello; `SYNC_RULES_VERSION`, v2
+  in TypeScript) must match exactly (both apps ship together). A peer
   that speaks another version is refused with an actionable message, never
   silently down-merged.
-- `schema_version` must match: the two builds hold the same 26 tables with the
+- `schema_version` must match: the two builds hold the same 32 tables with the
   same columns.
 - `generation` must match, else re-pair (§10.2).
 - A future bump keeps the same major only while the older side can still refuse
@@ -677,7 +692,7 @@ pairing frame.
 
 #### §8.4 Initial snapshot
 
-The snapshot is a consistent point-in-time read of the 26 tables **plus** their
+The snapshot is a consistent point-in-time read of the 32 tables **plus** their
 tombstones, taken in one transaction on the desktop, applied in one transaction
 on the phone, and then acknowledged as a whole. A snapshot is not a cursor and
 carries no `seq`, and it moves no cursor: the **adopted row stamps are the merge
@@ -1462,6 +1477,7 @@ protocol bug even when the tests happen to pass.
 | 2 | 2026-12-17 | Mobile Parity Fix Wave, Session 1: the phone is a standalone editor. The mobile update matrix opens the fields phone editors actually emit on `notes`, `tasks`, `shopping_lists`, `shopping_items`, `reminders`, `inbox_items` (archive/convert) and `habit_logs`; `converted_id` is local and never crosses the wire. §2.1/§2.3 updated. |
 | 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 2 (same unreleased v2 wave): money and definitions become two-way — `income_entries`, `expense_entries`, `transfers`, `shops`, `jobs`, `loans`, `wallets`, `income_categories`, `expense_categories`, `habits`, `medications`. Aggregate guard on `jobs.paid_cents`/`loans.repaid_cents` (monotonic max) and derived `jobs.status`; split expenses refuse phone edits in plain words; schedules/drafts/rules/splits/targets stay desktop-owned. After a confirmed adoption upload the phone retires outbox rows for the uploaded records. §2.1/§2.3/§4.4/§9.7/§12.2 updated. |
 | 2 | 2026-12-18 | Additive payments (same unreleased v2 wave): add synced append-only `job_payments` and `loan_repayments` child rows; backfill existing `jobs.paid_cents` and `loans.repaid_cents` totals; derive parent totals and `jobs.status` from child sums with triggers; remove the monotonic aggregate guard. Allowlist grows to 32 tables; §1.4/§2.1/§2.3/§4.4/§5.2/§12.2 updated. |
+| 2 | 2026-12-21 | FixWave Session 8 (naming decision, no value change): the pairing-wire constant is `PAIRING_WIRE_VERSION = 1` in Rust and the sync-rules constant is `SYNC_RULES_VERSION = 2` in TypeScript. The header status is marked historical, table counts are 32 and schema examples are v27/v28 as shipped. |
 | 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 3 (same unreleased v2 wave): vault semantics. `vault_items` is excluded from the phone's adoption upload; a paired desktop's vault replaces the phone's vault wholesale on pairing and sync (generation or verifier mismatch wipes, same-vault phone-only rows are removed, no desktop vault leaves the phone vault alone); a paired phone refuses `changePassword` in plain words while a standalone phone keeps it; mobile vault warning copy EN+MY matches the behaviour. §2.1/§9.1/§12.3 updated. |
 
 #### §15.2 When to bump
@@ -1473,9 +1489,10 @@ protocol bug even when the tests happen to pass.
   table in the allowlist (each of which the older side must refuse rather than
   mis-apply, §8.2).
 
-A bump requires a new row here, a matching `PROTOCOL_VERSION` in
+A sync-rules bump requires a new row here, a matching `SYNC_RULES_VERSION` in
 `src/lib/sync/protocol.ts`, and the harness's clause citations updated in the
-same change.
+same change. A pairing-wire bump names `PAIRING_WIRE_VERSION` in
+`src-tauri/src/pairing_listener/mod.rs`; the two numbers are independent.
 
 ---
 
@@ -1483,10 +1500,12 @@ same change.
 
 | Deliverable | Where |
 |---|---|
-| This specification, protocol v2 | `docs/ANDROID_SYNC_PROTOCOL.md` |
+| This specification, sync rules v2 (historical deliverable list) | `docs/ANDROID_SYNC_PROTOCOL.md` |
 | Pure protocol rules (allowlist, authority, ordering, handshake, GC, adoption) | `src/lib/sync/protocol.ts` |
 | Two-peer failure-injection harness and oracles | `src/lib/sync/harness.ts` |
 | Harness self-tests (green) and Stage 1 invariant tests (pending, with reasons) | `src/lib/sync/harness.test.ts` |
 
-Nothing in Phase C beyond this was started: no engine, no migration, no pairing
-key, no network call, no emulator run.
+Historical note (2026-11-08): nothing in Phase C beyond this was started then.
+The engine, pairing key, network listener and migration have since shipped;
+this appendix is kept as the Session 1 record, superseded by the current
+status at the top of this document.

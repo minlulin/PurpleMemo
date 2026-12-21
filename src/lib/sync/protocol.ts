@@ -16,7 +16,7 @@
 // cannot drift away from the document it implements.
 
 /** The only protocol version this build speaks (§8.2). */
-export const PROTOCOL_VERSION = 2;
+export const SYNC_RULES_VERSION = 2;
 
 /**
  * Bounds for a single batch (§8.3). Small enough that an interrupted batch is
@@ -539,13 +539,13 @@ export function handshake(local: Hello, remote: Hello): Handshake {
     };
   }
   if (
-    remote.protocolVersion < PROTOCOL_VERSION ||
-    remote.protocolVersion > PROTOCOL_VERSION
+    remote.protocolVersion < SYNC_RULES_VERSION ||
+    remote.protocolVersion > SYNC_RULES_VERSION
   ) {
     return {
       ok: false,
       code: "protocol-unsupported",
-      message: `this build speaks sync protocol v${PROTOCOL_VERSION}; the peer speaks v${remote.protocolVersion} — update both to the same version (§8.2).`,
+      message: `this build speaks sync protocol v${SYNC_RULES_VERSION}; the peer speaks v${remote.protocolVersion} — update both to the same version (§8.2).`,
     };
   }
   if (remote.dataSchemaVersion !== local.dataSchemaVersion) {
@@ -563,7 +563,7 @@ export function handshake(local: Hello, remote: Hello): Handshake {
         "the desktop's data line changed (a restore or a reset, not a re-pair); re-pair this phone before syncing (§10.2, §10.5).",
     };
   }
-  return { ok: true, protocolVersion: PROTOCOL_VERSION };
+  return { ok: true, protocolVersion: SYNC_RULES_VERSION };
 }
 
 /**

@@ -24,7 +24,7 @@ import {
   nextCounter,
   type OpKind,
   opKey,
-  PROTOCOL_VERSION,
+  SYNC_RULES_VERSION,
   type VersionStamp,
 } from "./protocol.ts";
 
@@ -95,7 +95,7 @@ export function createPeer(seed: PeerSeed): SimPeer {
   return {
     deviceId: seed.deviceId,
     generation: seed.generation ?? 1,
-    protocolVersion: seed.protocolVersion ?? PROTOCOL_VERSION,
+    protocolVersion: seed.protocolVersion ?? SYNC_RULES_VERSION,
     dataSchemaVersion: seed.dataSchemaVersion ?? DATA_SCHEMA_VERSION,
     lamport: 0,
     records: new Map(),

@@ -118,7 +118,7 @@ The position, decided by the owner on 2026-11-16:
    package must not be a minor ahead of its Rust crate: the CLI's precheck
    refuses every build in that state, so move the two sides together or not at
    all — `check-versions` enforces that major.minor parity in `verify`.
-2. **Green local gate** — run the complete check locally:
+2. **Green local gate** — run the complete check locally **after step 4 has produced the new APK**: before the fresh artefact exists, the release gate is red by design (missing or stale APK, and the version bump changes what it expects).
 
    ```bash
    npm run verify:release
@@ -660,3 +660,26 @@ no caller-supplied path in it at all.
 Biometric unlock is a UI gate beside the PIN: it decides who may show the
 unlocked screen, it does not unwrap the database key, and the PIN remains the
 root unlock.
+
+
+## Accepted risks at 1.0
+
+These are known and accepted for 1.0.0; each is a condition to re-check, not a
+silent gap.
+
+- **Passwordless updater key custody.** The trusted updater key at
+  `.keys/updater.key` has no password so existing installs can verify updates.
+  Protection is custody of the file on the owner's PC. The owner re-confirms
+  custody at the 1.0 cut and never generates a new pair: the pubkey is compiled
+  into every installed copy.
+- **Biometric is a prompt only.** Biometric unlock gates the UI beside the PIN;
+  it never unwraps the database key. The PIN remains the root unlock.
+- **PIN throttle is UI-only.** The attempt counter and lockout live in the
+  renderer; the security answer has a minimum length enforced at setup. A
+  modified client cannot rely on the UI throttle.
+- **Desktop reminders need the app running.** Windows tray keeps the app alive
+  to fire reminders; reminders do not wake a closed desktop app. The notes and
+  settings disclose this.
+- **Transfer fee link limit.** A transfer fee linked to its transfer is guarded
+  by the repository rules; the link is one-to-one and editing it is limited to
+  the same rule as other money links.

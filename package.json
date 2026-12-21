@@ -1,7 +1,7 @@
 {
   "name": "purple-memo",
   "private": true,
-  "version": "0.9.0",
+  "version": "1.0.0",
   "type": "module",
   "engines": {
     "node": ">=26.13.1"
@@ -19,7 +19,7 @@
     "dead-code": "node scripts/dead-code.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.mjs\"",
-    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
     "check:references": "node scripts/check-references.mjs",
     "check:signing-key": "node scripts/check-signing-key.mjs",
     "check:android": "node scripts/check-android-target.mjs",
@@ -29,7 +29,7 @@
     "check:capabilities": "node scripts/check-capabilities.mjs",
     "setup:android-make-shim": "node scripts/android-make-shim/setup.mjs",
     "setup:android-toolchain": "node scripts/android-toolchain.mjs",
-    "clippy": "cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings",
+    "clippy": "cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings",
     "fmt:check": "cargo fmt --manifest-path src-tauri/Cargo.toml --check"
   },
   "dependencies": {

@@ -20,7 +20,7 @@
  * the camera are deliberately absent — see the session report.
  */
 import type { BatchStatement } from "../../data/driver.ts";
-import { type Hello, handshake, PROTOCOL_VERSION } from "./protocol.ts";
+import { type Hello, handshake, SYNC_RULES_VERSION } from "./protocol.ts";
 import {
   type PeerRow,
   registerPeerStatements,
@@ -36,7 +36,7 @@ export const PAIRING_CODE_LIFETIME_MS = 2 * 60 * 1000;
  * retry — a 6-digit code must not survive a brute force (§11.1). */
 export const PAIRING_MAX_ATTEMPTS = 5;
 
-/** The offer format version, separate from PROTOCOL_VERSION: the QR pays for
+/** The offer format version, separate from SYNC_RULES_VERSION: the QR pays for
  * its own parsing, and v1's shape may change without the sync wire changing. */
 export const PAIRING_OFFER_VERSION = 1;
 
@@ -135,7 +135,7 @@ export function createPairingSession(
       endpoint: input.endpoint,
       publicKey: input.publicKey,
       generation: input.generation,
-      protocolVersion: input.protocolVersion ?? PROTOCOL_VERSION,
+      protocolVersion: input.protocolVersion ?? SYNC_RULES_VERSION,
       schemaVersion: input.schemaVersion,
       code: mintCode(random),
       createdAt: now,

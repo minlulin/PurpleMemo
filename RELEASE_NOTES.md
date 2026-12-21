@@ -1,10 +1,37 @@
-# Purple Memo 0.9.0
+# Purple Memo 1.0.0
 
-> These notes describe 0.9.0, the last change release before 1.0.0. It
-> contains fixes and small completions only. The database moves to schema v28 —
-> the migration widens Trash so it keeps trace copies of dropped money rows and
-> split parts. The earlier v27 step adds additive job payment and loan repayment
-> child rows and backfills existing paid and repaid totals.
+> These notes describe 1.0.0, the first release under the 1.0 promise. The
+database is schema v28. Pairing and sync speak protocol v2, which is not
+compatible with a 0.9.0 device: **update both devices** before pairing them.
+
+## New in 1.0.0
+
+### Honest screens and clear words
+
+False empty states wait for data to load; a failed load says so with a try
+again button on every desktop page and on the phone. Health and Budget gained
+day navigation and per-section failures. Every new screen string is translated
+into Burmese.
+
+### Navigation and accessibility
+
+FAB actions replace the menu history entry so Back never lands on a closed
+menu; leaving a compose form asks before discarding; the note reader returns
+to the tab it came from; opened inbox captures open their saved target. Dialogs
+move focus to their first control, toasts stay ten seconds and pause on hover or
+focus, and the More sheet traps focus.
+
+### Checks and release gates
+
+The release gate now requires a fresh Android artefact, checks JNI bridge
+method names, fails a missing signing key when the release flag is set, and
+requires expiry dates on accepted advisories. The protocol constants are named
+for the layer they version: pairing wire v1 and sync rules v2.
+
+### Not in this release
+
+No new module or dependency. Speech-to-text and OCR stay unmeasured. The
+Android APK is built and signed at release time; its hash is not stored here.
 
 ## New in 0.9.0
 

@@ -36,6 +36,14 @@ surface now.
 Unknown commands behave as expected: `this_command_does_not_exist` →
 `Command … not found`, which is what makes the absences below meaningful.
 
+## Command matrix status (2026-12-21)
+
+Every command registered in `src-tauri/src/lib.rs` is listed above or in the
+desktop-only table below; `src/ipc.test.ts` checks the registered handler list
+against the renderer's command names so a command cannot be added without
+appearing here or in the handler. The probes recorded above were taken on the
+2026-11-18 APK; the matrix, not the probe dates, is the contract.
+
 ## Desktop-only, isolated by construction
 
 | Surface | Mobile answer |

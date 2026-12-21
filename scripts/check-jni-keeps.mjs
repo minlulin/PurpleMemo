@@ -51,11 +51,55 @@ if (bridges.length === 0) {
   process.exit(1);
 }
 
-const kept = new Set(
-  [...readFileSync(RULES, "utf8").matchAll(KEEP_CLASS)].map(
-    (match) => match[1],
-  ),
-);
+const rulesText = readFileSync(RULES, "utf8");
+const kept = new Set([...rulesText.matchAll(KEEP_CLASS)].map((m) => m[1]));
+
+// The method names the Rust side asks each bridge for. R8 also strips or
+// renames an unreferenced method even when its class is kept, so a class-only
+// rule with named methods (no `*`) must list every one.
+const calledMethods = new Set();
+for (const name of readdirSync(RUST_ROOT, {
+  recursive: true,
+  encoding: "utf8",
+})) {
+  if (!name.endsWith(".rs")) continue;
+  const text = readFileSync(join(RUST_ROOT, name), "utf8");
+  for (const match of text.matchAll(
+    /call_[a-z_]+\(\s*(?:[^,()]|\([^)]*\))*?,\s*"([A-Za-z0-9_$]+)"/g,
+  )) {
+    calledMethods.add(match[1]);
+  }
+}
+if (calledMethods.size === 0) {
+  console.error(
+    "check-jni-keeps: FAILED — no bridge methods were found in Rust call sites; a rename must update this check too.",
+  );
+  process.exit(1);
+}
+const ruleBodies = new Map();
+for (const match of rulesText.matchAll(
+  /^\s*-keep\s+class\s+([\w.$]+)\s*\{([^}]*)\}/gm,
+)) {
+  ruleBodies.set(match[1], match[2] ?? "");
+}
+const methodGaps = [];
+for (const bridge of bridges) {
+  const body = ruleBodies.get(bridge.name);
+  if (body === undefined) continue;
+  if (body.includes("*")) continue;
+  for (const method of calledMethods) {
+    if (!body.includes(method)) {
+      methodGaps.push(`${bridge.name}.${method}`);
+    }
+  }
+}
+if (methodGaps.length > 0) {
+  console.error(
+    "check-jni-keeps: FAILED — a kept bridge class lists methods but omits a called one: " +
+      methodGaps.join(", "),
+  );
+  process.exit(1);
+}
 const missing = bridges.filter((bridge) => !kept.has(bridge.name));
 if (missing.length > 0) {
   console.error(
@@ -73,6 +117,7 @@ if (missing.length > 0) {
 
 const names = [...new Set(bridges.map((bridge) => bridge.name))];
 console.log(
-  `check-jni-keeps: OK — ${names.length} JNI bridge class(es) named in ${RUST_ROOT} ` +
-    `each have a -keep rule in ${RULES}: ${names.join(", ")}`,
+  `check-jni-keeps: OK — ${names.length} JNI bridge class(es) and ${calledMethods.size} ` +
+    `called method(s) named in ${RUST_ROOT} are covered by -keep rules in ${RULES}: ` +
+    names.join(", "),
 );

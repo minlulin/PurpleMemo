@@ -66,6 +66,12 @@ function fail(reason, remedy) {
 }
 
 function skip(reason) {
+  if (process.env.PM_RELEASE_GATE === "1") {
+    console.error(
+      `check-signing-key: FAILED — ${reason} A release gate may not skip the signing-key proof.`,
+    );
+    process.exit(1);
+  }
   console.log(`check-signing-key: skipped — ${reason}`);
   process.exit(0);
 }

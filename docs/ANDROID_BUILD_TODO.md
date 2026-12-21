@@ -7,6 +7,13 @@ lands; nothing moves to the next phase until its exit gate passes.
 
 ---
 
+**Release readiness now (2026-12-21).** Purple Memo 1.0.0 ships schema v28
+and the 32-table sync allowlist; the phone UI phases 1–5 and the FixWave
+sessions are built, the release APK must be rebuilt at 1.0.0 and the owner's
+device checklist (paired sync, reminders, FAB Back, backup restore, reset/key
+loss, widget actions) remains the open gate. The session notes below are
+history unless they say otherwise.
+
 **Current status (2026-11-19) — read this before acting on a session note.**
 The entries below are the state at the session that wrote them, not a live
 statement today. These have been answered since:

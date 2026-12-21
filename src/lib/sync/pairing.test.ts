@@ -31,7 +31,7 @@ import {
   startPairingListener,
   stopPairingListener,
 } from "./pairing.ts";
-import { PROTOCOL_VERSION } from "./protocol.ts";
+import { SYNC_RULES_VERSION } from "./protocol.ts";
 import { outboxStatements, readPeers, readState } from "./store.ts";
 
 const SCHEMA_RS = readFileSync(
@@ -210,13 +210,13 @@ test("a pairing code redeems once, pins both sides, and a later hello is admitte
   const admitted = admitPeer({
     local: {
       deviceId: DESKTOP_DEVICE,
-      protocolVersion: PROTOCOL_VERSION,
+      protocolVersion: SYNC_RULES_VERSION,
       dataSchemaVersion: SCHEMA_VERSION,
       generation: 1,
     },
     remote: {
       deviceId: PHONE_DEVICE,
-      protocolVersion: PROTOCOL_VERSION,
+      protocolVersion: SYNC_RULES_VERSION,
       dataSchemaVersion: SCHEMA_VERSION,
       generation: 1,
     },
@@ -283,7 +283,7 @@ test("a revoked peer is refused before any effect, before anything else is check
 
   const local = {
     deviceId: DESKTOP_DEVICE,
-    protocolVersion: PROTOCOL_VERSION,
+    protocolVersion: SYNC_RULES_VERSION,
     dataSchemaVersion: SCHEMA_VERSION,
     generation: 1,
   };
@@ -291,7 +291,7 @@ test("a revoked peer is refused before any effect, before anything else is check
     local,
     remote: {
       deviceId: PHONE_DEVICE,
-      protocolVersion: PROTOCOL_VERSION,
+      protocolVersion: SYNC_RULES_VERSION,
       dataSchemaVersion: SCHEMA_VERSION,
       generation: 1,
     },
@@ -330,13 +330,13 @@ test("a changed key, a foreign pairing, a new generation and a different build a
   };
   const local = {
     deviceId: DESKTOP_DEVICE,
-    protocolVersion: PROTOCOL_VERSION,
+    protocolVersion: SYNC_RULES_VERSION,
     dataSchemaVersion: SCHEMA_VERSION,
     generation: 1,
   };
   const hello = {
     deviceId: PHONE_DEVICE,
-    protocolVersion: PROTOCOL_VERSION,
+    protocolVersion: SYNC_RULES_VERSION,
     dataSchemaVersion: SCHEMA_VERSION,
     generation: 1,
   };
@@ -393,7 +393,7 @@ test("a changed key, a foreign pairing, a new generation and a different build a
 
   const newerProtocol = admitPeer({
     local,
-    remote: { ...hello, protocolVersion: PROTOCOL_VERSION + 1 },
+    remote: { ...hello, protocolVersion: SYNC_RULES_VERSION + 1 },
     remotePublicKey: PHONE_KEY,
     pinned,
     pairingId: "pairing-1",
@@ -429,7 +429,7 @@ test("a changed key, a foreign pairing, a new generation and a different build a
 test("a pin without a pairing id is refused, not trusted (§11.6.1)", () => {
   const local = {
     deviceId: DESKTOP_DEVICE,
-    protocolVersion: PROTOCOL_VERSION,
+    protocolVersion: SYNC_RULES_VERSION,
     dataSchemaVersion: SCHEMA_VERSION,
     generation: 1,
   };

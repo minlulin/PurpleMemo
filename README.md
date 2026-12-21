@@ -21,7 +21,7 @@ behaviour and become a promise the release is held to:
 the machine where you installed the app. There is no account, no cloud and no
 server; the phone and the desktop sync only with each other, over your own
 network.
-- **The schema is v26, and it moves forward only.** A newer build migrates an
+- **The schema is v28, and it moves forward only.** A newer build migrates an
 older database. An older build refuses a newer one instead of guessing, so
 going back means restoring a backup taken before the upgrade — reinstalling an
 older version does not roll your data back.
@@ -41,7 +41,7 @@ Windows 10/11 (x64) is the supported platform: it is what is built, signed,
 released and validated. Linux and macOS are best-effort — the codebase keeps
 its env fallbacks portable (`APPDATA`, `HOME`, `XDG_DATA_HOME`), but nothing
 is release-tested there and no artifact is published for them. An Android
-companion (arm64-v8a, Android 8.0 and up) is in development alongside the
+companion (arm64-v8a, Android 8.0 and up) ships as a sideloaded APK alongside the
 desktop app — see `docs/ANDROID_DESIGN.md`.
 
 ## Backups
@@ -134,7 +134,7 @@ clone runs the same gate as the release:
   check:android` uses `aarch64-linux-android`.
 
 ```
-npm install        # once
+npm ci             # once
 npm run tauri dev  # desktop app (Vite dev server on :1420)
 npm run build      # production frontend build (dist/)
 npm run verify     # the full local gate (see below)

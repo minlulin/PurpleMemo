@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   acceptedEntryProblems,
   cargoAuditVerdict,
+  isExpired,
 } from "./check-advisories.mjs";
 
 const validEntry = {
@@ -10,6 +11,7 @@ const validEntry = {
   version: "4.6.1",
   ids: ["RUSTSEC-2026-0367"],
   reason: "Revisit when the updater dependency changes.",
+  expires: "2027-06-30",
 };
 
 test("an accepted advisory must carry a written reason", () => {
@@ -17,6 +19,16 @@ test("an accepted advisory must carry a written reason", () => {
     "has no written reason",
   ]);
   assert.deepEqual(acceptedEntryProblems(validEntry), []);
+  assert.deepEqual(
+    acceptedEntryProblems({ ...validEntry, expires: undefined }),
+    ["has no valid expires date (YYYY-MM-DD)"],
+  );
+});
+
+test("an accepted advisory fails once its expiry date has passed", () => {
+  assert.equal(isExpired(validEntry, new Date("2027-06-29T12:00:00Z")), false);
+  assert.equal(isExpired(validEntry, new Date("2027-07-01T12:00:00Z")), true);
+  assert.equal(isExpired({ ...validEntry, expires: undefined }), true);
 });
 
 test("cargo audit with a scan banner but no finding cannot pass on a crash", () => {

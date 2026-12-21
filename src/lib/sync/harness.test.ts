@@ -48,9 +48,9 @@ import {
   handshake,
   isSyncTable,
   OPEN_DECISIONS,
-  PROTOCOL_VERSION,
   planAdoption,
   SETTLED_DECISIONS,
+  SYNC_RULES_VERSION,
   tombstoneGcEligible,
   updateFieldsAllowed,
   writeAllowed,
@@ -418,7 +418,7 @@ test("a refusal is only a refusal when nothing flows", () => {
 test("the handshake refuses a peer that cannot share the same line of data", () => {
   const local = {
     deviceId: "phone-91ab",
-    protocolVersion: PROTOCOL_VERSION,
+    protocolVersion: SYNC_RULES_VERSION,
     dataSchemaVersion: 7,
     generation: 1,
   };
@@ -437,7 +437,7 @@ test("the handshake refuses a peer that cannot share the same line of data", () 
 
   const oldBuild = handshake(local, {
     ...desktop,
-    protocolVersion: PROTOCOL_VERSION + 1,
+    protocolVersion: SYNC_RULES_VERSION + 1,
   });
   assert.equal(oldBuild.ok, false);
   assert.equal(oldBuild.ok ? null : oldBuild.code, "protocol-unsupported");

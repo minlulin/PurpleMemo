@@ -61,3 +61,22 @@ cover something, and keep the reason beside it.
 - **No hosted CI.** Green means green on the machine that ran it. A clone that
   never armed `.githooks` cannot be distinguished from one that did, except by
   `check-hooks` failing.
+
+
+## Release gate changes (1.0.0)
+
+- **Fresh APK required under the release flag.** With `PM_RELEASE_GATE=1`, the
+  release APK's mtime must be newer than the newest source file under `src`,
+  `src-tauri/src` and `src-tauri/gen/android/app/src`; an older artefact fails
+  as stale. Kotlin is therefore compiled by the build that produces the APK
+  rather than by a separate gate step.
+- **JNI method names, not only class names.** `check-jni-keeps` reads the
+  bridge methods the Rust call sites ask for and fails when a kept class rule
+  that names methods (without `*`) omits one.
+- **Signing key fails closed under the release flag.** A missing key or Tauri
+  CLI is a skip in plain `verify` and a failure when `PM_RELEASE_GATE=1`.
+- **Accepted advisories expire.** Every `ACCEPTED` entry carries an `expires:`
+  date and fails past it; `npm audit` also runs at high over dev dependencies.
+- **No rendered-component tests.** The gate fails if any `*.test.tsx` exists,
+  because no runner executes it before jsdom lands.
+- **Cargo is locked.** `cargo test` and `cargo clippy` run with `--locked`.

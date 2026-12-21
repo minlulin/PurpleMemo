@@ -12,7 +12,7 @@ use crate::messages::Refusal;
 use crate::pairing_key::{self, PairingHistory, PairingIdentity};
 use crate::pairing_listener::{
     PairingListenerInfo, PairingListenerState, PairingOffer, PairingOpenInput, PairingWindow,
-    PAIRING_PORT, PROTOCOL_VERSION,
+    PAIRING_PORT, PAIRING_WIRE_VERSION,
 };
 
 /// Ceilings on the outbox read that feeds one pairing window (audit M2).
@@ -158,7 +158,7 @@ pub fn pairing_local(app: tauri::AppHandle) -> CmdResult<PairingLocalInfo> {
         device_id,
         generation,
         schema_version,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         public_key: identity.public_key_hex(),
         fingerprint: identity.fingerprint(),
     })
@@ -217,7 +217,7 @@ pub fn pairing_open(
     let window = PairingWindow {
         local_device_id: device_id,
         local_generation: generation,
-        local_protocol_version: PROTOCOL_VERSION,
+        local_protocol_version: PAIRING_WIRE_VERSION,
         local_schema_version: schema_version,
         pairing_id: input.pairing_id,
         offer,
@@ -466,7 +466,7 @@ fn phone_pair_blocking(
     };
     let facts = crate::pairing_client::PhoneFacts {
         device_id: &device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version,
     };
     let ack = crate::pairing_client::request_pairing(&target, &facts, &identity)
@@ -604,7 +604,7 @@ fn snapshot_request_blocking(
     };
     let facts = crate::pairing_client::PhoneFacts {
         device_id: &device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version,
     };
     let reply = crate::pairing_client::request_snapshot(
@@ -665,7 +665,7 @@ fn snapshot_applied_blocking(
     };
     let facts = crate::pairing_client::PhoneFacts {
         device_id: &device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version,
     };
     crate::pairing_client::acknowledge_batch(
@@ -714,7 +714,7 @@ fn snapshot_adopted_blocking(
     };
     let facts = crate::pairing_client::PhoneFacts {
         device_id: &device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version,
     };
     crate::pairing_client::acknowledge_snapshot(
@@ -767,7 +767,7 @@ fn upload_batch_blocking(
     };
     let facts = crate::pairing_client::PhoneFacts {
         device_id: &device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version,
     };
     crate::pairing_client::send_upload_batch(
@@ -809,7 +809,7 @@ fn upload_commit_blocking(app: tauri::AppHandle, input: SnapshotPullInput) -> Cm
     };
     let facts = crate::pairing_client::PhoneFacts {
         device_id: &device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version,
     };
     crate::pairing_client::send_upload_commit(
@@ -854,7 +854,7 @@ pub async fn pairing_upload_status(
         };
         let facts = crate::pairing_client::PhoneFacts {
             device_id: &device_id,
-            protocol_version: PROTOCOL_VERSION,
+            protocol_version: PAIRING_WIRE_VERSION,
             schema_version,
         };
         let reply = crate::pairing_client::poll_upload_status(
@@ -991,7 +991,7 @@ pub fn pairing_sync_push(
     };
     let phone = crate::pairing_client::PhoneFacts {
         device_id: &facts.device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version: facts.schema_version,
     };
     crate::pairing_client::send_sync_push(
@@ -1023,7 +1023,7 @@ pub fn pairing_sync_commit(app: tauri::AppHandle, input: SnapshotPullInput) -> C
     };
     let phone = crate::pairing_client::PhoneFacts {
         device_id: &facts.device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version: facts.schema_version,
     };
     crate::pairing_client::send_sync_commit(
@@ -1066,7 +1066,7 @@ pub fn pairing_sync_pull(
     };
     let phone = crate::pairing_client::PhoneFacts {
         device_id: &facts.device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version: facts.schema_version,
     };
     let reply = crate::pairing_client::pull_sync_ops(
@@ -1115,7 +1115,7 @@ pub fn pairing_sync_applied(
     };
     let phone = crate::pairing_client::PhoneFacts {
         device_id: &facts.device_id,
-        protocol_version: PROTOCOL_VERSION,
+        protocol_version: PAIRING_WIRE_VERSION,
         schema_version: facts.schema_version,
     };
     crate::pairing_client::send_sync_applied(
@@ -1157,7 +1157,7 @@ pub async fn pairing_sync_status(
         };
         let phone = crate::pairing_client::PhoneFacts {
             device_id: &facts.device_id,
-            protocol_version: PROTOCOL_VERSION,
+            protocol_version: PAIRING_WIRE_VERSION,
             schema_version: facts.schema_version,
         };
         let reply = crate::pairing_client::poll_sync_status(

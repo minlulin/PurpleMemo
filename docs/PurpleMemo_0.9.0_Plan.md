@@ -1,3 +1,5 @@
+> **Superseded (2026-12-21):** the FixWave sessions moved the release plan to 1.0.0 and schema v28. This document is kept as history.
+
 # Purple Memo 0.9.0 and 1.0.0 — plan
 
 Written 2026-12-14, after 0.8.0 published. This is the work between 0.8.0 and
