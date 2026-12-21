@@ -202,6 +202,8 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "QR ကို စကင်ဖတ်ပါ သို့မဟုတ် purplememo-pair:// စာသားတစ်ခုလုံးကို ကူးထည့်ပါ။ ဂဏန်းခြောက်လုံးတည်းဖြင့် မလုံလောက်ပါ။",
   "mobile.settings.pairPasteLabel": "ကွန်ပျူတာမှ တွဲချိတ်စာသား",
   "mobile.settings.pairPasteAction": "ဤစာသားကို အသုံးပြုရန်",
+  "mobile.settings.pairVersionMismatch":
+    "ဤဖုန်းနှင့် ကွန်ပျူတာသည် ဗားရှင်း မတူပါ။ စက်နှစ်ခုလုံးကို ဗားရှင်းတူအောင် အပ်ဒိတ်လုပ်ပြီး ထပ်စကင်ဖတ်ပါ။",
   "mobile.settings.pairDigitsOnly":
     "၎င်းသည် ဂဏန်းခြောက်လုံးသာ ဖြစ်သည်။ ကွန်ပျူတာမှ purplememo-pair:// စာသားတစ်ခုလုံးကို ကူးထည့်ပါ။",
   "mobile.settings.pairEndpoint": "ကွန်ပျူတာ လိပ်စာ — {endpoint}",

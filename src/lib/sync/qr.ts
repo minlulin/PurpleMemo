@@ -130,7 +130,13 @@ export function decodeQr(pixels: QrPixels): string | null {
  */
 export type ScanResult =
   | { ok: true; offer: PairingOffer }
-  | { ok: false; kind: "empty-frame" | "invalid-qr"; reason: string };
+  | {
+      ok: false;
+      kind: "empty-frame" | "invalid-qr";
+      reason: string;
+      /** Carried from `parseOffer` so the card can translate the refusal. */
+      code?: "protocol-unsupported";
+    };
 
 export function scanOffer(pixels: QrPixels): ScanResult {
   const payload = decodeQr(pixels);
@@ -144,7 +150,12 @@ export function scanOffer(pixels: QrPixels): ScanResult {
   const parsed = parseOffer(payload);
   return parsed.ok
     ? parsed
-    : { ok: false, kind: "invalid-qr", reason: parsed.reason };
+    : {
+        ok: false,
+        kind: "invalid-qr",
+        reason: parsed.reason,
+        ...(parsed.code === undefined ? {} : { code: parsed.code }),
+      };
 }
 
 /** The end-to-end proof, used by the tests and by the desktop's own smoke
@@ -153,5 +164,11 @@ export function verifyOfferQr(offer: PairingOffer): ParsedOffer {
   const payload = encodeOffer(offer);
   const matrix = qrMatrix(payload);
   const scanned = scanOffer(qrPixels(matrix));
-  return scanned.ok ? scanned : { ok: false, reason: scanned.reason };
+  return scanned.ok
+    ? scanned
+    : {
+        ok: false,
+        reason: scanned.reason,
+        ...(scanned.code === undefined ? {} : { code: scanned.code }),
+      };
 }

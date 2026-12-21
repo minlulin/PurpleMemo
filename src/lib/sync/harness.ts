@@ -1,4 +1,4 @@
-// Failure-injection harness for sync protocol v1 — docs/ANDROID_SYNC_PROTOCOL.md
+// Failure-injection harness for sync protocol v2 — docs/ANDROID_SYNC_PROTOCOL.md
 // (Phase C Session 1, task K.2).
 //
 // Two peers, no network, no database, no device: a simulated desktop and a

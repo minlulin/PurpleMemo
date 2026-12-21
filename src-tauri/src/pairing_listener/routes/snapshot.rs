@@ -354,8 +354,11 @@ pub(super) mod tests {
             .as_object_mut()
             .expect("a snapshot message is an object");
         object.insert("pairingId".to_string(), json!("pair-1"));
-        object.insert("protocolVersion".to_string(), json!(1));
-        object.insert("schemaVersion".to_string(), json!(8));
+        object.insert("protocolVersion".to_string(), json!(PAIRING_WIRE_VERSION));
+        object.insert(
+            "schemaVersion".to_string(),
+            json!(crate::schema::SCHEMA_VERSION),
+        );
         object.insert("generation".to_string(), json!(1));
         let wire = envelope::seal(SealInput {
             secret: &PHONE_SECRET,
@@ -562,8 +565,8 @@ pub(super) mod tests {
                 "kind": "snapshot-request",
                 "batch": 0,
                 "pairingId": "pair-9",
-                "protocolVersion": 1,
-                "schemaVersion": 8,
+                "protocolVersion": PAIRING_WIRE_VERSION,
+                "schemaVersion": crate::schema::SCHEMA_VERSION,
                 "generation": 1,
             }),
             pairing_id: Some("pair-1"),

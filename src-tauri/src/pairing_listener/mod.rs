@@ -112,11 +112,13 @@ use self::http::serve;
 use self::net::lan_ip;
 use self::routes::common::normalize_code;
 
-/// The pairing-wire version this build speaks (wire v1,
-/// `docs/ANDROID_SYNC_PROTOCOL.md`). This versions the pairing transport
-/// only; the sync-rules version (v2 in TypeScript) is a separate number, so a
-/// sync-rules change does not force a wire break.
-pub const PAIRING_WIRE_VERSION: u64 = 1;
+/// The pairing-wire version this build speaks (wire v2,
+/// `docs/ANDROID_SYNC_PROTOCOL.md`). It must equal `SYNC_RULES_VERSION` in
+/// TypeScript (`src/lib/sync/protocol.ts`): one protocol number on the QR,
+/// the rendezvous, the sealed ack and every hello, so an old build is
+/// refused in plain words instead of pairing and then failing to sync.
+/// Bump the two together, never one alone.
+pub const PAIRING_WIRE_VERSION: u64 = 2;
 
 /// §11.1: five wrong guesses burn the code; the sixth attempt is a lockout.
 pub const PAIRING_MAX_ATTEMPTS: u32 = 5;
@@ -1300,8 +1302,8 @@ mod tests {
         PairingWindow {
             local_device_id: DESKTOP_ID.to_string(),
             local_generation: 1,
-            local_protocol_version: 1,
-            local_schema_version: 8,
+            local_protocol_version: PAIRING_WIRE_VERSION,
+            local_schema_version: crate::schema::SCHEMA_VERSION as u64,
             pairing_id: "pair-1".to_string(),
             offer: None,
             peer: Some(PinnedPeer {
@@ -1327,8 +1329,8 @@ mod tests {
     pub(super) fn hello_body() -> JsonValue {
         json!({
             "kind": "hello",
-            "protocolVersion": 1,
-            "schemaVersion": 8,
+            "protocolVersion": PAIRING_WIRE_VERSION,
+            "schemaVersion": crate::schema::SCHEMA_VERSION,
             "generation": 1,
             "pairingId": "pair-1",
             "deviceId": PHONE_ID,
@@ -1825,8 +1827,8 @@ mod tests {
             "publicKey": phone_public_hex(),
             "pairingId": "pair-1",
             "code": "123456",
-            "protocolVersion": 1,
-            "schemaVersion": 8,
+            "protocolVersion": PAIRING_WIRE_VERSION,
+            "schemaVersion": crate::schema::SCHEMA_VERSION,
             "generation": 1,
         });
         patch(message.as_object_mut().expect("the request is an object"));

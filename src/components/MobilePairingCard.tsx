@@ -378,7 +378,11 @@ export function MobilePairingCard() {
           if (result.kind === "invalid-qr") {
             // A readable QR this phone refuses. Looping would keep the camera
             // on forever and never surface the reason (N6), so stop and say it.
-            setError(result.reason);
+            setError(
+              result.code === "protocol-unsupported"
+                ? t("mobile.settings.pairVersionMismatch")
+                : result.reason,
+            );
             setScanning("idle");
             stopCamera();
             return;
@@ -391,7 +395,7 @@ export function MobilePairingCard() {
       stopCamera();
       if (mountedRef.current) setScanning("unavailable");
     }
-  }, [stopCamera]);
+  }, [stopCamera, t]);
 
   /**
    * Pair without a camera (§11.1: "manual entry must remain first-class"):
@@ -411,7 +415,11 @@ export function MobilePairingCard() {
     }
     const parsed = parseOffer(entry);
     if (!parsed.ok) {
-      setError(parsed.reason);
+      setError(
+        parsed.code === "protocol-unsupported"
+          ? t("mobile.settings.pairVersionMismatch")
+          : parsed.reason,
+      );
       return;
     }
     setOffer(parsed.offer);

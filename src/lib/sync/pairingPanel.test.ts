@@ -177,8 +177,8 @@ const PHONE_FINGERPRINT = "0F1E 2D3C 4B5A 6978 8796 A5B4";
 const LOCAL: PairingLocalInfo = {
   deviceId: DESKTOP_DEVICE,
   generation: 1,
-  schemaVersion: 8,
-  protocolVersion: 1,
+  schemaVersion: 28,
+  protocolVersion: 2,
   publicKey: DESKTOP_KEY,
   fingerprint: "7B4E 909B BE7F FE44 C465 A220",
 };
@@ -280,6 +280,24 @@ test("the panel opens the real listener before it shows a code", async () => {
   assert.equal(parsed.offer.endpoint, "192.168.1.5:8788");
 });
 
+test("a listener on another protocol version opens no window and shows no code", async () => {
+  let opens = 0;
+  const transport: PairingTransport = {
+    pairingLocal: async () => ({ ...LOCAL, protocolVersion: 1 }),
+    pairingOpen: async () => {
+      opens += 1;
+      return listener();
+    },
+    pairingClose: async () => listener({ running: false }),
+    pairingStatus: async () => listener(),
+    batch: async () => undefined,
+    peers: async () => [],
+    ...noUpload(),
+  };
+  await assert.rejects(() => openPairingPanel(transport), /update both/);
+  assert.equal(opens, 0, "pairingOpen is never called for a v1 listener");
+});
+
 test("expiry closes the socket before the code leaves the screen", async () => {
   const driver = createMockDriver();
   const transport = transportFor(driver);
@@ -379,8 +397,8 @@ function panelState(pairingId: string): PairingPanelState {
     endpoint: "192.168.1.5:8788",
     publicKey: DESKTOP_KEY,
     generation: 1,
-    protocolVersion: 1,
-    schemaVersion: 8,
+    protocolVersion: 2,
+    schemaVersion: 28,
     code: "123456",
     createdAt: now,
     expiresAt: now + PAIRING_CODE_LIFETIME_MS,

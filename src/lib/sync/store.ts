@@ -1,5 +1,5 @@
 /**
- * Sync storage for protocol v1 — the write path of
+ * Sync storage for protocol v2 — the write path of
  * `docs/ANDROID_SYNC_PROTOCOL.md` §1.2, §5, §6 and §10 over schema v9
  * (`src-tauri/src/schema.rs`, `MIGRATION_7_8`).
  *

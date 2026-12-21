@@ -245,8 +245,11 @@ pub(super) mod tests {
             .as_object_mut()
             .expect("an upload message is an object");
         object.insert("pairingId".to_string(), json!("pair-1"));
-        object.insert("protocolVersion".to_string(), json!(1));
-        object.insert("schemaVersion".to_string(), json!(8));
+        object.insert("protocolVersion".to_string(), json!(PAIRING_WIRE_VERSION));
+        object.insert(
+            "schemaVersion".to_string(),
+            json!(crate::schema::SCHEMA_VERSION),
+        );
         object.insert("generation".to_string(), json!(1));
         let wire = envelope::seal(SealInput {
             secret: &PHONE_SECRET,

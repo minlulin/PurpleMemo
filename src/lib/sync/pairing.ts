@@ -1,5 +1,5 @@
 /**
- * Pairing for protocol v1 — `docs/ANDROID_SYNC_PROTOCOL.md` §8.1–§8.2 and §11
+ * Pairing for protocol v2 — `docs/ANDROID_SYNC_PROTOCOL.md` §8.1–§8.2 and §11
  * (Phase C Session 3).
  *
  * The trust root, in three parts:
@@ -289,7 +289,13 @@ export function encodeOffer(offer: PairingOffer): string {
 
 export type ParsedOffer =
   | { ok: true; offer: PairingOffer }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /** Set only for a version refusal, so the card can show its translated
+       * line instead of this module's English reason. */
+      code?: "protocol-unsupported";
+    };
 
 /** Parse what a scanner read. A malformed offer is refused with a reason —
  * never partially trusted, and never filled in with defaults that would make
@@ -360,6 +366,17 @@ export function parseOffer(text: string): ParsedOffer {
   const publicKey = get("key");
   const generation = offerInteger(get, "generation");
   const protocolVersion = offerInteger(get, "protocol");
+  // One protocol number (wire v2 = SYNC_RULES_VERSION): an offer from
+  // another build line is refused here, before its key or endpoint is
+  // trusted or dialled — update both, never pair-then-fail-to-sync.
+  if (protocolVersion !== null && protocolVersion !== SYNC_RULES_VERSION) {
+    return {
+      ok: false,
+      code: "protocol-unsupported",
+      reason:
+        "this phone and the desktop speak different versions — update both devices to the same version, then scan again.",
+    };
+  }
   const schemaVersion = offerInteger(get, "schema");
   const createdAt = offerInteger(get, "created");
   const expiresAt = offerInteger(get, "expires");

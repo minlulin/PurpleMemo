@@ -173,7 +173,7 @@ pub(crate) fn admit(
         return Err(RefusalReply::refused(
             "protocol-unsupported",
             format!(
-                "this build speaks protocol v{}; the peer sent v{protocol}.",
+                "this build speaks protocol v{}; the peer sent v{protocol} — update both devices to the same version, then pair again.",
                 gate.local_protocol_version
             ),
         ));
@@ -184,7 +184,7 @@ pub(crate) fn admit(
         return Err(RefusalReply::refused(
             "schema-mismatch",
             format!(
-                "the peers hold schema v{} and v{schema} — sync only between identical builds (§8.2).",
+                "the peers hold schema v{} and v{schema} — update both devices to the same version, then pair again (§8.2).",
                 gate.local_schema_version
             ),
         ));

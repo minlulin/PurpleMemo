@@ -508,8 +508,8 @@ export function createMockDriver(script: MockScript = {}): MockDriver {
       return {
         deviceId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         generation: 1,
-        schemaVersion: 8,
-        protocolVersion: 1,
+        schemaVersion: 28,
+        protocolVersion: 2,
         publicKey: PAIRING_PUBLIC_KEY,
         fingerprint: PAIRING_FINGERPRINT,
       };
@@ -586,8 +586,8 @@ export function createMockDriver(script: MockScript = {}): MockDriver {
         desktopFingerprint: keyFingerprint(input.publicKey),
         pairingId: input.pairingId,
         generation: 1,
-        schemaVersion: 8,
-        protocolVersion: 1,
+        schemaVersion: 28,
+        protocolVersion: 2,
       };
     },
     // Mirrors `commands.rs`: no confirmation, no replacement, and only the

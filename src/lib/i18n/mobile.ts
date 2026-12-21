@@ -202,6 +202,8 @@ export const enMobile = {
     "Scan the QR, or paste the whole purplememo-pair:// string shown with it. The six digits alone are not enough.",
   "mobile.settings.pairPasteLabel": "Pairing string from the desktop",
   "mobile.settings.pairPasteAction": "Use this pairing string",
+  "mobile.settings.pairVersionMismatch":
+    "This phone and the desktop are on different versions. Update both devices to the same version, then scan again.",
   "mobile.settings.pairDigitsOnly":
     "Those are only the six digits. Paste the whole purplememo-pair:// string from the desktop.",
   "mobile.settings.pairEndpoint": "Desktop endpoint: {endpoint}",

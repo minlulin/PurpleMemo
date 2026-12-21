@@ -25,8 +25,10 @@ focus, and the More sheet traps focus.
 
 The release gate now requires a fresh Android artefact, checks JNI bridge
 method names, fails a missing signing key when the release flag is set, and
-requires expiry dates on accepted advisories. The protocol constants are named
-for the layer they version: pairing wire v1 and sync rules v2.
+requires expiry dates on accepted advisories. Pairing and sync speak one
+protocol number, v2, on the QR code, the pairing request and every sealed
+message: a device on the old version is refused in plain words — update
+both — before any code is spent.
 
 ### Not in this release
 

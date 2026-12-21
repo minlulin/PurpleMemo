@@ -444,8 +444,11 @@ mod tests {
         let mut body = message.clone();
         let object = body.as_object_mut().expect("a sync message is an object");
         object.insert("pairingId".to_string(), json!("pair-1"));
-        object.insert("protocolVersion".to_string(), json!(1));
-        object.insert("schemaVersion".to_string(), json!(8));
+        object.insert("protocolVersion".to_string(), json!(PAIRING_WIRE_VERSION));
+        object.insert(
+            "schemaVersion".to_string(),
+            json!(crate::schema::SCHEMA_VERSION),
+        );
         object.insert("generation".to_string(), json!(1));
         let wire = envelope::seal(SealInput {
             secret: &PHONE_SECRET,
@@ -720,7 +723,7 @@ mod tests {
             to: DESKTOP_ID,
             message_id: "sync-status-forged",
             counter: 5,
-            message: &json!({ "kind": "sync-status", "pairingId": "pair-1", "protocolVersion": 1, "schemaVersion": 8, "generation": 1 }),
+            message: &json!({ "kind": "sync-status", "pairingId": "pair-1", "protocolVersion": PAIRING_WIRE_VERSION, "schemaVersion": crate::schema::SCHEMA_VERSION, "generation": 1 }),
             pairing_id: Some("pair-1"),
             nonce: None,
             ephemeral_secret: None,

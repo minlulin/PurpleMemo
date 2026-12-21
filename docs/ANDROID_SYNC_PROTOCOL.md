@@ -1,4 +1,4 @@
-# Purple Memo — Android sync protocol, sync rules v2 (pairing wire v1)
+# Purple Memo — Android sync protocol v2 (pairing wire and sync rules)
 
 **Status (current, 2026-12-21):** implemented and shipped. The pre-implementation
 status paragraph below ("awaiting approval", "nothing implemented") is kept as
@@ -6,14 +6,19 @@ history only: the sync engine, pairing, snapshot, upload and sync routes exist i
 `src/lib/sync/` and `src-tauri/src/pairing_listener/`, tested by the harness and
 the Rust tests. The allowlist is **32 tables** and the database is schema **v28**.
 
-**Two version numbers, on purpose.** The pairing wire carries
-`PAIRING_WIRE_VERSION = 1` in Rust (`pairing_listener/mod.rs`): it versions the
-pairing transport and handshake framing, and the listener refuses any other
-number. The sync-rules matrix carries `SYNC_RULES_VERSION = 2` in TypeScript
-(`src/lib/sync/protocol.ts`): it versions the update matrix and merge rules, and
-the TypeScript handshake refuses any other number. They are separate so a
-sync-rules change does not force a wire break. `src/lib/sync/protocol-version.test.ts`
-pins both from source.
+**One protocol number, two constants.** The pairing wire carries
+`PAIRING_WIRE_VERSION = 2` in Rust (`pairing_listener/mod.rs`) and the
+sync-rules matrix carries `SYNC_RULES_VERSION = 2` in TypeScript
+(`src/lib/sync/protocol.ts`): they are the same number, bumped together,
+never one alone. That one number rides the QR offer, the rendezvous
+request, the sealed `paired` ack and every sealed hello, and each side
+refuses any other number in plain words — update both devices — before a
+code is spent, a key is trusted or a pin is written. A 0.9.0 (v1) device
+therefore cannot pair with a 1.0.0 (v2) device at all.
+`src/lib/sync/protocol-version.test.ts` pins both constants equal from
+source. The offer format (`PAIRING_OFFER_VERSION = 1`), the sealed envelope
+(`ENVELOPE_VERSION = 1`) and the database schema (v28) are separate numbers
+and did not move with this bump.
 
 **Historical status (2026-11-08, Phase C Session 1):** written, awaiting
 MinLulin's approval; nothing in this document was implemented at that time.
@@ -24,7 +29,7 @@ that judge it.
 **Authority.** This document, together with the F1/F3 findings of the Android
 design review (archived outside the repo; the fixes live in this document and
 in the code), is the contract every later Phase C session is measured against.
-It is versioned by layer: pairing wire v1, sync rules v2.
+It is protocol v2: pairing wire and sync rules carry the same number.
 
 ---
 
@@ -672,12 +677,16 @@ pinned key (§11.2).
 
 #### §8.2 Version rule
 
-- The pairing wire version (`protocol_version` in sealed pairing messages;
-  `PAIRING_WIRE_VERSION = 1` in Rust) must match exactly; the listener refuses
-  any other number (`protocol-unsupported`). The sync-rules version
-  (`SYNC_RULES_VERSION = 2` in TypeScript) is checked by the TypeScript
-  handshake and is carried by the QR offer. Both refuse a mismatch with an
-  actionable message, never silently down-merged.
+- The protocol version must match exactly everywhere it appears: the QR
+  offer's `protocol` field (the phone refuses another number in
+  `parseOffer`, before trusting the key or dialling the endpoint), the
+  rendezvous request and every sealed message (`PAIRING_WIRE_VERSION = 2`
+  in Rust; the listener refuses any other number, `protocol-unsupported`,
+  before the code is compared), the sealed `paired` ack (the phone
+  validates it against its own facts before the hello), and the TypeScript
+  handshake (`SYNC_RULES_VERSION = 2`). The two constants are one number,
+  bumped together. Every refusal says the same plain thing — update both
+  devices to the same version — and nothing is silently down-merged.
 - `schema_version` must match: the two builds hold the same 32 tables with the
   same columns.
 - `generation` must match, else re-pair (§10.2).
@@ -1242,12 +1251,13 @@ pairing id, whose payload is
 
 ```json
 {"kind":"paired","pairingId":"…","deviceId":"<desktop>","generation":1,
- "schemaVersion":28,"protocolVersion":1}
+ "schemaVersion":28,"protocolVersion":2}
 ```
 
-`protocolVersion` is the pairing wire version (`PAIRING_WIRE_VERSION = 1`) and
-`schemaVersion` is the shipped schema version (28), not the sync-rules version
-(§8.2).
+`protocolVersion` is the one protocol number (`PAIRING_WIRE_VERSION = 2`,
+equal to `SYNC_RULES_VERSION`) and `schemaVersion` is the shipped schema
+version (28) (§8.2). The phone validates both against its own facts before
+the sealed hello; a mismatch is refused in plain words — update both.
 
 Those values are authoritative. Generation **Option A**, as decision D1 settles
 it: a request carries **no** generation — the desktop owns the number — and the
@@ -1509,6 +1519,7 @@ protocol bug even when the tests happen to pass.
 | 2 | 2026-12-18 | Additive payments (same unreleased v2 wave): add synced append-only `job_payments` and `loan_repayments` child rows; backfill existing `jobs.paid_cents` and `loans.repaid_cents` totals; derive parent totals and `jobs.status` from child sums with triggers; remove the monotonic aggregate guard. Allowlist grows to 32 tables; §1.4/§2.1/§2.3/§4.4/§5.2/§12.2 updated. |
 | 2 | 2026-12-18 | Mobile Parity Fix Wave, Session 3 (same unreleased v2 wave): vault semantics. `vault_items` is excluded from the phone's adoption upload; a paired desktop's vault replaces the phone's vault wholesale on pairing and sync (generation or verifier mismatch wipes, same-vault phone-only rows are removed, no desktop vault leaves the phone vault alone); a paired phone refuses `changePassword` in plain words while a standalone phone keeps it; mobile vault warning copy EN+MY matches the behaviour. §2.1/§9.1/§12.3 updated. |
 | 2 | 2026-12-21 | FixWave Session 8 (naming decision, no value change): the pairing-wire constant is `PAIRING_WIRE_VERSION = 1` in Rust and the sync-rules constant is `SYNC_RULES_VERSION = 2` in TypeScript. The header status is marked historical, all five routes are listed as built, table counts are 32, the non-allowlisted tables are enumerated completely in §2.2, and wire examples use pairing wire v1 with schema v28. |
+| 2 | 2026-12-21 | Protocol v2 wiring (owner decision): the pairing wire joins the sync rules at v2 — `PAIRING_WIRE_VERSION = 2` equals `SYNC_RULES_VERSION = 2`, bumped together from now on. The QR offer, rendezvous, sealed ack and hello all carry and enforce the one number, each refusal in plain update-both words before a code is spent or a pin written; a v1 (0.9.0) device cannot pair with v2. Offer format v1, envelope v1 and schema v28 unchanged. |
 
 #### §15.2 When to bump
 
@@ -1519,10 +1530,12 @@ protocol bug even when the tests happen to pass.
   table in the allowlist (each of which the older side must refuse rather than
   mis-apply, §8.2).
 
-A sync-rules bump requires a new row here, a matching `SYNC_RULES_VERSION` in
-`src/lib/sync/protocol.ts`, and the harness's clause citations updated in the
-same change. A pairing-wire bump names `PAIRING_WIRE_VERSION` in
-`src-tauri/src/pairing_listener/mod.rs`; the two numbers are independent.
+A protocol bump requires a new row here, `SYNC_RULES_VERSION` in
+`src/lib/sync/protocol.ts` and `PAIRING_WIRE_VERSION` in
+`src-tauri/src/pairing_listener/mod.rs` moved to the same new number in the
+same change, and the harness's clause citations updated with them. The two
+constants are one number; bumping one alone is a bug the
+protocol-version test fails.
 
 ---
 

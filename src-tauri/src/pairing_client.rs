@@ -235,12 +235,35 @@ pub fn request_pairing(
             "the acknowledgement's sender and device id disagree.",
         ));
     }
+    // One protocol number (wire v2 = sync rules v2): an ack from another
+    // build line is refused here, before any PairingAck is handed back and
+    // before the sealed hello — never stored as a pin that cannot sync.
+    let protocol_version = number_field(&opened.message, "protocolVersion")?;
+    if protocol_version != facts.protocol_version {
+        return Err(PairingClientError::local(
+            "protocol-unsupported",
+            format!(
+                "this phone speaks protocol v{}; the desktop sent v{protocol_version} — update both devices to the same version, then pair again.",
+                facts.protocol_version
+            ),
+        ));
+    }
+    let schema_version = number_field(&opened.message, "schemaVersion")?;
+    if schema_version != facts.schema_version {
+        return Err(PairingClientError::local(
+            "schema-mismatch",
+            format!(
+                "the peers hold schema v{} and v{schema_version} — update both devices to the same version, then pair again.",
+                facts.schema_version
+            ),
+        ));
+    }
     Ok(PairingAck {
         pairing_id,
         desktop_device_id,
         generation: number_field(&opened.message, "generation")?,
-        schema_version: number_field(&opened.message, "schemaVersion")?,
-        protocol_version: number_field(&opened.message, "protocolVersion")?,
+        schema_version,
+        protocol_version,
     })
 }
 
@@ -1274,7 +1297,7 @@ fn decode_frame(body: &[u8]) -> Result<String, PairingClientError> {
 mod tests {
     use super::*;
     use crate::pairing_listener::{
-        PairingListenerState, PairingOffer, PairingWindow, SnapshotSource,
+        PairingListenerState, PairingOffer, PairingWindow, SnapshotSource, PAIRING_WIRE_VERSION,
     };
     use crate::pairing_snapshot::{Snapshot, SnapshotRow, Stamp};
     use std::net::TcpListener;
@@ -1344,8 +1367,8 @@ mod tests {
     fn facts() -> PhoneFacts<'static> {
         PhoneFacts {
             device_id: PHONE_ID,
-            protocol_version: 1,
-            schema_version: 8,
+            protocol_version: PAIRING_WIRE_VERSION,
+            schema_version: crate::schema::SCHEMA_VERSION as u64,
         }
     }
 
@@ -1358,12 +1381,20 @@ mod tests {
     }
 
     fn started(generation: u64, offer: bool) -> (PairingListenerState, u16) {
+        started_at_protocol(generation, offer, PAIRING_WIRE_VERSION)
+    }
+
+    fn started_at_protocol(
+        generation: u64,
+        offer: bool,
+        local_protocol_version: u64,
+    ) -> (PairingListenerState, u16) {
         let state = PairingListenerState::default();
         let window = PairingWindow {
             local_device_id: DESKTOP_ID.to_string(),
             local_generation: generation,
-            local_protocol_version: 1,
-            local_schema_version: 8,
+            local_protocol_version,
+            local_schema_version: crate::schema::SCHEMA_VERSION as u64,
             pairing_id: PAIRING_ID.to_string(),
             offer: offer.then(|| PairingOffer {
                 code: CODE.to_string(),
@@ -1406,8 +1437,8 @@ mod tests {
         assert_eq!(ack.pairing_id, PAIRING_ID);
         assert_eq!(ack.desktop_device_id, DESKTOP_ID);
         assert_eq!(ack.generation, 1);
-        assert_eq!(ack.schema_version, 8);
-        assert_eq!(ack.protocol_version, 1);
+        assert_eq!(ack.schema_version, crate::schema::SCHEMA_VERSION as u64);
+        assert_eq!(ack.protocol_version, PAIRING_WIRE_VERSION);
 
         // The ack only staged the phone; nothing has proved key possession yet.
         let staged = state.status().expect("status");
@@ -1474,6 +1505,59 @@ mod tests {
         assert!(
             state.status().expect("status").peer_device_id.is_none(),
             "a wrong code stages nothing"
+        );
+        state.stop().expect("stop");
+    }
+
+    /// Protocol v2 end to end: an old (v1) phone is refused in plain words
+    /// before the code is compared, so the code stays unspent and the same
+    /// code pairs once the phone is on v2.
+    #[test]
+    fn an_old_phone_is_refused_and_the_code_stays_unspent() {
+        let (state, port) = started(1, true);
+        let endpoint = format!("127.0.0.1:{port}");
+        let target = target(&endpoint, CODE);
+        let identity = phone_identity();
+        let old_facts = PhoneFacts {
+            protocol_version: 1,
+            ..facts()
+        };
+        let error = request_pairing(&target, &old_facts, &identity)
+            .expect_err("a v1 phone cannot pair with a v2 desktop");
+        assert_eq!(error.code, "protocol-unsupported");
+        assert!(
+            error.message.contains("update both"),
+            "the refusal says what to do: {}",
+            error.message
+        );
+        assert!(
+            state.status().expect("status").peer_device_id.is_none(),
+            "a refused old phone stages nothing"
+        );
+        // Code unspent: the retry on the current version succeeds.
+        let ack = request_pairing(&target, &facts(), &identity)
+            .expect("the same code still pairs on protocol v2");
+        assert_eq!(ack.protocol_version, PAIRING_WIRE_VERSION);
+        state.stop().expect("stop");
+    }
+
+    /// The mirror: an old (v1) desktop window refuses this v2 phone with
+    /// the same plain words, before the code is spent.
+    #[test]
+    fn an_old_desktop_window_is_refused_in_plain_words() {
+        let (state, port) = started_at_protocol(1, true, 1);
+        let endpoint = format!("127.0.0.1:{port}");
+        let error = request_pairing(&target(&endpoint, CODE), &facts(), &phone_identity())
+            .expect_err("a v1 desktop cannot pair with a v2 phone");
+        assert_eq!(error.code, "protocol-unsupported");
+        assert!(
+            error.message.contains("update both"),
+            "the refusal says what to do: {}",
+            error.message
+        );
+        assert!(
+            state.status().expect("status").peer_device_id.is_none(),
+            "nothing was staged by the refused pairing"
         );
         state.stop().expect("stop");
     }
@@ -1549,8 +1633,8 @@ mod tests {
         let window = PairingWindow {
             local_device_id: DESKTOP_ID.to_string(),
             local_generation: 1,
-            local_protocol_version: 1,
-            local_schema_version: 8,
+            local_protocol_version: PAIRING_WIRE_VERSION,
+            local_schema_version: crate::schema::SCHEMA_VERSION as u64,
             pairing_id: PAIRING_ID.to_string(),
             offer: Some(PairingOffer {
                 code: CODE.to_string(),
@@ -1861,8 +1945,8 @@ mod tests {
         let window = PairingWindow {
             local_device_id: DESKTOP_ID.to_string(),
             local_generation: 1,
-            local_protocol_version: 1,
-            local_schema_version: 8,
+            local_protocol_version: PAIRING_WIRE_VERSION,
+            local_schema_version: crate::schema::SCHEMA_VERSION as u64,
             pairing_id: PAIRING_ID.to_string(),
             offer: Some(PairingOffer {
                 code: CODE.to_string(),

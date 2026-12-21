@@ -72,7 +72,12 @@ import {
 
 export type FrameOutcome =
   | { ok: true; offer: PairingOffer }
-  | { ok: false; kind: "empty-frame" | "invalid-qr"; reason: string };
+  | {
+      ok: false;
+      kind: "empty-frame" | "invalid-qr";
+      reason: string;
+      code?: "protocol-unsupported";
+    };
 
 /**
  * One camera frame through the same decode path the rendered QR is proven

@@ -74,7 +74,7 @@ pub(crate) fn rendezvous(gate: &Gate, body: &[u8]) -> Result<JsonValue, RefusalR
         return Err(RefusalReply::refused(
             "protocol-unsupported",
             format!(
-                "this build speaks protocol v{}; the peer sent v{}.",
+                "this build speaks protocol v{}; the peer sent v{} — update both devices to the same version, then pair again.",
                 gate.local_protocol_version, request.protocol_version
             ),
         ));
@@ -83,7 +83,7 @@ pub(crate) fn rendezvous(gate: &Gate, body: &[u8]) -> Result<JsonValue, RefusalR
         return Err(RefusalReply::refused(
             "schema-mismatch",
             format!(
-                "the peers hold schema v{} and v{} — sync only between identical builds (§8.2).",
+                "the peers hold schema v{} and v{} — update both devices to the same version, then pair again (§8.2).",
                 gate.local_schema_version, request.schema_version
             ),
         ));
@@ -374,7 +374,7 @@ pub(super) mod tests {
         assert_eq!(refusal_reason(&body), "pairing-mismatch");
 
         let protocol = encode_frame(&hello_wire(2, |message| {
-            message.insert("protocolVersion".to_string(), json!(2));
+            message.insert("protocolVersion".to_string(), json!(1));
         }))
         .expect("frame");
         let (status, body) = post(port, &protocol);
@@ -382,7 +382,7 @@ pub(super) mod tests {
         assert_eq!(refusal_reason(&body), "protocol-unsupported");
 
         let schema = encode_frame(&hello_wire(3, |message| {
-            message.insert("schemaVersion".to_string(), json!(7));
+            message.insert("schemaVersion".to_string(), json!(27));
         }))
         .expect("frame");
         let (status, body) = post(port, &schema);
@@ -715,7 +715,7 @@ pub(super) mod tests {
         let schema = post_request(
             port,
             &request_body(|message| {
-                message.insert("schemaVersion".to_string(), json!(7));
+                message.insert("schemaVersion".to_string(), json!(27));
             }),
         );
         assert_eq!(schema.0, 403, "{}", schema.1);

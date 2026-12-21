@@ -1,5 +1,5 @@
 /**
- * First-pair adoption and the initial snapshot — protocol v1 §8.3–§8.4, §9
+ * First-pair adoption and the initial snapshot — protocol v2 §8.3–§8.4, §9
  * (Phase C Session 3).
  *
  * Three promises, all of them counted rather than asserted:

@@ -57,7 +57,7 @@ import {
   pinStatements,
   rePairStatements,
 } from "./pairing.ts";
-import type { SyncTable } from "./protocol.ts";
+import { SYNC_RULES_VERSION, type SyncTable } from "./protocol.ts";
 import {
   ackStatements,
   assertSyncTable,
@@ -154,6 +154,14 @@ export async function openPairingPanel(
   now: number = Date.now(),
 ): Promise<PairingPanelState> {
   const local = await transport.pairingLocal();
+  // One protocol number (wire v2 = SYNC_RULES_VERSION): if this build's own
+  // listener reports another version, no QR is minted and no window opened
+  // — a code the phone must refuse is never shown.
+  if (local.protocolVersion !== SYNC_RULES_VERSION) {
+    throw new Error(
+      "this desktop and the phone speak different versions — update both devices to the same version, then show a fresh code.",
+    );
+  }
   // Every panel open mints a FRESH pairing id. The resting window serves
   // the pinned phone under the pin's own id (ensurePairedPhoneReachable),
   // so the panel's offer window never needs it: closing the panel without
