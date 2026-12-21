@@ -7,6 +7,8 @@ export const enGallery = {
   "gallery.saving": "Saving…",
   "gallery.stored": "Stored Photos",
   "gallery.empty": "No photos yet — use “Add photos” to store one.",
+  "gallery.thumbRetry": "Retry photo thumbnail",
+  "gallery.thumbMissing": "Thumbnail could not load",
   "gallery.inspector": "Photo Inspector",
   "gallery.deleteWhat": "photo",
   "gallery.delete": "Delete photo",

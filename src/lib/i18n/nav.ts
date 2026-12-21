@@ -24,7 +24,7 @@ export const enNav = {
   "nav.blurb.inbox": "Quick capture, sorted later",
   "nav.blurb.journal": "One entry per day",
   "nav.blurb.habits": "Daily logs and streaks",
-  "nav.blurb.health": "Medicines and appointments",
+  "nav.blurb.health": "Daily check-ins and medicines",
   "nav.blurb.business": "Jobs, shops and payments",
   "nav.blurb.loans": "What is owed, and to whom",
   "nav.blurb.contacts": "Contacts and birthdays",
@@ -32,6 +32,6 @@ export const enNav = {
   "nav.blurb.gallery": "Photos linked to your data",
   "nav.blurb.vault": "Password-protected secrets",
   "nav.blurb.trash": "Deleted items you can restore",
-  "nav.blurb.exports": "Markdown, CSV and vCard archive",
-  "nav.blurb.settings": "Theme, PIN, key export",
+  "nav.blurb.exports": "Files you can open elsewhere",
+  "nav.blurb.settings": "Look, PIN, and backup",
 } as const;

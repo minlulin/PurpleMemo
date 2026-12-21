@@ -769,7 +769,11 @@ export default function ContactsPage(p: ContactsPageProps) {
         <aside className="contacts-sidebar">
           <div className="dash-card-head">
             <span className="side-heading">{t("contacts.directory")}</span>
-            <span className="badge">{contacts.length}</span>
+            <span className="badge">
+              {contacts.length >= limit
+                ? `${contacts.length}+`
+                : contacts.length}
+            </span>
           </div>
           <span className="input-icon-wrap">
             <input

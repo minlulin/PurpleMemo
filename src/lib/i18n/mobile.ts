@@ -50,7 +50,7 @@ export const enMobile = {
   "mobile.search.filtersOn": "Filters ({count})",
   "mobile.notes.all": "All",
 
-  "mobile.dashboard.recordedBalance": "Recorded balance",
+  "mobile.dashboard.recordedBalance": "Actual In Hand Money",
   "mobile.dashboard.walletsAria": "Wallet balances",
   "mobile.dashboard.noWallets": "No wallets yet. Add one in Budget.",
   "mobile.dashboard.tasksHeading": "Due today",
@@ -211,8 +211,6 @@ export const enMobile = {
   "mobile.settings.pairConfirmed":
     "Code confirmed. Compare the fingerprints on both screens before trusting.",
   "mobile.settings.pairRefresh": "Scan again",
-  "mobile.settings.rePairPending":
-    "Already paired with this desktop. {count} change(s) are still unsent — sync first to keep them.",
   "mobile.settings.pairMergeWarning":
     "This phone's data will be kept and merged. For a clean start, cancel and reset first (Settings → Reset Purple Memo).",
   "mobile.settings.pullHeading": "Copy from the desktop",
@@ -222,8 +220,6 @@ export const enMobile = {
     "Records created on this phone are not sent by this step — the upload below sends them.",
   "mobile.settings.pullStart": "Copy records from the desktop",
   "mobile.settings.pullProgress": "Batch {batch} of {total}…",
-  "mobile.settings.pullDone":
-    "Copied: {rows} record(s) and {tombstones} deletion(s).",
   "mobile.settings.pullReplaced":
     "Copying from the desktop replaced {count} of this phone's edits with the desktop's newer version. The replaced copies are in this phone's Trash.",
   "mobile.settings.pullFailed":
@@ -235,8 +231,6 @@ export const enMobile = {
     "Sends this phone's records to the desktop. Nothing is deleted on either device.",
   "mobile.settings.uploadStart": "Send records to the desktop",
   "mobile.settings.uploadProgress": "Batch {batch} of {total}…",
-  "mobile.settings.uploadDone":
-    "Sent: {inserted} new record(s) added, {alreadyKnown} already there.",
   "mobile.settings.uploadNothing":
     "Everything on this phone is already on the desktop — nothing to send.",
   "mobile.settings.uploadFailed":
@@ -245,8 +239,6 @@ export const enMobile = {
     "Exchanges changes with the desktop. Both sides are merged, so edits from either side are kept.",
   "mobile.settings.syncStart": "Sync now",
   "mobile.settings.syncProgress": "Syncing…",
-  "mobile.settings.syncDone":
-    "Synced: {pushed} change(s) sent, {pulled} received.",
   "mobile.settings.syncNothing":
     "Already up to date — nothing was sent or received.",
   "mobile.settings.forgetDesktopHeading": "Forget this desktop",

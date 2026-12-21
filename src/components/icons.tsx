@@ -177,6 +177,16 @@ export function IconHabits(props: IconProps) {
   );
 }
 
+export function IconHealth(props: IconProps) {
+  return (
+    // biome-ignore lint/a11y/noSvgWithoutTitle: decorative, aria-hidden
+    <svg {...base(props)}>
+      <path d="M12 20s-7-4.4-7-9.5A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7 3C19 15.6 12 20 12 20Z" />
+      <path d="M7 12h2l1.5-2.5L12.5 14 14 12h3" />
+    </svg>
+  );
+}
+
 export function IconTasks(props: IconProps) {
   return (
     // biome-ignore lint/a11y/noSvgWithoutTitle: decorative, aria-hidden

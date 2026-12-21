@@ -44,12 +44,13 @@ import type { SyncOutcome } from "../lib/sync/syncSession.ts";
 import { requestWidgetRefresh } from "../lib/widgetEvents.ts";
 import { ConfirmButton } from "./ConfirmButton.tsx";
 import { HelpTip } from "./HelpTip.tsx";
-import { useT } from "./useTranslation.ts";
+import { usePlural, useT } from "./useTranslation.ts";
 
 type Scanning = "idle" | "scanning" | "unavailable";
 
 export function MobilePairingCard() {
   const t = useT();
+  const plural = usePlural();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const runningRef = useRef(false);
@@ -684,7 +685,7 @@ export function MobilePairingCard() {
           </label>
           {alreadyPaired && rePairPending !== null && rePairPending > 0 ? (
             <p className="mobile-note" role="status">
-              {t("mobile.settings.rePairPending", { count: rePairPending })}
+              {plural("mobile.settings.rePairPending", rePairPending)}
             </p>
           ) : null}
           {/* The one plain line before Trust (F1 Task 2) — a warning, not a
@@ -749,8 +750,7 @@ export function MobilePairingCard() {
         </button>
         {pulled !== null ? (
           <p className="alert alert-note" role="status">
-            {t("mobile.settings.pullDone", {
-              rows: pulled.rows,
+            {plural("mobile.settings.pullDone", pulled.rows, {
               tombstones: pulled.tombstones,
             })}
           </p>
@@ -790,8 +790,7 @@ export function MobilePairingCard() {
               <p className="alert alert-note" role="status">
                 {uploaded.offered === 0
                   ? t("mobile.settings.uploadNothing")
-                  : t("mobile.settings.uploadDone", {
-                      inserted: uploaded.inserted,
+                  : plural("mobile.settings.uploadDone", uploaded.inserted, {
                       alreadyKnown: uploaded.alreadyKnown,
                     })}
               </p>
@@ -871,8 +870,7 @@ export function MobilePairingCard() {
               <p className="alert alert-note" role="status">
                 {synced.pushed === 0 && synced.pulled === 0
                   ? t("mobile.settings.syncNothing")
-                  : t("mobile.settings.syncDone", {
-                      pushed: synced.pushed,
+                  : plural("mobile.settings.syncDone", synced.pushed, {
                       pulled: synced.pulled,
                     })}
               </p>

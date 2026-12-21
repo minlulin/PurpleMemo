@@ -108,7 +108,9 @@ test("the phone's Water messages are translated, not copied from English", () =>
 });
 
 test("the Pairing namespace is translated, not copied from English", () => {
-  assertNamespaceTranslated("pairing.", 55);
+  // Plural pairing sentences moved to `enPlurals`/`myPlurals`; the shared
+  // catalogue keeps the other 53 pairing keys.
+  assertNamespaceTranslated("pairing.", 53);
 });
 
 test("the Gallery namespace is translated, not copied from English", () => {
@@ -376,7 +378,6 @@ const BASE_LATIN = new Set([
   "v2",
   "aes-256-gcm",
   "pbkdf2-sha256",
-  "key-derivation",
   "sqlcipher",
   "keystore",
   "hash",

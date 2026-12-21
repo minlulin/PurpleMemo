@@ -1565,8 +1565,24 @@ export function createTrashRepo(
     list,
     restore: (trashId: number) =>
       mutex.withLock("trash", () => restoreUnlocked(trashId)),
+    restoreAll: () =>
+      mutex.withLock("trash", async () => {
+        const rows = await driver.query<{ id: number }>(
+          "SELECT id FROM trash_items ORDER BY deleted_at DESC, id DESC",
+        );
+        for (const row of rows) await restoreUnlocked(row.id);
+      }),
     removePermanently: (trashId: number) =>
       mutex.withLock("trash", () => removePermanentlyUnlocked(trashId)),
+    emptyAll: () =>
+      mutex.withLock("trash", async () => {
+        const rows = await driver.query<TrashItemRow>(
+          "SELECT * FROM trash_items",
+        );
+        if (rows.length === 0) return;
+        validateTrashPayload(rows);
+        await removeTrashRows(rows);
+      }),
     purge: (today?: string) =>
       mutex.withLock("trash", () => purgeUnlocked(today)),
     purgeForReset,

@@ -4,8 +4,9 @@
 
 import { useCallback, useRef, useState } from "react";
 import { trashRepo } from "../../data/app.ts";
+import { addDays } from "../../lib/dates.ts";
 import { errText } from "../../lib/errors.ts";
-import { formatDateTime, formatNumber } from "../../lib/format.ts";
+import { formatDate, formatDateTime, formatNumber } from "../../lib/format.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
 import { LIST_PAGE_SIZE, moreRows } from "../../lib/paging.ts";
 import {
@@ -61,6 +62,7 @@ export function TrashScreen() {
   const load = useCallback(() => trashRepo.list(limit), [limit]);
   const { data, failed, loading, reload } = useLoad(load);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
 
@@ -87,6 +89,26 @@ export function TrashScreen() {
     }
   };
 
+  const runBulk = async (action: () => Promise<void>, message: string) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      await action();
+      reload();
+      toast.success(message);
+    } catch (cause) {
+      setError(errText(cause));
+    } finally {
+      busyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+
+  const expiresOn = (deletedAt: string) =>
+    formatDate(locale, addDays(deletedAt.slice(0, 10), TRASH_RETENTION_DAYS));
+
   return (
     <MobileScreen>
       <div className="mobile-help-row">
@@ -98,6 +120,32 @@ export function TrashScreen() {
         />
       </div>
       <p className="mobile-note">{t("mobile.trash.deviceOnly")}</p>
+      {data !== null && items.length > 0 ? (
+        <div className="mobile-action-stack">
+          <ConfirmButton
+            className="btn"
+            what={t("trash.restoreAll")}
+            confirmLabel={t("trash.restoreAllWhat", { count: items.length })}
+            disabled={busyId !== null || bulkBusy}
+            onConfirm={() =>
+              runBulk(() => trashRepo.restoreAll(), t("trash.restoredAll"))
+            }
+          >
+            {t("trash.restoreAll")}
+          </ConfirmButton>
+          <ConfirmButton
+            className="btn btn-danger"
+            what={t("trash.emptyTrash")}
+            confirmLabel={t("trash.emptyTrashWhat", { count: items.length })}
+            disabled={busyId !== null || bulkBusy}
+            onConfirm={() =>
+              runBulk(() => trashRepo.emptyAll(), t("trash.emptied"))
+            }
+          >
+            {t("trash.emptyTrash")}
+          </ConfirmButton>
+        </div>
+      ) : null}
       <LoadingMessage loading={loading && data === null} />
       <LoadMessage failed={failed} onRetry={reload} />
       <SaveMessage failed={error !== null} />
@@ -115,16 +163,17 @@ export function TrashScreen() {
               </p>
             ) : null}
             <p className="mobile-card-meta">
-              {t("trash.deletedAt", {
+              {t("trash.deletedAtExpires", {
                 type: t(TYPE_LABELS[item.entity_type]),
                 date: formatDateTime(locale, item.deleted_at),
+                expires: expiresOn(item.deleted_at),
               })}
             </p>
             <div className="row-actions">
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={busyId !== null}
+                disabled={busyId !== null || bulkBusy}
                 onClick={() =>
                   void run(
                     item.id,
@@ -138,7 +187,7 @@ export function TrashScreen() {
               <ConfirmButton
                 className="btn btn-ghost"
                 what={t("trash.deleteWhat")}
-                disabled={busyId !== null}
+                disabled={busyId !== null || bulkBusy}
                 onConfirm={() =>
                   run(
                     item.id,

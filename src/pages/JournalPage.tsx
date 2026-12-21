@@ -660,8 +660,10 @@ export default function JournalPage({
         <div className="notes-toolbar">
           <div className="dash-card-title">
             <IconJournal className="icon" />
-            <h2 className="entry-date figure">{activeDate}</h2>
-            <span className="badge">{readableActiveDate}</span>
+            <h2 className="entry-date">{readableActiveDate}</h2>
+            <span className="badge figure" title={activeDate}>
+              {activeDate}
+            </span>
             {entrySet.has(activeDate) ? (
               <span className="badge badge-accent">{t("journal.saved")}</span>
             ) : null}

@@ -871,6 +871,44 @@ button.chip:hover {
   border-radius: var(--radius-full);
 }
 
+.empty-state-action {
+  margin-top: var(--space-3);
+}
+
+.mobile-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.mobile-filter-btn.is-on {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-ring);
+}
+
+.inline-form label.inline-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.inline-form label.inline-field input,
+.inline-form label.inline-field select {
+  width: 100%;
+}
+
 .muted {
   color: var(--color-text-muted);
 }
@@ -3649,6 +3687,21 @@ tbody .week-row {
 .photo-thumb.is-active {
   border-color: var(--color-accent);
   box-shadow: var(--shadow-focus);
+}
+
+.photo-thumb.is-failed {
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  text-align: center;
+  font-size: var(--text-xs);
+  cursor: default;
+}
+
+.photo-thumb.is-failed:hover {
+  border-color: var(--color-border);
+  box-shadow: none;
+  transform: none;
 }
 
 .photo-full {

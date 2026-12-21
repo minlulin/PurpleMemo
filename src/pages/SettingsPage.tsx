@@ -437,7 +437,7 @@ export default function SettingsPage(p: SettingsPageProps) {
       await forgetPinnedPeer(pin.device_id, pin.pairing_id);
       setPairedPhone(null);
       setPairedPhonePending(0);
-      setForgetNote(t("settings.pairedPhoneForgotten", { count: dropped }));
+      setForgetNote(plural("settings.pairedPhoneForgotten", dropped));
       p.onChanged();
     } catch (e) {
       setError(errText(e));
@@ -1559,18 +1559,17 @@ export default function SettingsPage(p: SettingsPageProps) {
             </dl>
             {pairedPhonePending > 0 ? (
               <p className="muted" role="status">
-                {t("settings.pairedPhonePending", {
-                  count: pairedPhonePending,
-                })}
+                {plural("settings.pairedPhonePending", pairedPhonePending)}
               </p>
             ) : null}
             <div className="editor-row">
               <ConfirmButton
                 what={
                   pairedPhonePending > 0
-                    ? t("settings.pairedPhoneForgetWhatPending", {
-                        count: pairedPhonePending,
-                      })
+                    ? plural(
+                        "settings.pairedPhoneForgetWhatPending",
+                        pairedPhonePending,
+                      )
                     : t("settings.pairedPhoneForgetWhat")
                 }
                 className="btn btn-danger"

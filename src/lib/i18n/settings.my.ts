@@ -118,15 +118,9 @@ export const mySettings: Record<keyof typeof enSettings, string> = {
   "settings.pairedPhoneName": "ယုံကြည်ထားသော ဖုန်း",
   "settings.pairedPhoneNameFallback": "ဖုန်း",
   "settings.pairedPhoneDeviceId": "စက် ID",
-  "settings.pairedPhonePending":
-    "ဤဖုန်းသို့ ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခု ရှိနေပါသည်။",
   "settings.pairedPhoneForgetWhat":
     "ဤဖုန်းကို မေ့မည် — ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်မှသာ ဤနိုတ်ဘွတ်နှင့် ပြန် စန့် လုပ်နိုင်ပါမည်",
-  "settings.pairedPhoneForgetWhatPending":
-    "ဤဖုန်းကို မေ့ပြီး ဤဖုန်းသို့ ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခုကိုလည်း ဖျက်ပစ်မည်",
   "settings.pairedPhoneForget": "ဤဖုန်းကို မေ့မည်",
-  "settings.pairedPhoneForgotten":
-    "ဖုန်းကို မေ့ပြီးပါပြီ — ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်မှသာ ပြန် စန့် လုပ်နိုင်ပါမည်။ (ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခု ဖျက်ပစ်ခဲ့သည်။)",
 
   "settings.backupTitle": "အရန်သိမ်းဆည်းမှုနှင့် ပြန်လည်ရယူမှု",
   "settings.backupBadge": ".zip သို့မဟုတ် စကားဝှက်ကာကွယ်ထားသည်",

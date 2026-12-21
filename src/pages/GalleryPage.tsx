@@ -102,6 +102,7 @@ export default function GalleryPage() {
   const [edit, setEdit] = useState({ note: "", takenDate: "" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [retryingId, setRetryingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const thumbWriteNoticeRef = useRef(false);
 
@@ -293,6 +294,18 @@ export default function GalleryPage() {
     }
   };
 
+  const retryThumb = async (photo: PhotoRow) => {
+    if (retryingId !== null) return;
+    setRetryingId(photo.id);
+    try {
+      await loadThumbs(await reload());
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
   const select = async (photo: PhotoRow) => {
     // Refresh the picker's labels each time the inspector opens (C6): titles
     // are the one part of these three lists that other pages can change.
@@ -464,6 +477,24 @@ export default function GalleryPage() {
           <div className="photo-grid">
             {photos.map((photo) => {
               const url = thumbs.get(photo.id);
+              if (!url) {
+                return (
+                  <div key={photo.id} className="photo-thumb is-failed">
+                    <span className="muted">{t("gallery.thumbMissing")}</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={retryingId !== null}
+                      aria-label={t("gallery.thumbRetry")}
+                      onClick={() => void retryThumb(photo)}
+                    >
+                      {retryingId === photo.id
+                        ? t("common.wait")
+                        : t("gallery.thumbRetry")}
+                    </button>
+                  </div>
+                );
+              }
               return (
                 <button
                   key={photo.id}
@@ -475,16 +506,12 @@ export default function GalleryPage() {
                   }
                   onClick={() => void select(photo)}
                 >
-                  {url ? (
-                    <img
-                      src={url}
-                      alt={
-                        photo.note || t("gallery.photoNumber", { id: photo.id })
-                      }
-                    />
-                  ) : (
-                    <span className="muted">…</span>
-                  )}
+                  <img
+                    src={url}
+                    alt={
+                      photo.note || t("gallery.photoNumber", { id: photo.id })
+                    }
+                  />
                   {photo.note ? (
                     <span className="photo-thumb-overlay">{photo.note}</span>
                   ) : null}

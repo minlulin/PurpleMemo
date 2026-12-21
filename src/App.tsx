@@ -70,6 +70,7 @@ import {
 import { takeSharedText } from "./lib/android-share.ts";
 import {
   applyWidgetAction,
+  clearWidgetMirror,
   getWidgetEpoch,
   takeWidgetAction,
 } from "./lib/android-widgets.ts";
@@ -1519,6 +1520,9 @@ function AppShell() {
       onLocked: () => {
         unlockedRef.current = false;
         setUnlocked(false);
+        // The home-screen widgets must not keep showing task and habit titles
+        // once the workspace is locked; publish a blank mirror beside the lock.
+        void clearWidgetMirror();
       },
       // A listener that survived every retry still accepts a phone,
       // and the shell is locked. `notifyNote` renders only

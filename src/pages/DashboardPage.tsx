@@ -1034,7 +1034,12 @@ export default function DashboardPage(p: DashboardPageProps) {
             {openTasks.length === 0 &&
             reminders.length === 0 &&
             fired.length === 0 ? (
-              <EmptyState>{t("dashboard.noOpenTasks")}</EmptyState>
+              <EmptyState
+                actionLabel={t("dashboard.openTasks")}
+                onAction={() => p.onNavigate("tasks")}
+              >
+                {t("dashboard.noOpenTasks")}
+              </EmptyState>
             ) : (
               <>
                 <ul className="budget-list">
@@ -1263,7 +1268,12 @@ export default function DashboardPage(p: DashboardPageProps) {
               <span className="badge">{habitWeeks.length}</span>
             </div>
             {habitWeeks.length === 0 ? (
-              <EmptyState>{t("dashboard.noHabits")}</EmptyState>
+              <EmptyState
+                actionLabel={t("dashboard.openHabits")}
+                onAction={() => p.onNavigate("habits")}
+              >
+                {t("dashboard.noHabits")}
+              </EmptyState>
             ) : (
               <ul className="budget-list">
                 {habitWeeks.map((h) => {
@@ -1447,7 +1457,10 @@ export default function DashboardPage(p: DashboardPageProps) {
               </span>
             </div>
             {memories.length === 0 && birthdays.length === 0 ? (
-              <EmptyState>
+              <EmptyState
+                actionLabel={t("dashboard.openMemories")}
+                onAction={() => p.onNavigate("memories")}
+              >
                 {t("dashboard.nothingNext", { days: TODAY_HORIZON_DAYS })}
               </EmptyState>
             ) : (
@@ -1607,7 +1620,10 @@ export default function DashboardPage(p: DashboardPageProps) {
                 money, so Today links to the Budget page where the existing,
                 tested mark-paid flow lives instead of duplicating it. */}
             {recurring.length === 0 ? (
-              <EmptyState>
+              <EmptyState
+                actionLabel={t("dashboard.openBudget")}
+                onAction={() => p.onNavigate("budget")}
+              >
                 {t("dashboard.noRecurring", { days: TODAY_HORIZON_DAYS })}
               </EmptyState>
             ) : (
@@ -1656,7 +1672,10 @@ export default function DashboardPage(p: DashboardPageProps) {
               <span className="badge">{warranties.length}</span>
             </div>
             {warranties.length === 0 ? (
-              <EmptyState>
+              <EmptyState
+                actionLabel={t("dashboard.openBusiness")}
+                onAction={() => p.onNavigate("business")}
+              >
                 {t("dashboard.noWarranties", { days: TODAY_HORIZON_DAYS })}
               </EmptyState>
             ) : (

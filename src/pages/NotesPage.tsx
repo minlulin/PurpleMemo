@@ -1326,7 +1326,9 @@ export default function NotesPage(p: NotesPageProps) {
           <div className="dash-card-title">
             <IconNotes className="icon" />
             <strong>{t("notes.notesHeading")}</strong>
-            <span className="badge">{notes.length}</span>
+            <span className="badge">
+              {notes.length >= limit ? `${notes.length}+` : notes.length}
+            </span>
           </div>
           <span className="input-icon-wrap">
             <input

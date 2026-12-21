@@ -139,6 +139,71 @@ export const enPlurals = {
     one: "{count} minute",
     other: "{count} minutes",
   },
+  "pairing.pendingChanges": {
+    one: "This desktop holds {count} change this phone has not received. Sync first, or discard it.",
+    other:
+      "This desktop holds {count} changes this phone has not received. Sync first, or discard them.",
+  },
+  "pairing.discardPendingWhat": {
+    one: "the {count} undelivered change",
+    other: "the {count} undelivered changes",
+  },
+  "pairing.discarded": {
+    one: "Discarded {count} undelivered change. Trust can proceed.",
+    other: "Discarded {count} undelivered changes. Trust can proceed.",
+  },
+  "pairing.receivingRecords": {
+    one: "Receiving… ({count} record so far)",
+    other: "Receiving… ({count} records so far)",
+  },
+  "pairing.recordsReceived": {
+    one: "{count} record received — applying…",
+    other: "{count} records received — applying…",
+  },
+  "pairing.receivingChanges": {
+    one: "Receiving… ({count} change so far)",
+    other: "Receiving… ({count} changes so far)",
+  },
+  "pairing.changesReceived": {
+    one: "{count} change received — applying…",
+    other: "{count} changes received — applying…",
+  },
+  "pairing.changesApplied": {
+    one: "{count} change applied",
+    other: "{count} changes applied",
+  },
+  "mobile.settings.rePairPending": {
+    one: "Already paired with this desktop. {count} change is still unsent — sync first to keep it.",
+    other:
+      "Already paired with this desktop. {count} changes are still unsent — sync first to keep them.",
+  },
+  "mobile.settings.pullDone": {
+    one: "Copied from the desktop: {rows} record. Deleted items also removed: {tombstones}.",
+    other:
+      "Copied from the desktop: {rows} records. Deleted items also removed: {tombstones}.",
+  },
+  "mobile.settings.uploadDone": {
+    one: "Sent: {inserted} new record added, {alreadyKnown} already there.",
+    other: "Sent: {inserted} new records added, {alreadyKnown} already there.",
+  },
+  "mobile.settings.syncDone": {
+    one: "Synced: {pushed} change sent, {pulled} received.",
+    other: "Synced: {pushed} changes sent, {pulled} received.",
+  },
+  "settings.pairedPhonePending": {
+    one: "{count} change is still waiting to be sent to this phone.",
+    other: "{count} changes are still waiting to be sent to this phone.",
+  },
+  "settings.pairedPhoneForgetWhatPending": {
+    one: "Forget this phone and drop the {count} undelivered change addressed to it",
+    other:
+      "Forget this phone and drop the {count} undelivered changes addressed to it",
+  },
+  "settings.pairedPhoneForgotten": {
+    one: "Phone forgotten — it will not sync again until you pair it with a fresh code. ({count} undelivered change dropped.)",
+    other:
+      "Phone forgotten — it will not sync again until you pair it with a fresh code. ({count} undelivered changes dropped.)",
+  },
 } as const;
 
 export type PluralKey = keyof typeof enPlurals;
@@ -196,6 +261,70 @@ export const myPlurals: Record<PluralKey, PluralForms> = {
   "settings.autoLockMinutes": {
     one: "{count} မိနစ်",
     other: "{count} မိနစ်",
+  },
+  "pairing.pendingChanges": {
+    one: "ဤကွန်ပျူတာတွင် ဖုန်း မရသေးသော ပြောင်းလဲမှု {count} ခု ရှိသည်။ အရင် စန့် လုပ်ပါ၊ သို့မဟုတ် ဖျက်ပါ။",
+    other:
+      "ဤကွန်ပျူတာတွင် ဖုန်း မရသေးသော ပြောင်းလဲမှု {count} ခု ရှိသည်။ အရင် စန့် လုပ်ပါ၊ သို့မဟုတ် ဖျက်ပါ။",
+  },
+  "pairing.discardPendingWhat": {
+    one: "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခု",
+    other: "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခု",
+  },
+  "pairing.discarded": {
+    one: "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခုကို ဖျက်လိုက်ပါပြီ။ ယုံကြည်ခြင်း ဆက်လုပ်နိုင်ပါပြီ။",
+    other: "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခုကို ဖျက်လိုက်ပါပြီ။ ယုံကြည်ခြင်း ဆက်လုပ်နိုင်ပါပြီ။",
+  },
+  "pairing.receivingRecords": {
+    one: "လက်ခံနေသည်… (ယခုအထိ မှတ်တမ်း {count} ခု)",
+    other: "လက်ခံနေသည်… (ယခုအထိ မှတ်တမ်း {count} ခု)",
+  },
+  "pairing.recordsReceived": {
+    one: "မှတ်တမ်း {count} ခု ရပြီး — အသုံးချနေသည်…",
+    other: "မှတ်တမ်း {count} ခု ရပြီး — အသုံးချနေသည်…",
+  },
+  "pairing.receivingChanges": {
+    one: "လက်ခံနေသည်… (ယခုအထိ ပြောင်းလဲမှု {count} ခု)",
+    other: "လက်ခံနေသည်… (ယခုအထိ ပြောင်းလဲမှု {count} ခု)",
+  },
+  "pairing.changesReceived": {
+    one: "ပြောင်းလဲမှု {count} ခု ရပြီး — အသုံးချနေသည်…",
+    other: "ပြောင်းလဲမှု {count} ခု ရပြီး — အသုံးချနေသည်…",
+  },
+  "pairing.changesApplied": {
+    one: "ပြောင်းလဲမှု {count} ခု အသုံးချပြီး",
+    other: "ပြောင်းလဲမှု {count} ခု အသုံးချပြီး",
+  },
+  "mobile.settings.rePairPending": {
+    one: "ဤကွန်ပျူတာနှင့် တွဲချိတ်ပြီးသားဖြစ်သည်။ မပို့ရသေးသော ပြောင်းလဲမှု {count} ခု ရှိသည် — မလွတ်စေရန် အရင် စန့် လုပ်ပါ။",
+    other:
+      "ဤကွန်ပျူတာနှင့် တွဲချိတ်ပြီးသားဖြစ်သည်။ မပို့ရသေးသော ပြောင်းလဲမှု {count} ခု ရှိသည် — မလွတ်စေရန် အရင် စန့် လုပ်ပါ။",
+  },
+  "mobile.settings.pullDone": {
+    one: "ကွန်ပျူတာမှ ကူးယူပြီး — မှတ်တမ်း {rows} ခု။ ဖျက်ထားသည့် အရာ {tombstones} ခုလည်း ဖယ်ရှားပြီး။",
+    other:
+      "ကွန်ပျူတာမှ ကူးယူပြီး — မှတ်တမ်း {rows} ခု။ ဖျက်ထားသည့် အရာ {tombstones} ခုလည်း ဖယ်ရှားပြီး။",
+  },
+  "mobile.settings.uploadDone": {
+    one: "ပေးပို့ပြီး — မှတ်တမ်းအသစ် {inserted} ခု ထည့်ပြီး၊ {alreadyKnown} ခု ရှိပြီးသား။",
+    other: "ပေးပို့ပြီး — မှတ်တမ်းအသစ် {inserted} ခု ထည့်ပြီး၊ {alreadyKnown} ခု ရှိပြီးသား။",
+  },
+  "mobile.settings.syncDone": {
+    one: "စန့် လုပ်ပြီး — ပြောင်းလဲမှု {pushed} ခု ပို့ပြီး၊ {pulled} ခု လက်ခံပြီး။",
+    other: "စန့် လုပ်ပြီး — ပြောင်းလဲမှု {pushed} ခု ပို့ပြီး၊ {pulled} ခု လက်ခံပြီး။",
+  },
+  "settings.pairedPhonePending": {
+    one: "ဤဖုန်းသို့ ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခု ရှိနေပါသည်။",
+    other: "ဤဖုန်းသို့ ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခု ရှိနေပါသည်။",
+  },
+  "settings.pairedPhoneForgetWhatPending": {
+    one: "ဤဖုန်းကို မေ့ပြီး ဤဖုန်းသို့ ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခုကိုလည်း ဖျက်ပစ်မည်",
+    other: "ဤဖုန်းကို မေ့ပြီး ဤဖုန်းသို့ ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခုကိုလည်း ဖျက်ပစ်မည်",
+  },
+  "settings.pairedPhoneForgotten": {
+    one: "ဖုန်းကို မေ့ပြီးပါပြီ — ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်မှသာ ပြန် စန့် လုပ်နိုင်ပါမည်။ (ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခု ဖျက်ပစ်ခဲ့သည်။)",
+    other:
+      "ဖုန်းကို မေ့ပြီးပါပြီ — ကုဒ်အသစ်ဖြင့် ပြန်တွဲချိတ်မှသာ ပြန် စန့် လုပ်နိုင်ပါမည်။ (ပို့ရန် မပြီးသေးသော ပြောင်းလဲမှု {count} ခု ဖျက်ပစ်ခဲ့သည်။)",
   },
 };
 

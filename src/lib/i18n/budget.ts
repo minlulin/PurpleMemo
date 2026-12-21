@@ -39,7 +39,7 @@ export const enBudget = {
   "budget.openingBalance": "Opening balance (MMK)",
   "budget.openingBalanceAria": "Opening balance (MMK)",
   "budget.walletMeta": "{kind} · counted at {amount}",
-  "budget.balanceTotal": "Across all wallets",
+  "budget.balanceTotal": "Actual In Hand Money",
   "budget.transfersHeading": "Transfers between wallets",
   "budget.noTransfers":
     "No transfers yet — move money between two wallets below.",

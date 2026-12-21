@@ -9,7 +9,7 @@ import { EmptyState } from "../components/EmptyState.tsx";
 import { HealthCheckinCard } from "../components/HealthCheckinCard.tsx";
 import { HealthHeatmap } from "../components/HealthHeatmap.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
-import { IconHabits, IconPlus } from "../components/icons.tsx";
+import { IconHealth, IconPlus } from "../components/icons.tsx";
 import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { MedicinesCard } from "../components/MedicinesCard.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
@@ -146,7 +146,7 @@ export default function HealthPage() {
         <div className="page-header-main">
           <div className="page-title-row">
             <span className="page-icon-badge">
-              <IconHabits className="icon" />
+              <IconHealth className="icon" />
             </span>
             <div>
               <h2 className="editor-title">{t("health.title")}</h2>
@@ -220,7 +220,10 @@ export default function HealthPage() {
                 <span
                   className="health-trend-bars"
                   role="img"
-                  aria-label={`${
+                  aria-label={`${formatDate(locale, week.from)} – ${formatDate(
+                    locale,
+                    week.to,
+                  )}: ${
                     week.mood === null
                       ? t("health.trendEmpty")
                       : t("health.trendsMobileMood", {

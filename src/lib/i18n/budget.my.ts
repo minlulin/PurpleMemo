@@ -42,7 +42,7 @@ export const myBudget: Record<keyof typeof enBudget, string> = {
   "budget.openingBalance": "အစ လက်ကျန် (MMK)",
   "budget.openingBalanceAria": "အစ လက်ကျန် (MMK)",
   "budget.walletMeta": "{kind} · အစ {amount}",
-  "budget.balanceTotal": "ပိုက်ဆံအိတ် အားလုံး စုစုပေါင်း",
+  "budget.balanceTotal": "လက်ထဲရှိ ငွေအမှန်",
   "budget.transfersHeading": "ပိုက်ဆံအိတ်အချင်း လွှဲပြောင်းမှုများ",
   "budget.noTransfers": "လွှဲပြောင်းမှု မရှိသေးပါ — အောက်တွင် ပိုက်ဆံအိတ် နှစ်ခုကြား ငွေ ရွှေ့ပါ။",
   "budget.transferFrom": "ထွက်သော ပိုက်ဆံအိတ်…",

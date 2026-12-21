@@ -186,6 +186,7 @@ export default function BudgetPage({
 /** Wallets + balances, expense/income categories, and their create forms. */
 function ManageView() {
   const t = useT();
+  const locale = useLocale();
   const [wallets, setWallets] = useState<WalletRow[]>([]);
   const [balances, setBalances] = useState<WalletBalanceRow[]>([]);
   const [transfers, setTransfers] = useState<TransferRow[]>([]);
@@ -682,29 +683,35 @@ function ManageView() {
             void addWallet();
           }}
         >
-          <input
-            aria-label={t("budget.newWalletAria")}
-            placeholder={t("budget.walletNamePlaceholder")}
-            value={walletDraft}
-            onChange={(e) => setWalletDraft(e.target.value)}
-          />
-          <select
-            aria-label={t("budget.walletKindAria")}
-            value={walletKind}
-            onChange={(e) => setWalletKind(e.target.value as WalletKind)}
-          >
-            <option value="cash">{t("budget.kind.cash")}</option>
-            <option value="mobile">{t("budget.kind.mobile")}</option>
-            <option value="bank">{t("budget.kind.bank")}</option>
-            <option value="other">{t("budget.kind.other")}</option>
-          </select>
-          <input
-            aria-label={t("budget.openingBalanceAria")}
-            inputMode="decimal"
-            placeholder={t("budget.openingBalance")}
-            value={walletOpening}
-            onChange={(e) => setWalletOpening(e.target.value)}
-          />
+          <label className="inline-field">
+            <span>{t("budget.newWalletAria")}</span>
+            <input
+              placeholder={t("budget.walletNamePlaceholder")}
+              value={walletDraft}
+              onChange={(e) => setWalletDraft(e.target.value)}
+            />
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.walletKindAria")}</span>
+            <select
+              value={walletKind}
+              onChange={(e) => setWalletKind(e.target.value as WalletKind)}
+            >
+              <option value="cash">{t("budget.kind.cash")}</option>
+              <option value="mobile">{t("budget.kind.mobile")}</option>
+              <option value="bank">{t("budget.kind.bank")}</option>
+              <option value="other">{t("budget.kind.other")}</option>
+            </select>
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.openingBalanceAria")}</span>
+            <input
+              inputMode="decimal"
+              placeholder={t("budget.openingBalance")}
+              value={walletOpening}
+              onChange={(e) => setWalletOpening(e.target.value)}
+            />
+          </label>
           <button
             type="submit"
             className="btn btn-primary"
@@ -738,7 +745,9 @@ function ManageView() {
                   →{" "}
                   {wallets.find((w) => w.id === row.to_wallet_id)?.name ?? "—"}
                 </span>
-                <span className="muted">{row.transfer_date}</span>
+                <span className="muted">
+                  {formatDate(locale, row.transfer_date)}
+                </span>
                 {row.fee_cents > 0 ? (
                   <span className="badge">
                     {t("budget.transferFeeLine", {
@@ -758,80 +767,96 @@ function ManageView() {
             void addTransfer();
           }}
         >
-          <select
-            aria-label={t("budget.transferFromAria")}
-            value={transferFrom}
-            onChange={(e) =>
-              setTransferFrom(
-                e.target.value === "" ? "" : Number(e.target.value),
-              )
-            }
-          >
-            <option value="">{t("budget.transferFrom")}</option>
-            {wallets.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("budget.transferToAria")}
-            value={transferTo}
-            onChange={(e) =>
-              setTransferTo(e.target.value === "" ? "" : Number(e.target.value))
-            }
-          >
-            <option value="">{t("budget.transferTo")}</option>
-            {wallets.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label={t("budget.transferAmountAria")}
-            inputMode="decimal"
-            placeholder={t("budget.transferAmount")}
-            value={transferAmount}
-            onChange={(e) => setTransferAmount(e.target.value)}
-          />
-          <input
-            aria-label={t("budget.transferFeeAria")}
-            inputMode="decimal"
-            placeholder={t("budget.transferFee")}
-            value={transferFee}
-            onChange={(e) => setTransferFee(e.target.value)}
-          />
-          {(parseMMK(transferFee) ?? 0) > 0 ? (
+          <label className="inline-field">
+            <span>{t("budget.transferFromAria")}</span>
             <select
-              aria-label={t("budget.transferFeeCategoryAria")}
-              value={transferFeeCategory}
+              value={transferFrom}
               onChange={(e) =>
-                setTransferFeeCategory(
+                setTransferFrom(
                   e.target.value === "" ? "" : Number(e.target.value),
                 )
               }
             >
-              <option value="">{t("budget.transferFeeCategory")}</option>
-              {expenseCats.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+              <option value="">{t("budget.transferFrom")}</option>
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
                 </option>
               ))}
             </select>
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.transferToAria")}</span>
+            <select
+              value={transferTo}
+              onChange={(e) =>
+                setTransferTo(
+                  e.target.value === "" ? "" : Number(e.target.value),
+                )
+              }
+            >
+              <option value="">{t("budget.transferTo")}</option>
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.transferAmountAria")}</span>
+            <input
+              inputMode="decimal"
+              placeholder={t("budget.transferAmount")}
+              value={transferAmount}
+              onChange={(e) => setTransferAmount(e.target.value)}
+            />
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.transferFeeAria")}</span>
+            <input
+              inputMode="decimal"
+              placeholder={t("budget.transferFee")}
+              value={transferFee}
+              onChange={(e) => setTransferFee(e.target.value)}
+            />
+          </label>
+          {(parseMMK(transferFee) ?? 0) > 0 ? (
+            <label className="inline-field">
+              <span>{t("budget.transferFeeCategoryAria")}</span>
+              <select
+                value={transferFeeCategory}
+                onChange={(e) =>
+                  setTransferFeeCategory(
+                    e.target.value === "" ? "" : Number(e.target.value),
+                  )
+                }
+              >
+                <option value="">{t("budget.transferFeeCategory")}</option>
+                {expenseCats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           ) : null}
-          <input
-            type="date"
-            aria-label={t("budget.transferDateAria")}
-            value={transferDate}
-            onChange={(e) => setTransferDate(e.target.value)}
-          />
-          <input
-            aria-label={t("budget.note")}
-            placeholder={t("budget.notePlaceholder")}
-            value={transferNote}
-            onChange={(e) => setTransferNote(e.target.value)}
-          />
+          <label className="inline-field">
+            <span>{t("budget.transferDateAria")}</span>
+            <input
+              type="date"
+              value={transferDate}
+              onChange={(e) => setTransferDate(e.target.value)}
+            />
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.note")}</span>
+            <input
+              placeholder={t("budget.notePlaceholder")}
+              value={transferNote}
+              onChange={(e) => setTransferNote(e.target.value)}
+            />
+          </label>
           <button
             type="submit"
             className="btn btn-primary"
@@ -917,88 +942,104 @@ function ManageView() {
             void addSchedule();
           }}
         >
-          <input
-            aria-label={t("budget.scheduleNameAria")}
-            placeholder={t("budget.scheduleName")}
-            value={scheduleName}
-            onChange={(e) => setScheduleName(e.target.value)}
-          />
-          <input
-            aria-label={t("budget.scheduleAmountAria")}
-            inputMode="decimal"
-            placeholder={t("budget.scheduleAmount")}
-            value={scheduleAmount}
-            onChange={(e) => setScheduleAmount(e.target.value)}
-          />
-          <select
-            aria-label={t("budget.scheduleCategoryAria")}
-            value={scheduleCategory}
-            onChange={(e) =>
-              setScheduleCategory(
-                e.target.value === "" ? "" : Number(e.target.value),
-              )
-            }
-          >
-            <option value="">{t("budget.scheduleCategory")}</option>
-            {expenseCats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("budget.scheduleWalletAria")}
-            value={scheduleWallet}
-            onChange={(e) =>
-              setScheduleWallet(
-                e.target.value === "" ? "" : Number(e.target.value),
-              )
-            }
-          >
-            <option value="">{t("budget.scheduleWallet")}</option>
-            {wallets.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("budget.scheduleDayKindAria")}
-            value={scheduleDayKind}
-            onChange={(e) =>
-              setScheduleDayKind(e.target.value as ScheduleDayKind)
-            }
-          >
-            <option value="monthly">{t("budget.scheduleMonthly")}</option>
-            <option value="weekly">{t("budget.scheduleWeekly")}</option>
-          </select>
-          {scheduleDayKind === "monthly" ? (
+          <label className="inline-field">
+            <span>{t("budget.scheduleNameAria")}</span>
             <input
-              aria-label={t("budget.scheduleDayAria")}
-              inputMode="numeric"
-              placeholder={t("budget.scheduleDayLabel")}
-              value={scheduleDay}
-              onChange={(e) => setScheduleDay(e.target.value)}
+              placeholder={t("budget.scheduleName")}
+              value={scheduleName}
+              onChange={(e) => setScheduleName(e.target.value)}
             />
-          ) : (
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.scheduleAmountAria")}</span>
+            <input
+              inputMode="decimal"
+              placeholder={t("budget.scheduleAmount")}
+              value={scheduleAmount}
+              onChange={(e) => setScheduleAmount(e.target.value)}
+            />
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.scheduleCategoryAria")}</span>
             <select
-              aria-label={t("budget.scheduleWeekdayAria")}
-              value={scheduleWeekday}
-              onChange={(e) => setScheduleWeekday(e.target.value)}
+              value={scheduleCategory}
+              onChange={(e) =>
+                setScheduleCategory(
+                  e.target.value === "" ? "" : Number(e.target.value),
+                )
+              }
             >
-              {WEEKDAY_KEYS.map((key, index) => (
-                <option key={key} value={index + 1}>
-                  {t(key)}
+              <option value="">{t("budget.scheduleCategory")}</option>
+              {expenseCats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
                 </option>
               ))}
             </select>
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.scheduleWalletAria")}</span>
+            <select
+              value={scheduleWallet}
+              onChange={(e) =>
+                setScheduleWallet(
+                  e.target.value === "" ? "" : Number(e.target.value),
+                )
+              }
+            >
+              <option value="">{t("budget.scheduleWallet")}</option>
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.scheduleDayKindAria")}</span>
+            <select
+              value={scheduleDayKind}
+              onChange={(e) =>
+                setScheduleDayKind(e.target.value as ScheduleDayKind)
+              }
+            >
+              <option value="monthly">{t("budget.scheduleMonthly")}</option>
+              <option value="weekly">{t("budget.scheduleWeekly")}</option>
+            </select>
+          </label>
+          {scheduleDayKind === "monthly" ? (
+            <label className="inline-field">
+              <span>{t("budget.scheduleDayAria")}</span>
+              <input
+                inputMode="numeric"
+                placeholder={t("budget.scheduleDayLabel")}
+                value={scheduleDay}
+                onChange={(e) => setScheduleDay(e.target.value)}
+              />
+            </label>
+          ) : (
+            <label className="inline-field">
+              <span>{t("budget.scheduleWeekdayAria")}</span>
+              <select
+                value={scheduleWeekday}
+                onChange={(e) => setScheduleWeekday(e.target.value)}
+              >
+                {WEEKDAY_KEYS.map((key, index) => (
+                  <option key={key} value={index + 1}>
+                    {t(key)}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-          <input
-            type="date"
-            aria-label={t("budget.scheduleStartAria")}
-            value={scheduleStart}
-            onChange={(e) => setScheduleStart(e.target.value)}
-          />
+          <label className="inline-field">
+            <span>{t("budget.scheduleStartAria")}</span>
+            <input
+              type="date"
+              value={scheduleStart}
+              onChange={(e) => setScheduleStart(e.target.value)}
+            />
+          </label>
           <button
             type="submit"
             className="btn btn-primary"
@@ -1063,42 +1104,50 @@ function ManageView() {
             void addRule();
           }}
         >
-          <input
-            aria-label={t("budget.ruleMatchAria")}
-            placeholder={t("budget.ruleMatch")}
-            value={ruleMatch}
-            onChange={(e) => setRuleMatch(e.target.value)}
-          />
-          <select
-            aria-label={t("budget.ruleCategoryAria")}
-            value={ruleCategory}
-            onChange={(e) =>
-              setRuleCategory(
-                e.target.value === "" ? "" : Number(e.target.value),
-              )
-            }
-          >
-            <option value="">{t("budget.scheduleCategory")}</option>
-            {expenseCats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("budget.ruleWalletAria")}
-            value={ruleWallet}
-            onChange={(e) =>
-              setRuleWallet(e.target.value === "" ? "" : Number(e.target.value))
-            }
-          >
-            <option value="">{t("budget.ruleWallet")}</option>
-            {wallets.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
+          <label className="inline-field">
+            <span>{t("budget.ruleMatchAria")}</span>
+            <input
+              placeholder={t("budget.ruleMatch")}
+              value={ruleMatch}
+              onChange={(e) => setRuleMatch(e.target.value)}
+            />
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.ruleCategoryAria")}</span>
+            <select
+              value={ruleCategory}
+              onChange={(e) =>
+                setRuleCategory(
+                  e.target.value === "" ? "" : Number(e.target.value),
+                )
+              }
+            >
+              <option value="">{t("budget.scheduleCategory")}</option>
+              {expenseCats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-field">
+            <span>{t("budget.ruleWalletAria")}</span>
+            <select
+              value={ruleWallet}
+              onChange={(e) =>
+                setRuleWallet(
+                  e.target.value === "" ? "" : Number(e.target.value),
+                )
+              }
+            >
+              <option value="">{t("budget.ruleWallet")}</option>
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="submit"
             className="btn btn-primary"
@@ -1137,12 +1186,14 @@ function ManageView() {
               void addExpenseCategory();
             }}
           >
-            <input
-              aria-label={t("budget.newExpenseCategoryAria")}
-              placeholder={t("budget.newExpenseCategoryPlaceholder")}
-              value={expenseDraft}
-              onChange={(e) => setExpenseDraft(e.target.value)}
-            />
+            <label className="inline-field">
+              <span>{t("budget.newExpenseCategoryAria")}</span>
+              <input
+                placeholder={t("budget.newExpenseCategoryPlaceholder")}
+                value={expenseDraft}
+                onChange={(e) => setExpenseDraft(e.target.value)}
+              />
+            </label>
             <button
               type="submit"
               className="btn btn-primary"
@@ -1180,12 +1231,14 @@ function ManageView() {
               void addIncomeCategory();
             }}
           >
-            <input
-              aria-label={t("budget.newIncomeCategoryAria")}
-              placeholder={t("budget.newIncomeCategoryPlaceholder")}
-              value={incomeDraft}
-              onChange={(e) => setIncomeDraft(e.target.value)}
-            />
+            <label className="inline-field">
+              <span>{t("budget.newIncomeCategoryAria")}</span>
+              <input
+                placeholder={t("budget.newIncomeCategoryPlaceholder")}
+                value={incomeDraft}
+                onChange={(e) => setIncomeDraft(e.target.value)}
+              />
+            </label>
             <button
               type="submit"
               className="btn btn-primary"

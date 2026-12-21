@@ -52,7 +52,7 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.search.filtersOn": "စစ်ထုတ်ချက်များ ({count})",
   "mobile.notes.all": "အားလုံး",
 
-  "mobile.dashboard.recordedBalance": "မှတ်တမ်းရှိ လက်ကျန်ငွေ",
+  "mobile.dashboard.recordedBalance": "လက်ထဲရှိ ငွေအမှန်",
   "mobile.dashboard.walletsAria": "ပိုက်ဆံအိတ် လက်ကျန်များ",
   "mobile.dashboard.noWallets": "ပိုက်ဆံအိတ် မရှိသေးပါ။ ဘတ်ဂျက်တွင် တစ်ခု ထည့်ပါ။",
   "mobile.dashboard.tasksHeading": "ယနေ့ လုပ်ရမည့်အရာများ",
@@ -211,8 +211,6 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
   "mobile.settings.pairConfirmed":
     "ကုဒ် အတည်ပြုပြီးပါပြီ။ မယုံကြည်မီ စက်နှစ်ခု၏ လက်ဗွေများကို နှိုင်းယှဉ်ပါ။",
   "mobile.settings.pairRefresh": "ထပ်စကင်ဖတ်ရန်",
-  "mobile.settings.rePairPending":
-    "ဤကွန်ပျူတာနှင့် တွဲချိတ်ပြီးသား ဖြစ်သည်။ ပြောင်းလဲမှု {count} ခု မပို့ရသေးပါ — ထိန်းထားလိုပါက အရင် စန့် လုပ်ပါ။",
   "mobile.settings.pairMergeWarning":
     "ဤဖုန်းရှိ ဒေတာကို ထိန်းပြီး ပေါင်းစပ်မည်။ အသစ်စလိုပါက ပယ်ဖျက်ပြီး အရင် ရိစတေ့ပြုပါ (ဆက်တင်များ → Purple Memo ရိစတေ့)။",
   "mobile.settings.pullHeading": "ကွန်ပျူတာမှ ကူးယူရန်",
@@ -222,8 +220,6 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "ဤဖုန်းတွင် ဖန်တီးထားသော မှတ်တမ်းများကို ဤအဆင့်ဖြင့် မပို့ပါ — အောက်ပါ တင်ပို့မှုက ပို့ပေးမည်။",
   "mobile.settings.pullStart": "ကွန်ပျူတာမှ မှတ်တမ်းများ ကူးယူရန်",
   "mobile.settings.pullProgress": "အစုအစည်း {batch} / {total}…",
-  "mobile.settings.pullDone":
-    "ကူးယူပြီးပါပြီ — မှတ်တမ်း {rows} ခု၊ ဖျက်မှတ် {tombstones} ခု။",
   "mobile.settings.pullReplaced":
     "ကွန်ပျူတာမှ ကူးယူမှုက ဤဖုန်း၏ တည်းဖြတ်ချက် {count} ခုကို ကွန်ပျူတာ၏ ပိုသစ်သော ဗားရှင်းဖြင့် အစားထိုးခဲ့သည်။ အစားထိုးခံရသော မိတ္တူများသည် ဤဖုန်း၏ အမှိုက်ပုံးထဲတွင် ရှိသည်။",
   "mobile.settings.pullFailed":
@@ -234,8 +230,6 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "ဤဖုန်း၏ မှတ်တမ်းများကို ကွန်ပျူတာသို့ ပို့ပါသည်။ မည်သည့်စက်မှ ဘာမျှ မဖျက်ပါ။",
   "mobile.settings.uploadStart": "မှတ်တမ်းများကို ကွန်ပျူတာသို့ ပို့ရန်",
   "mobile.settings.uploadProgress": "အစုအစည်း {batch} / {total}…",
-  "mobile.settings.uploadDone":
-    "ပို့ပြီးပါပြီ — မှတ်တမ်းအသစ် {inserted} ခု ထည့်သွင်းပြီး၊ ရှိပြီးသား {alreadyKnown} ခုကို ရှိသည့်အတိုင်း ထားခဲ့ပါသည်။",
   "mobile.settings.uploadNothing":
     "ဤဖုန်းရှိ မှတ်တမ်းအားလုံး ကွန်ပျူတာတွင် ရှိပြီးသားဖြစ်ပါသည် — ပို့စရာ မရှိပါ။",
   "mobile.settings.uploadFailed":
@@ -244,8 +238,6 @@ export const myMobile: Record<keyof typeof enMobile, string> = {
     "ကွန်ပျူတာနှင့် ပြောင်းချက်များ လဲလှယ်ပါသည်။ နှစ်ဖက်စလုံး ပေါင်းစပ်သောကြောင့် မည်သည့်ဖက်မှ ပြင်ချက်မဆို ကျန်ရှိပါသည်။",
   "mobile.settings.syncStart": "ယခု ထပ်တူပြုရန်",
   "mobile.settings.syncProgress": "ထပ်တူပြုနေသည်…",
-  "mobile.settings.syncDone":
-    "ထပ်တူပြုပြီးပါပြီ — ပြောင်းချက် {pushed} ခု ပို့ပြီး၊ {pulled} ခု လက်ခံရရှိပါသည်။",
   "mobile.settings.syncNothing":
     "အပ်ဒိတ်ဖြစ်ပြီးသားပါ — ပို့စရာလည်း မရှိ၊ လက်ခံစရာလည်း မရှိပါ။",
   "mobile.settings.forgetDesktopHeading": "ဤကွန်ပျူတာကို မေ့မည်",

@@ -342,9 +342,11 @@ export default function CalendarPage() {
           <div className="notes-toolbar">
             <div className="dash-card-title">
               <IconCalendar className="icon" />
-              <h2 className="entry-date figure">{activeDate}</h2>
-              <span className="badge">
+              <h2 className="entry-date">
                 {formatLongDate(locale, activeDate)}
+              </h2>
+              <span className="badge figure" title={activeDate}>
+                {activeDate}
               </span>
             </div>
           </div>

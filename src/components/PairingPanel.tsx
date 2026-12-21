@@ -35,7 +35,7 @@ import {
 import { QR_QUIET_ZONE, qrMatrix } from "../lib/sync/qr.ts";
 import type { PeerRow } from "../lib/sync/store.ts";
 import { ConfirmButton } from "./ConfirmButton.tsx";
-import { useT } from "./useTranslation.ts";
+import { usePlural, useT } from "./useTranslation.ts";
 
 /**
  * The panel's own words for a phase. The protocol's `panelPhaseLabel` and
@@ -109,6 +109,7 @@ function QrCode({ payload }: { payload: string }) {
 
 export function PairingPanel() {
   const t = useT();
+  const plural = usePlural();
   const [state, setState] = useState<PairingPanelState | null>(null);
   const [peers, setPeers] = useState<PeerRow[]>([]);
   const [busy, setBusy] = useState(false);
@@ -384,13 +385,13 @@ export function PairingPanel() {
     try {
       const dropped = await pairingRepo.discard(rePairingPeer);
       setPendingChanges(await pairingRepo.pendingFor(rePairingPeer));
-      setDiscardNote(t("pairing.discarded", { count: dropped }));
+      setDiscardNote(plural("pairing.discarded", dropped));
     } catch (e) {
       setError(errText(e));
     } finally {
       setBusy(false);
     }
-  }, [rePairingPeer, t]);
+  }, [rePairingPeer, plural]);
 
   return (
     <div className="pairing-panel">
@@ -506,12 +507,10 @@ export function PairingPanel() {
             {pendingChanges !== null && pendingChanges > 0 ? (
               <div className="pairing-guard" role="alert">
                 <p className="pairing-error">
-                  {t("pairing.pendingChanges", { count: pendingChanges })}
+                  {plural("pairing.pendingChanges", pendingChanges)}
                 </p>
                 <ConfirmButton
-                  what={t("pairing.discardPendingWhat", {
-                    count: pendingChanges,
-                  })}
+                  what={plural("pairing.discardPendingWhat", pendingChanges)}
                   className="btn btn-danger"
                   disabled={busy}
                   onConfirm={discardPending}
@@ -584,13 +583,9 @@ export function PairingPanel() {
                   <dt>{t("pairing.upload")}</dt>
                   <dd>
                     {view.upload.state === "receiving"
-                      ? t("pairing.receivingRecords", {
-                          count: view.upload.ops,
-                        })
+                      ? plural("pairing.receivingRecords", view.upload.ops)
                       : view.upload.state === "staged"
-                        ? t("pairing.recordsReceived", {
-                            count: view.upload.ops,
-                          })
+                        ? plural("pairing.recordsReceived", view.upload.ops)
                         : view.upload.state === "applying"
                           ? t("pairing.applying")
                           : view.upload.state === "applied"
@@ -613,17 +608,13 @@ export function PairingPanel() {
                   <dt>{t("pairing.sync")}</dt>
                   <dd>
                     {view.sync.state === "receiving"
-                      ? t("pairing.receivingChanges", {
-                          count: view.sync.ops,
-                        })
+                      ? plural("pairing.receivingChanges", view.sync.ops)
                       : view.sync.state === "staged"
-                        ? t("pairing.changesReceived", {
-                            count: view.sync.ops,
-                          })
+                        ? plural("pairing.changesReceived", view.sync.ops)
                         : view.sync.state === "applying"
                           ? t("pairing.applying")
                           : view.sync.state === "applied"
-                            ? `${t("pairing.changesApplied", { count: view.sync.ops })}${
+                            ? `${plural("pairing.changesApplied", view.sync.ops)}${
                                 view.sync.applied === null
                                   ? ""
                                   : t("pairing.phoneThrough", {

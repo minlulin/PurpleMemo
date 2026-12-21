@@ -5,7 +5,7 @@
 // answer. There is NO online recovery and the UI says so plainly
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { settingsRepo } from "../data/boot.ts";
+import { publishUiLocale, settingsRepo } from "../data/boot.ts";
 import {
   type BiometricStatus,
   biometricAuthenticate,
@@ -32,9 +32,53 @@ import {
   verifyPin,
 } from "../lib/crypto.ts";
 import { errText } from "../lib/errors.ts";
-import type { MessageKey } from "../lib/i18n.ts";
+import {
+  isLocale,
+  LOCALE_LABELS,
+  LOCALES,
+  type Locale,
+  loadLocaleCatalogue,
+  type MessageKey,
+  setLocale,
+} from "../lib/i18n.ts";
 import { SETTING_KEYS } from "../lib/settings.ts";
-import { type Translate, useT } from "./useTranslation.ts";
+import { HelpTip } from "./HelpTip.tsx";
+import { type Translate, useLocale, useT } from "./useTranslation.ts";
+
+/**
+ * Language choice on every lock screen: someone who cannot read the PIN prompt
+ * must be able to switch before they type anything. Presentation first, like
+ * Settings; a failed save keeps the readable language on screen.
+ */
+function LockLanguage() {
+  const t = useT();
+  const locale = useLocale();
+  const change = async (next: string) => {
+    if (!isLocale(next)) return;
+    await loadLocaleCatalogue(next);
+    setLocale(next);
+    publishUiLocale(next);
+    await settingsRepo.setLocale(next).catch(() => undefined);
+  };
+  return (
+    <div className="editor-actions">
+      <label className="muted">
+        {t("lock.language")}{" "}
+        <select
+          className="input"
+          value={locale}
+          onChange={(e) => void change(e.target.value)}
+        >
+          {LOCALES.map((code: Locale) => (
+            <option key={code} value={code}>
+              {LOCALE_LABELS[code]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
 
 /**
  * One sentence per refusal from `pinResetBlocked`, in the order that function
@@ -152,6 +196,7 @@ export function SetupScreen({
           void submit();
         }}
       >
+        <LockLanguage />
         <div className="lock-brand-head">
           <img
             className="lock-brand-mark"
@@ -291,6 +336,7 @@ export function LockedScreen({ reason }: { reason: PinUnreadable }) {
   return (
     <div className="lock-wrap">
       <div className="entry-form vault-narrow">
+        <LockLanguage />
         <div className="lock-brand-head">
           <img
             className="lock-brand-mark"
@@ -304,6 +350,16 @@ export function LockedScreen({ reason }: { reason: PinUnreadable }) {
         <p className="alert alert-error" role="alert">
           {t("lock.unreadable.body", { detail: detail[reason] })}
         </p>
+        <div className="editor-actions">
+          <HelpTip text={t("lock.unreadable.help")} />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => window.location.reload()}
+          >
+            {t("lock.unreadable.retry")}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -602,6 +658,7 @@ export function LockScreen(p: LockScreenProps) {
             void unlockWithPin();
           }}
         >
+          <LockLanguage />
           <div className="lock-brand-head">
             <img
               className="lock-brand-mark"
@@ -705,6 +762,7 @@ export function LockScreen(p: LockScreenProps) {
           void resetPin();
         }}
       >
+        <LockLanguage />
         <div className="lock-brand-head">
           <img
             className="lock-brand-mark"

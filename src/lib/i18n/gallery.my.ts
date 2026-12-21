@@ -6,6 +6,8 @@ export const myGallery: Record<keyof typeof enGallery, string> = {
   "gallery.saving": "သိမ်းနေသည်…",
   "gallery.stored": "သိမ်းထားသော ဓာတ်ပုံများ",
   "gallery.empty": "ဓာတ်ပုံ မရှိသေးပါ — သိမ်းရန် “ဓာတ်ပုံများ ထည့်မည်” ကို သုံးပါ။",
+  "gallery.thumbRetry": "ဓာတ်ပုံ ပုံသေးကို ထပ်စမ်းကြည့်မည်",
+  "gallery.thumbMissing": "ပုံသေး ဖွင့်၍ မရပါ",
   "gallery.inspector": "ဓာတ်ပုံ အသေးစိတ်",
   "gallery.deleteWhat": "ဓာတ်ပုံ",
   "gallery.delete": "ဓာတ်ပုံ ဖျက်မည်",

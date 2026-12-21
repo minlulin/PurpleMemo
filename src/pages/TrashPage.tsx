@@ -9,8 +9,9 @@ import { Skeleton } from "../components/Skeleton.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { useLocale, useT } from "../components/useTranslation.ts";
 import { trashRepo } from "../data/app.ts";
+import { addDays } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
-import { formatDateTime, formatNumber } from "../lib/format.ts";
+import { formatDate, formatDateTime, formatNumber } from "../lib/format.ts";
 import type { MessageKey } from "../lib/i18n.ts";
 import { LIST_PAGE_SIZE, moreRows } from "../lib/paging.ts";
 import {
@@ -55,6 +56,7 @@ export default function TrashPage() {
   const [limit, setLimit] = useState(LIST_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
 
@@ -103,6 +105,28 @@ export default function TrashPage() {
       t("trash.permanentlyDeleted"),
     );
 
+  const runBulk = async (action: () => Promise<void>, message: string) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      await action();
+      await reload();
+      toast.success(message);
+    } catch (cause) {
+      const text = errText(cause);
+      setError(text);
+      toast.error(text);
+    } finally {
+      busyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+
+  const expiresOn = (deletedAt: string) =>
+    formatDate(locale, addDays(deletedAt.slice(0, 10), TRASH_RETENTION_DAYS));
+
   return (
     <div className="budget-page">
       <header className="page-header">
@@ -125,6 +149,32 @@ export default function TrashPage() {
       </header>
 
       <p className="muted">{t("trash.notice")}</p>
+      {!loading && items.length > 0 ? (
+        <div className="editor-row">
+          <ConfirmButton
+            className="btn"
+            what={t("trash.restoreAll")}
+            confirmLabel={t("trash.restoreAllWhat", { count: items.length })}
+            disabled={busyId !== null || bulkBusy}
+            onConfirm={() =>
+              runBulk(() => trashRepo.restoreAll(), t("trash.restoredAll"))
+            }
+          >
+            {t("trash.restoreAll")}
+          </ConfirmButton>
+          <ConfirmButton
+            className="btn btn-danger"
+            what={t("trash.emptyTrash")}
+            confirmLabel={t("trash.emptyTrashWhat", { count: items.length })}
+            disabled={busyId !== null || bulkBusy}
+            onConfirm={() =>
+              runBulk(() => trashRepo.emptyAll(), t("trash.emptied"))
+            }
+          >
+            {t("trash.emptyTrash")}
+          </ConfirmButton>
+        </div>
+      ) : null}
       {error && <LoadErrorBanner failed onRetry={() => void reload()} />}
       {loading ? (
         <div className="dashboard-grid">
@@ -150,9 +200,10 @@ export default function TrashPage() {
                   </p>
                 )}
                 <p className="row-sub">
-                  {t("trash.deletedAt", {
+                  {t("trash.deletedAtExpires", {
                     type: t(TYPE_LABELS[item.entity_type]),
                     date: formatDateTime(locale, item.deleted_at),
+                    expires: expiresOn(item.deleted_at),
                   })}
                 </p>
               </div>
@@ -160,7 +211,7 @@ export default function TrashPage() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busyId !== null}
+                  disabled={busyId !== null || bulkBusy}
                   onClick={() =>
                     void run(
                       item.id,
@@ -175,7 +226,7 @@ export default function TrashPage() {
                 <ConfirmButton
                   className="btn btn-ghost"
                   what={t("trash.deleteWhat")}
-                  disabled={busyId !== null}
+                  disabled={busyId !== null || bulkBusy}
                   onConfirm={() => permanentlyDelete(item.id)}
                 >
                   {t("trash.deletePermanently")}

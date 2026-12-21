@@ -1,10 +1,5 @@
 export const enPairing = {
-  "pairing.pendingChanges":
-    "This desktop holds {count} change(s) this phone has not received. Sync first, or discard them.",
   "pairing.discardPending": "Discard those changes",
-  "pairing.discardPendingWhat": "the {count} undelivered change(s)",
-  "pairing.discarded":
-    "Discarded {count} undelivered change(s). Trust can proceed.",
   "pairing.listenNotice":
     "Listens on your local network while this panel is open. With “Let my paired phone stay connected” on, it also listens for as long as the app runs — including across a lock.",
   "pairing.qrAria": "Pairing QR code",
@@ -33,16 +28,11 @@ export const enPairing = {
   "pairing.pairedPhone": "Paired phone",
   "pairing.rePaired": "(re-paired)",
   "pairing.upload": "Phone upload",
-  "pairing.receivingRecords": "Receiving… ({count} record(s) so far)",
-  "pairing.recordsReceived": "{count} record(s) received — applying…",
   "pairing.applying": "Applying…",
   "pairing.uploadApplied": "{inserted} added, {alreadyKnown} already here",
   "pairing.failed": "Failed — {detail}",
   "pairing.applyNotCommitted": "the apply did not commit",
   "pairing.sync": "Phone sync",
-  "pairing.receivingChanges": "Receiving… ({count} change(s) so far)",
-  "pairing.changesReceived": "{count} change(s) received — applying…",
-  "pairing.changesApplied": "{count} change(s) applied",
   "pairing.phoneThrough": ", phone has everything through {applied}",
   "pairing.snapshot": "Snapshot",
   "pairing.confirmSectionAria": "Confirm this phone",

@@ -218,6 +218,26 @@ export async function publishWidgetMirror(
 }
 
 /**
+ * Publish a blank mirror so the home-screen widget shows no task or habit
+ * titles while the workspace is locked. The epoch still travels so the native
+ * side accepts the publish; an empty mirror replaces whatever was drawn.
+ */
+export async function clearWidgetMirror(): Promise<boolean> {
+  if (!isAndroidPlatform()) return false;
+  const epoch = await getWidgetEpoch();
+  if (!isWidgetToken(epoch)) return false;
+  return publishWidgetMirror({
+    epoch,
+    title: "",
+    date: "",
+    empty: "",
+    capture: "",
+    tasks: [],
+    habits: [],
+  });
+}
+
+/**
  * Take the pending widget action, or `null` when there is none.
  *
  * Native holds one slot: a second tap before the first is taken replaces it,

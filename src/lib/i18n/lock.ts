@@ -57,12 +57,16 @@ export const enLock = {
   "lock.reset.shortPin": "New PIN must be at least {count} characters.",
   "lock.reset.unacknowledged":
     "Tick the acknowledgement first — a new PIN replaces the old one and cannot be undone.",
+  "lock.language": "Language",
   "lock.unreadable.title": "Purple Memo is locked",
-  "lock.unreadable.corrupt": "The stored PIN record could not be read.",
+  "lock.unreadable.corrupt": "The saved PIN could not be read.",
   "lock.unreadable.malformed":
-    "The stored PIN record is not in a recognised format.",
+    "The saved PIN is not in a form this app can use.",
   "lock.unreadable.weakIterations":
-    "The stored PIN record was made with a key-derivation strength this version will not accept.",
+    "The saved PIN was made with an old or weak setting and this version will not use it.",
   "lock.unreadable.body":
-    "{detail} A PIN is set on this install, so the first-run setup is not offered and nothing can be unlocked until this record is readable. Restore the database from a backup taken before the problem started, or restore the settings row from another copy of this install.",
+    "{detail} A PIN is already set, so setup will not open and unlocking is not possible until this is fixed. Restore a backup from before the problem started, then try again.",
+  "lock.unreadable.help":
+    "Technical detail: the saved PIN record failed a format or strength check. If trying again does not help, restore the settings row from an earlier backup.",
+  "lock.unreadable.retry": "Try again",
 } as const;

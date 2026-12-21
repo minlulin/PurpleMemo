@@ -154,13 +154,14 @@ export function MobileSearch({
         <button
           type="button"
           className={
-            activeFilters > 0 ? "mobile-icon-btn is-on" : "mobile-icon-btn"
+            activeFilters > 0 ? "mobile-filter-btn is-on" : "mobile-filter-btn"
           }
           aria-label={filterLabel}
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen(true)}
         >
           <IconFilter className="icon" />
+          <span>{filterLabel}</span>
         </button>
       </div>
 

@@ -15,10 +15,11 @@ import {
 } from "../components/icons.tsx";
 import { LoadErrorBanner } from "../components/LoadErrorBanner.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
-import { useT } from "../components/useTranslation.ts";
+import { useLocale, useT } from "../components/useTranslation.ts";
 import { habitsRepo } from "../data/app.ts";
 import { shiftYearMonth, todayLocal, yearMonthOf } from "../lib/dates.ts";
 import { errText } from "../lib/errors.ts";
+import { formatDate } from "../lib/format.ts";
 import {
   type HabitDayLog,
   type HabitScheduleKind,
@@ -45,6 +46,7 @@ interface HabitProgress {
 
 export default function HabitsPage() {
   const t = useT();
+  const locale = useLocale();
   /**
    * The day the loaded week and the check-in buttons are read against (C2 —
    * the TasksPage B8 shape): state, so the "Done today" state and the log rows
@@ -486,7 +488,7 @@ export default function HabitsPage() {
                                 : "habit-day-btn"
                           }
                           aria-pressed={d.done || d.skipped}
-                          aria-label={d.date}
+                          aria-label={formatDate(locale, d.date)}
                           disabled={toggling}
                           onClick={() => void toggle(h.id, d.date)}
                         >
@@ -598,7 +600,10 @@ export default function HabitsPage() {
                                           .filter((c) => c.length > 0)
                                           .join(" ")}
                                         aria-pressed={cell.hasEntry}
-                                        aria-label={cell.date}
+                                        aria-label={formatDate(
+                                          locale,
+                                          cell.date,
+                                        )}
                                         disabled={toggling || cell.date > today}
                                         onClick={() =>
                                           void toggle(h.id, cell.date)

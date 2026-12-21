@@ -1,12 +1,7 @@
 import type { enPairing } from "./pairing.ts";
 
 export const myPairing: Record<keyof typeof enPairing, string> = {
-  "pairing.pendingChanges":
-    "ဤကွန်ပျူတာတွင် ဖုန်း မရသေးသော ပြောင်းလဲမှု {count} ခု ရှိသည်။ အရင် စန့် လုပ်ပါ၊ သို့မဟုတ် ဖျက်ပါ။",
   "pairing.discardPending": "ထိုပြောင်းလဲမှုများကို ဖျက်မည်",
-  "pairing.discardPendingWhat": "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခု",
-  "pairing.discarded":
-    "မပို့ရသေးသော ပြောင်းလဲမှု {count} ခုကို ဖျက်လိုက်ပါပြီ။ ယုံကြည်ခြင်း ဆက်လုပ်နိုင်ပါပြီ။",
   "pairing.listenNotice":
     "ဤအကန့် ဖွင့်ထားစဉ် သင့်ဒေသခံ ကွန်ရက်ပေါ်တွင် နားထောင်ပါသည်။ “တွဲချိတ်ထားသော ဖုန်းကို ချိတ်ဆက်ထားခွင့်ပြုမည်” ဖွင့်ထားပါက အက်ပ် လည်ပတ်နေသမျှ၊ လော့ခ်ချထားချိန်ပါ ဆက်လက် နားထောင်ပါသည်။",
   "pairing.qrAria": "တွဲချိတ်ရန် QR ကုဒ်",
@@ -33,16 +28,11 @@ export const myPairing: Record<keyof typeof enPairing, string> = {
   "pairing.pairedPhone": "တွဲချိတ်ပြီး ဖုန်း",
   "pairing.rePaired": "(ပြန်တွဲချိတ်ပြီး)",
   "pairing.upload": "ဖုန်းမှ ပေးပို့မှု",
-  "pairing.receivingRecords": "လက်ခံနေသည်… (ယခုအထိ မှတ်တမ်း {count} ခု)",
-  "pairing.recordsReceived": "မှတ်တမ်း {count} ခု ရပြီး — အသုံးချနေသည်…",
   "pairing.applying": "အသုံးချနေသည်…",
   "pairing.uploadApplied": "{inserted} ခု ထည့်ပြီး၊ {alreadyKnown} ခု ရှိပြီးသား",
   "pairing.failed": "မအောင်မြင်ပါ — {detail}",
   "pairing.applyNotCommitted": "အသုံးချမှု အတည်မဖြစ်ပါ",
   "pairing.sync": "ဖုန်း စန့်လုပ်ခြင်း",
-  "pairing.receivingChanges": "လက်ခံနေသည်… (ယခုအထိ ပြောင်းလဲမှု {count} ခု)",
-  "pairing.changesReceived": "ပြောင်းလဲမှု {count} ခု ရပြီး — အသုံးချနေသည်…",
-  "pairing.changesApplied": "ပြောင်းလဲမှု {count} ခု အသုံးချပြီး",
   "pairing.phoneThrough": "၊ ဖုန်းတွင် {applied} အထိ အားလုံး ရပြီး",
   "pairing.snapshot": "မိတ္တူ",
   "pairing.confirmSectionAria": "ဤဖုန်းကို အတည်ပြုပါ",

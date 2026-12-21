@@ -118,15 +118,9 @@ export const enSettings = {
   "settings.pairedPhoneName": "Trusted phone",
   "settings.pairedPhoneNameFallback": "Phone",
   "settings.pairedPhoneDeviceId": "Device id",
-  "settings.pairedPhonePending":
-    "{count} change(s) are still waiting to be sent to this phone.",
   "settings.pairedPhoneForgetWhat":
     "Forget this phone — it will never sync with this notebook again until you pair it with a fresh code",
-  "settings.pairedPhoneForgetWhatPending":
-    "Forget this phone and drop the {count} undelivered change(s) addressed to it",
   "settings.pairedPhoneForget": "Forget this phone",
-  "settings.pairedPhoneForgotten":
-    "Phone forgotten — it will not sync again until you pair it with a fresh code. ({count} undelivered change(s) dropped.)",
 
   "settings.backupTitle": "Backup & restore",
   "settings.backupBadge": ".zip or password-protected",
