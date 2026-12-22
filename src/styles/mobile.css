@@ -493,7 +493,7 @@
 .mobile-chip.is-active {
   background: var(--color-accent, var(--color-surface-hover));
   border-color: var(--color-accent, var(--color-card-border));
-  color: var(--color-on-accent, var(--color-text));
+  color: var(--color-on-accent);
 }
 
 .mobile-form {
@@ -589,7 +589,7 @@
 .mobile-reader-body {
   color: var(--color-text);
   font-size: var(--text-base);
-  line-height: var(--leading-relaxed, 1.6);
+  line-height: var(--leading-relaxed);
   overflow-wrap: anywhere;
 }
 
@@ -607,7 +607,7 @@
   margin: 0;
   color: var(--color-text-muted, var(--color-text));
   font-size: var(--text-sm);
-  line-height: var(--leading-relaxed, 1.6);
+  line-height: var(--leading-relaxed);
 }
 
 /* Settings' short fact list: term on the left, value on the right. */

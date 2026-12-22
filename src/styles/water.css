@@ -1,7 +1,7 @@
 /* Water card — the glass, the figures, the one-tap actions and the week row.
  *
  * Shared by the desktop Dashboard and the phone's. Only tokens are used, so
- * all seven themes colour it without a per-theme rule: the glass is the
+ * all four themes colour it without a per-theme rule: the glass is the
  * surface's input colour, the fill is the accent gradient (the success
  * gradient once a day met its goal), and every text colour is a text token.
  */

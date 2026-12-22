@@ -35,6 +35,9 @@
      tint). #a182ff clears 4.5:1 on every surface it can land on. */
   --color-accent: #a182ff;
   --color-accent-hover: #bb9dff;
+  /* Text that sits on a solid accent fill (primary buttons, active chips).
+     The dark accent is light, so this is a dark ink, not white. */
+  --color-on-accent: #110d1b;
   --color-accent-soft: rgba(121, 77, 255, 0.15);
   --color-accent-ring: rgba(121, 77, 255, 0.34);
   /* Gradient stops stay saturated: they carry inverse text, so the light end
@@ -45,12 +48,6 @@
     135deg,
     var(--color-accent-gradient-start) 0%,
     var(--color-accent-gradient-end) 100%
-  );
-  /* Soft halo for icon wells and brand marks (never a hard edge). */
-  --gradient-brand-glow: radial-gradient(
-    circle,
-    rgba(121, 77, 255, 0.2),
-    transparent 70%
   );
   --gradient-hero: linear-gradient(
     135deg,
@@ -168,6 +165,8 @@
   --weight-bold: 700;
   --leading-tight: 1.25;
   --leading-normal: 1.6;
+  /* Long multi-line body copy (the phone's reader and notes). */
+  --leading-relaxed: 1.6;
   /* Body copy sits at 1.5 (Obsidian's body ratio), not 1.6. */
   --leading-body: 1.5;
   /* Negative tracking belongs to large text only; small text stays at 0. */
@@ -241,6 +240,8 @@
   --color-card-border: rgba(49, 0, 150, 0.12);
   --color-accent: #6333f0;
   --color-accent-hover: #5222df;
+  /* The light accent is dark, so its fill carries white text. */
+  --color-on-accent: #ffffff;
   --color-accent-soft: rgba(99, 51, 240, 0.1);
   --color-accent-ring: rgba(99, 51, 240, 0.24);
   --color-accent-gradient-start: #794dff;
@@ -249,11 +250,6 @@
     135deg,
     var(--color-accent-gradient-start) 0%,
     var(--color-accent-gradient-end) 100%
-  );
-  --gradient-brand-glow: radial-gradient(
-    circle,
-    rgba(121, 77, 255, 0.14),
-    transparent 70%
   );
   --gradient-hero: linear-gradient(
     135deg,
@@ -322,11 +318,6 @@
   --color-card-border: rgba(255, 255, 255, 0.12);
   --color-accent-soft: rgba(121, 77, 255, 0.18);
   --color-accent-ring: rgba(121, 77, 255, 0.38);
-  --gradient-brand-glow: radial-gradient(
-    circle,
-    rgba(121, 77, 255, 0.16),
-    transparent 70%
-  );
   --gradient-hero: linear-gradient(
     135deg,
     rgba(121, 77, 255, 0.12) 0%,
@@ -364,11 +355,6 @@
   /* White text sits on these two, so they stay dark (≥4.5:1). */
   --color-accent-gradient-start: #a65a26;
   --color-accent-gradient-end: #8f3f10;
-  --gradient-brand-glow: radial-gradient(
-    circle,
-    rgba(240, 168, 96, 0.2),
-    transparent 70%
-  );
   --gradient-hero: linear-gradient(
     135deg,
     rgba(240, 168, 96, 0.16) 0%,

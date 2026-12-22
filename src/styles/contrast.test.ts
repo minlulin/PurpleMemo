@@ -160,6 +160,11 @@ test("every text pair clears WCAG AA in every theme", () => {
     ["--color-text-inverse", "--color-brand"],
     ["--color-text-inverse", "--color-accent-gradient-start"],
     ["--color-text-inverse", "--color-accent-gradient-end"],
+    // Text on a solid accent fill: the flat primary button and its hover,
+    // and the active phone chip. The dark and warm accents are light, so
+    // these carry a dark ink; the light accent carries white.
+    ["--color-on-accent", "--color-accent"],
+    ["--color-on-accent", "--color-accent-hover"],
   ];
 
   const failures: string[] = [];

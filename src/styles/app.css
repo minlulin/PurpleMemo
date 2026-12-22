@@ -1,8 +1,8 @@
 /* Purple Memo component styles. Every design value comes from
    src/styles/tokens.css via var() — no literal colors or px lengths here.
-   PurpleShade premium desktop system: grouped left rail navigation,
-   executive dashboard KPI & bento cards, 3-pane Notes studio, market-grade
-   Budget & Finance ledgers with progress bars, and unified controls. */
+   Desktop layout: one flat left sidebar, dashboard summary and overview
+   cards, a 3-pane Notes studio, Budget and Finance ledgers with progress
+   bars, and shared controls. */
 
 /* ---------------------------------------------------------------------------
  * Global scrollbars & reduced motion
@@ -392,6 +392,10 @@
   color: var(--color-text-inverse);
 }
 
+.btn-primary.btn-loading .icon-spin {
+  color: var(--color-on-accent);
+}
+
 .btn-danger.btn-loading .icon-spin {
   color: var(--color-danger);
 }
@@ -418,20 +422,16 @@
 }
 
 .btn-primary {
-  color: var(--color-text-inverse);
-  background: var(--gradient-accent);
+  color: var(--color-on-accent);
+  background: var(--color-accent);
   border-color: transparent;
   box-shadow: var(--shadow-sm);
   font-weight: var(--weight-semibold);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(
-    135deg,
-    var(--color-accent-hover) 0%,
-    var(--color-accent-gradient-end) 100%
-  );
-  border-color: var(--color-accent-hover);
+  background: var(--color-accent-hover);
+  border-color: transparent;
   box-shadow: var(--shadow-md);
 }
 
@@ -1132,12 +1132,11 @@ button.chip:hover {
   }
 }
 
-/* One lift rule for the three card types that have it; each card declares its
- * own transition list. */
+/* One hover rule for the three card types: the shadow deepens, the card stays
+ * still. Each card declares its own transition list. */
 .kpi-card:hover,
 .wallet-card:hover,
 .more-card:hover {
-  transform: translateY(-0.125rem);
   box-shadow: var(--shadow-md);
 }
 
@@ -1373,7 +1372,6 @@ button.chip:hover {
   overflow: hidden;
   transition:
     border-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-base) var(--ease-spring),
     box-shadow var(--dur-base) var(--ease-out);
 }
 
@@ -1951,7 +1949,6 @@ html:lang(my) {
   overflow: hidden;
   transition:
     border-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-base) var(--ease-spring),
     box-shadow var(--dur-base) var(--ease-out);
 }
 
@@ -3385,7 +3382,6 @@ tbody .week-row {
   transition:
     border-color var(--dur-fast) var(--ease-out),
     background-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
 }
 
