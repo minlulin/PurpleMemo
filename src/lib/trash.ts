@@ -5,6 +5,7 @@ import {
   LINK_ENTITY_TABLES,
   LINKABLE_TYPES,
 } from "./entityLinks.ts";
+import type { MessageKey } from "./i18n.ts";
 import { createKeyedMutex } from "./mutex.ts";
 import { RefusalError } from "./refusal.ts";
 import {
@@ -112,12 +113,20 @@ interface TrashSnapshot {
 }
 
 export interface TrashListItem extends TrashItemRow {
+  /** The row's own title or name. Empty when `titleKey` carries the fallback. */
   title: string;
+  /** Keyed fallback for an unnamed row, rendered in the active locale. */
+  titleKey: MessageKey | null;
   /**
    * §13.2: for a conflict copy, its label and the winning value's title; null
-   * for an ordinary Trash item.
+   * for an ordinary Trash item. `wonKey` is the keyed fallback when `won` is
+   * empty.
    */
-  conflict: { label: string; won: string } | null;
+  conflict: {
+    label: string;
+    won: string;
+    wonKey: MessageKey | null;
+  } | null;
 }
 
 const TABLES: Record<TrashEntityType, string> = {
@@ -511,41 +520,105 @@ function isConflictCopy(value: unknown): value is TrashConflictCopy {
   );
 }
 
+interface EntityLabel {
+  text: string;
+  key: MessageKey | null;
+}
+
+/** Every TypeScript type that reaches the unnamed fallback below. */
+type UntitledTrashType =
+  | "note"
+  | "task"
+  | "contact"
+  | "memory"
+  | "shopping_list"
+  | "shopping_item"
+  | "wallet"
+  | "income_category"
+  | "expense_category"
+  | "schedule"
+  | "shop"
+  | "job"
+  | "entry_rule"
+  | "loan";
+
+/**
+ * Fallback labels for a Trash row with no title or name. The three linkable
+ * types reuse the shared link keys; the rest have their own key so the Burmese
+ * wording reads naturally for each kind of row.
+ */
+const UNTITLED_KEYS: Record<UntitledTrashType, MessageKey> = {
+  note: "links.untitledNote",
+  task: "links.untitledTask",
+  contact: "links.unnamedContact",
+  memory: "trash.untitled.memory",
+  shopping_list: "trash.untitled.shoppingList",
+  shopping_item: "trash.untitled.shoppingItem",
+  wallet: "trash.untitled.wallet",
+  income_category: "trash.untitled.incomeCategory",
+  expense_category: "trash.untitled.expenseCategory",
+  schedule: "trash.untitled.schedule",
+  shop: "trash.untitled.shop",
+  job: "trash.untitled.job",
+  entry_rule: "trash.untitled.entryRule",
+  loan: "trash.untitled.loan",
+};
+
 /**
  * The one text a row shows for an entity of this type: a title, a contact's or
- * list's name, an item's text, or a journal entry's date.
+ * list's name, an item's text, or a journal entry's date. An unnamed fallback
+ * is a key rendered by the UI in the active locale, never hardcoded English.
  */
-function entityLabel(type: TrashEntityType, entity: Row): string {
+function entityLabel(type: TrashEntityType, entity: Row): EntityLabel {
   if (type === "journal_entry") {
-    return `Journal entry · ${String(entity.entry_date ?? "unknown date")}`;
+    return {
+      text: `Journal entry · ${String(entity.entry_date ?? "unknown date")}`,
+      key: null,
+    };
   }
   if (type === "job_payment") {
-    return `Payment · ${String(entity.paid_date ?? "unknown date")}`;
+    return {
+      text: `Payment · ${String(entity.paid_date ?? "unknown date")}`,
+      key: null,
+    };
   }
   if (type === "loan_repayment") {
-    return `Repayment · ${String(entity.repaid_date ?? "unknown date")}`;
+    return {
+      text: `Repayment · ${String(entity.repaid_date ?? "unknown date")}`,
+      key: null,
+    };
   }
   if (type === "schedule_draft") {
-    return `Draft · ${String(entity.due_date ?? "unknown date")}`;
+    return {
+      text: `Draft · ${String(entity.due_date ?? "unknown date")}`,
+      key: null,
+    };
   }
   if (type === "entry_split") {
-    return `Split · ${String(entity.amount_cents ?? "")}`;
+    return {
+      text: `Split · ${String(entity.amount_cents ?? "")}`,
+      key: null,
+    };
   }
   if (type === "category_target") {
-    return "Category plan";
+    return { text: "Category plan", key: null };
   }
   if (type === "transfer") {
     const note = typeof entity.note === "string" ? entity.note.trim() : "";
-    return (
-      note || `Transfer · ${String(entity.transfer_date ?? "unknown date")}`
-    );
+    return {
+      text:
+        note || `Transfer · ${String(entity.transfer_date ?? "unknown date")}`,
+      key: null,
+    };
   }
   if (type === "income_entry" || type === "expense_entry") {
     const note = typeof entity.note === "string" ? entity.note.trim() : "";
-    return (
-      note ||
-      `${type === "income_entry" ? "Income" : "Expense"} · ${String(entity.entry_date ?? "unknown date")}`
-    );
+    return {
+      text:
+        note ||
+        `${type === "income_entry" ? "Income" : "Expense"} · ${String(entity.entry_date ?? "unknown date")}`,
+      key: null,
+    };
   }
   let name: unknown;
   switch (type) {
@@ -570,10 +643,19 @@ function entityLabel(type: TrashEntityType, entity: Row): string {
     default:
       name = entity.title;
   }
-  return typeof name === "string" && name.trim() ? name : `Untitled ${type}`;
+  if (typeof name === "string" && name.trim()) {
+    return { text: name, key: null };
+  }
+  return {
+    text: "",
+    key: UNTITLED_KEYS[type as UntitledTrashType] ?? null,
+  };
 }
 
-function snapshotTitle(type: TrashEntityType, snapshot: TrashSnapshot): string {
+function snapshotTitle(
+  type: TrashEntityType,
+  snapshot: TrashSnapshot,
+): EntityLabel {
   return entityLabel(type, snapshot.entity);
 }
 
@@ -905,17 +987,24 @@ export function createTrashRepo(
     validateTrashPayload(rows);
     return rows.map((row) => {
       const snapshot = asSnapshot(row.snapshot);
+      const title = snapshotTitle(row.entity_type, snapshot);
+      const won = snapshot.conflict
+        ? entityLabel(row.entity_type, snapshot.conflict.won)
+        : null;
       return {
         ...row,
-        title: snapshotTitle(row.entity_type, snapshot),
+        title: title.text,
+        titleKey: title.key,
         // §13.2: the copy is shown with its label and the value that won, so
         // the user compares them instead of guessing which one is live.
-        conflict: snapshot.conflict
-          ? {
-              label: snapshot.conflict.label,
-              won: entityLabel(row.entity_type, snapshot.conflict.won),
-            }
-          : null,
+        conflict:
+          snapshot.conflict !== undefined && won !== null
+            ? {
+                label: snapshot.conflict.label,
+                won: won.text,
+                wonKey: won.key,
+              }
+            : null,
       };
     });
   }

@@ -257,6 +257,7 @@ test("the copy and the winning apply land in one batch: winner live, loser archi
   assert.deepEqual(listed[0]?.conflict, {
     label: CONFLICT_COPY_LABEL,
     won: "Winning title",
+    wonKey: null,
   });
 });
 

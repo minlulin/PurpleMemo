@@ -182,12 +182,25 @@ test("Burmese text matches however the keyboard composed it", () => {
   );
 });
 
-test("an untitled row still has a label", () => {
+test("an untitled row carries a fallback key, not an English label", () => {
   const result = pickerResults(
-    { notes: [note(2, { title: "   " })], tasks: [], contacts: [] },
+    {
+      notes: [note(2, { title: "   " }), note(3, { title: "Titled" })],
+      tasks: [task(1, { title: "" })],
+      contacts: [contact(1, { name: " " })],
+    },
     { from: FROM },
   );
-  assert.equal(result.hits[0]?.label, "Untitled note");
+  const by = (type: string, id: number) =>
+    result.hits.find((h) => h.entity.type === type && h.entity.id === id);
+  assert.equal(by("note", 2)?.label, "", "no hardcoded English fallback");
+  assert.equal(by("note", 2)?.labelKey, "links.untitledNote");
+  assert.equal(by("task", 1)?.label, "");
+  assert.equal(by("task", 1)?.labelKey, "links.untitledTask");
+  assert.equal(by("contact", 1)?.label, "");
+  assert.equal(by("contact", 1)?.labelKey, "links.unnamedContact");
+  assert.equal(by("note", 3)?.label, "Titled");
+  assert.equal(by("note", 3)?.labelKey, null);
 });
 
 test("results are capped per type and in total, and say so", () => {
@@ -230,7 +243,8 @@ test("an untitled note's content becomes its detail, not its label", () => {
     },
     { from: FROM },
   );
-  assert.equal(result.hits[0]?.label, "Untitled note");
+  assert.equal(result.hits[0]?.label, "");
+  assert.equal(result.hits[0]?.labelKey, "links.untitledNote");
   assert.equal(result.hits[0]?.detail, "first line second line");
 });
 

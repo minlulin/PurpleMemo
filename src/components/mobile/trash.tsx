@@ -164,11 +164,18 @@ export function TrashScreen() {
       <ul className="mobile-list" aria-label={t("trash.title")}>
         {items.map((item) => (
           <li key={item.id} className="mobile-card">
-            <p className="mobile-card-title">{item.title}</p>
+            <p className="mobile-card-title">
+              {item.titleKey !== null ? t(item.titleKey) : item.title}
+            </p>
             {item.conflict ? (
               <p className="mobile-card-body">
                 {item.conflict.label} ·{" "}
-                {t("trash.conflictWon", { value: item.conflict.won })}
+                {t("trash.conflictWon", {
+                  value:
+                    item.conflict.wonKey !== null
+                      ? t(item.conflict.wonKey)
+                      : item.conflict.won,
+                })}
               </p>
             ) : null}
             <p className="mobile-card-meta">

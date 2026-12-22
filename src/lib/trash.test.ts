@@ -825,6 +825,44 @@ test("both Trash screens confirm bulk actions with the total, not the page", () 
   }
 });
 
+test("an unnamed Trash row carries a keyed fallback instead of English", async () => {
+  const driver = sqliteDriver();
+  const { db } = driver;
+  seedNote(db, 1, "");
+  seedNote(db, 2, "Named note");
+  db.prepare(
+    "INSERT INTO tasks (id, title, due_date, done, repeat, note, created_at) VALUES (1, ' ', NULL, 0, 'none', '', '2026-01-01')",
+  ).run();
+  db.prepare(
+    "INSERT INTO contacts (id, name, address, birthday, notes, created_at) VALUES (1, '', '', NULL, '', '2026-01-01')",
+  ).run();
+  db.prepare(
+    "INSERT INTO memories (id, title, memory_date, note, created_at) VALUES (1, ' ', '2026-01-01', '', '2026-01-01')",
+  ).run();
+  const trash = createTrashRepo(driver);
+  await trash.trashEntity("note", 1);
+  await trash.trashEntity("note", 2);
+  await trash.trashEntity("task", 1);
+  await trash.trashEntity("contact", 1);
+  await trash.trashEntity("memory", 1);
+  const listed = await trash.list();
+  const by = (type: string, id: number) =>
+    listed.find((item) => item.entity_type === type && item.entity_id === id);
+  // A fallback is a key the UI renders in the active locale, never the
+  // literal English "Untitled <type>".
+  assert.equal(by("note", 1)?.title, "", "no English fallback text");
+  assert.equal(by("note", 1)?.titleKey, "links.untitledNote");
+  assert.equal(by("task", 1)?.title, "");
+  assert.equal(by("task", 1)?.titleKey, "links.untitledTask");
+  assert.equal(by("contact", 1)?.title, "");
+  assert.equal(by("contact", 1)?.titleKey, "links.unnamedContact");
+  assert.equal(by("memory", 1)?.title, "");
+  assert.equal(by("memory", 1)?.titleKey, "trash.untitled.memory");
+  // A named row keeps its own title and has no fallback key.
+  assert.equal(by("note", 2)?.title, "Named note");
+  assert.equal(by("note", 2)?.titleKey, null);
+});
+
 test("malformed imported Trash snapshots are rejected", () => {
   assert.throws(
     () =>

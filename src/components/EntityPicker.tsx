@@ -334,7 +334,7 @@ export function EntityPicker(p: EntityPickerProps) {
                           ? "search.type.task"
                           : "search.type.contact",
                     )}{" "}
-                    · {hit.label}
+                    · {hit.labelKey !== null ? t(hit.labelKey) : hit.label}
                     {hit.state === null ? "" : ` (${stateLabel(hit.state)})`}
                   </button>
                   {hit.detail === null ? null : (

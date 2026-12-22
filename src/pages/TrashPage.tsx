@@ -208,13 +208,20 @@ export default function TrashPage() {
           {items.map((item) => (
             <li key={item.id} className="budget-row">
               <div className="row-main">
-                <p className="row-title">{item.title}</p>
+                <p className="row-title">
+                  {item.titleKey !== null ? t(item.titleKey) : item.title}
+                </p>
                 {/* §13.2: a conflict copy says so, and shows the value that
                     won beside it, so the user compares before restoring. */}
                 {item.conflict && (
                   <p className="row-sub">
                     {item.conflict.label} ·{" "}
-                    {t("trash.conflictWon", { value: item.conflict.won })}
+                    {t("trash.conflictWon", {
+                      value:
+                        item.conflict.wonKey !== null
+                          ? t(item.conflict.wonKey)
+                          : item.conflict.won,
+                    })}
                   </p>
                 )}
                 <p className="row-sub">

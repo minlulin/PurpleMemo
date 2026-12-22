@@ -351,6 +351,7 @@ export function noteMarkdown(
   note: NoteRow,
   collectionName: string | null,
   attachments: string[],
+  locale: Locale = "en",
 ): string {
   const tags = parseTags(note.tags);
   const lines: [string, string][] = [
@@ -380,7 +381,10 @@ export function noteMarkdown(
     "---",
     "",
   ].join("\n");
-  const heading = note.title.trim().length === 0 ? "Untitled note" : note.title;
+  const heading =
+    note.title.trim().length === 0
+      ? translate(locale, "links.untitledNote")
+      : note.title;
   const body = `${bodyFront}# ${heading}\n\n${note.content}`.trimEnd();
   return `${body}\n`;
 }
@@ -895,6 +899,7 @@ export function buildExportFiles(
           note,
           collectionName,
           data.noteAttachments.get(note.id) ?? [],
+          locale,
         ),
       });
       counts.notes += 1;

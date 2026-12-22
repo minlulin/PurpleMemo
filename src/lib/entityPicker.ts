@@ -13,6 +13,7 @@
 // loaded, and the search is a plain case-insensitive substring match over a few
 // hundred strings. A relationship picker is not the global search.
 
+import type { MessageKey } from "./i18n.ts";
 import type {
   ContactRow,
   LinkableEntity,
@@ -30,7 +31,10 @@ export const PICKER_TOTAL_CAP = 30;
 /** A hit from one type, with the fields a list row needs. */
 export interface PickerHit {
   entity: LinkableEntity;
+  /** The row's own title or name. Empty when `labelKey` carries the fallback. */
   label: string;
+  /** Keyed fallback for a row with no title/name; null when `label` is set. */
+  labelKey: MessageKey | null;
   /** Second line: a date, a note's first words, a count. Never required. */
   detail: string | null;
   /** "Archived" or "Done", or null — the word that separates two same-named rows. */
@@ -110,11 +114,11 @@ export function pickerResults(
     const archived = note.archived === 1;
     if (archived && !options.includeInactive) continue;
     if (!matches(query, note.title, note.content, note.tags)) continue;
-    const label =
-      note.title.trim().length > 0 ? note.title.trim() : "Untitled note";
+    const label = note.title.trim();
     const hit: PickerHit = {
       entity: { type: "note", id: note.id },
       label,
+      labelKey: label.length > 0 ? null : "links.untitledNote",
       detail: note.content.length > 0 ? excerpt(note.content) : null,
       state: archived ? "Archived" : null,
       // "0" so a live row outranks an inactive one with the same name.
@@ -128,11 +132,11 @@ export function pickerResults(
     const done = task.done === 1;
     if (done && !options.includeInactive) continue;
     if (!matches(query, task.title, task.note)) continue;
-    const label =
-      task.title.trim().length > 0 ? task.title.trim() : "Untitled task";
+    const label = task.title.trim();
     const hit: PickerHit = {
       entity: { type: "task", id: task.id },
       label,
+      labelKey: label.length > 0 ? null : "links.untitledTask",
       detail: task.due_date === null ? null : `Due ${task.due_date}`,
       state: done ? "Done" : null,
       sortKey: `${done ? 1 : 0}\u0000${label.toLowerCase()}\u0000${String(task.id).padStart(12, "0")}`,
@@ -143,11 +147,11 @@ export function pickerResults(
   for (const contact of source.contacts) {
     if (taken.has(key({ type: "contact", id: contact.id }))) continue;
     if (!matches(query, contact.name, contact.address, contact.notes)) continue;
-    const label =
-      contact.name.trim().length > 0 ? contact.name.trim() : "Unnamed contact";
+    const label = contact.name.trim();
     live.push({
       entity: { type: "contact", id: contact.id },
       label,
+      labelKey: label.length > 0 ? null : "links.unnamedContact",
       detail: contact.birthday === null ? null : `Birthday ${contact.birthday}`,
       state: null,
       sortKey: `0\u0000${label.toLowerCase()}\u0000${String(contact.id).padStart(12, "0")}`,

@@ -471,6 +471,26 @@ test("tasks.csv and contacts.csv round-trip losslessly through the CSV importers
   ]);
 });
 
+test("an untitled note's Markdown heading follows the export locale", () => {
+  const untitled = {
+    id: 9,
+    title: "",
+    content: "Body",
+    tags: "",
+    collection_id: null,
+    pinned: 0,
+    archived: 0,
+    created_at: "2026-01-01",
+    updated_at: "2026-01-01",
+  } as never;
+  const english = noteMarkdown(untitled, null, []);
+  assert.match(english, /^# Untitled note$/m);
+  const burmese = noteMarkdown(untitled, null, [], "my");
+  assert.match(burmese, /^# ခေါင်းစဉ်မဲ့ မှတ်စု$/m);
+  // The front matter keeps the stored (blank) title; only the heading is prose.
+  assert.match(burmese, /^title: ""$/m);
+});
+
 test("markdown helpers keep a trailing newline without adding blank ones", () => {
   const journal = journalMarkdown(fixture().journal[0] as never);
   assert.ok(journal.endsWith("\n"));
