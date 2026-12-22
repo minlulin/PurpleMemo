@@ -165,8 +165,9 @@
   --weight-bold: 700;
   --leading-tight: 1.25;
   --leading-normal: 1.6;
-  /* Long multi-line body copy (the phone's reader and notes). */
-  --leading-relaxed: 1.6;
+  /* Long multi-line body copy on the phone. It follows --leading-normal so
+     the Burmese UI raises it too (html:lang(my) in app.css). */
+  --leading-relaxed: var(--leading-normal);
   /* Body copy sits at 1.5 (Obsidian's body ratio), not 1.6. */
   --leading-body: 1.5;
   /* Negative tracking belongs to large text only; small text stays at 0. */

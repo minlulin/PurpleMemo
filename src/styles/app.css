@@ -1109,7 +1109,7 @@ button.chip:hover {
  *
  * The reveal is an animation, not a transition, so `.delay-N` can stagger it —
  * a transition has no `animation-delay` to read. `slide-up` omits `transform`
- * from its `to` frame, so the `both` fill cannot pin a hover lift. */
+ * from its `to` frame, so the `both` fill cannot pin a hover transform. */
 .reveal-on-scroll {
   opacity: 0;
   transform: translateY(0.75rem);
@@ -2494,14 +2494,12 @@ html:lang(my) {
   transition:
     border-color var(--dur-fast) var(--ease-out),
     background-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-spring),
     box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .note-card:hover {
   border-color: var(--color-border-strong);
   background: var(--color-surface-hover);
-  transform: translateY(-0.0625rem);
   box-shadow: var(--shadow-md);
 }
 
@@ -2509,11 +2507,6 @@ html:lang(my) {
 .note-card-pin-indicator {
   border-inline-start: var(--border-width-accent) solid var(--color-accent);
   padding-inline-start: calc(var(--space-4) - 0.125rem);
-}
-
-.note-card:hover {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface-hover);
 }
 
 .note-card.is-active {
@@ -2755,7 +2748,7 @@ input.editor-title {
  *
  * `transform` is deliberately omitted from the `to` frame of the transform
  * animations: with `animation-fill-mode: both` a restated end value would win
- * over the element's own `transform` forever, freezing every hover lift.
+ * over the element's own `transform` forever, freezing every hover transform.
  * ------------------------------------------------------------------------- */
 
 @keyframes slide-up {
@@ -3637,14 +3630,12 @@ tbody .week-row {
   justify-content: center;
   transition:
     border-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-spring);
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .photo-thumb:hover {
   border-color: var(--color-accent);
   box-shadow: var(--shadow-md);
-  transform: translateY(-0.0625rem);
 }
 
 /* Zoom the photo, not the tile — the caption rides along underneath. */
@@ -3697,7 +3688,6 @@ tbody .week-row {
 .photo-thumb.is-failed:hover {
   border-color: var(--color-border);
   box-shadow: none;
-  transform: none;
 }
 
 .photo-full {
