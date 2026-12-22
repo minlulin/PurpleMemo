@@ -376,11 +376,17 @@
   min-block-size: var(--space-8);
 }
 
-/* Swap the label for a spinner without changing the button's footprint. */
-.btn-loading {
+/* Swap the label for a spinner without changing the button's footprint.
+ * `.btn.btn-loading` must outrank the variant colors that follow it. */
+.btn.btn-loading {
   color: transparent;
   pointer-events: none;
   position: relative;
+}
+
+/* Busy buttons disable clicks only; keep the spinner at full strength. */
+.btn.btn-loading:disabled {
+  opacity: 1;
 }
 
 .btn-loading .icon-spin {
@@ -389,7 +395,6 @@
   margin: auto;
   width: 1rem;
   height: 1rem;
-  color: var(--color-text-inverse);
 }
 
 .btn-primary.btn-loading .icon-spin {
@@ -412,6 +417,8 @@
 }
 
 .icon-spin {
+  display: inline-block;
+  vertical-align: middle;
   animation: icon-spin-rotate 700ms linear infinite;
 }
 
