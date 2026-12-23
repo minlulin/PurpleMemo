@@ -33,7 +33,8 @@ both — before any code is spent.
 ### Not in this release
 
 No new module or dependency. Speech-to-text and OCR stay unmeasured. The
-Android APK is built and signed at release time; its hash is not stored here.
+Android APK is built and signed at release time; its SHA-256 is in *Verify your
+download* below.
 
 ## New in 0.9.0
 
@@ -355,7 +356,7 @@ sha256sum "Purple Memo_1.0.0_x64-setup.exe"                     (Linux, macOS)
 The 1.0.0 Windows installer is:
 
 ```
-AB93558F 86DC2492 06710D79 B921D6D0 4D25FB4F 5264A999 B24732C7 E5FA319A
+41D98162 0F13A04F 01D0C6CE 7B0EE3BF 7C5984ED 1F578F5E 6193C881 B748A97C
 ```
 
 **The phone app** carries no signature you can see in a file manager, so compare
@@ -370,7 +371,7 @@ sha256sum app-universal-release.apk                     (Linux, macOS)
 The 1.0.0 phone app is:
 
 ```
-C4E9BC15 0F999305 EB10C41E B688E034 B57210D5 A8C8B72C D614FE21 EF7FA32F
+B5427AA2 BF8827BC CFCB16F7 C9F5FEB7 529DD5BA F99A0AA5 94054995 AA47E2EC
 ```
 
 Every release since 0.3.0 is signed with the same certificate, fingerprint
