@@ -1044,7 +1044,7 @@ button.chip:hover {
 }
 
 /* A bare page icon: the title carries the weight, not a tinted well behind
- * it (docs/DESIGN_PREMIUM_PLAN.md, Phase 1). */
+ * it (premium design pass, Phase 1). */
 .page-icon-badge {
   color: var(--color-accent);
   display: inline-flex;

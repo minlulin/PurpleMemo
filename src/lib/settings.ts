@@ -131,7 +131,7 @@ export const SETTING_KEYS = {
   syncEndpoints: "sync_endpoints",
 } as const;
 
-// Four themes (Phase 4, docs/DESIGN_PREMIUM_PLAN.md). Midnight, Forest, Sepia
+// Four themes (premium design pass, Phase 4). Midnight, Forest, Sepia
 // and Clean were full token sets that drifted from the core palette; a stored
 // value of one of them now reads as null and the shell falls back to dark,
 // which `getTheme` already did for any unknown value. `ember` is an accent

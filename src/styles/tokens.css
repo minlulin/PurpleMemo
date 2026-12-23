@@ -134,7 +134,7 @@
    * faces the system has. system-ui comes first: Segoe UI on Windows, Roboto
    * on Android. "Inter" and "JetBrains Mono" were listed here but never
    * bundled, so the app silently rendered the OS face; they are gone so the
-   * declaration matches what is drawn (Phase 2, docs/DESIGN_PREMIUM_PLAN.md).
+   * declaration matches what is drawn (premium design pass, Phase 2).
    * The Myanmar names are the ones Windows ("Myanmar Text"), Android
    * ("Noto Sans Myanmar"), iOS ("Myanmar Sangam MN") and Linux ("Padauk")
    * actually ship; without them a script the system lacks has no glyphs. */

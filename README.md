@@ -9,8 +9,6 @@ a server.
 
 Built and released by hand: [Development](#development) below covers the local
 toolchain, and [`docs/RELEASE.md`](docs/RELEASE.md) is the release procedure.
-The UI direction lives in [`docs/DESIGN_PREMIUM_PLAN.md`](docs/DESIGN_PREMIUM_PLAN.md),
-phase by phase.
 
 ## What 1.0 promises
 

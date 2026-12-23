@@ -4,7 +4,7 @@
 // view is part of the in-progress P3b build-out" — and catalogue key
 // `budget.viewTodo`. All six views were built long before 0.7.0, so the branch
 // became unreachable, but the sentence still shipped in both catalogues and in
-// the built app. 0.9.0 deleted it (docs/PurpleMemo_0.9.0_Plan.md, item 4).
+// the built app. 0.9.0 deleted it.
 //
 // Two ways it could come back: a seventh `VIEWS` entry with no branch of its
 // own (the chain falls through to nothing and the page is blank), or the
