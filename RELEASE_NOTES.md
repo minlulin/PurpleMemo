@@ -338,12 +338,25 @@ fails if the committed fixtures are ever modified instead of copied.
 
 ## Verify your download
 
-Two files come with this release, and each can be checked.
+Four files come with this release: the Windows installer, its updater
+signature file (`.sig`), `latest.json`, and the Android APK. The `.sig` file
+and `latest.json` are for the app's own updater.
 
-**The Windows installer** is signed. Right-click it → **Properties → Digital
-signatures** (in PowerShell, `Get-AuthenticodeSignature`), and the signer must be
-`CN=Purple Memo, OU=Release`. A file that fails that check is not ours; do not run
-it. Its SHA-256 is written beside it in the release body from 1.0.0 onwards.
+**The Windows installer** has an updater signature, but no Microsoft code
+signature (Authenticode). Windows may show a SmartScreen warning when you open
+it. Compare the SHA-256 of the file you downloaded with the value in the release
+body:
+
+```
+certutil -hashfile "Purple Memo_1.0.0_x64-setup.exe" SHA256     (Windows)
+sha256sum "Purple Memo_1.0.0_x64-setup.exe"                     (Linux, macOS)
+```
+
+The 1.0.0 Windows installer is:
+
+```
+AB93558F 86DC2492 06710D79 B921D6D0 4D25FB4F 5264A999 B24732C7 E5FA319A
+```
 
 **The phone app** carries no signature you can see in a file manager, so compare
 the file you downloaded with the value for `app-universal-release.apk` in the
@@ -354,10 +367,10 @@ certutil -hashfile app-universal-release.apk SHA256     (Windows)
 sha256sum app-universal-release.apk                     (Linux, macOS)
 ```
 
-The 0.9.0 phone app is:
+The 1.0.0 phone app is:
 
 ```
-BE4B80D7 3833BDBD 09C3AA83 3CF5422B 68156DEE 1C828A65 5C1E1F79 3DADAD78
+C4E9BC15 0F999305 EB10C41E B688E034 B57210D5 A8C8B72C D614FE21 EF7FA32F
 ```
 
 Every release since 0.3.0 is signed with the same certificate, fingerprint

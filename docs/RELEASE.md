@@ -244,10 +244,12 @@ The position, decided by the owner on 2026-11-16:
    and the uploaded asset must be the same file, and the `signature` must be
    the contents of *that* file's `.sig`.
 8. **Record the checksums, and write them into the notes** — the Windows installer
-   is signed, but the APK is a bare file a person sideloads, so the digit-sum is
-   the only way a user can confirm the file they hold is the one that was built.
-   Take all three values and paste them into `RELEASE_NOTES.md` → "Verify your
-   download" before `gh release create` runs, so the release body carries them:
+   has an updater signature (`.sig`) for in-app updates, but no Microsoft code
+   signature (Authenticode): Windows may show a SmartScreen warning. The APK is
+   a bare file a person sideloads. For both files, the SHA-256 is the way a user
+   can confirm the file they hold is the one that was built. Take all three
+   values and paste them into `RELEASE_NOTES.md` → "Verify your download" before
+   `gh release create` runs, so the release body carries them:
 
    ```bash
    sha256sum "src-tauri/target/release/bundle/nsis/Purple Memo_<version>_x64-setup.exe"
