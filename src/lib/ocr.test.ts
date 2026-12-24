@@ -1,25 +1,35 @@
 // Unit tests for the page-text seam: normalization, the page pipeline, the
 // stored text, and the accuracy numbers the batch report quotes.
 //
-// No engine is installed in this build, so the pipeline is driven through a
-// stub that returns known text. That is deliberate and is not a stand-in for a
-// real accuracy measurement: the tests here prove the pipeline, the arithmetic
-// and the refusal, and `scripts/ocr-report.mjs` is what measures an engine the
-// owner installs.
+// The pipeline is driven through a stub that returns known text. That is
+// deliberate and is not a stand-in for a real accuracy measurement: the tests
+// here prove the pipeline, the arithmetic, the device-engine loading and the
+// refusal. Real accuracy is measured by `scripts/ocr-report.mjs` through the
+// Windows built-in reader and recorded in `docs/OCR_MEASUREMENT.md`.
 
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
+import type {
+  BatchStatement,
+  DataDriver,
+  ExecuteOutcome,
+  Queryable,
+} from "../data/driver.ts";
 import { createMockDriver } from "../data/mock-driver.ts";
 import { first } from "../test-utils.ts";
+import { createGalleryRepo } from "./gallery.ts";
 import {
   accuracyRow,
   accuracyTable,
-  activeOcrEngine,
   characterAccuracy,
+  createDeviceOcrEngine,
   createDocumentTextRepo,
   editDistance,
   isOcrAvailable,
+  loadDeviceOcrEngine,
   NO_OCR_ENGINE,
   normalizeOcrText,
   OCR_PAGE_SEPARATOR,
@@ -27,6 +37,7 @@ import {
   OcrUnavailableError,
   percent,
   readDocumentText,
+  WINDOWS_OCR_ENGINE_ID,
   wordAccuracy,
 } from "./ocr.ts";
 
@@ -69,8 +80,8 @@ test("readDocumentText keeps page order, counts blank pages, never invents one",
   assert.equal(read.blankPages, 1);
 });
 
-test("the build ships no engine, and asking it for text is refused, not faked", async () => {
-  const engine = activeOcrEngine();
+test("a device with no reader gets the refusing engine, and reading is refused, not faked", async () => {
+  const engine = await loadDeviceOcrEngine({});
   assert.equal(isOcrAvailable(engine), false);
   assert.equal(engine, NO_OCR_ENGINE);
   assert.deepEqual(engine.langs, []);
@@ -84,6 +95,59 @@ test("the build ships no engine, and asking it for text is refused, not faked", 
       readDocumentText(engine, [{ bytes: new Uint8Array([1]), ext: "png" }]),
     OcrUnavailableError,
   );
+});
+
+test("no reader, no languages or a failed status all read as unavailable, not blank", async () => {
+  const recognize = async () => ({ text: "x", confidence: null });
+  assert.equal(
+    await loadDeviceOcrEngine({
+      ocrStatus: async () => ({ engine: "none", langs: [] }),
+      ocrRecognize: recognize,
+    }),
+    NO_OCR_ENGINE,
+  );
+  // A reader that reports no language cannot read a page, so no button is offered.
+  assert.equal(
+    createDeviceOcrEngine(
+      { engine: WINDOWS_OCR_ENGINE_ID, langs: [] },
+      recognize,
+    ),
+    NO_OCR_ENGINE,
+  );
+  assert.equal(
+    await loadDeviceOcrEngine({
+      ocrStatus: async () => {
+        throw new Error("ipc down");
+      },
+      ocrRecognize: recognize,
+    }),
+    NO_OCR_ENGINE,
+  );
+});
+
+test("a device reader becomes the engine and reads one page at a time", async () => {
+  const calls: Uint8Array[] = [];
+  const engine = await loadDeviceOcrEngine({
+    ocrStatus: async () => ({
+      engine: WINDOWS_OCR_ENGINE_ID,
+      langs: ["en-US"],
+    }),
+    ocrRecognize: async (bytes) => {
+      calls.push(bytes);
+      return { text: "Receipt 4500", confidence: null };
+    },
+  });
+  assert.equal(isOcrAvailable(engine), true);
+  assert.equal(engine.id, WINDOWS_OCR_ENGINE_ID);
+  assert.deepEqual(engine.langs, ["en-US"]);
+  const read = await readDocumentText(engine, [
+    { bytes: new Uint8Array([9]), ext: "png" },
+    { bytes: new Uint8Array([8]), ext: "png" },
+  ]);
+  assert.equal(read.text, `Receipt 4500${OCR_PAGE_SEPARATOR}Receipt 4500`);
+  assert.equal(read.readPages, 2);
+  assert.equal(calls.length, 2);
+  assert.deepEqual([...(calls[0] ?? [])], [9]);
 });
 
 test("page text is written as page text alone — no other column, no stamp", async () => {
@@ -114,6 +178,197 @@ test("page text is written as page text alone — no other column, no stamp", as
 test("a missing note reads as no text rather than an empty reading", async () => {
   const driver = createMockDriver({ results: [[]] });
   assert.equal(await createDocumentTextRepo(driver).read(99), null);
+});
+
+// -- Page text in the search index -----------------------------------------
+// Real SQLite, and the notes index and its triggers are sliced out of
+// `src-tauri/src/schema.rs` rather than retyped: retyping them would let this
+// test and the app's schema disagree about what "in the index" means.
+
+const SCHEMA_RS = readFileSync(
+  new URL("../../src-tauri/src/schema.rs", import.meta.url),
+  "utf8",
+);
+
+/** The notes table, `notes_fts` and its three triggers, from the baseline. */
+function notesIndexDdl(): string {
+  const baseline = /pub const BASELINE_SQL: &str = r#"([\s\S]*?)"#;/.exec(
+    SCHEMA_RS,
+  )?.[1];
+  assert.ok(baseline, "BASELINE_SQL not found in src-tauri/src/schema.rs");
+  const start = baseline.indexOf("CREATE TABLE notes (");
+  const trigger = baseline.indexOf("CREATE TRIGGER notes_fts_au");
+  const end = baseline.indexOf("\nEND;", trigger);
+  assert.ok(
+    start >= 0 && trigger > start && end > trigger,
+    "notes + notes_fts DDL not found in BASELINE_SQL",
+  );
+  return baseline.slice(start, end + "\nEND;".length);
+}
+
+/** The tables the page-removal paths touch, over the real notes index. */
+function indexFixture(): DataDriver & { db: DatabaseSync } {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  db.exec(`
+    CREATE TABLE collections (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+    ${notesIndexDdl()}
+    CREATE TABLE photos (
+      id INTEGER PRIMARY KEY, rel_path TEXT NOT NULL UNIQUE,
+      sha256 TEXT NOT NULL DEFAULT '', ext TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL, taken_date TEXT,
+      note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+    );
+    CREATE TABLE photo_refs (
+      id INTEGER PRIMARY KEY,
+      photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+      entity_type TEXT NOT NULL CHECK (entity_type IN ('note', 'memory', 'job')),
+      entity_id INTEGER NOT NULL
+    );
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE trash_items (id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL);
+  `);
+  return {
+    db,
+    async query<T extends Queryable>(sql: string, params: unknown[] = []) {
+      return db.prepare(sql).all(...(params as never[])) as T[];
+    },
+    async execute(
+      sql: string,
+      params: unknown[] = [],
+    ): Promise<ExecuteOutcome> {
+      const result = db.prepare(sql).run(...(params as never[]));
+      return {
+        rowsAffected: Number(result.changes),
+        lastInsertRowid: Number(result.lastInsertRowid),
+      };
+    },
+    async batch(statements: BatchStatement[]) {
+      db.exec("BEGIN");
+      try {
+        for (const statement of statements) {
+          db.prepare(statement.sql).run(
+            ...((statement.params ?? []) as never[]),
+          );
+        }
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    async deletePhoto() {},
+  } as unknown as DataDriver & { db: DatabaseSync };
+}
+
+function seedNote(
+  db: DatabaseSync,
+  id: number,
+  title: string,
+  content: string,
+) {
+  db.prepare(
+    "INSERT INTO notes (id, title, content, tags, created_at, updated_at) VALUES (?, ?, ?, '', '2026-12-24', '2026-12-24')",
+  ).run(id, title, content);
+}
+
+function seedPhoto(db: DatabaseSync, id: number, ext: string) {
+  db.prepare(
+    "INSERT INTO photos (id, rel_path, ext, size_bytes, created_at) VALUES (?, ?, ?, 1000, '2026-12-24')",
+  ).run(id, `photos/2026/12/${String(id).padStart(64, "0")}.${ext}`, ext);
+}
+
+function attachPhoto(
+  db: DatabaseSync,
+  refId: number,
+  photoId: number,
+  noteId: number,
+) {
+  db.prepare(
+    "INSERT INTO photo_refs (id, photo_id, entity_type, entity_id) VALUES (?, ?, 'note', ?)",
+  ).run(refId, photoId, noteId);
+}
+
+/** The note rows the index answers for, in order. */
+function indexedIds(db: DatabaseSync, term: string): number[] {
+  const rows = db
+    .prepare(
+      "SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? ORDER BY rowid",
+    )
+    .all(`"${term}"*`) as { rowid: number }[];
+  return rows.map((row) => Number(row.rowid));
+}
+
+test("page text lands in the index and is wiped when its page is removed", async () => {
+  const driver = indexFixture();
+  const db = driver.db;
+  seedNote(db, 7, "Fan receipt", "Kept the page.");
+  // A second note shares the same photo (content-addressed): removing note 7's
+  // link must not wipe note 8's page text.
+  seedNote(db, 8, "Other note", "Nothing on screen.");
+  seedPhoto(db, 10, "png");
+  attachPhoto(db, 1, 10, 7);
+  attachPhoto(db, 2, 10, 8);
+
+  const textRepo = createDocumentTextRepo(driver);
+  await textRepo.write(7, "warranty valid until 2027");
+  await textRepo.write(8, "warranty of the other note");
+  assert.deepEqual(
+    indexedIds(db, "warranty"),
+    [7, 8],
+    "a word that exists only on the page is found",
+  );
+  assert.deepEqual(
+    indexedIds(db, "receipt"),
+    [7],
+    "the note's own writing stays indexed beside it",
+  );
+
+  await createGalleryRepo(driver).removeRef(1);
+  assert.equal(await textRepo.read(7), "", "removing the page wipes its text");
+  assert.deepEqual(
+    indexedIds(db, "warranty"),
+    [8],
+    "the removed page's word is gone; the other note's page text is not",
+  );
+  assert.deepEqual(
+    indexedIds(db, "receipt"),
+    [7],
+    "the note's own writing is still found",
+  );
+});
+
+test("deleting a page photo wipes its text; unlinking a voice clip does not", async () => {
+  const driver = indexFixture();
+  const db = driver.db;
+  seedNote(db, 7, "Fan receipt", "Kept the page.");
+  seedPhoto(db, 10, "png");
+  seedPhoto(db, 11, "m4a");
+  attachPhoto(db, 1, 10, 7);
+  attachPhoto(db, 2, 11, 7);
+
+  const textRepo = createDocumentTextRepo(driver);
+  await textRepo.write(7, "warranty valid until 2027");
+  const gallery = createGalleryRepo(driver);
+
+  // A clip is linked to the note the same way (`photo_refs`), and removing one
+  // says nothing about the pages.
+  await gallery.removeRef(2);
+  assert.equal(
+    await textRepo.read(7),
+    "warranty valid until 2027",
+    "a voice clip is not a page",
+  );
+  assert.deepEqual(indexedIds(db, "warranty"), [7]);
+
+  await gallery.deletePhoto(10);
+  assert.equal(
+    await textRepo.read(7),
+    "",
+    "deleting the page photo wipes the text its words came from",
+  );
+  assert.deepEqual(indexedIds(db, "warranty"), []);
+  assert.deepEqual(indexedIds(db, "receipt"), [7]);
 });
 
 test("character and word accuracy are 1 exactly when the text matches", () => {

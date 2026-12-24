@@ -16,6 +16,7 @@ mod lifecycle;
 mod messages;
 mod mobile_backup;
 mod navigation;
+mod ocr;
 // Public for the same reason as `envelope`: the pairing identity and the
 // listener are the sync boundary both halves speak, and their API is proved by
 // tests before any UI drives it. Deliberately **not** exposed as Tauri commands
@@ -207,6 +208,8 @@ pub fn run() {
             commands::photo_read_thumbs,
             commands::photo_save_thumb,
             commands::photo_delete,
+            commands::ocr_status,
+            commands::ocr_recognize,
             commands::db_key_save,
             commands::backup_save_file,
             commands::backup_snapshot_read,
@@ -1557,6 +1560,7 @@ mod tray_tests {
             include_str!("commands/app.rs"),
             include_str!("commands/backup.rs"),
             include_str!("commands/db.rs"),
+            include_str!("commands/ocr.rs"),
             include_str!("commands/pairing.rs"),
             include_str!("commands/photos.rs"),
         ]

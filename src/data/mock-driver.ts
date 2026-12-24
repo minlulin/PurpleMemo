@@ -9,6 +9,7 @@
 // the mock is where they are unit-testable at all.
 
 import { createHash } from "node:crypto";
+import type { OcrPlatformStatus, OcrRead } from "../lib/ocr.ts";
 import { keyFingerprint } from "../lib/sync/pairing.ts";
 import type {
   BatchStatement,
@@ -439,6 +440,16 @@ export function createMockDriver(script: MockScript = {}): MockDriver {
       // Only THIS photo's thumbnail goes: the delete of one file must not
       // clear the cache of its siblings.
       thumbs.delete(relPath);
+    },
+    async ocrStatus(): Promise<OcrPlatformStatus> {
+      record("ocrStatus", []);
+      // The mock has no device reader: availability is questioned by unit
+      // tests with a fake, never invented here.
+      return { engine: "none", langs: [] };
+    },
+    async ocrRecognize(bytes: Uint8Array): Promise<OcrRead> {
+      record("ocrRecognize", [bytes]);
+      throw new Error("no text reader is installed on this device");
     },
     async saveDbKeyFile(path: string): Promise<void> {
       record("saveDbKeyFile", [path]);

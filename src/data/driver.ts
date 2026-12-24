@@ -10,6 +10,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Locale } from "../lib/i18n.ts";
+import type { OcrPlatformStatus, OcrRead } from "../lib/ocr.ts";
 
 /**
  * Request-header names shared with `src-tauri/src/commands.rs`. The Rust side
@@ -456,6 +457,20 @@ export interface DataDriver {
   /** Delete a photo; `lease` as in [`DataDriver.execute`] (E5). */
   deletePhoto(relPath: string, lease?: number): Promise<void>;
   /**
+   * What text reader this device has, and which languages it can read.
+   *
+   * Optional so a test double that never reads a page leaves it out — the UI
+   * then offers no reading button and says plainly that reading is unavailable.
+   */
+  ocrStatus?(): Promise<OcrPlatformStatus>;
+  /**
+   * Read the words from one page image with the device's own reader.
+   *
+   * The bytes travel as a raw body over IPC, like `savePhoto`, because a page
+   * can be up to 25 MiB. Nothing is written: the caller stores what it gets.
+   */
+  ocrRecognize?(bytes: Uint8Array): Promise<OcrRead>;
+  /**
    * Write the DB encryption key to a file the user chose
    *
    * Deliberately takes a path and returns nothing: Rust reads the key from the
@@ -805,6 +820,8 @@ export function createTauriDriver(): DataDriver & PairingDriver {
       });
     },
     deletePhoto: (relPath, lease) => invoke("photo_delete", { relPath, lease }),
+    ocrStatus: () => invoke("ocr_status"),
+    ocrRecognize: async (bytes) => invoke("ocr_recognize", bytes),
     saveDbKeyFile: (path) => invoke("db_key_save", { path }),
     saveBackupFile: (path, bytes) =>
       invoke("backup_save_file", bytes, {

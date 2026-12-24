@@ -27,7 +27,11 @@ import { createMemoriesRepo } from "../lib/memories.ts";
 import { mobileSearch } from "../lib/mobileSearch.ts";
 import { databaseBytes } from "../lib/mobileSettings.ts";
 import { createNotesRepo } from "../lib/notes.ts";
-import { createDocumentTextRepo } from "../lib/ocr.ts";
+import {
+  createDocumentTextRepo,
+  loadDeviceOcrEngine,
+  type OcrEngine,
+} from "../lib/ocr.ts";
 import { createSavedFiltersRepo } from "../lib/savedFilters.ts";
 import { createShoppingRepo } from "../lib/shopping.ts";
 import { createMobilePairingRepo } from "../lib/sync/mobilePairing.ts";
@@ -73,6 +77,13 @@ export {
 export const notesRepo = createNotesRepo(driver, trashRepo);
 /** A note's page text (derived from its photos, kept on this device). */
 export const documentTextRepo = createDocumentTextRepo(driver);
+/**
+ * The device's text reader, or the refusing engine when this device has none
+ * (Android today). Bound here so the card never touches the driver or IPC.
+ */
+export function loadOcrEngine(): Promise<OcrEngine> {
+  return loadDeviceOcrEngine(driver);
+}
 /** A note's pages, in attach order, and the photo library's budget. */
 export const documentsRepo = createDocumentsRepo(driver);
 export const journalRepo = createJournalRepo(driver, trashRepo);

@@ -26,6 +26,11 @@ export const enRust = {
     "Too many thumbnails were asked for at once: {count} (the limit is {limit}).",
   "rust.error.photoWrite": "The photo could not be saved: {detail}",
   "rust.error.photoDelete": "The photo could not be deleted: {detail}",
+  "rust.error.ocrTooLarge":
+    "That page is {size} MiB; the text reader accepts at most {limit} MiB at a time. Nothing was read.",
+  "rust.error.ocrUnavailable":
+    "No text reader is installed on this device, so nothing was read from the page.",
+  "rust.error.ocrFailed": "The text reader could not read the page: {detail}",
   "rust.error.desktopOnly":
     "This part of Purple Memo exists only in the desktop app.",
   "rust.error.keyWrite":

@@ -9,14 +9,13 @@
 //
 // Three decisions are stated here rather than discovered later:
 //
-// 1. **The engine is a seam, not a dependency.** Recognizing text needs a
-//    trained model (Tesseract and its language data, or a platform API), and
-//    this build ships none: it is deliberately offline, and a language pack is
-//    tens of megabytes of third-party data for a note app. So the seam is
-//    small and total — {@link OcrEngine} — and its only implementation in this
-//    build is {@link NO_OCR_ENGINE}, which refuses loudly rather than
-//    returning an empty string that would read as "the page is blank". The UI
-//    asks {@link isOcrAvailable} and says plainly that reading is unavailable,
+// 1. **The engine is a seam over the device's own reader.** On Windows the
+//    app uses the OS text recognizer (`Windows.Media.Ocr` through
+//    `src-tauri/src/ocr.rs`): built in, offline, no download and no cloud.
+//    On a device with no reader (Android today) the seam is
+//    {@link NO_OCR_ENGINE}, which refuses loudly rather than returning an
+//    empty string that would read as "the page is blank". The UI asks
+//    {@link loadDeviceOcrEngine} and says plainly that reading is unavailable,
 //    instead of offering a button that cannot work.
 // 2. **Nothing is invented.** {@link normalizeOcrText} tidies what an engine
 //    returned (line-break hyphenation, trailing spaces, empty-line runs) and
@@ -32,13 +31,17 @@
 // trusted: `scripts/ocr-report.mjs` prints its table, and a session that cannot
 // run an engine reports "unmeasured" rather than a number nobody measured.
 
-import type { DataDriver } from "../data/driver.ts";
+import type { BatchStatement, DataDriver } from "../data/driver.ts";
+import { audioExtSqlList } from "./audio.ts";
 
 /** What separates one page's text from the next inside `notes.ocr_text`. */
 export const OCR_PAGE_SEPARATOR = "\n\n";
 
 /** The id of the engine that cannot read anything. Shared with the UI. */
 export const NO_OCR_ENGINE_ID = "none";
+
+/** The id the Windows built-in reader reports (`src-tauri/src/ocr.rs`). */
+export const WINDOWS_OCR_ENGINE_ID = "windows-ocr";
 
 /** One page handed to an engine: the stored bytes and the format they are in. */
 export interface OcrPageInput {
@@ -82,18 +85,60 @@ export class OcrUnavailableError extends Error {
   }
 }
 
+/** What the device reader reports about itself, before any page is read. */
+export interface OcrPlatformStatus {
+  engine: string;
+  langs: string[];
+}
+
 /**
- * The build's engine.
+ * The engine for a device that reported a reader.
  *
- * There is no second implementation here on purpose. A phone path (an OS text
- * API behind the Android bridge) and a desktop path (a Tesseract binary the
- * owner installs) are both real options, and both are a dependency decision the
- * owner has not made — so this returns the refusing engine and the UI tells the
- * truth. `ocr.test.ts` drives the real pipeline through a stub engine, which is
- * how the pipeline is tested without pretending an engine exists.
+ * A status with the refusing id, or with no languages, gets
+ * {@link NO_OCR_ENGINE} — a reader that can read no language cannot read a
+ * page, and pretending otherwise would offer a button that always fails.
  */
-export function activeOcrEngine(): OcrEngine {
-  return NO_OCR_ENGINE;
+export function createDeviceOcrEngine(
+  status: OcrPlatformStatus,
+  recognize: (bytes: Uint8Array) => Promise<OcrRead>,
+): OcrEngine {
+  if (
+    status.engine === NO_OCR_ENGINE_ID ||
+    status.engine.trim().length === 0 ||
+    status.langs.length === 0
+  ) {
+    return NO_OCR_ENGINE;
+  }
+  return {
+    id: status.engine,
+    langs: [...status.langs],
+    recognize: (page) => recognize(page.bytes),
+  };
+}
+
+/**
+ * Ask the device which reader it has and return that engine.
+ *
+ * A driver without the OCR methods (a SQL-only test double) and a status call
+ * that fails both resolve to {@link NO_OCR_ENGINE}: an unavailable reader is
+ * reported as unavailable, never as an empty read. Availability is a question
+ * for the device, not a list of platforms hardcoded here — the UI only sees
+ * `isOcrAvailable`.
+ */
+export async function loadDeviceOcrEngine(driver: {
+  ocrStatus?: () => Promise<OcrPlatformStatus>;
+  ocrRecognize?: (bytes: Uint8Array) => Promise<OcrRead>;
+}): Promise<OcrEngine> {
+  const status = driver.ocrStatus;
+  const recognize = driver.ocrRecognize;
+  if (status === undefined || recognize === undefined) {
+    return NO_OCR_ENGINE;
+  }
+  try {
+    return createDeviceOcrEngine(await status(), recognize);
+  } catch {
+    return NO_OCR_ENGINE;
+  }
 }
 
 /** The engine that refuses every page, with the reason in {@link OcrUnavailableError}. */
@@ -210,6 +255,46 @@ export function createDocumentTextRepo(driver: DataDriver) {
       ]);
     },
   };
+}
+
+/**
+ * Clear the page text of every note that holds a photo as a page.
+ *
+ * The text is derived from the pages, so a word that was only on a removed
+ * page must not stay searchable. The statement runs in the same batch as the
+ * removal (`src/lib/gallery.ts`), so the link and the text can never be left
+ * disagreeing. Only a note's IMAGE link is a page: a voice clip is a
+ * `photo_refs` row on a note too (`lib/audio.ts`), and removing a clip must
+ * not wipe page text.
+ */
+function clearPageTextBy(
+  column: "r.id" | "r.photo_id",
+  id: number,
+): BatchStatement[] {
+  return [
+    {
+      sql: `UPDATE notes SET ocr_text = ''
+             WHERE id IN (
+               SELECT r.entity_id FROM photo_refs r
+               JOIN photos p ON p.id = r.photo_id
+               WHERE ${column} = ? AND r.entity_type = 'note'
+                 AND p.ext NOT IN (${audioExtSqlList()})
+             )`,
+      params: [id],
+    },
+  ];
+}
+
+/** Clear the page text of the note a page link belongs to. */
+export function clearPageTextForRefStatements(refId: number): BatchStatement[] {
+  return clearPageTextBy("r.id", refId);
+}
+
+/** Clear the page text of every note that holds this photo as a page. */
+export function clearPageTextForPhotoStatements(
+  photoId: number,
+): BatchStatement[] {
+  return clearPageTextBy("r.photo_id", photoId);
 }
 
 // -- Accuracy ---------------------------------------------------------------

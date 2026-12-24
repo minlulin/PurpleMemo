@@ -22,7 +22,12 @@
 // so in the user's own words rather than leaving the gap to be discovered.
 
 import { useCallback, useEffect, useState } from "react";
-import { documentsRepo, documentTextRepo, galleryRepo } from "../data/app.ts";
+import {
+  documentsRepo,
+  documentTextRepo,
+  galleryRepo,
+  loadOcrEngine,
+} from "../data/app.ts";
 import {
   assertPageSize,
   mib,
@@ -32,8 +37,9 @@ import {
 import { errText } from "../lib/errors.ts";
 import { photoExtFromName } from "../lib/gallery.ts";
 import {
-  activeOcrEngine,
   isOcrAvailable,
+  NO_OCR_ENGINE,
+  type OcrEngine,
   type OcrPageInput,
   readDocumentText,
 } from "../lib/ocr.ts";
@@ -54,6 +60,7 @@ export function DocumentPagesCard({ noteId }: { noteId: number }) {
   const [adding, setAdding] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [engine, setEngine] = useState<OcrEngine>(NO_OCR_ENGINE);
 
   const load = useCallback(async () => {
     try {
@@ -75,7 +82,18 @@ export function DocumentPagesCard({ noteId }: { noteId: number }) {
     void load();
   }, [load]);
 
-  const engine = activeOcrEngine();
+  // Ask the device for its reader once; until the answer arrives, and on a
+  // device with none, the engine is the refusing one and no button is shown.
+  useEffect(() => {
+    let cancelled = false;
+    void loadOcrEngine().then((resolved) => {
+      if (!cancelled) setEngine(resolved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const readerAvailable = isOcrAvailable(engine);
 
   /**

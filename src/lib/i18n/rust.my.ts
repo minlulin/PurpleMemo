@@ -28,6 +28,11 @@ export const myRust: Record<keyof typeof enRust, string> = {
     "တစ်ကြိမ်တည်း ဓာတ်ပုံငယ် အလွန်များစွာ တောင်းထားသည် — {count} ခု (ကန့်သတ်ချက် {limit} ခု)။",
   "rust.error.photoWrite": "ဓာတ်ပုံကို သိမ်း၍ မရပါ — {detail}",
   "rust.error.photoDelete": "ဓာတ်ပုံကို ဖျက်၍ မရပါ — {detail}",
+  "rust.error.ocrTooLarge":
+    "ဤစာမျက်နှာသည် {size} MiB ရှိသည်။ စာသားဖတ်ကိရိယာသည် တစ်ကြိမ်လျှင် {limit} MiB အထိသာ လက်ခံသည်။ မည်သည့်စာသားမျှ မဖတ်ရပါ။",
+  "rust.error.ocrUnavailable":
+    "ဤစက်ပစ္စည်းတွင် စာသားဖတ်ကိရိယာ မထည့်သွင်းထားသဖြင့် စာမျက်နှာမှ မည်သည့်စာသားမျှ မဖတ်ရပါ။",
+  "rust.error.ocrFailed": "စာသားဖတ်ကိရိယာသည် စာမျက်နှာကို ဖတ်၍ မရပါ — {detail}",
   "rust.error.desktopOnly": "Purple Memo ၏ ဤအပိုင်းသည် ကွန်ပျူတာ အက်ပ်တွင်သာ ရှိသည်။",
   "rust.error.keyWrite": "ကုဒ်ဝှက်သော့ကို ထိုဖိုင်တွင် ရေး၍ မရပါ — {detail}",
   "rust.error.flushFailed":

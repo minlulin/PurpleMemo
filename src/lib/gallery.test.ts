@@ -489,10 +489,13 @@ test("deletePhoto commits the pending record with the row and never clears it on
 
   const statements = first(driver.callsTo("batch"), "deletePhoto")
     .args[0] as BatchStatement[];
-  assert.equal(statements.length, 2, "row and record commit atomically");
-  assert.match(statements[0]?.sql ?? "", /DELETE FROM photos WHERE id = \?/);
-  assert.match(statements[1]?.sql ?? "", /INSERT INTO settings/);
-  assert.deepEqual(statements[1]?.params, [
+  assert.equal(statements.length, 3, "row and record commit atomically");
+  // First the page text of any note holding this photo as a page is cleared,
+  // then the row, then the cleanup record.
+  assert.match(statements[0]?.sql ?? "", /UPDATE notes SET ocr_text = ''/);
+  assert.match(statements[1]?.sql ?? "", /DELETE FROM photos WHERE id = \?/);
+  assert.match(statements[2]?.sql ?? "", /INSERT INTO settings/);
+  assert.deepEqual(statements[2]?.params, [
     `gallery.pendingPhotoFile.1.${relPath}`,
     relPath,
   ]);

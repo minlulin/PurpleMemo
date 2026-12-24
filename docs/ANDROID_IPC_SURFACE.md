@@ -38,8 +38,8 @@ Unknown commands behave as expected: `this_command_does_not_exist` →
 
 ## Command matrix
 
-Every command registered in `src-tauri/src/lib.rs` is listed here: 71 commands
-in two modules (`commands::…`, 53, and the remaining platform modules, 18).
+Every command registered in `src-tauri/src/lib.rs` is listed here: 73 commands
+in two modules (`commands::…`, 55, and the remaining platform modules, 18).
 The platform columns describe the branch each command compiles to on Android
 and on desktop; the probe column says whether the command was actually invoked
 on the phone in the Session 5/6 probes or is covered by the handler and source
@@ -62,6 +62,8 @@ the table names one that is no longer registered.
 | `photo_read_thumbs` | Returns a bounded batch of thumbnails. | Same. | Source |
 | `photo_save_thumb` | Writes raw thumbnail bytes. | Same. | Source |
 | `photo_delete` | Deletes a photo and its thumbnail. | Same. | Probed: wrong args registered |
+| `ocr_status` | Reports the device text reader's engine id and languages. | Same; Windows reports its built-in reader, Android reports none. | Source |
+| `ocr_recognize` | Reads one page image with the device reader (raw body). | Windows built-in reader; Android has none and refuses as unavailable. | Source |
 | `db_key_save` | Refused: `rust.error.desktopOnly`. | Writes the database key to a chosen file. | Probed: wrong args registered |
 | `backup_save_file` | Writes a backup archive to a chosen path. | Same. | Probed: reached header check |
 | `backup_snapshot_read` | Reads all requested tables and photo rows in one transaction. | Same. | Source |

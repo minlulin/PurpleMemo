@@ -49,6 +49,14 @@ cover something, and keep the reason beside it.
   The platform-free blob codec and atomic wrapped-blob writer have host unit
   tests, but no emulator or device run covers the Keystore, notifications, the
   share sheet, the back gesture or a real pairing.
+- **OCR is measured on rendered samples only.** The Windows built-in reader is
+  wired behind the page-text seam and measured in `docs/OCR_MEASUREMENT.md`
+  (100.0% on two rendered English pages, en-US recognizer only). No camera
+  photograph, Burmese page or Android reader was measured, and the phone has
+  no reader at all. The gate proves that page text lands in the search index
+  and is cleared when its page is removed (real SQLite, schema's own
+  triggers), but it does not run the reader, because the measurement needs
+  samples only the owner can supply.
 - **Sync is proven on loopback and in fixtures.** The harness exercises real
   crypto and real sockets on one machine; two phones on a real Wi-Fi network,
   with a captive portal or a sleeping device, are not covered.

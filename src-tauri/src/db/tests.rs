@@ -848,6 +848,47 @@ fn the_notes_index_keeps_burmese_words_whole() {
     assert_eq!(hits("cafe"), vec![6]);
 }
 
+/// Headline A's gate: the words read off a page land in the same index that
+/// finds the typing, and clearing the column — what removing a page does
+/// (`src/lib/gallery.ts`) — takes them out again without touching the rest
+/// of the note.
+#[test]
+fn page_text_is_indexed_and_cleared_when_the_page_is_removed() {
+    let (_dir, conn) = open_baseline("page-text-index");
+    conn.execute_batch(
+        "INSERT INTO notes (id, uid, title, content, tags, created_at, updated_at)
+         VALUES (7, 'doc-7', 'Fan receipt', 'Kept the page.', '', '2026-12-24', '2026-12-24');",
+    )
+    .expect("seed a note");
+    let hits = |term: &str| -> i64 {
+        conn.query_row(
+            "SELECT count(*) FROM notes_fts WHERE notes_fts MATCH ?",
+            [format!("\"{term}\"*")],
+            |row| row.get(0),
+        )
+        .expect("FTS count")
+    };
+
+    conn.execute(
+        "UPDATE notes SET ocr_text = ? WHERE id = 7",
+        ["warranty valid until 2027"],
+    )
+    .expect("write page text");
+    assert_eq!(hits("warranty"), 1, "a word only on the page is found");
+    assert_eq!(hits("receipt"), 1, "the note's own writing is still found");
+
+    conn.execute("UPDATE notes SET ocr_text = '' WHERE id = 7", [])
+        .expect("clear page text");
+    assert_eq!(hits("warranty"), 0, "the cleared page's word is gone");
+    assert_eq!(hits("receipt"), 1, "the note's own writing stays indexed");
+    let stored: String = conn
+        .query_row("SELECT ocr_text FROM notes WHERE id = 7", [], |row| {
+            row.get(0)
+        })
+        .expect("read ocr_text");
+    assert!(stored.is_empty(), "the column reads as no page text");
+}
+
 #[test]
 fn migration_18_19_reindexes_existing_notes_for_burmese() {
     // Build a real v18 shape: the baseline's tables, but the notes index

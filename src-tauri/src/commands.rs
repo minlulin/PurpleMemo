@@ -1,7 +1,9 @@
 //! The Rust IPC commands: `db_query`, `db_execute`, `db_batch`,
 //! `db_begin`, `db_commit`, `db_rollback`, `db_reset_txn`, `photo_save`,
 //! `photo_read`, `photo_read_thumb`, `photo_save_thumb`, `photo_delete`,
-//! `db_key_save` (write the key to a file the user chose),
+//! `ocr_status`/`ocr_recognize` (the device text reader: what it can read,
+//! and reading one page image handed over as a raw body), `db_key_save`
+//! (write the key to a file the user chose),
 //! `backup_save_file` (write the backup archive to a file the user chose),
 //! `backup_safety_copy` (open the import exclusion window and take the copy),
 //! `backup_import_begin`/`backup_import_end` (claim and release the window's
@@ -44,7 +46,8 @@
 //! desktop targets.
 //!
 //! The commands themselves live in per-domain submodules next to this file
-//! (`commands/db.rs`, `photos.rs`, `backup.rs`, `app.rs`, `pairing.rs`); this
+//! (`commands/db.rs`, `photos.rs`, `backup.rs`, `app.rs`, `pairing.rs`,
+//! `ocr.rs`); this
 //! parent keeps the shared items every domain uses and re-exports every
 //! command under the same `commands::…` path `lib.rs` registers, so the IPC
 //! surface is unchanged by the split.
@@ -62,6 +65,7 @@ use crate::messages::Refusal;
 mod app;
 mod backup;
 mod db;
+mod ocr;
 mod pairing;
 mod photos;
 
@@ -73,6 +77,7 @@ mod photos;
 pub use app::*;
 pub use backup::*;
 pub use db::*;
+pub use ocr::*;
 pub use pairing::*;
 pub use photos::*;
 
@@ -193,6 +198,7 @@ mod tests {
             include_str!("commands/app.rs"),
             include_str!("commands/backup.rs"),
             include_str!("commands/db.rs"),
+            include_str!("commands/ocr.rs"),
             include_str!("commands/pairing.rs"),
             include_str!("commands/photos.rs"),
         ]

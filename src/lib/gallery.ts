@@ -9,6 +9,10 @@ import { audioExtSqlList } from "./audio.ts";
 import { MAX_BACKUP_PHOTO_BYTES } from "./backup.ts";
 import { sha256HexBytes } from "./crypto.ts";
 import { todayLocal } from "./dates.ts";
+import {
+  clearPageTextForPhotoStatements,
+  clearPageTextForRefStatements,
+} from "./ocr.ts";
 import { RefusalError } from "./refusal.ts";
 import {
   createSettingsRepo,
@@ -548,6 +552,8 @@ export function createGalleryRepo(driver: DataDriver) {
         throw new RefusalError("refusal.photoInTrash");
       }
       await driver.batch([
+        // A photo can be a note's page: its words must leave the index with it.
+        ...clearPageTextForPhotoStatements(id),
         { sql: "DELETE FROM photos WHERE id = ?", params: [id] },
         settingsUpsertStatement(
           pendingCleanupKey(id, photo.rel_path),
@@ -590,8 +596,16 @@ export function createGalleryRepo(driver: DataDriver) {
       }
     },
 
+    /**
+     * Unlink a photo from its entity. When the link is a note's page, the
+     * note's page text is cleared in the same batch: the words read off a page
+     * that is no longer there must not stay in the search index.
+     */
     async removeRef(id: number): Promise<void> {
-      await driver.execute("DELETE FROM photo_refs WHERE id = ?", [id]);
+      await driver.batch([
+        ...clearPageTextForRefStatements(id),
+        { sql: "DELETE FROM photo_refs WHERE id = ?", params: [id] },
+      ]);
     },
 
     /** Photos linked to an entity (note/memory/job). */

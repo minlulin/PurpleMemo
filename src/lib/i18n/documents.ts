@@ -4,7 +4,7 @@ export const enDocuments = {
   // and what it cannot do is said plainly rather than hidden.
   "doc.pages": "Pages",
   "doc.pagesHint":
-    "Add photos of the paper pages of this note. They are kept in order, they count against the same photo space as the rest of your gallery, and they are not straightened, cropped or read as a PDF. The words on them are read on this computer only, so a search finds a word that appears nowhere but on the page; nothing is uploaded. Reading needs a text reader installed; until then the photos are simply stored.",
+    "Add photos of the paper pages of this note. They are kept in order, they count against the same photo space as the rest of your gallery, and they are not straightened, cropped or read as a PDF. The words on them are read on this computer only, so a search finds a word that appears nowhere but on the page; nothing is uploaded. Reading uses this device's own text reader, so it works offline and adds no download; a device without one simply stores the photos.",
   "doc.noPages": "No pages yet — add photos of the paper pages.",
   "doc.pageCount": "{count} pages",
   "doc.addPages": "Add pages",
@@ -13,7 +13,7 @@ export const enDocuments = {
   "doc.budgetFull":
     "The photo library has reached {limit}. Free some photos before adding more pages.",
   "doc.noReader":
-    "Reading text from photos needs a text reader installed on this computer. Your photos are stored and unaffected.",
+    "This device has no text reader, so the words on the page cannot be read here. Your photos are stored and unaffected.",
   "doc.readPages": "Read page text",
   "doc.reading": "Reading…",
   "doc.pagesRead": "Text read from {pages} pages",
